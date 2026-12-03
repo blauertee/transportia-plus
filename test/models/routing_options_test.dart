@@ -224,6 +224,21 @@ void main() {
       expect(restored.requireBikeTransport, isFalse);
     });
 
+    test('looking further is off until turned on, and round-trips', () {
+      expect(RoutingOptions.defaults.lookFurtherForFasterRoutes, isFalse);
+      expect(
+        RoutingOptions.fromJson(const {}).lookFurtherForFasterRoutes,
+        isFalse,
+        reason: 'options stored before the setting existed',
+      );
+      const on = RoutingOptions(lookFurtherForFasterRoutes: true);
+      expect(
+        RoutingOptions.fromJson(on.toJson()).lookFurtherForFasterRoutes,
+        isTrue,
+      );
+      expect(on == RoutingOptions.defaults, isFalse);
+    });
+
     test('an unreadable mile list falls back rather than routing nothing', () {
       final restored = RoutingOptions.fromJson(const {'firstMileModes': []});
       expect(restored.firstMileModes, [TransitMode.walk]);
@@ -353,6 +368,49 @@ void main() {
     });
   });
 
+  group('the wider search', () {
+    Map<String, String?> query(RoutingOptions options, {Duration? floor}) =>
+        options
+            .toPlanParams(
+              fromPlace: '0,0',
+              toPlace: '1,1',
+              streetLegFloor: floor,
+            )
+            .toQuery();
+
+    test('raises both street legs to the floor', () {
+      final wider = query(
+        RoutingOptions.defaults,
+        floor: const Duration(hours: 1),
+      );
+      expect(wider['maxPreTransitTime'], '3600');
+      expect(wider['maxPostTransitTime'], '3600');
+    });
+
+    test('keeps a limit already above it', () {
+      final options = RoutingOptions.defaults.copyWith(
+        lastMileSameAsFirst: false,
+        maxLastMileTime: const Duration(minutes: 90),
+      );
+      final wider = query(options, floor: const Duration(hours: 1));
+      expect(wider['maxPreTransitTime'], '3600');
+      expect(wider['maxPostTransitTime'], '5400');
+    });
+
+    test('leaves a journey with no transit at the rider\'s budget', () {
+      final own = query(RoutingOptions.defaults);
+      final wider = query(
+        RoutingOptions.defaults,
+        floor: const Duration(hours: 1),
+      );
+      expect(wider['maxDirectTime'], own['maxDirectTime']);
+    });
+
+    test('changes nothing without a floor', () {
+      expect(query(RoutingOptions.defaults)['maxPreTransitTime'], '900');
+    });
+  });
+
   group('withSettingsFrom', () {
     const stored = RoutingOptions(
       useRoutedTransfers: false,
@@ -360,6 +418,7 @@ void main() {
       elevationCosts: ElevationCosts.high,
       wheelchairAccessibleOnly: true,
       maxTransfers: 1,
+      lookFurtherForFasterRoutes: true,
     );
     final search = RoutingOptions.defaults.copyWith(
       firstMileModes: const [TransitMode.bike],
@@ -372,6 +431,7 @@ void main() {
       expect(merged.useRoutedTransfers, isFalse);
       expect(merged.additionalTransferTime, const Duration(minutes: 7));
       expect(merged.elevationCosts, ElevationCosts.high);
+      expect(merged.lookFurtherForFasterRoutes, isTrue);
     });
 
     test('keeps everything the search screen offers', () {

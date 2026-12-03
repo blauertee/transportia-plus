@@ -72,6 +72,7 @@ class RoutingOptions {
     this.walkingSpeedKmh = _defaultWalkingSpeedKmh,
     this.cyclingSpeedKmh = _defaultCyclingSpeedKmh,
     this.elevationCosts = ElevationCosts.none,
+    this.lookFurtherForFasterRoutes = false,
   });
 
   /// MOTIS's own default pedestrian speed, 1.34 m/s.
@@ -237,6 +238,13 @@ class RoutingOptions {
   /// How hard to avoid inclines. Needs a server with elevation data.
   final ElevationCosts elevationCosts;
 
+  /// Whether every search also runs with an hour to and from the station,
+  /// to offer what that gains. Off by default: it doubles the requests sent.
+  ///
+  /// The same wider search runs regardless when the rider's own limits find
+  /// nothing; this only decides whether it also runs when they do.
+  final bool lookFurtherForFasterRoutes;
+
   /// Slider range for a mile budget. The upper bound matches the server's own
   /// `maxPrePostTransitTimeLimit`; read the live value from
   /// `ServerCapabilitiesService` where one is available.
@@ -298,6 +306,7 @@ class RoutingOptions {
     additionalTransferTime: stored.additionalTransferTime,
     elevationCosts: stored.elevationCosts,
     autoBikeCarriage: stored.autoBikeCarriage,
+    lookFurtherForFasterRoutes: stored.lookFurtherForFasterRoutes,
   );
 
   RoutingOptions copyWith({
@@ -323,6 +332,7 @@ class RoutingOptions {
     double? walkingSpeedKmh,
     double? cyclingSpeedKmh,
     ElevationCosts? elevationCosts,
+    bool? lookFurtherForFasterRoutes,
   }) {
     // A mile with no mode routes nothing, so deselecting the last one falls
     // back to walking rather than producing a query that cannot answer.
@@ -361,6 +371,8 @@ class RoutingOptions {
       walkingSpeedKmh: walkingSpeedKmh ?? this.walkingSpeedKmh,
       cyclingSpeedKmh: cyclingSpeedKmh ?? this.cyclingSpeedKmh,
       elevationCosts: elevationCosts ?? this.elevationCosts,
+      lookFurtherForFasterRoutes:
+          lookFurtherForFasterRoutes ?? this.lookFurtherForFasterRoutes,
     );
   }
 
@@ -368,6 +380,10 @@ class RoutingOptions {
   ///
   /// Values left at their default are omitted, so the server keeps deciding
   /// them and a future change upstream is not pinned by this app.
+  ///
+  /// [streetLegFloor] raises the limit to and from the station to at least
+  /// that, for the wider search; a journey with no transit keeps the
+  /// rider's own budget, since the wider search is about reaching stops.
   PlanParams toPlanParams({
     required String fromPlace,
     required String toPlace,
@@ -375,7 +391,12 @@ class RoutingOptions {
     bool? arriveBy,
     String? pageCursor,
     List<String> rentalProviderGroups = const [],
+    Duration? streetLegFloor,
   }) {
+    Duration atLeastFloor(Duration limit) =>
+        streetLegFloor != null && streetLegFloor > limit
+        ? streetLegFloor
+        : limit;
     return PlanParams(
       fromPlace: fromPlace,
       toPlace: toPlace,
@@ -400,9 +421,9 @@ class RoutingOptions {
           : null,
       transitModes: transitModes,
       preTransitModes: firstMileModes,
-      maxPreTransitTime: maxFirstMileTime,
+      maxPreTransitTime: atLeastFloor(maxFirstMileTime),
       postTransitModes: lastMileModesInUse,
-      maxPostTransitTime: maxLastMileTimeInUse,
+      maxPostTransitTime: atLeastFloor(maxLastMileTimeInUse),
       directModes: directModes,
       maxDirectTime: maxDirectTime,
       directRentals: _rentalFilters(
@@ -594,6 +615,7 @@ class RoutingOptions {
     'walkingSpeedKmh': walkingSpeedKmh,
     'cyclingSpeedKmh': cyclingSpeedKmh,
     'elevationCosts': elevationCosts.wireName,
+    'lookFurtherForFasterRoutes': lookFurtherForFasterRoutes,
   };
 
   /// Reads stored options, falling back per field rather than as a whole, so
@@ -652,6 +674,9 @@ class RoutingOptions {
       // apart; linking them now would quietly drop what the rider set there.
       // Only a fresh install starts linked.
       lastMileSameAsFirst: json['lastMileSameAsFirst'] as bool? ?? false,
+      lookFurtherForFasterRoutes:
+          json['lookFurtherForFasterRoutes'] as bool? ??
+          fallback.lookFurtherForFasterRoutes,
     );
   }
 

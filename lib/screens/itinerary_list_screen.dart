@@ -10,6 +10,7 @@ import '../models/time_selection.dart';
 import '../widgets/custom_card.dart';
 import '../widgets/empty_state.dart';
 import '../models/itinerary.dart';
+import '../models/itinerary_response.dart';
 import '../models/my_location.dart';
 import '../models/routing_options.dart';
 import '../providers/journey_locks_controller.dart';
@@ -27,6 +28,8 @@ import '../utils/leg_notices.dart';
 import '../utils/color_utils.dart';
 import '../utils/duration_formatter.dart';
 import '../utils/journey_graph.dart';
+import '../utils/log_caught.dart';
+import '../utils/street_leg_limits.dart';
 import '../utils/time_utils.dart';
 import 'itinerary_detail_screen.dart';
 import '../widgets/bidirectional_paged_list.dart';
@@ -34,6 +37,7 @@ import '../widgets/journey/journey_graph_panel.dart';
 import '../widgets/route_badge_pill.dart';
 import '../widgets/save_trip_button.dart';
 import '../widgets/skeletons/skeleton_list.dart';
+import '../widgets/street_leg_notices.dart';
 import '../theme/app_text.dart';
 
 /// How often each result's "departs in" countdown is redrawn. A minute is
@@ -133,13 +137,62 @@ class ItineraryListScreen extends StatefulWidget {
   State<ItineraryListScreen> createState() => _ItineraryListScreenState();
 }
 
+/// One search's results as loaded so far, and the cursors to more.
+class _Pages {
+  _Pages(ItineraryResponse response)
+    : items = [...response.itineraries],
+      next = response.nextPageCursor,
+      previous = response.previousPageCursor;
+
+  final List<Itinerary> items;
+
+  /// Where the first page starts inside [items]: earlier pages go above it.
+  int centerIndex = 0;
+  String? next;
+  String? previous;
+
+  void addLater(ItineraryResponse page) {
+    items.addAll(page.itineraries);
+    next = page.nextPageCursor;
+    previous ??= page.previousPageCursor;
+  }
+
+  void addEarlier(ItineraryResponse page) {
+    items.insertAll(0, page.itineraries);
+    centerIndex += page.itineraries.length;
+    previous = page.previousPageCursor;
+  }
+}
+
 class _ItineraryListScreenState extends State<ItineraryListScreen> {
-  List<Itinerary> _itineraries = [];
-  int _centerIndex = 0;
+  /// The search with the rider's own limits.
+  _Pages? _own;
+
+  /// The search with [kWiderStreetLegLimit] at both ends: run beside [_own]
+  /// when the rider asked for it, and after it whenever [_own] finds no
+  /// transit at all. Null when it did not run or failed.
+  _Pages? _wider;
+
+  /// [_own] found nothing to ride, so [_wider] is listed in its place.
+  bool _widerInstead = false;
+
+  /// The rider tapped Show on the faster routes.
+  bool _showFaster = false;
+
+  /// The warning floating over the graph was closed.
+  bool _graphNoticeDismissed = false;
+
+  /// What is listed, worked out again by [_refreshShown] whenever a search
+  /// answers, and kept in between so the graph can tell when it changed.
+  List<Itinerary> _shown = const [];
+  int _shownCenter = 0;
+
+  /// The routes from [_wider] that beat the rider's own, see
+  /// [fasterBeyondLimits]. Empty when [_widerInstead].
+  List<Itinerary> _faster = const [];
+
   bool _isLoading = true;
   bool _isLoadingMore = false;
-  String? _nextPageCursor;
-  String? _previousPageCursor;
   bool _isLoadingPrevious = false;
   double? _fromLat;
   double? _fromLon;
@@ -157,6 +210,12 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
 
   /// Breathing room under the last result.
   static const double _kListBottomSpacing = 16.0;
+
+  /// The search that is listed, and so the one the list pages.
+  _Pages? get _listed => _widerInstead ? _wider : _own;
+
+  StreetLegLimits get _limits =>
+      StreetLegLimits.of(_options ?? RoutingOptions.defaults);
 
   @override
   void initState() {
@@ -189,105 +248,219 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     );
   }
 
-  Future<void> _loadInitial() async {
-    setState(() => _isLoading = true);
-    try {
-      final fromLat = await Future<double>.value(widget.fromLat);
-      final fromLon = await Future<double>.value(widget.fromLon);
-      final options = widget.options ?? await RoutingOptionsService.load();
-      _options = options;
-      final response = await RoutingService.findRoutesPaginated(
-        fromLat: fromLat,
-        fromLon: fromLon,
+  Future<ItineraryResponse> _search({String? cursor, bool wider = false}) =>
+      RoutingService.findRoutesPaginated(
+        fromLat: _fromLat!,
+        fromLon: _fromLon!,
         toLat: widget.toLat,
         toLon: widget.toLon,
         timeSelection: widget.timeSelection,
-        options: options,
+        options: _options,
+        pageCursor: cursor,
+        streetLegFloor: wider ? kWiderStreetLegLimit : null,
       );
+
+  /// The wider search, or null when it fails: it only ever adds to what the
+  /// rider's own search shows, so its failure is no reason to show nothing.
+  Future<ItineraryResponse?> _searchWider({String? cursor}) async {
+    try {
+      return await _search(cursor: cursor, wider: true);
+    } catch (e, stackTrace) {
+      logCaught(
+        e,
+        stackTrace,
+        name: 'ItineraryListScreen',
+        context: 'wider street-leg search',
+      );
+      return null;
+    }
+  }
+
+  /// Whether any of [routes] rides something: walking or cycling the whole
+  /// way is offered beside transit, never instead of it.
+  static bool _hasTransit(List<Itinerary> routes) =>
+      routes.any((route) => !route.isDirect);
+
+  Future<void> _loadInitial() async {
+    setState(() => _isLoading = true);
+    try {
+      _fromLat = await Future<double>.value(widget.fromLat);
+      _fromLon = await Future<double>.value(widget.fromLon);
+      final options = widget.options ?? await RoutingOptionsService.load();
+      _options = options;
+      final canWiden = _limits.canWiden;
+      // Started at once, beside the rider's own, when they asked for it.
+      final alongside = canWiden && options.lookFurtherForFasterRoutes
+          ? _searchWider()
+          : null;
+      final own = await _search();
       // The rider can go back before the planner answers.
       if (!mounted) return;
+      if (!_hasTransit(own.itineraries) && canWiden) {
+        // Nothing within the limits: the wider search's routes are shown
+        // instead, so the skeleton stays until they come.
+        final wider = await (alongside ?? _searchWider());
+        if (!mounted) return;
+        final widerInstead = wider != null && _hasTransit(wider.itineraries);
+        setState(() {
+          _own = _Pages(own);
+          _wider = wider == null ? null : _Pages(wider);
+          _widerInstead = widerInstead;
+          _isLoading = false;
+          _refreshShown();
+        });
+        _maybeApplyInitialPreviousOffset();
+        return;
+      }
       setState(() {
-        _fromLat = fromLat;
-        _fromLon = fromLon;
-        _itineraries = response.itineraries;
-        _centerIndex = 0;
-        _nextPageCursor = response.nextPageCursor;
-        _previousPageCursor = response.previousPageCursor;
+        _own = _Pages(own);
         _isLoading = false;
+        _refreshShown();
       });
       _maybeApplyInitialPreviousOffset();
+      final wider = await alongside;
+      if (!mounted || wider == null) return;
+      setState(() {
+        _wider = _Pages(wider);
+        _refreshShown();
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() => _isLoading = false);
     }
   }
 
-  Future<void> _loadMore() async {
-    if (_isLoadingMore || _nextPageCursor == null) return;
-    setState(() => _isLoadingMore = true);
-    try {
-      final fromLat = _fromLat ?? await Future<double>.value(widget.fromLat);
-      final fromLon = _fromLon ?? await Future<double>.value(widget.fromLon);
-      final response = await RoutingService.findRoutesPaginated(
-        fromLat: fromLat,
-        fromLon: fromLon,
-        toLat: widget.toLat,
-        toLon: widget.toLon,
-        timeSelection: widget.timeSelection,
-        options: _options,
-        pageCursor: _nextPageCursor,
-      );
-      setState(() {
-        _fromLat = fromLat;
-        _fromLon = fromLon;
-        _itineraries.addAll(response.itineraries);
-        _nextPageCursor = response.nextPageCursor;
-        _previousPageCursor =
-            response.previousPageCursor ?? _previousPageCursor;
-        _isLoadingMore = false;
-      });
-    } catch (_) {
-      setState(() => _isLoadingMore = false);
+  /// Works out [_shown] and [_faster] from the searches as they stand.
+  void _refreshShown() {
+    final listed = _listed;
+    final wider = _wider;
+    _faster = wider == null || _widerInstead || listed == null
+        ? const []
+        : fasterBeyondLimits(
+            wider: wider.items,
+            withinLimits: listed.items,
+            limits: _limits,
+          );
+    if (listed == null) {
+      _shown = const [];
+      _shownCenter = 0;
+      return;
     }
+    if (!_showFaster || _faster.isEmpty) {
+      _shown = listed.items;
+      _shownCenter = listed.centerIndex;
+      return;
+    }
+    _shown = mergeByDeparture(listed.items, _faster);
+    final anchor = listed.centerIndex < listed.items.length
+        ? _shown.indexOf(listed.items[listed.centerIndex])
+        : _shown.length;
+    // Routes added above the first page would sit out of sight, above the
+    // top of the list, so the anchor moves up to the first of them.
+    final firstAdded = _shown.indexWhere(_faster.contains);
+    _shownCenter = firstAdded < anchor ? firstAdded : anchor;
   }
 
-  Future<void> _loadPrevious() async {
-    if (_isLoadingPrevious || _previousPageCursor == null) return;
-    setState(() => _isLoadingPrevious = true);
+  /// A page more of [_listed], and of [_wider] beside it while it offers
+  /// faster routes, so what it offers stays measured against the same span.
+  Future<void> _loadPage({required bool later}) async {
+    final listed = _listed;
+    if (listed == null) return;
+    final cursor = later ? listed.next : listed.previous;
+    if (cursor == null) return;
+    if (later ? _isLoadingMore : _isLoadingPrevious) return;
+    setState(() {
+      if (later) {
+        _isLoadingMore = true;
+      } else {
+        _isLoadingPrevious = true;
+      }
+    });
+    final wider = _widerInstead ? null : _wider;
+    final widerCursor = later ? wider?.next : wider?.previous;
     try {
-      final fromLat = _fromLat ?? await Future<double>.value(widget.fromLat);
-      final fromLon = _fromLon ?? await Future<double>.value(widget.fromLon);
-      final response = await RoutingService.findRoutesPaginated(
-        fromLat: fromLat,
-        fromLon: fromLon,
-        toLat: widget.toLat,
-        toLon: widget.toLon,
-        timeSelection: widget.timeSelection,
-        options: _options,
-        pageCursor: _previousPageCursor,
-      );
-
+      final widerPage = widerCursor == null
+          ? null
+          : _searchWider(cursor: widerCursor);
+      final page = await _search(cursor: cursor);
+      final extra = await widerPage;
+      if (!mounted) return;
       setState(() {
-        _fromLat = fromLat;
-        _fromLon = fromLon;
-        _itineraries = [...response.itineraries, ..._itineraries];
-        _centerIndex += response.itineraries.length;
-        _previousPageCursor = response.previousPageCursor;
+        if (later) {
+          listed.addLater(page);
+          if (extra != null) wider!.addLater(extra);
+        } else {
+          listed.addEarlier(page);
+          if (extra != null) wider!.addEarlier(extra);
+        }
+        _refreshShown();
       });
     } catch (_) {
+      // The button stays, for another try.
     } finally {
-      setState(() => _isLoadingPrevious = false);
+      if (mounted) {
+        setState(() {
+          if (later) {
+            _isLoadingMore = false;
+          } else {
+            _isLoadingPrevious = false;
+          }
+        });
+      }
     }
   }
+
+  Future<void> _loadMore() => _loadPage(later: true);
+
+  Future<void> _loadPrevious() => _loadPage(later: false);
 
   void _maybeApplyInitialPreviousOffset() {
     if (_appliedInitialPreviousOffset) return;
-    if (_previousPageCursor == null) return;
+    if (_listed?.previous == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       scrollPastSeePrevious(_scrollController);
       _appliedInitialPreviousOffset = true;
     });
+  }
+
+  void _showFasterRoutes() => setState(() {
+    _showFaster = true;
+    _refreshShown();
+  });
+
+  /// The warning about what is listed, for the top of the list or, with
+  /// [onDismiss], floating over the graph. Null when there is nothing to
+  /// say, or something is locked and its own results are shown.
+  Widget? _streetLegNotice({VoidCallback? onDismiss}) {
+    if (_isLoading || _locks.results != null) return null;
+    final limits = _limits;
+    if (_widerInstead) {
+      // The wider search can find routes the rider's own missed even when
+      // none of them walks further: the planner sometimes finds no stop
+      // close to a point with several. Then there is no limit to warn about.
+      final overruns = longestOverruns(_shown, limits);
+      if (overruns.isEmpty) return null;
+      return OverLimitNotice(
+        overruns: overruns,
+        routeCount: _shown.length,
+        onDismiss: onDismiss,
+      );
+    }
+    if (_showFaster || _faster.isEmpty) return null;
+    final fast = _faster.reduce(
+      (a, b) => b.endTime.isBefore(a.endTime) ? b : a,
+    );
+    final beaten = beatenBy(fast, _listed!.items);
+    if (beaten == null) return null;
+    return FasterRoutesNotice(
+      fast: fast,
+      beaten: beaten,
+      count: _faster.length,
+      limits: limits,
+      onShow: _showFasterRoutes,
+      onDismiss: onDismiss,
+    );
   }
 
   @override
@@ -308,6 +481,12 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
                 controller: _locks,
                 originName: widget.fromSelection?.name,
               ),
+            if (_view == ResultsView.list)
+              if (_streetLegNotice() case final notice?)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                  child: notice,
+                ),
             Expanded(
               child: _view == ResultsView.graph
                   ? _buildGraph()
@@ -315,16 +494,16 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
                   ? _buildLockedList(_locks.results!)
                   : _isLoading
                   ? _buildLoadingSkeleton()
-                  : _itineraries.isEmpty
+                  : _shown.isEmpty
                   ? _buildEmpty()
                   : BidirectionalPagedList<Itinerary>(
                       controller: _scrollController,
                       centerKey: _centerKey,
-                      items: _itineraries,
-                      centerIndex: _centerIndex,
+                      items: _shown,
+                      centerIndex: _shownCenter,
                       itemBuilder: _buildItineraryTile,
-                      hasPrevious: _previousPageCursor != null,
-                      hasNext: _nextPageCursor != null,
+                      hasPrevious: _listed?.previous != null,
+                      hasNext: _listed?.next != null,
                       isLoadingPrevious: _isLoadingPrevious,
                       isLoadingNext: _isLoadingMore,
                       onLoadPrevious: _loadPrevious,
@@ -362,19 +541,24 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   Widget _buildGraph() {
     if (_locks.results == null) {
       if (_isLoading) return _buildLoadingSkeleton();
-      if (_itineraries.isEmpty) return _buildEmpty();
+      if (_shown.isEmpty) return _buildEmpty();
     }
     return JourneyGraphPanel(
       controller: _locks,
-      results: _itineraries,
+      results: _shown,
       onOpen: _openItinerary,
-      onLoadEarlier: _previousPageCursor == null ? null : _loadPrevious,
-      onLoadLater: _nextPageCursor == null ? null : _loadMore,
+      onLoadEarlier: _listed?.previous == null ? null : _loadPrevious,
+      onLoadLater: _listed?.next == null ? null : _loadMore,
       loadingEarlier: _isLoadingPrevious,
       loadingLater: _isLoadingMore,
       showCopyData: context.select<ThemeProvider, bool>(
         (theme) => theme.showGraphCopyButton,
       ),
+      overlay: _graphNoticeDismissed
+          ? null
+          : _streetLegNotice(
+              onDismiss: () => setState(() => _graphNoticeDismissed = true),
+            ),
     );
   }
 
@@ -408,13 +592,23 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   );
 
   Widget _buildItineraryTile(Itinerary itinerary) {
-    return GestureDetector(
+    final card = GestureDetector(
       onTap: () => _openItinerary(itinerary),
       child: ItineraryCard(
         itinerary: itinerary,
         fromName: widget.fromSelection?.name,
         toName: widget.toSelection?.name,
       ),
+    );
+    // Only the routes Show added: in a list of nothing else, the warning at
+    // the top already says what they all ask.
+    if (!_showFaster || !_faster.contains(itinerary)) return card;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OverrunTags(overruns: overrunsOf(itinerary, _limits)),
+        card,
+      ],
     );
   }
 

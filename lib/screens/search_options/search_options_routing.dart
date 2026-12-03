@@ -158,3 +158,40 @@ class SearchOptionsBikeGroup extends StatelessWidget {
     );
   }
 }
+
+/// Whether every search also looks further to and from the station, to
+/// offer routes that walk or ride longer but arrive sooner.
+class SearchOptionsStationReachGroup extends StatelessWidget {
+  const SearchOptionsStationReachGroup({
+    super.key,
+    required this.options,
+    required this.onChanged,
+  });
+
+  final RoutingOptions options;
+  final ValueChanged<RoutingOptions> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = options.lookFurtherForFasterRoutes;
+    return OptionsGroup(
+      title: 'To and from the station',
+      children: [
+        OptionsRow(
+          icon: LucideIcons.zap,
+          label: 'Look further for faster routes',
+          description:
+              'Each search also tries up to 1 h to and from the station, '
+              'and tells you when that arrives sooner.',
+          onTap: () =>
+              onChanged(options.copyWith(lookFurtherForFasterRoutes: !on)),
+          trailing: AppToggleSwitch(
+            value: on,
+            onChanged: (value) =>
+                onChanged(options.copyWith(lookFurtherForFasterRoutes: value)),
+          ),
+        ),
+      ],
+    );
+  }
+}
