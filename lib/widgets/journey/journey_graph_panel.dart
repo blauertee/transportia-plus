@@ -34,6 +34,7 @@ class JourneyGraphPanel extends StatefulWidget {
     this.loadingEarlier = false,
     this.loadingLater = false,
     this.showCopyData = false,
+    this.overlay,
   });
 
   final JourneyLocksController controller;
@@ -55,6 +56,11 @@ class JourneyGraphPanel extends StatefulWidget {
 
   /// See [JourneyGraphView.showCopyData].
   final bool showCopyData;
+
+  /// Floats over the bottom of the graph, just above the open button: a
+  /// warning about [results]. Hidden while locked, since the locks' own
+  /// results are shown then.
+  final Widget? overlay;
 
   @override
   State<JourneyGraphPanel> createState() => _JourneyGraphPanelState();
@@ -167,34 +173,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             searching: controller.searching,
             problem: controller.problem,
           ),
-        Expanded(
-          child: AnimatedOpacity(
-            opacity: controller.searching ? 0.5 : 1,
-            duration: const Duration(milliseconds: 150),
-            child: JourneyGraphView(
-              graph: graph,
-              selected: _selected,
-              onSelect: (i) => setState(() => _selected = i),
-              locks: controller.locks,
-              onStationTap: _tapStation,
-              onRideTap: _tapRide,
-              now: _now,
-              onLoadEarlier: controller.isLocked
-                  ? (controller.hasEarlier ? controller.loadEarlier : null)
-                  : widget.onLoadEarlier,
-              onLoadLater: controller.isLocked
-                  ? (controller.hasLater ? controller.loadLater : null)
-                  : widget.onLoadLater,
-              loadingEarlier: controller.isLocked
-                  ? controller.loadingEarlier
-                  : widget.loadingEarlier,
-              loadingLater: controller.isLocked
-                  ? controller.loadingLater
-                  : widget.loadingLater,
-              showCopyData: widget.showCopyData,
-            ),
-          ),
-        ),
+        Expanded(child: _withOverlay(_buildGraphView(graph, controller))),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
           child: PrimaryButton(
@@ -212,6 +191,51 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             ),
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildGraphView(
+    JourneyGraph graph,
+    JourneyLocksController controller,
+  ) {
+    return AnimatedOpacity(
+      opacity: controller.searching ? 0.5 : 1,
+      duration: const Duration(milliseconds: 150),
+      child: JourneyGraphView(
+        graph: graph,
+        selected: _selected,
+        onSelect: (i) => setState(() => _selected = i),
+        locks: controller.locks,
+        onStationTap: _tapStation,
+        onRideTap: _tapRide,
+        now: _now,
+        onLoadEarlier: controller.isLocked
+            ? (controller.hasEarlier ? controller.loadEarlier : null)
+            : widget.onLoadEarlier,
+        onLoadLater: controller.isLocked
+            ? (controller.hasLater ? controller.loadLater : null)
+            : widget.onLoadLater,
+        loadingEarlier: controller.isLocked
+            ? controller.loadingEarlier
+            : widget.loadingEarlier,
+        loadingLater: controller.isLocked
+            ? controller.loadingLater
+            : widget.loadingLater,
+        showCopyData: widget.showCopyData,
+      ),
+    );
+  }
+
+  /// Always a stack, so the graph keeps its zoom and scroll when the
+  /// overlay comes or goes.
+  Widget _withOverlay(Widget graph) {
+    final overlay = _controller.results == null ? widget.overlay : null;
+    return Stack(
+      children: [
+        Positioned.fill(child: graph),
+        if (overlay != null)
+          Positioned(left: 16, right: 16, bottom: 0, child: overlay),
       ],
     );
   }

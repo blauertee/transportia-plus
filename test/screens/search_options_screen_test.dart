@@ -112,6 +112,26 @@ void main() {
     expect(find.textContaining('Your location is not sent'), findsOne);
   });
 
+  testWidgets('looking further is off, and a tap saves it on', (tester) async {
+    await _pump(tester);
+
+    expect(find.text('TO AND FROM THE STATION'), findsOne);
+    expect(
+      (await RoutingOptionsService.load()).lookFurtherForFasterRoutes,
+      isFalse,
+    );
+
+    await tester.ensureVisible(find.text('Look further for faster routes'));
+    await tester.tap(find.text('Look further for faster routes'));
+    await tester.pumpAndSettle();
+
+    RoutingOptionsService.invalidate();
+    expect(
+      (await RoutingOptionsService.load()).lookFurtherForFasterRoutes,
+      isTrue,
+    );
+  });
+
   testWidgets('a provider is found by name and kept', (tester) async {
     await _pump(tester);
 

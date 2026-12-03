@@ -37,6 +37,9 @@ class RoutingService {
   /// [fromStopId] starts the search at that stop rather than at the
   /// coordinates, for going on from a station partway through a journey:
   /// the results then board there instead of walking in from its centre.
+  ///
+  /// [streetLegFloor] makes it the wider search: see
+  /// [RoutingOptions.toPlanParams].
   static Future<ItineraryResponse> findRoutesPaginated({
     required double fromLat,
     required double fromLon,
@@ -46,6 +49,7 @@ class RoutingService {
     String? pageCursor,
     RoutingOptions? options,
     String? fromStopId,
+    Duration? streetLegFloor,
   }) async {
     final resolved = options ?? await RoutingOptionsService.load();
     final providerGroups = await RentalProvidersService.activeGroupIds();
@@ -61,6 +65,7 @@ class RoutingService {
       arriveBy: timeSelection != null && !timeSelection.isNow
           ? timeSelection.isArriveBy
           : null,
+      streetLegFloor: streetLegFloor,
     );
 
     try {

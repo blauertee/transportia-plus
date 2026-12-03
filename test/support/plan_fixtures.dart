@@ -23,15 +23,15 @@ Map<String, dynamic> planItineraryJson({
   Duration rideLength = const Duration(minutes: 15),
   bool cancelled = false,
   bool withEdgeWalks = true,
+  Duration firstWalk = const Duration(minutes: 5),
+  Duration lastWalk = const Duration(minutes: 3),
 }) {
   String at(Duration offset) => departure.add(offset).toUtc().toIso8601String();
 
-  const accessWalk = Duration(minutes: 5);
+  final accessWalk = firstWalk;
   final rideStart = withEdgeWalks ? accessWalk : Duration.zero;
   final rideEnd = rideStart + rideLength;
-  final egressWalk = withEdgeWalks
-      ? rideEnd + const Duration(minutes: 3)
-      : rideEnd;
+  final egressWalk = withEdgeWalks ? rideEnd + lastWalk : rideEnd;
 
   final ride = {
     'mode': 'REGIONAL_RAIL',
@@ -113,7 +113,7 @@ Map<String, dynamic> planItineraryJson({
         'mode': 'WALK',
         'startTime': at(rideEnd),
         'endTime': at(egressWalk),
-        'duration': 180,
+        'duration': lastWalk.inSeconds,
         'distance': 210.0,
         'legGeometry': {'points': 'ktm_Ic}s_@k@?', 'precision': 6, 'length': 3},
         'from': {'name': toStop, 'lat': 52.366, 'lon': 13.503},

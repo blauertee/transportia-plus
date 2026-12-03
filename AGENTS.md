@@ -118,5 +118,11 @@
 - Never put anything about the local dev setup or devices (machines, users,
   paths, hardware) into anything that reaches GitHub: commits, branches, PRs,
   issues, comments, CI config or logs.
+- Never put real places from the user's own searches, saved places or
+  location — coordinates, addresses, street or district names, stop names
+  near them, or API captures of those queries — into anything that reaches
+  GitHub. Fixtures and examples use public landmarks (Alexanderplatz,
+  Hauptbahnhof) or invented data; re-capture a bug elsewhere before
+  committing it.
 - Do not commit secrets or keys. Manage platform permissions via `permission_handler` and update `AndroidManifest.xml`/`Info.plist` as needed.
 - Keep `pubspec.yaml` assets in sync (e.g., `assets/images/welcome-image.png`).
