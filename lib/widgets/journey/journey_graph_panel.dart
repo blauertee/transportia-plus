@@ -169,6 +169,15 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             '${formatTime(leg.endTime)} $alighting',
         options: (close) => [
           SheetOption(
+            icon: LucideIcons.lock,
+            title: 'Ways to catch $name',
+            subtitle: 'Keeps this ride, finds ways to it and on from it',
+            onTap: () {
+              close();
+              _controller.catchRide(itinerary, leg);
+            },
+          ),
+          SheetOption(
             icon: LucideIcons.split,
             turnIcon: true,
             title: 'Backup from $alighting',
@@ -280,6 +289,17 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             controller.problem != null)
           _LockRow(
             chips: [
+              if (controller.catching case final target?)
+                _LockChip(
+                  label:
+                      'Ways to catch '
+                      '${target.upTo.displayName ?? 'this ride'}',
+                  icon: LucideIcons.lock,
+                  onRemove: () {
+                    Haptics.lightTick();
+                    controller.unlockRide();
+                  },
+                ),
               if (controller.lock case final lock?)
                 _LockChip(
                   label: 'Backups from ${shortStationName(lock.upTo.to.name)}',
@@ -311,6 +331,20 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             ),
           ),
         ),
+        if (controller.catching case final target?)
+          if (catchCaption(chosen, target.upTo) case final caption?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(
+                caption,
+                maxLines: 2,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.black.withValues(alpha: 0.75),
+                ),
+              ),
+            ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
           child: Row(
@@ -485,4 +519,26 @@ class _LockChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What the picked journey does around a ride being caught, in one line:
+/// "S7 · 9 min change › ICE 91 › 4". Null when the ride isn't on it.
+String? catchCaption(Itinerary journey, Leg ride) {
+  final rides = [
+    for (final leg in journey.legs)
+      if (leg.isRide) leg,
+  ];
+  final key = GraphRide.keyOf(ride);
+  final at = rides.indexWhere((leg) => GraphRide.keyOf(leg) == key);
+  if (at < 0) return null;
+  String name(Leg leg) => leg.displayName ?? leg.routeShortName ?? 'ride';
+  final parts = <String>[];
+  if (at > 0) {
+    final before = rides[at - 1];
+    final spare = rides[at].startTime.difference(before.endTime).inMinutes;
+    parts.add('${name(before)} · $spare min change');
+  }
+  parts.add(name(rides[at]));
+  if (at + 1 < rides.length) parts.add(name(rides.last));
+  return parts.join(' › ');
 }

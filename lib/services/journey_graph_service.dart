@@ -41,9 +41,14 @@ class JourneyGraphSearch {
     this.via = const [],
     this.lock,
     this.pageCursor,
+    this.catchRide,
   });
 
   final JourneyQuery query;
+
+  /// A ride to catch (#87): ways to it and ways on from it, rather than on
+  /// from it only as [lock] searches. Wins over [lock].
+  final RideLock? catchRide;
 
   /// At most [JourneyGraphService.maxVia]; none the fixed part already
   /// passes.
@@ -99,6 +104,10 @@ class JourneyGraphService {
           ViaStopOption(stopId: station.id, name: station.name),
       ],
     );
+
+    if (search.catchRide case final target?) {
+      return _catch(query, target, options);
+    }
 
     final lock = search.lock;
     if (lock == null) {
@@ -176,6 +185,57 @@ class JourneyGraphService {
     return JourneyGraphPage(
       mergeOnward(changing, staying),
       later: response.nextPageCursor,
+    );
+  }
+
+  /// Ways to [target]'s ride and ways on from it, joined into whole
+  /// journeys by [catchRide]: one search arriving at its boarding stop by
+  /// the time it leaves less the change margin, one leaving from where it
+  /// gets off once it has, both at once. No pages either way: earlier ways
+  /// to it would only wait longer, and later ways on are what the second
+  /// search lists.
+  static Future<JourneyGraphPage> _catch(
+    JourneyQuery query,
+    RideLock target,
+    RoutingOptions options,
+  ) async {
+    final ride = target.upTo;
+    final board = ride.from;
+    final getOff = ride.to;
+    final [waysTo, waysOn] = await Future.wait([
+      RoutingService.findRoutesPaginated(
+        fromLat: query.fromLat,
+        fromLon: query.fromLon,
+        toLat: board.lat,
+        toLon: board.lon,
+        toStopId: board.stopId,
+        timeSelection: TimeSelection(
+          dateTime: (board.departure ?? ride.startTime).subtract(changeMargin),
+          isArriveBy: true,
+        ),
+        options: options,
+      ),
+      RoutingService.findRoutesPaginated(
+        fromLat: getOff.lat,
+        fromLon: getOff.lon,
+        fromStopId: getOff.stopId,
+        toLat: query.toLat,
+        toLon: query.toLon,
+        timeSelection: TimeSelection(
+          dateTime: (getOff.arrival ?? ride.endTime).add(changeMargin),
+          isArriveBy: false,
+        ),
+        options: options,
+      ),
+    ]);
+    return JourneyGraphPage(
+      catchRide(
+        journey: target.itinerary,
+        ride: ride,
+        waysTo: waysTo.itineraries,
+        waysOn: waysOn.itineraries,
+        margin: changeMargin,
+      ),
     );
   }
 

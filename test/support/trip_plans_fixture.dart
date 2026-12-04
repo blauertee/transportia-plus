@@ -41,3 +41,17 @@ Itinerary tripPlanC() {
     'legs': [...aLegs.sublist(0, 3), ...u5Legs.sublist(ice)],
   });
 }
+
+/// Legs [start] to [end] (exclusive) of the [index]th itinerary, as an
+/// itinerary of their own with the planner's JSON: half of a journey, as a
+/// search to or from a station partway along it returns.
+Itinerary tripPlanSlice(int index, int start, [int? end]) {
+  final raw = _raw(index);
+  final legs = (raw['legs'] as List).sublist(start, end);
+  return Itinerary.fromJson({
+    ...raw,
+    'startTime': (legs.first as Map)['startTime'],
+    'endTime': (legs.last as Map)['endTime'],
+    'legs': legs,
+  });
+}

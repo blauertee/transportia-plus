@@ -30,8 +30,8 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
   - Travel through (hands over each change as it is made)
   - Location settings (when location is blocked)
   - Itinerary list (tabs List and Mesh)
-    - Mesh: ride sheet (Backup from where it gets off, Ride details →
-      Connection info) and station sheet (Go via, Backup from here) — back
+    - Mesh: ride sheet (Ways to catch it, Backup from where it gets off,
+      Ride details → Connection info) and station sheet (Go via, Backup from here) — back
       closes the sheet
     - Itinerary detail
       - Itinerary map (a leg, or the whole trip)

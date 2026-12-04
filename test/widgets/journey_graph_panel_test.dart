@@ -491,4 +491,19 @@ void main() {
     await tester.pump(const Duration(days: 2));
     await tester.pumpAndSettle();
   });
+
+  testWidgets('Ways to catch keeps the ride and searches both ways', (
+    tester,
+  ) async {
+    await pumpPanel(tester);
+
+    await tester.tap(rideBar('ICE 1507'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ways to catch ICE 1507'));
+    await tester.pumpAndSettle();
+
+    expect(searches.single.catchRide?.upTo.displayName, 'ICE 1507');
+    expect(searches.single.lock, isNull);
+    expect(find.text('Ways to catch ICE 1507'), findsOneWidget);
+  });
 }

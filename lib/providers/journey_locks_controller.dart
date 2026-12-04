@@ -45,6 +45,11 @@ class JourneyLocksController extends ChangeNotifier {
   RideLock? _lock;
   RideLock? get lock => _lock;
 
+  /// A ride being caught (#87): ways to it and on from it. Exclusive with
+  /// [lock], which only searches on.
+  RideLock? _catching;
+  RideLock? get catching => _catching;
+
   bool get isLocked => !_locks.isEmpty;
 
   /// What the latest search found; null with nothing locked, when the
@@ -79,6 +84,7 @@ class JourneyLocksController extends ChangeNotifier {
   /// Locks the journey [on] up to [ride], replacing any ride locked before:
   /// locking another ride moves where the journey is fixed up to.
   void lockRide(Itinerary on, Leg ride) {
+    _catching = null;
     _lock = RideLock(on, ride);
     _locks = JourneyLocks(
       stationKeys: _locks.stationKeys,
@@ -87,8 +93,21 @@ class JourneyLocksController extends ChangeNotifier {
     unawaited(_search());
   }
 
+  /// Finds ways to [ride] of [on] and ways on from it, keeping the ride
+  /// itself: for a train the rider must catch.
+  void catchRide(Itinerary on, Leg ride) {
+    _lock = null;
+    _catching = RideLock(on, ride);
+    _locks = JourneyLocks(
+      stationKeys: _locks.stationKeys,
+      rideKeys: {_catching!.key},
+    );
+    unawaited(_search());
+  }
+
   void unlockRide() {
     _lock = null;
+    _catching = null;
     _locks = JourneyLocks(stationKeys: _locks.stationKeys);
     unawaited(_search());
   }
@@ -111,6 +130,7 @@ class JourneyLocksController extends ChangeNotifier {
   /// Drops every lock: back to the search from where the journey starts.
   void clear() {
     _lock = null;
+    _catching = null;
     _stations.clear();
     _locks = const JourneyLocks();
     unawaited(_search());
@@ -137,7 +157,12 @@ class JourneyLocksController extends ChangeNotifier {
     notifyListeners();
     try {
       final found = await search(
-        JourneyGraphSearch(query: query(), via: _via, lock: _lock),
+        JourneyGraphSearch(
+          query: query(),
+          via: _via,
+          lock: _lock,
+          catchRide: _catching,
+        ),
       );
       if (_disposed || generation != _generation) return;
       _searching = false;

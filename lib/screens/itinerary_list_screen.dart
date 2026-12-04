@@ -1001,6 +1001,8 @@ class _LockedJourneyHint extends StatelessWidget {
     final accent = AppColors.accentOf(context);
     // In the Mesh's words: a search on from a change is for a backup.
     final parts = [
+      if (controller.catching case final target?)
+        'Ways to catch ${target.upTo.displayName ?? 'this ride'}',
       if (controller.lock case final lock?) 'Backups from ${lock.upTo.to.name}',
       for (final station in controller.stations) 'via ${station.name}',
     ];
