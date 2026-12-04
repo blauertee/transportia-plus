@@ -86,6 +86,35 @@ void main() {
     expect(legs, hasLength(found.single.legs.length));
   });
 
+  group('catching ICE 91, which the U5 journey takes', () {
+    final u5 = tripPlanU5();
+    final ice91 = u5.legs.firstWhere((l) => l.displayName == 'ICE 91');
+
+    test('a way on leaving before the ride gets in is no way on', () {
+      // A's tram 4 leaves Leipzig before ICE 91 gets there.
+      final found = catchRide(
+        journey: u5,
+        ride: ice91,
+        waysTo: [byS5],
+        waysOn: [tram4, laterTram],
+      );
+
+      expect(found.map((f) => f.endTime), [laterTram.endTime]);
+    });
+
+    test('the default way to it comes first, not the earliest', () {
+      // The U5 leaves later but gets there with too little to spare.
+      final found = catchRide(
+        journey: u5,
+        ride: ice91,
+        waysTo: [byU5, byS5],
+        waysOn: [laterTram],
+      );
+
+      expect(found.map((f) => _rides(f).first), ['S5', 'U5']);
+    });
+  });
+
   test('the caption names the change before the ride and the last ride', () {
     expect(catchCaption(journey, ice597), 'S5 · 3 min change › ICE 597 › 4');
   });

@@ -146,7 +146,12 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
     _graph = JourneyGraph.build(shown);
     _savedIds = null;
     final kept = chosen == null ? -1 : _graph.itineraries.indexOf(chosen);
-    _selected = kept < 0 ? 0 : kept;
+    // The graph orders by departure; ways to catch a ride open on the
+    // default way, which [catchRide] puts first.
+    final opening = _controller.catching != null && shown.isNotEmpty
+        ? _graph.itineraries.indexOf(shown.first)
+        : 0;
+    _selected = kept >= 0 ? kept : (opening < 0 ? 0 : opening);
   }
 
   /// A ride's actions, in a sheet: a tap no longer starts a search by

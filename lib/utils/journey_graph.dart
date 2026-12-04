@@ -736,8 +736,10 @@ const Duration kCatchComfort = Duration(minutes: 5);
 /// ride is in every result, so the graph draws it once across them all.
 ///
 /// The default way to it is the latest one leaving at least [margin] plus
-/// [kCatchComfort] at the boarding stop, else the latest. Without any way
-/// to it, [journey]'s own; without any way on, [journey]'s own rest.
+/// [kCatchComfort] at the boarding stop, else the latest. It comes first,
+/// joined with the first way on, so the screen opens on it. Without any way
+/// to it, [journey]'s own. Ways on that leave before the ride gets in are
+/// no way on; without any, [journey]'s own rest.
 List<Itinerary> catchRide({
   required Itinerary journey,
   required Leg ride,
@@ -760,19 +762,21 @@ List<Itinerary> catchRide({
   );
   final main = comfortable.isEmpty ? prefixes.last : comfortable.last;
 
-  final onward = [...waysOn]..sort((a, b) => a.endTime.compareTo(b.endTime));
-  if (onward.isEmpty) {
-    final hasRest = at + 1 < journey.legs.length;
-    return [
-      for (final prefix in prefixes)
-        hasRest
-            ? _join(prefix, prefix.legs.length - 1, _tailOf(journey, at))
-            : prefix,
-    ];
-  }
-  final first = onward.first;
+  final arrives = ride.endTime;
+  final onward = [
+    for (final way in waysOn)
+      if (!way.startTime.isBefore(arrives)) way,
+  ]..sort((a, b) => a.endTime.compareTo(b.endTime));
+  final hasRest = at + 1 < journey.legs.length;
+  Itinerary onwardOf(Itinerary prefix) => onward.isNotEmpty
+      ? _join(prefix, prefix.legs.length - 1, onward.first)
+      : hasRest
+      ? _join(prefix, prefix.legs.length - 1, _tailOf(journey, at))
+      : prefix;
   return [
-    for (final prefix in prefixes) _join(prefix, prefix.legs.length - 1, first),
+    onwardOf(main),
+    for (final prefix in prefixes)
+      if (!identical(prefix, main)) onwardOf(prefix),
     for (final on in onward.skip(1)) _join(main, main.legs.length - 1, on),
   ];
 }
