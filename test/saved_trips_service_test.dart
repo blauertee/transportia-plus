@@ -31,16 +31,16 @@ class _Recorder implements SavedTripsListener {
   final List<String> heard = [];
 
   @override
-  void saved(SavedTrip trip) => heard.add('saved ${trip.label}');
+  void mainChanged(SavedTrip main) => heard.add('saved ${main.label}');
 
   @override
-  void renamed(SavedTrip trip) => heard.add('renamed ${trip.label}');
+  void renamed(SavedTrip main) => heard.add('renamed ${main.label}');
 
   @override
-  void removed(String id) => heard.add('removed');
+  void removed(String group) => heard.add('removed');
 
   @override
-  void pruned(List<String> ids) => heard.add('pruned ${ids.length}');
+  void pruned(List<String> groups) => heard.add('pruned ${groups.length}');
 }
 
 void main() {
@@ -317,13 +317,17 @@ void main() {
       expect(recorder.heard, ['saved null', 'renamed Airport run', 'removed']);
     });
 
-    test('a re-save carries the name the rider gave it', () async {
+    test('nothing about a re-save, which keeps the name', () async {
+      // The trip's Plan A is the same connection, so its event already shows
+      // it; the calendar keeps events as first written.
       final trip = _savedTrip(departure: future);
       await SavedTripsService.saveTrip(trip);
       await SavedTripsService.renameTrip(trip.id, 'Airport run');
       await SavedTripsService.saveTrip(trip);
 
-      expect(recorder.heard.last, 'saved Airport run');
+      expect(recorder.heard.last, 'renamed Airport run');
+      final stored = await SavedTripsService.getSavedTrips();
+      expect(stored.single.label, 'Airport run');
     });
 
     test('not about a removal of a trip that was not saved', () async {
@@ -358,6 +362,70 @@ void main() {
       );
 
       expect(recorder.heard, isEmpty);
+    });
+  });
+  group('trips with plans', () {
+    test('a plan joins a trip; the calendar hears nothing new', () async {
+      final a = _savedTrip(departure: future, label: 'Leipzig');
+      final b = _savedTrip(
+        tripId: 'trip-b',
+        departure: future.add(const Duration(hours: 1)),
+      );
+      await SavedTripsService.saveTrip(a);
+      recorder.heard.clear();
+      await SavedTripsService.saveTrip(b, into: a.group);
+
+      expect(recorder.heard, isEmpty);
+      final groups = SavedTripsService.groupsOf(
+        await SavedTripsService.getSavedTrips(),
+      );
+      expect(groups.single.plans.map((p) => p.letter), ['A', 'B']);
+      expect(groups.single.plans.last.label, 'Leipzig');
+    });
+
+    test('removing Plan A tells the calendar the new Plan A', () async {
+      final a = _savedTrip(departure: future, label: 'Leipzig');
+      final b = _savedTrip(
+        tripId: 'trip-b',
+        departure: future.add(const Duration(hours: 1)),
+      );
+      await SavedTripsService.saveTrip(a);
+      await SavedTripsService.saveTrip(b, into: a.group);
+      recorder.heard.clear();
+
+      await SavedTripsService.removeTrip(a.id);
+
+      expect(recorder.heard, ['saved Leipzig']);
+      final stored = await SavedTripsService.getSavedTrips();
+      expect(stored.single.id, b.id);
+      expect(stored.single.letter, isNull);
+    });
+
+    test('removing the trip removes every plan, one message', () async {
+      final a = _savedTrip(departure: future);
+      final b = _savedTrip(tripId: 'trip-b', departure: future);
+      await SavedTripsService.saveTrip(a);
+      await SavedTripsService.saveTrip(b, into: a.group);
+      recorder.heard.clear();
+
+      await SavedTripsService.removeGroup(a.group);
+
+      expect(recorder.heard, ['removed']);
+      expect(await SavedTripsService.getSavedTrips(), isEmpty);
+    });
+
+    test('a trip is pruned only once its last plan is long past', () async {
+      final now = DateTime(2030, 6, 1);
+      final a = _savedTrip(departure: now.subtract(const Duration(days: 40)));
+      final b = _savedTrip(
+        tripId: 'trip-b',
+        departure: now.subtract(const Duration(days: 2)),
+      );
+      await SavedTripsService.saveTrip(a);
+      await SavedTripsService.saveTrip(b, into: a.group);
+
+      expect(await SavedTripsService.pruneExpired(now: now), 0);
+      expect(await SavedTripsService.getSavedTrips(), hasLength(2));
     });
   });
 }
