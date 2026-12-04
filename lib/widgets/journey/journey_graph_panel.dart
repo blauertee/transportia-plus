@@ -349,8 +349,10 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
           child: Row(
             children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 176),
+              // Fixed, so Open keeps its width as the label changes
+              // between "Save", "Save as Plan D" and "Plan D ✓".
+              SizedBox(
+                width: 176,
                 child: SaveTripButton.labelled(
                   // One per journey, so a save in flight stays with it.
                   key: ValueKey(chosen),

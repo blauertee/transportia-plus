@@ -307,7 +307,7 @@ class _SaveLabel extends StatelessWidget {
         ),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (letter != null)
             PlanLetterTag(letter: letter, size: 20)
