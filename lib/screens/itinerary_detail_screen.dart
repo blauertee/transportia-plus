@@ -12,6 +12,7 @@ import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import '../models/time_selection.dart';
 import '../providers/theme_provider.dart';
+import '../providers/save_target.dart';
 import '../services/itinerary_refresh_service.dart';
 import '../services/plan_request.dart';
 import '../services/saved_trips_service.dart';
@@ -376,12 +377,17 @@ class ItineraryDetailScreen extends StatefulWidget {
   final String? fromName;
   final String? toName;
 
+  /// Where saves from here go, shared with the results this was opened
+  /// from; see [SaveTarget].
+  final SaveTarget? saveTarget;
+
   const ItineraryDetailScreen({
     super.key,
     required this.itinerary,
     this.savedTrip,
     this.fromName,
     this.toName,
+    this.saveTarget,
   });
 
   @override
@@ -560,8 +566,29 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         toSelection: to,
         initialView: ResultsView.graph,
         lockedUpTo: RideLock(_itinerary, ride),
+        saveTarget: _backupTarget(),
       ),
     );
+  }
+
+  /// Saves from a search for a backup go into this journey's trip; for a
+  /// journey not saved yet, the first save keeps it as Plan A.
+  SaveTarget _backupTarget() {
+    final saved = SavedTripsService.savedTripsListenable.value;
+    final id = widget.savedTrip?.id ?? SaveTarget.savedIdOf(_itinerary);
+    final stored = saved.where((t) => t.id == id).firstOrNull;
+    if (stored != null) return SaveTarget(stored.group);
+    try {
+      return SaveTarget.backupFor(
+        SavedTrip.fromItinerary(
+          itinerary: _itinerary,
+          fromName: widget.fromName,
+          toName: widget.toName,
+        ),
+      );
+    } on ArgumentError {
+      return SaveTarget();
+    }
   }
 
   /// The graph, fixed up to the ride that reaches the first change that
@@ -699,6 +726,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
             CustomAppBar(
               title: 'Itinerary Details',
               trailing: SaveTripButton(
+                saveTarget: widget.saveTarget,
                 itinerary: _itinerary,
                 fromName: widget.fromName ?? widget.savedTrip?.fromName,
                 toName: widget.toName ?? widget.savedTrip?.toName,

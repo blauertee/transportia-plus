@@ -14,6 +14,8 @@ import '../models/itinerary_response.dart';
 import '../models/my_location.dart';
 import '../models/routing_options.dart';
 import '../providers/journey_locks_controller.dart';
+import '../providers/save_target.dart';
+import '../services/saved_trips_service.dart';
 import '../providers/theme_provider.dart';
 import '../services/location_service.dart';
 import '../services/plan_request.dart';
@@ -70,6 +72,10 @@ class ItineraryListScreen extends StatefulWidget {
   /// when a change on an itinerary is to be replaced.
   final RideLock? lockedUpTo;
 
+  /// Where saves from these results go; see [SaveTarget]. Null for a fresh
+  /// search, which gets one of its own.
+  final SaveTarget? saveTarget;
+
   const ItineraryListScreen({
     super.key,
     required this.fromLat,
@@ -82,6 +88,7 @@ class ItineraryListScreen extends StatefulWidget {
     this.toSelection,
     this.initialView = ResultsView.list,
     this.lockedUpTo,
+    this.saveTarget,
   });
 
   /// Shows results for a journey the routing screen did not search for, with
@@ -201,6 +208,10 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   bool _appliedInitialPreviousOffset = false;
   late ResultsView _view = widget.initialView;
 
+  /// Where saves from these results go, shared with the detail screens they
+  /// open.
+  late final SaveTarget _saveTarget = widget.saveTarget ?? SaveTarget();
+
   /// What is locked, shared by the list and the graph.
   late final JourneyLocksController _locks = JourneyLocksController(
     query: _query,
@@ -221,6 +232,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   void initState() {
     super.initState();
     _scrollController = ScrollController();
+    SavedTripsService.savedTripsListenable.addListener(_adoptSaveTarget);
     _loadInitial();
   }
 
@@ -228,8 +240,16 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   void dispose() {
     _scrollController.dispose();
     _locks.dispose();
+    SavedTripsService.savedTripsListenable.removeListener(_adoptSaveTarget);
+    if (widget.saveTarget == null) _saveTarget.dispose();
     super.dispose();
   }
+
+  /// Results that show a plan of exactly one saved trip save into it.
+  void _adoptSaveTarget() => _saveTarget.adoptFromResults(
+    _shown,
+    SavedTripsService.savedTripsListenable.value,
+  );
 
   void _locksChanged() => setState(() {});
 
@@ -466,6 +486,11 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   @override
   Widget build(BuildContext context) {
     context.watch<ThemeProvider>();
+    // After the frame: adopting tells the save buttons, which mustn't be
+    // rebuilt in the middle of this build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _adoptSaveTarget();
+    });
     return Container(
       color: AppColors.white,
       child: SafeArea(
@@ -532,6 +557,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
         itinerary: itinerary,
         fromName: widget.fromSelection?.name,
         toName: widget.toSelection?.name,
+        saveTarget: _saveTarget,
       ),
     );
   }
@@ -598,6 +624,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
         itinerary: itinerary,
         fromName: widget.fromSelection?.name,
         toName: widget.toSelection?.name,
+        saveTarget: _saveTarget,
       ),
     );
     // Only the routes Show added: in a list of nothing else, the warning at
@@ -629,11 +656,15 @@ class ItineraryCard extends StatefulWidget {
   final String? fromName;
   final String? toName;
 
+  /// Where its save goes; see [SaveTarget].
+  final SaveTarget? saveTarget;
+
   const ItineraryCard({
     super.key,
     required this.itinerary,
     this.fromName,
     this.toName,
+    this.saveTarget,
   });
 
   @override
@@ -741,6 +772,7 @@ class _ItineraryCardState extends State<ItineraryCard>
                     itinerary: itinerary,
                     fromName: widget.fromName,
                     toName: widget.toName,
+                    saveTarget: widget.saveTarget,
                     size: 18,
                     padding: const EdgeInsets.only(left: 10),
                   ),
