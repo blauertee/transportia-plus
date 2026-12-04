@@ -672,9 +672,9 @@ void main() {
   });
 
   group('a change the journey cannot make', () {
-    testWidgets('the row says so, in words as well as in red', (tester) async {
-      // Colour alone reaches nobody using a screen reader, and a rider
-      // scrolling past needs the sentence to know what the red means.
+    testWidgets('the row says so in its notice alone', (tester) async {
+      // The red notice is what a rider scrolling past finds; painting the
+      // node and the walk red as well made the whole stretch shout.
       await _pump(
         tester,
         TransferLegCard(
@@ -686,9 +686,9 @@ void main() {
 
       expect(find.text(kMissedChangeMessage), findsOneWidget);
       final node = tester.widget<SpineNode>(find.byType(SpineNode));
-      // The problem notice's shape, so node and notice read as one.
-      expect(node.icon, LucideIcons.octagonAlert);
-      expect(node.color, kMissedChangeColor);
+      expect(node.icon, LucideIcons.arrowLeftRight);
+      expect(node.color, kStreetLegColor);
+      expect(node.semanticLabel, 'Change you will not make');
     });
 
     testWidgets('a change that works says nothing at all', (tester) async {

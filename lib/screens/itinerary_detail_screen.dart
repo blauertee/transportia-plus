@@ -1899,23 +1899,23 @@ class TransferLegCard extends StatelessWidget {
     );
 
     final missed = changeover?.isMissed ?? false;
-    // A break has to be findable while scrolling, before a word is read.
-    final changeColor = missed ? kMissedChangeColor : kStreetLegColor;
-    // A change you have already made is behind you like any other stretch —
-    // but a change you cannot make keeps its full red wherever you are, since
-    // it is a warning rather than a piece of the route.
+    // A change you cannot make is told by its notice alone. Painting the
+    // node and the walk red as well made the whole stretch shout, and the red
+    // notice is already found while scrolling. It still never fades as
+    // passed: it is a warning rather than a piece of the route.
     final arrived = !missed && progress.hasPassed(point.departure?.shown);
 
     return SpineRow(
       node: SpineNode(
-        // The problem notice's own shape, so node and notice read as one.
-        icon: missed ? LucideIcons.octagonAlert : LucideIcons.arrowLeftRight,
+        icon: LucideIcons.arrowLeftRight,
         color: arrived
-            ? changeColor.withValues(alpha: changeColor.a * kTravelledOpacity)
-            : changeColor,
+            ? kStreetLegColor.withValues(
+                alpha: kStreetLegColor.a * kTravelledOpacity,
+              )
+            : kStreetLegColor,
         semanticLabel: missed ? 'Change you will not make' : 'Change',
       ),
-      railColor: changeColor,
+      railColor: kStreetLegColor,
       railDashed: true,
       railTravelled: missed
           ? 0
