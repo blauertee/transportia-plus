@@ -503,7 +503,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('Ways to catch keeps the ride and searches both ways', (
+  testWidgets('Ways to catch keeps the ride and searches for ways to it', (
     tester,
   ) async {
     await pumpPanel(tester);

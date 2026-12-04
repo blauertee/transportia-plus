@@ -731,20 +731,18 @@ const Duration kCatchComfort = Duration(minutes: 5);
 
 /// What "Ways to catch" shows for [ride], a ride of [journey]: every way to
 /// it in [waysTo] (searches arriving at its boarding stop), each joined with
-/// the ride and the first way on, then the default way to it joined with
-/// each other way on in [waysOn] (searches from where it gets off). The
-/// ride is in every result, so the graph draws it once across them all.
+/// the ride and the rest of [journey] after it. Only the way to the ride
+/// varies: ways on from it are what a backup from where it gets off is
+/// for. The ride is in every result, so the graph draws it once across
+/// them all.
 ///
 /// The default way to it is the latest one leaving at least [margin] plus
 /// [kCatchComfort] at the boarding stop, else the latest. It comes first,
-/// joined with the first way on, so the screen opens on it. Without any way
-/// to it, [journey]'s own. Ways on that leave before the ride gets in are
-/// no way on; without any, [journey]'s own rest.
+/// so the screen opens on it. Without any way to it, [journey]'s own.
 List<Itinerary> catchRide({
   required Itinerary journey,
   required Leg ride,
   required List<Itinerary> waysTo,
-  required List<Itinerary> waysOn,
   Duration margin = Duration.zero,
 }) {
   final at = _endOf(journey, ride);
@@ -762,22 +760,14 @@ List<Itinerary> catchRide({
   );
   final main = comfortable.isEmpty ? prefixes.last : comfortable.last;
 
-  final arrives = ride.endTime;
-  final onward = [
-    for (final way in waysOn)
-      if (!way.startTime.isBefore(arrives)) way,
-  ]..sort((a, b) => a.endTime.compareTo(b.endTime));
   final hasRest = at + 1 < journey.legs.length;
-  Itinerary onwardOf(Itinerary prefix) => onward.isNotEmpty
-      ? _join(prefix, prefix.legs.length - 1, onward.first)
-      : hasRest
+  Itinerary withRest(Itinerary prefix) => hasRest
       ? _join(prefix, prefix.legs.length - 1, _tailOf(journey, at))
       : prefix;
   return [
-    onwardOf(main),
+    withRest(main),
     for (final prefix in prefixes)
-      if (!identical(prefix, main)) onwardOf(prefix),
-    for (final on in onward.skip(1)) _join(main, main.legs.length - 1, on),
+      if (!identical(prefix, main)) withRest(prefix),
   ];
 }
 

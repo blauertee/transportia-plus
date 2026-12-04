@@ -179,7 +179,9 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
           SheetOption(
             icon: LucideIcons.lock,
             title: 'Ways to catch $name',
-            subtitle: 'Keeps this ride, finds ways to it and on from it',
+            subtitle:
+                'Keeps this ride and what comes after, finds other '
+                'ways to it',
             onTap: () {
               close();
               _controller.catchRide(itinerary, leg);

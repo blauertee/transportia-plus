@@ -45,8 +45,8 @@ class JourneyLocksController extends ChangeNotifier {
   RideLock? _lock;
   RideLock? get lock => _lock;
 
-  /// A ride being caught (#87): ways to it and on from it. Exclusive with
-  /// [lock], which only searches on.
+  /// A ride being caught (#87): other ways to it. Exclusive with [lock],
+  /// which searches on from it instead.
   RideLock? _catching;
   RideLock? get catching => _catching;
 
@@ -93,8 +93,8 @@ class JourneyLocksController extends ChangeNotifier {
     unawaited(_search());
   }
 
-  /// Finds ways to [ride] of [on] and ways on from it, keeping the ride
-  /// itself: for a train the rider must catch.
+  /// Finds other ways to [ride] of [on], keeping the ride and the journey
+  /// after it: for a train the rider must catch.
   void catchRide(Itinerary on, Leg ride) {
     _lock = null;
     _catching = RideLock(on, ride);
