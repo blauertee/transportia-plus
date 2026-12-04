@@ -8,8 +8,8 @@ import '../navigation/routes.dart';
 import '../services/calendar_service.dart';
 import '../utils/itinerary_calendar_event.dart';
 import '../utils/itinerary_text.dart';
+import '../utils/time_utils.dart';
 import '../utils/trip_link.dart';
-import 'bottom_overlay_card.dart';
 import 'sheet_option.dart';
 import 'validation_toast.dart';
 
@@ -94,6 +94,16 @@ class ShareTripSheet extends StatelessWidget {
     return TripLink(itineraryId: id, host: Environment.transitousHost);
   }
 
+  /// Which trip is shared, as a ride's sheet says which ride: when and
+  /// where it leaves, when and where it gets in.
+  String get _summary {
+    final leaves = formatTime(itinerary.startTime);
+    final arrives = formatTime(itinerary.endTime);
+    final from = fromName == null ? '' : ' $fromName';
+    final to = toName == null ? '' : ' $toName';
+    return '$leaves$from – $arrives$to';
+  }
+
   String get _subject {
     final text = itineraryAsText(itinerary, fromName: fromName, toName: toName);
     return text.substring(0, text.indexOf('\n'));
@@ -120,45 +130,43 @@ class ShareTripSheet extends StatelessWidget {
     final link = _link;
     final addToCalendar = this.addToCalendar;
     const unavailable = 'Not available for this trip';
-    return BottomOverlayCard(
+    return ActionSheetCard(
       title: ShareTripSheet.title,
+      subtitle: _summary,
       onDismiss: onDismiss,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SheetOption(
-            icon: LucideIcons.smartphone,
-            title: 'App link',
-            subtitle: link == null
-                ? unavailable
-                : 'Opens in Transportia+ or another MOTIS app',
-            onTap: link == null ? null : () => _send(link.shareLink.toString()),
+      options: [
+        SheetOption(
+          icon: LucideIcons.smartphone,
+          title: 'App link',
+          subtitle: link == null
+              ? unavailable
+              : 'Opens in Transportia+ or another MOTIS app',
+          onTap: link == null ? null : () => _send(link.shareLink.toString()),
+        ),
+        SheetOption(
+          icon: LucideIcons.globe,
+          title: 'Web link',
+          subtitle: link == null
+              ? unavailable
+              : 'Opens in a browser, on ${link.host}',
+          onTap: link == null ? null : () => _send(link.webLink.toString()),
+        ),
+        SheetOption(
+          icon: LucideIcons.listOrdered,
+          title: 'Text',
+          subtitle: 'The trip written out, step by step',
+          onTap: () => _send(
+            itineraryAsText(itinerary, fromName: fromName, toName: toName),
           ),
+        ),
+        if (addToCalendar != null)
           SheetOption(
-            icon: LucideIcons.globe,
-            title: 'Web link',
-            subtitle: link == null
-                ? unavailable
-                : 'Opens in a browser, on ${link.host}',
-            onTap: link == null ? null : () => _send(link.webLink.toString()),
+            icon: LucideIcons.calendarPlus,
+            title: 'Add to calendar',
+            subtitle: 'A filled-in event in your calendar app',
+            onTap: () => _addToCalendar(addToCalendar),
           ),
-          SheetOption(
-            icon: LucideIcons.listOrdered,
-            title: 'Text',
-            subtitle: 'The trip written out, step by step',
-            onTap: () => _send(
-              itineraryAsText(itinerary, fromName: fromName, toName: toName),
-            ),
-          ),
-          if (addToCalendar != null)
-            SheetOption(
-              icon: LucideIcons.calendarPlus,
-              title: 'Add to calendar',
-              subtitle: 'A filled-in event in your calendar app',
-              onTap: () => _addToCalendar(addToCalendar),
-            ),
-        ],
-      ),
+      ],
     );
   }
 }

@@ -165,13 +165,16 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
     final leg = ride.leg;
     final name = leg.displayName ?? leg.routeShortName ?? 'Ride';
     final alighting = shortStationName(leg.to.name);
+    final towards = 'to ${leg.headsign ?? alighting}';
     unawaited(
       showActionSheet(
         context,
-        title:
-            '$name · ${formatTime(leg.startTime)} '
-            '${shortStationName(leg.from.name)} – '
-            '${formatTime(leg.endTime)} $alighting',
+        leading: SheetLineBadge(leg),
+        title: towards,
+        subtitle:
+            '${formatTime(leg.startTime)} ${shortStationName(leg.from.name)}'
+            ' – ${formatTime(leg.endTime)} $alighting',
+        label: '$name $towards',
         options: (close) => [
           SheetOption(
             icon: LucideIcons.lock,
@@ -229,6 +232,10 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
       showActionSheet(
         context,
         title: station.name,
+        subtitle: arriving == null
+            ? null
+            : '${arriving.displayName ?? 'The ride'} gets in at '
+                  '${formatTime(arriving.endTime)}',
         options: (close) => [
           SheetOption(
             icon: LucideIcons.mapPin,

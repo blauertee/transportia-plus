@@ -18,6 +18,7 @@ import 'package:transportia/utils/duration_formatter.dart';
 import 'package:transportia/utils/journey_graph.dart';
 import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/widgets/journey/journey_graph_panel.dart';
+import 'package:transportia/widgets/sheet_option.dart';
 import 'package:transportia/widgets/journey/journey_graph_view.dart';
 
 import '../support/app_shell.dart';
@@ -467,6 +468,16 @@ void main() {
 
     await tester.tap(rideBar('ICE 1507'));
     await tester.pumpAndSettle();
+    // Headed by the ride's badge and where it goes, as on a departure board.
+    final sheet = find.byType(ActionSheetCard);
+    expect(
+      find.descendant(of: sheet, matching: find.text('ICE 1507')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.textContaining(RegExp('^to '))),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Ride details'));
     await tester.pumpAndSettle();
 
