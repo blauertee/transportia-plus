@@ -1,0 +1,183 @@
+import '../models/itinerary.dart';
+import '../models/saved_trip.dart';
+import 'changeover.dart';
+import 'itinerary_leg_utils.dart';
+import 'station_names.dart';
+import 'time_utils.dart';
+import 'trip_plan_relations.dart';
+
+/// Where a plan breaks: the first change likely missed, or the first ride
+/// cancelled, whichever comes first. Worked out from live data alone.
+class PlanBreak {
+  const PlanBreak._({required this.along, this.change, this.cancelled});
+
+  /// How far along the plan the rider still gets, as [JoiningPoint.along]
+  /// counts: to the change's station on the ride arriving there, or to the
+  /// cancelled ride's boarding station.
+  final int along;
+
+  /// The change likely missed, when that is the break.
+  final Changeover? change;
+
+  /// The cancelled ride, when that is the break.
+  final Leg? cancelled;
+
+  /// [itinerary]'s break, or null while it still works.
+  static PlanBreak? of(Itinerary itinerary) {
+    final legs = itinerary.legs;
+    final missed = changeoversOf(
+      buildDisplayLegs(legs),
+    ).where((c) => c.isMissed).firstOrNull;
+    final missedAlong = switch (missed?.arriving) {
+      final ride? when legs.contains(ride) => legs.indexOf(ride) * 2 + 1,
+      _ => null,
+    };
+    final cancelledAt = legs.indexWhere((leg) => leg.isRide && leg.cancelled);
+    final cancelledAlong = cancelledAt < 0 ? null : cancelledAt * 2;
+    if (missedAlong == null && cancelledAlong == null) return null;
+    if (cancelledAlong != null &&
+        (missedAlong == null || cancelledAlong < missedAlong)) {
+      return PlanBreak._(along: cancelledAlong, cancelled: legs[cancelledAt]);
+    }
+    return PlanBreak._(along: missedAlong!, change: missed);
+  }
+}
+
+/// A plan that still works for a rider on a broken one, and every place
+/// they can still board it, latest first: the rider knows where they are,
+/// so every place is named and none is guessed.
+class WorkingPlan {
+  const WorkingPlan(this.plan, this.places);
+
+  final SavedTrip plan;
+  final List<JoiningPoint> places;
+}
+
+/// The plans among [others] a rider on [base] can still switch to, by when
+/// their latest boarding leaves. [others] leaves out [base]'s own plan.
+///
+/// A plan counts when it does not break itself and one of its joining
+/// points with [base] is still reachable: at or before the break (past it
+/// the rider never gets there on [base]), and its ride leaving after the
+/// rider gets there and after [now], by live times.
+List<WorkingPlan> plansThatStillWork(
+  Itinerary base,
+  Iterable<SavedTrip> others, {
+  required DateTime now,
+}) {
+  final limit = PlanBreak.of(base)?.along;
+  final working = <WorkingPlan>[];
+  for (final other in others) {
+    if (PlanBreak.of(other.itinerary) != null) continue;
+    final places = [
+      for (final point in relatePlans(base, other.itinerary).joiningPoints)
+        if ((limit == null || point.along <= limit) &&
+            _reachable(base, point, now))
+          point,
+    ];
+    if (places.isEmpty) continue;
+    working.add(WorkingPlan(other, places.reversed.toList()));
+  }
+  working.sort(
+    (a, b) =>
+        a.places.first.ride.startTime.compareTo(b.places.first.ride.startTime),
+  );
+  return working;
+}
+
+/// Whether [point]'s ride still leaves after the rider on [base] gets
+/// there, and after [now].
+bool _reachable(Itinerary base, JoiningPoint point, DateTime now) {
+  final leaves = point.ride.from.departure ?? point.ride.startTime;
+  if (!leaves.isAfter(now)) return false;
+  if (!point.onArrival) return true;
+  final ride = base.legs[point.legIndex];
+  final there = ride.to.arrival ?? ride.endTime;
+  return !leaves.isBefore(there);
+}
+
+/// Until this long before a trip's first departure, getting another way
+/// means searching the trip again; from then on, from where the rider is.
+const Duration kRecoverFromHereBefore = Duration(minutes: 45);
+
+/// Whether the way out of a broken plan starts from where the rider is
+/// (they are on their way, or about to be) rather than from the trip's
+/// start at its time: a cancellation known the evening before is a new
+/// search for the morning, not one from wherever the rider is tonight.
+bool recoversFromHere(DateTime firstDeparture, DateTime now) =>
+    !now.isBefore(firstDeparture.subtract(kRecoverFromHereBefore));
+
+String _rideName(Leg leg) =>
+    leg.displayName ?? leg.routeShortName ?? 'the ride';
+
+/// How late [ride] gets in, in whole minutes; 0 when on time or early.
+int _minutesLate(Leg ride) {
+  final scheduled = ride.scheduledEndTime ?? ride.to.scheduledArrival;
+  if (scheduled == null) return 0;
+  final late = (ride.to.arrival ?? ride.endTime).difference(scheduled);
+  return late.isNegative ? 0 : late.inMinutes;
+}
+
+String _sentence(String text) =>
+    text.isEmpty ? text : '${text[0].toUpperCase()}${text.substring(1)}';
+
+/// What broke, in one sentence: "S5 is 6 min late: you'll likely miss
+/// ICE 597 at Berlin Hbf." or "ICE 373 is cancelled."
+String breakMessage(PlanBreak broken) {
+  if (broken.cancelled case final ride?) {
+    return '${_rideName(ride)} is cancelled.';
+  }
+  final change = broken.change!;
+  final onward = change.departing;
+  final station = shortStationName(change.placeName);
+  final miss = onward == null
+      ? 'you’ll likely miss the change at $station.'
+      : 'you’ll likely miss ${_rideName(onward)} at $station.';
+  final arriving = change.arriving;
+  final late = arriving == null ? 0 : _minutesLate(arriving);
+  if (late == 0) return _sentence(miss);
+  return '${_rideName(arriving!)} is $late min late: $miss';
+}
+
+/// A change at risk, in one sentence: "S5 is 1 min late: 2 min left to
+/// change at Berlin Hbf, Track 16 to Track 4."
+String atRiskMessage(Changeover change) {
+  final gap = change.gap ?? Duration.zero;
+  final left = gap.isNegative ? 0 : gap.inMinutes;
+  final station = shortStationName(change.placeName);
+  final from = change.arriving?.to.track;
+  final to = change.departing?.from.track;
+  final tracks = from != null && to != null ? ', Track $from to Track $to' : '';
+  final text = '$left min left to change at $station$tracks.';
+  final arriving = change.arriving;
+  final late = arriving == null ? 0 : _minutesLate(arriving);
+  if (late == 0) return _sentence(text);
+  return '${_rideName(arriving!)} is $late min late: $text';
+}
+
+/// Where and when a plan can be boarded: "Berlin Hbf 09:55 · Track 3".
+String boardingText(JoiningPoint place) {
+  final ride = place.ride;
+  final track = ride.from.track;
+  final time = formatTime(ride.from.departure ?? ride.startTime);
+  return '${place.stationName} $time${track == null ? '' : ' · Track $track'}';
+}
+
+/// The plan of [others] that parts from [base] at the change [base]'s leg
+/// [arrivingLegIndex] arrives at, for when that change is missed, with
+/// where it is boarded there; null when none does.
+WorkingPlan? planIfMissed(
+  Itinerary base,
+  Iterable<SavedTrip> others,
+  int arrivingLegIndex,
+) {
+  for (final other in others) {
+    final relation = relatePlans(base, other.itinerary);
+    if (relation.role != PlanRole.missedChange) continue;
+    final point = relation.branchPoint;
+    if (point == null || point.legIndex != arrivingLegIndex) continue;
+    if (!point.onArrival) continue;
+    return WorkingPlan(other, [point]);
+  }
+  return null;
+}

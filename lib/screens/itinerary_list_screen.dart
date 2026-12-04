@@ -102,6 +102,7 @@ class ItineraryListScreen extends StatefulWidget {
     required TransitousLocationSuggestion from,
     required TransitousLocationSuggestion to,
     required TimeSelection time,
+    SaveTarget? saveTarget,
   }) async {
     // Resolved once and handed to both, so the fields and the results
     // describe the same search.
@@ -136,6 +137,7 @@ class ItineraryListScreen extends StatefulWidget {
           options: options,
           fromSelection: from.isMyLocation ? null : from,
           toSelection: to,
+          saveTarget: saveTarget,
         ),
       ),
     );

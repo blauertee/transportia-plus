@@ -103,4 +103,34 @@ void main() {
     expect(find.text('Same as Plan A until Berlin Hbf'), findsOneWidget);
     expect(find.text('Plan A goes on from here'), findsOneWidget);
   });
+
+  testWidgets('a broken plan says so, and lists what still works', (
+    tester,
+  ) async {
+    final plans = await _saveTrip();
+    final a = plans.firstWhere((p) => p.letter == 'A');
+    final late = tripPlanALate(6);
+    tester.view.physicalSize = const Size(400, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ThemeProvider>(
+        create: (_) => ThemeProvider(),
+        child: CupertinoApp(
+          home: ItineraryDetailScreen(itinerary: late, savedTrip: a),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(
+      find.textContaining(
+        'S5 is 6 min late: you’ll likely miss ICE 597 at Berlin Hbf.',
+      ),
+      findsOneWidget,
+    );
+    // The generic banner doesn't say it a second time.
+    expect(find.textContaining('likely miss the change at'), findsNothing);
+  });
 }

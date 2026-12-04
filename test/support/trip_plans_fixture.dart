@@ -55,3 +55,35 @@ Itinerary tripPlanSlice(int index, int start, [int? end]) {
     'legs': legs,
   });
 }
+
+/// Plan A with its S5 [minutes] late and both trains reporting live, as on
+/// the day: late enough, and the change at Berlin Hbf is gone.
+Itinerary tripPlanALate(int minutes) {
+  final raw = _raw(0);
+  final legs = raw['legs'] as List;
+  String later(String at) => DateTime.parse(
+    at,
+  ).add(Duration(minutes: minutes)).toUtc().toIso8601String();
+  final s5 = legs[1] as Map<String, dynamic>;
+  final walk = legs[2] as Map<String, dynamic>;
+  final ice = legs[3] as Map<String, dynamic>;
+  s5['realTime'] = true;
+  ice['realTime'] = true;
+  s5['endTime'] = later(s5['endTime'] as String);
+  final to = s5['to'] as Map<String, dynamic>;
+  to['arrival'] = later(to['arrival'] as String);
+  walk['startTime'] = later(walk['startTime'] as String);
+  final from = walk['from'] as Map<String, dynamic>;
+  if (from['arrival'] case final String arrival)
+    from['arrival'] = later(arrival);
+  return Itinerary.fromJson(raw);
+}
+
+/// Plan B with its ICE 373 cancelled.
+Itinerary tripPlanBCancelled() {
+  final raw = _raw(2);
+  final ice = (raw['legs'] as List)[3] as Map<String, dynamic>;
+  ice['cancelled'] = true;
+  ice['realTime'] = true;
+  return Itinerary.fromJson(raw);
+}

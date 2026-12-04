@@ -8,6 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../models/my_location.dart';
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import '../models/time_selection.dart';
@@ -17,7 +18,9 @@ import '../services/itinerary_refresh_service.dart';
 import '../services/plan_request.dart';
 import '../services/saved_trips_service.dart';
 import '../models/trip_group.dart';
+import '../widgets/journey/trip_day_notice.dart';
 import '../widgets/journey/plan_branch.dart';
+import '../utils/still_works.dart';
 import '../utils/trip_plan_summary.dart';
 import '../utils/trip_plan_relations.dart';
 import '../utils/haptics.dart';
@@ -734,6 +737,92 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     return group.hasPlans ? (plan: plan, group: group) : null;
   }
 
+  /// On the day, for a plan of a trip: what still works when it breaks, or
+  /// which plan takes over at a change at risk. Null when neither.
+  Widget? _dayNotice(
+    ({SavedTrip plan, TripGroup group}) trip,
+    List<Changeover> changeovers,
+  ) {
+    final others = [
+      for (final plan in trip.group.plans)
+        if (plan.id != trip.plan.id) plan,
+    ];
+    final now = DateTime.now();
+    if (PlanBreak.of(_itinerary) case final broken?) {
+      return TripDayNotice.broken(
+        message: breakMessage(broken),
+        working: plansThatStillWork(_itinerary, others, now: now),
+        onOpenPlan: _openPlan,
+        recovery: _recovery(trip.group, now),
+      );
+    }
+    final risky = changeovers.where((c) => c.isAtRisk).firstOrNull;
+    final arriving = risky?.arriving;
+    if (risky == null || arriving == null) return null;
+    final ifMissed = planIfMissed(
+      _itinerary,
+      others,
+      _itinerary.legs.indexOf(arriving),
+    );
+    // The row itself says how long is left; the notice is for the plan
+    // that takes over.
+    if (ifMissed == null) return null;
+    return TripDayNotice.atRisk(
+      message: atRiskMessage(risky),
+      ifMissed: ifMissed,
+      onOpenPlan: _openPlan,
+    );
+  }
+
+  /// The way out when a plan breaks: before the trip is near, the trip
+  /// searched again at its time; once near or under way, from where the
+  /// rider is. Saves from either go into the trip.
+  ({String label, VoidCallback onTap}) _recovery(
+    TripGroup group,
+    DateTime now,
+  ) {
+    final main = group.main;
+    final to = TransitousLocationSuggestion(
+      id: 'saved-to-${main.id}',
+      name: main.toName,
+      lat: main.toLat,
+      lon: main.toLon,
+      type: 'PLACE',
+    );
+    void open(TransitousLocationSuggestion from, TimeSelection time) =>
+        unawaited(
+          ItineraryListScreen.openOverRoutingScreen(
+            Navigator.of(context),
+            from: from,
+            to: to,
+            time: time,
+            saveTarget: SaveTarget(group.id),
+          ),
+        );
+    if (recoversFromHere(main.departureTime, now)) {
+      return (
+        label: 'Other ways from where I am',
+        onTap: () => open(
+          myLocationSuggestion,
+          TimeSelection(dateTime: now, isArriveBy: false),
+        ),
+      );
+    }
+    return (
+      label: 'Search this trip again',
+      onTap: () => open(
+        TransitousLocationSuggestion(
+          id: 'saved-from-${main.id}',
+          name: main.fromName,
+          lat: main.fromLat,
+          lon: main.fromLon,
+          type: 'PLACE',
+        ),
+        main.timeSelection,
+      ),
+    );
+  }
+
   /// Opens [plan] in this screen's place: switching plans is a sideways
   /// move, not a step deeper.
   void _openPlan(SavedTrip plan) {
@@ -813,6 +902,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     final role = trip == null || trip.plan.isMainPlan
         ? null
         : summarizePlan(trip.group.main, trip.plan).relation;
+    final dayNotice = trip == null ? null : _dayNotice(trip, changeovers);
 
     return Container(
       color: AppColors.white,
@@ -839,9 +929,12 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
               PlanRoleLine(letter: trip.plan.letter ?? '', role: role.wording),
             JourneyOverviewWidget(
               itinerary: _itinerary,
-              changeovers: changeovers,
+              // A trip's own notice says what still works, and how else to
+              // get there; the generic banner would say it twice.
+              changeovers: dayNotice == null ? changeovers : const [],
               onFindAlternatives: () => _findAlternativesFor(changeovers),
             ),
+            ?dayNotice,
             if (savedTripNotice != null) savedTripNotice,
             Expanded(
               child: _buildDetailList(
