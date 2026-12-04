@@ -80,10 +80,13 @@ class Changeover {
       (arriving?.realTime ?? false) || (departing?.realTime ?? false);
 
   /// The walk itself: its distance at [kChangeWalkMetresPerMinute], never
-  /// more than [needs]. Without a distance, [needs] is all there is.
+  /// more than [needs]. Without a distance, [needs] is all there is; a
+  /// distance of 0 is a walk the planner did not route (it comes with
+  /// minutes of transfer time), not the same platform. See
+  /// docs/change-states.md.
   Duration get walk {
     final metres = transfer.distance;
-    if (metres == null) return needs;
+    if (metres == null || metres <= 0) return needs;
     final walked = Duration(
       seconds: (metres / kChangeWalkMetresPerMinute * 60).round(),
     );
