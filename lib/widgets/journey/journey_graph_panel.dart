@@ -9,6 +9,7 @@ import '../../theme/app_colors.dart';
 import '../../utils/duration_formatter.dart';
 import '../../utils/haptics.dart';
 import '../../utils/journey_graph.dart';
+import '../../utils/station_names.dart';
 import '../buttons/primary_button.dart';
 import '../empty_state.dart';
 import 'journey_graph_view.dart';

@@ -16,6 +16,7 @@ import '../../utils/journey_colors.dart';
 import '../../utils/hyphenation.dart';
 import '../../utils/journey_graph.dart';
 import '../../utils/leg_helper.dart';
+import '../../utils/station_names.dart';
 import '../../utils/time_utils.dart';
 
 /// Room left of the first column for the hour labels.
@@ -1548,18 +1549,6 @@ class _LockGlyph extends CustomPainter {
   @override
   bool shouldRepaint(_LockGlyph old) =>
       old.color != color || old.stroke != stroke;
-}
-
-/// A station name short enough for one column: "S Südkreuz Bhf (Berlin)"
-/// becomes "Südkreuz".
-String shortStationName(String name) {
-  var short = name
-      .replaceFirst(RegExp(r'^(S\+U|S|U)\s+'), '')
-      .replaceAll(RegExp(r'\s*\([^)]*\)'), '')
-      .replaceAll(RegExp(r'\s+(Bhf|Bahnhof)$'), '')
-      .replaceAll('Hauptbahnhof', 'Hbf');
-  if (short.contains(', ')) short = short.split(', ').last;
-  return short.trim();
 }
 
 /// [shortStationName], cut to [_kMaxStationChars] with an ellipsis.
