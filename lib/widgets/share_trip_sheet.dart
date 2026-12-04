@@ -6,13 +6,11 @@ import '../environment.dart';
 import '../models/itinerary.dart';
 import '../navigation/routes.dart';
 import '../services/calendar_service.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_text.dart';
 import '../utils/itinerary_calendar_event.dart';
 import '../utils/itinerary_text.dart';
 import '../utils/trip_link.dart';
 import 'bottom_overlay_card.dart';
-import 'pressable_highlight.dart';
+import 'sheet_option.dart';
 import 'validation_toast.dart';
 
 /// Hands [text] to the system share sheet. A parameter so tests can see what
@@ -128,7 +126,7 @@ class ShareTripSheet extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _ShareOption(
+          SheetOption(
             icon: LucideIcons.smartphone,
             title: 'App link',
             subtitle: link == null
@@ -136,7 +134,7 @@ class ShareTripSheet extends StatelessWidget {
                 : 'Opens in Transportia+ or another MOTIS app',
             onTap: link == null ? null : () => _send(link.shareLink.toString()),
           ),
-          _ShareOption(
+          SheetOption(
             icon: LucideIcons.globe,
             title: 'Web link',
             subtitle: link == null
@@ -144,7 +142,7 @@ class ShareTripSheet extends StatelessWidget {
                 : 'Opens in a browser, on ${link.host}',
             onTap: link == null ? null : () => _send(link.webLink.toString()),
           ),
-          _ShareOption(
+          SheetOption(
             icon: LucideIcons.listOrdered,
             title: 'Text',
             subtitle: 'The trip written out, step by step',
@@ -153,78 +151,13 @@ class ShareTripSheet extends StatelessWidget {
             ),
           ),
           if (addToCalendar != null)
-            _ShareOption(
+            SheetOption(
               icon: LucideIcons.calendarPlus,
               title: 'Add to calendar',
               subtitle: 'A filled-in event in your calendar app',
               onTap: () => _addToCalendar(addToCalendar),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _ShareOption extends StatelessWidget {
-  const _ShareOption({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  /// Null when this way of sharing does not work for the trip.
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = AppColors.accentOf(context);
-    final row = Opacity(
-      opacity: onTap == null ? 0.4 : 1,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: AppColors.accentWash(accent),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 20, color: accent),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: AppText.bodyStrong),
-                  const SizedBox(height: 2),
-                  Text(subtitle, style: AppText.bodyMuted),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    return Semantics(
-      button: true,
-      enabled: onTap != null,
-      // Inside the highlight even when it cannot be tapped, so every row
-      // takes the same padding and they line up.
-      child: IgnorePointer(
-        ignoring: onTap == null,
-        child: PressableHighlight(
-          onPressed: onTap ?? () {},
-          borderRadius: const BorderRadius.all(Radius.circular(12)),
-          child: row,
-        ),
       ),
     );
   }
