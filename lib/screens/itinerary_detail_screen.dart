@@ -1122,11 +1122,11 @@ class JourneyOverviewWidget extends StatefulWidget {
   /// search below starts from; a count carries the rest without listing
   /// stations nobody has got to yet.
   static String missedChangeMessage(List<Changeover> missed) {
-    final first = 'You will not make the change at ${missed.first.placeName}.';
+    final first = 'You’ll likely miss the change at ${missed.first.placeName}.';
     if (missed.length == 1) return first;
     final rest = missed.length - 1;
     return '$first ${rest == 1 ? '1 more change' : '$rest more changes'} '
-        'after it will not be made either.';
+        'after it likely won’t be made either.';
   }
 
   @override
@@ -2082,7 +2082,7 @@ class TransferLegCard extends StatelessWidget {
                 alpha: kStreetLegColor.a * kTravelledOpacity,
               )
             : kStreetLegColor,
-        semanticLabel: missed ? 'Change you will not make' : 'Change',
+        semanticLabel: missed ? 'Change you’ll likely miss' : 'Change',
       ),
       railColor: kStreetLegColor,
       railDashed: true,

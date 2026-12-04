@@ -708,7 +708,7 @@ void main() {
       final node = tester.widget<SpineNode>(find.byType(SpineNode));
       expect(node.icon, LucideIcons.arrowLeftRight);
       expect(node.color, kStreetLegColor);
-      expect(node.semanticLabel, 'Change you will not make');
+      expect(node.semanticLabel, 'Change you’ll likely miss');
     });
 
     testWidgets('a change that works says nothing at all', (tester) async {

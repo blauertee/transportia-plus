@@ -8,6 +8,27 @@ import 'journey_colors.dart' show isStreetLeg;
 /// for. Ten minutes is room to read the screen and walk.
 const Duration kReplanHeadStart = Duration(minutes: 10);
 
+/// Walking pace for the walk a change physically takes: 4.2 km/h. The
+/// planner's transfer time pads the walk with a safety margin; this is the
+/// walk itself, the line under which a change is really lost.
+const double kChangeWalkMetresPerMinute = 70;
+
+/// A change whose live gap has shrunk below the planner's transfer time plus
+/// this is at risk: still makeable, but only just.
+const Duration kAtRiskSlack = Duration(minutes: 2);
+
+/// What live data says about one change.
+enum ChangeState {
+  /// Nothing to say: as planned, or nobody reporting.
+  fine,
+
+  /// Shorter than planned and tight: makeable, but only just.
+  atRisk,
+
+  /// Less time than the walk itself takes, or the onward ride has gone.
+  likelyMissed,
+}
+
 /// One change between two services, seen from both sides.
 ///
 /// A walk carries no real-time of its own, so whether a change still works can
@@ -58,19 +79,60 @@ class Changeover {
   bool get isLive =>
       (arriving?.realTime ?? false) || (departing?.realTime ?? false);
 
-  /// The change cannot be made: the onward service leaves before you can walk
-  /// to it.
+  /// The walk itself: its distance at [kChangeWalkMetresPerMinute], never
+  /// more than [needs]. Without a distance, [needs] is all there is.
+  Duration get walk {
+    final metres = transfer.distance;
+    if (metres == null) return needs;
+    final walked = Duration(
+      seconds: (metres / kChangeWalkMetresPerMinute * 60).round(),
+    );
+    return walked < needs ? walked : needs;
+  }
+
+  /// The gap the timetable planned: what "shorter than planned" is against.
+  Duration? get plannedGap {
+    final from =
+        transfer.from.scheduledArrival ??
+        arriving?.scheduledEndTime ??
+        arriving?.endTime;
+    final to =
+        departing?.from.scheduledDeparture ??
+        departing?.scheduledStartTime ??
+        departing?.startTime;
+    if (from == null || to == null) return null;
+    return to.difference(from);
+  }
+
+  /// One verdict for the change, which its row and every notice share.
+  ///
+  /// Likely missed below the walk itself, not below the planner's padded
+  /// transfer time: on a tight change the two are the planned gap, so the
+  /// padded one would call every minute of delay a miss and leave no room
+  /// for "at risk" on exactly the changes it is for.
   ///
   /// Gated on [isLive] deliberately. A planner never builds a change it cannot
   /// make, so a negative gap can only come from real-time — and judging a
   /// purely scheduled itinerary would invent a problem, making every saved
   /// trip opened offline shout about a connection that is fine.
-  bool get isMissed {
-    if (!isLive) return false;
-    if (arriving == null || departing == null) return false;
+  ChangeState get state {
+    if (!isLive) return ChangeState.fine;
+    if (arriving == null || departing == null) return ChangeState.fine;
     final gap = this.gap;
-    return gap != null && gap < needs;
+    if (gap == null) return ChangeState.fine;
+    if (gap < walk) return ChangeState.likelyMissed;
+    final planned = plannedGap;
+    final shrank = planned == null || gap < planned;
+    if (shrank && gap < needs + kAtRiskSlack) return ChangeState.atRisk;
+    return ChangeState.fine;
   }
+
+  /// The change will likely not be made: the onward service leaves before
+  /// the walk can be done.
+  bool get isMissed => state == ChangeState.likelyMissed;
+
+  /// The change got tight: makeable, but only just.
+  bool get isAtRisk => state == ChangeState.atRisk;
 
   /// The change is at a mainline station and a train on one side of it has
   /// no platform there, so the walk between them was routed to a guess.
