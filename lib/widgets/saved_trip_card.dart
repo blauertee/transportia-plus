@@ -316,7 +316,7 @@ class _OtherPlans extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final others = group.plans.skip(1).toList();
+    final others = otherPlans(group);
     final shown = others.take(SavedTripCard.maxPlanRows).toList();
     final hidden = others.length - shown.length;
     final faint = TextStyle(
@@ -334,10 +334,10 @@ class _OtherPlans extends StatelessWidget {
           'OTHER PLANS',
           style: faint.copyWith(fontSize: 10, letterSpacing: 0.6),
         ),
-        for (final plan in shown)
+        for (final (:plan, :summary) in shown)
           _PlanRow(
             plan: plan,
-            summary: summarizePlan(group.main, plan),
+            summary: summary,
             onTap: onOpenPlan == null ? null : () => onOpenPlan!(plan),
           ),
         if (hidden > 0)

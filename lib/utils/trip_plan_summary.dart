@@ -1,5 +1,6 @@
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
+import '../models/trip_group.dart';
 import 'duration_formatter.dart';
 import 'geo_utils.dart';
 import 'time_utils.dart';
@@ -85,3 +86,20 @@ String? arrivalCost(DateTime base, DateTime other) {
 
 String _span(Duration d) =>
     d.inMinutes < 60 ? '${d.inMinutes} min' : formatDuration(d.inSeconds);
+
+/// [group]'s plans besides A, as its card lists them: backups for Plan A's
+/// changes first (they are what the rider looks for when a change goes
+/// wrong), then the rest by departure.
+List<({SavedTrip plan, PlanSummary summary})> otherPlans(TripGroup group) {
+  final others = [
+    for (final plan in group.plans.skip(1))
+      (plan: plan, summary: summarizePlan(group.main, plan)),
+  ];
+  others.sort((a, b) {
+    final aBackup = a.summary.relation.role == PlanRole.missedChange;
+    final bBackup = b.summary.relation.role == PlanRole.missedChange;
+    if (aBackup != bBackup) return aBackup ? -1 : 1;
+    return a.plan.departureTime.compareTo(b.plan.departureTime);
+  });
+  return others;
+}

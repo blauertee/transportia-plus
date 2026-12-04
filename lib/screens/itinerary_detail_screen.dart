@@ -754,10 +754,21 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     List<DisplayLegInfo> displayLegs,
   ) {
     final slots = <int, List<Widget>>{};
-    for (final other in trip.group.plans) {
-      if (other.id == trip.plan.id) continue;
+    // Within one place, the backup for a missed change first, then by when
+    // each leaves: the order a rider standing there would want them.
+    final others =
+        [
+          for (final other in trip.group.plans)
+            if (other.id != trip.plan.id)
+              (plan: other, relation: relatePlans(_itinerary, other.itinerary)),
+        ]..sort((a, b) {
+          final aBackup = a.relation.role == PlanRole.missedChange;
+          final bBackup = b.relation.role == PlanRole.missedChange;
+          if (aBackup != bBackup) return aBackup ? -1 : 1;
+          return a.plan.departureTime.compareTo(b.plan.departureTime);
+        });
+    for (final (plan: other, :relation) in others) {
       final letter = other.letter ?? '';
-      final relation = relatePlans(_itinerary, other.itinerary);
       final point = relation.branchPoint ?? relation.joiningPoints.firstOrNull;
       final via = relation.via == null ? '' : ', via ${relation.via}';
       final title = switch (relation.role) {
