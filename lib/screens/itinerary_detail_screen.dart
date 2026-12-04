@@ -19,6 +19,7 @@ import '../services/saved_trips_service.dart';
 import '../models/trip_group.dart';
 import '../widgets/journey/trip_day_notice.dart';
 import '../widgets/journey/plan_branch.dart';
+import '../widgets/plan_letter_tag.dart';
 import '../utils/still_works.dart';
 import '../utils/trip_plan_summary.dart';
 import '../utils/trip_plan_relations.dart';
@@ -773,6 +774,22 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     );
   }
 
+  /// The arrival still made once this plan broke on the day: the working
+  /// plan that gets in first. Null when nothing still works.
+  ({String letter, DateTime time})? _arrivalInstead(
+    ({SavedTrip plan, TripGroup group}) trip,
+  ) {
+    final others = [
+      for (final plan in trip.group.plans)
+        if (plan.id != trip.plan.id) plan,
+    ];
+    final soonest = soonestArriving(
+      plansThatStillWork(_itinerary, others, now: DateTime.now()),
+    );
+    if (soonest == null) return null;
+    return (letter: soonest.plan.letter ?? '', time: soonest.plan.arrivalTime);
+  }
+
   ({String label, VoidCallback onTap}) _recovery(
     TripGroup group,
     DateTime now,
@@ -858,6 +875,10 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         ? null
         : summarizePlan(trip.group.main, trip.plan).relation;
     final dayNotice = trip == null ? null : _dayNotice(trip, changeovers);
+    final arrivalLost = trip != null && PlanBreak.of(_itinerary) != null;
+    final arrivalInstead = trip == null || !arrivalLost
+        ? null
+        : _arrivalInstead(trip);
 
     return Container(
       color: AppColors.white,
@@ -888,6 +909,8 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
               // get there; the generic banner would say it twice.
               changeovers: dayNotice == null ? changeovers : const [],
               onFindAlternatives: () => _findAlternativesFor(changeovers),
+              arrivalLost: arrivalLost,
+              arrivalInstead: arrivalInstead,
             ),
             ?dayNotice,
             if (savedTripNotice != null) savedTripNotice,
@@ -1157,11 +1180,20 @@ class JourneyOverviewWidget extends StatefulWidget {
 
   final VoidCallback? onFindAlternatives;
 
+  /// Whether the arrival is likely lost: a saved plan that broke on the day.
+  /// Its time is then struck through.
+  final bool arrivalLost;
+
+  /// When the plan that still works gets in, shown beside a lost arrival.
+  final ({String letter, DateTime time})? arrivalInstead;
+
   const JourneyOverviewWidget({
     super.key,
     required this.itinerary,
     this.changeovers = const [],
     this.onFindAlternatives,
+    this.arrivalLost = false,
+    this.arrivalInstead,
   });
 
   /// The heading over a journey that no longer connects.
@@ -1184,6 +1216,49 @@ class JourneyOverviewWidget extends StatefulWidget {
 class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
   /// Whether the fares under the price are showing.
   bool _ticketsOpen = false;
+
+  /// The arrival time; when it is likely lost, struck through, with when the
+  /// plan that still works gets in under it.
+  Widget _arrival() {
+    final time = formatTime(itinerary.endTime);
+    final style = TextStyle(
+      fontSize: 20,
+      fontWeight: FontWeight.bold,
+      color: AppColors.black,
+    );
+    if (!widget.arrivalLost) return Text(time, style: style);
+    final instead = widget.arrivalInstead;
+    final insteadTime = instead == null ? null : formatTime(instead.time);
+    return Semantics(
+      label: instead == null
+          ? 'Arrival $time, likely missed'
+          : 'Arrival $time, likely missed. Plan ${instead.letter} '
+                'arrives $insteadTime',
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(
+            time,
+            style: style.copyWith(
+              color: AppColors.black.withValues(alpha: 0.45),
+              decoration: TextDecoration.lineThrough,
+              decorationColor: AppColors.black.withValues(alpha: 0.45),
+            ),
+          ),
+          if (instead != null)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(insteadTime!, style: AppText.bodyStrong),
+                const SizedBox(width: 4),
+                PlanLetterTag(letter: instead.letter, size: 16),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
 
   Itinerary get itinerary => widget.itinerary;
   List<Changeover> get changeovers => widget.changeovers;
@@ -1247,14 +1322,7 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
                   children: [
                     Text('Arrival', style: AppText.caption),
                     const SizedBox(height: 4),
-                    Text(
-                      formatTime(itinerary.endTime),
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.black,
-                      ),
-                    ),
+                    _arrival(),
                   ],
                 ),
               ),
@@ -2118,6 +2186,7 @@ class TransferLegCard extends StatelessWidget {
       scheduledDeparture: node.scheduledDeparture ?? leg.scheduledStartTime,
       departureIsLive: leg.realTime,
     );
+    final notices = legNotices(leg, changeover: changeover);
 
     final missed = changeover?.isMissed ?? false;
     // A change you cannot make is told by its notice alone. Painting the
@@ -2190,7 +2259,6 @@ class TransferLegCard extends StatelessWidget {
               fontSize: 14,
               fontWeight: FontWeight.w600,
               color: AppColors.black.withValues(alpha: 0.75),
-    final notices = legNotices(leg, changeover: changeover);
             ),
           ),
           if (_platforms() case final platforms?) ...[
@@ -2278,6 +2346,8 @@ class BackupLink extends StatelessWidget {
         excludeSemantics: true,
         child: Container(
           height: _target,
+          alignment: Alignment.topLeft,
+          padding: const EdgeInsets.only(top: _gapAbove),
           child: Row(
             children: [
               Text(
@@ -2346,8 +2416,6 @@ class FinishLegCard extends StatelessWidget {
         point: SpinePoint(
           arrival: arrivalTime,
           scheduledArrival: leg.scheduledEndTime,
-          alignment: Alignment.topLeft,
-          padding: const EdgeInsets.only(top: _gapAbove),
           arrivalIsLive: leg.realTime,
         ),
       ),

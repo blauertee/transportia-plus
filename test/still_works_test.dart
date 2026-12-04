@@ -30,6 +30,13 @@ void main() {
     expect(working.first.places.map((p) => _ride(p.ride)), ['ICE 91']);
   });
 
+  test('the arrival still made is the working plan that gets in first', () {
+    final working = plansThatStillWork(broken.itinerary, [b, c], now: now);
+
+    expect(soonestArriving(working.reversed.toList())?.plan.id, c.id);
+    expect(soonestArriving(const []), isNull);
+  });
+
   test('each with every place it can still be boarded, latest first', () {
     final working = plansThatStillWork(broken.itinerary, [b], now: now);
 

@@ -85,6 +85,15 @@ List<WorkingPlan> plansThatStillWork(
   return working;
 }
 
+/// Of [working], the plan that gets in first: the arrival a rider on a
+/// broken plan can still make. Null when nothing still works.
+WorkingPlan? soonestArriving(List<WorkingPlan> working) {
+  if (working.isEmpty) return null;
+  return working.reduce(
+    (a, b) => b.plan.arrivalTime.isBefore(a.plan.arrivalTime) ? b : a,
+  );
+}
+
 /// Whether [point]'s ride still leaves after the rider on [base] gets
 /// there, and after [now].
 bool _reachable(Itinerary base, JoiningPoint point, DateTime now) {

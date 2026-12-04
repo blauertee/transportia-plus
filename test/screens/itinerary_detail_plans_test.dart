@@ -10,6 +10,7 @@ import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/itinerary_detail_screen.dart';
 import 'package:transportia/services/saved_trips_service.dart';
+import 'package:transportia/utils/time_utils.dart';
 
 import '../support/trip_plans_fixture.dart';
 
@@ -132,5 +133,12 @@ void main() {
     );
     // The generic banner doesn't say it a second time.
     expect(find.textContaining('likely miss the change at'), findsNothing);
+    // And the arrival it was going to make is struck through.
+    expect(
+      find.bySemanticsLabel(
+        RegExp('^Arrival ${formatTime(late.endTime)}, likely missed'),
+      ),
+      findsOneWidget,
+    );
   });
 }

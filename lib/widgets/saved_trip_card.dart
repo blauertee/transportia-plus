@@ -36,6 +36,7 @@ class SavedTripCard extends StatefulWidget {
     this.onLongPress,
     this.freshness,
     this.margin,
+    this.now,
   }) : group = null,
        onOpenPlan = null,
        recovery = null;
@@ -50,6 +51,7 @@ class SavedTripCard extends StatefulWidget {
     this.onOpenPlan,
     this.margin,
     this.recovery,
+    this.now,
   }) : trip = group.main,
        freshness = null;
 
@@ -63,6 +65,9 @@ class SavedTripCard extends StatefulWidget {
 
   /// The way out when Plan A breaks, shown under the plans that still work.
   final ({String label, VoidCallback onTap})? recovery;
+
+  /// The clock, for tests; the real one when null.
+  final DateTime? now;
 
   /// Rows shown for the plans besides A; the rest are counted.
   static const int maxPlanRows = 2;
@@ -107,6 +112,8 @@ class _SavedTripCardState extends State<SavedTripCard> {
     return atRisk ? AppColors.alertIcon : null;
   }
 
+  DateTime get _now => widget.now ?? DateTime.now();
+
   bool get _isCancelled =>
       widget.freshness == ItineraryFreshness.changed ||
       widget.trip.itinerary.legs.any((leg) => leg.cancelled);
@@ -118,7 +125,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
     final group = widget.group;
     // A trip with plans is over once its last plan is: the rider may have
     // taken any of them.
-    final isPast = group?.isPastAt(DateTime.now()) ?? trip.isPast;
+    final isPast = group?.isPastAt(_now) ?? trip.isPast;
 
     return Opacity(
       opacity: isPast ? 0.55 : 1.0,
@@ -171,6 +178,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
                   group: group,
                   onOpenPlan: widget.onOpenPlan,
                   recovery: widget.recovery,
+                  now: _now,
                 ),
             ],
           ),
@@ -222,9 +230,13 @@ class _SavedTripCardState extends State<SavedTripCard> {
     required bool isPast,
   }) {
     final departure = trip.departureTime.toLocal();
-    final when =
-        '${formatRelativeDay(departure)} ${formatTime(departure)}'
-        ' – ${formatTime(trip.arrivalTime)}';
+    final leaves = '${formatRelativeDay(departure)} ${formatTime(departure)}';
+    final arrives = formatTime(trip.arrivalTime);
+    final style = TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+      color: AppColors.black.withValues(alpha: 0.7),
+    );
 
     return Row(
       children: [
@@ -238,13 +250,14 @@ class _SavedTripCardState extends State<SavedTripCard> {
           ),
         const SizedBox(width: 6),
         Expanded(
-          child: Text(
-            when,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: AppColors.black.withValues(alpha: 0.7),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: '$leaves – '),
+                ..._arrivalSpans(arrives, isPast: isPast),
+              ],
             ),
+            style: style,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -253,6 +266,47 @@ class _SavedTripCardState extends State<SavedTripCard> {
         _relativeLabel(context, trip, isPast: isPast),
       ],
     );
+  }
+
+  /// Plan A's arrival; once A broke on the day, struck through and followed
+  /// by when the plan that still works gets in, as the detail shows it.
+  List<InlineSpan> _arrivalSpans(String arrives, {required bool isPast}) {
+    final group = widget.group;
+    if (group == null || !group.hasPlans || isPast) {
+      return [TextSpan(text: arrives)];
+    }
+    final main = group.main.itinerary;
+    if (PlanBreak.of(main) == null) return [TextSpan(text: arrives)];
+    final instead = soonestArriving(
+      plansThatStillWork(main, group.plans.skip(1), now: _now),
+    );
+    final faded = AppColors.black.withValues(alpha: 0.4);
+    return [
+      TextSpan(
+        text: arrives,
+        semanticsLabel: '$arrives, likely missed',
+        style: TextStyle(
+          color: faded,
+          decoration: TextDecoration.lineThrough,
+          decorationColor: faded,
+        ),
+      ),
+      if (instead != null) ...[
+        TextSpan(
+          text: ' ${formatTime(instead.plan.arrivalTime)} ',
+          semanticsLabel:
+              ', Plan ${instead.plan.letter} arrives '
+              '${formatTime(instead.plan.arrivalTime)}',
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: ExcludeSemantics(
+            child: PlanLetterTag(letter: instead.plan.letter ?? '', size: 14),
+          ),
+        ),
+      ],
+    ];
   }
 
   Widget _relativeLabel(
@@ -282,9 +336,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
       );
     }
 
-    final secondsUntil = trip.departureTime
-        .difference(DateTime.now())
-        .inSeconds;
+    final secondsUntil = trip.departureTime.difference(_now).inSeconds;
     final text = secondsUntil <= 0
         ? 'Departing'
         : secondsUntil < 60
@@ -338,9 +390,11 @@ class _OtherPlans extends StatelessWidget {
     required this.group,
     required this.onOpenPlan,
     required this.recovery,
+    required this.now,
   });
 
   final TripGroup group;
+  final DateTime now;
   final ValueChanged<SavedTrip>? onOpenPlan;
   final ({String label, VoidCallback onTap})? recovery;
 
@@ -355,7 +409,6 @@ class _OtherPlans extends StatelessWidget {
     final main = group.main;
     final others = group.plans.skip(1).toList();
     // From the stored live times: what the last check found.
-    final now = DateTime.now();
     if (PlanBreak.of(main.itinerary) case final broken?) {
       return _broken(context, broken, others, now);
     }
