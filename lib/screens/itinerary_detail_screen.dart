@@ -16,6 +16,10 @@ import '../providers/save_target.dart';
 import '../services/itinerary_refresh_service.dart';
 import '../services/plan_request.dart';
 import '../services/saved_trips_service.dart';
+import '../models/trip_group.dart';
+import '../widgets/journey/plan_branch.dart';
+import '../utils/trip_plan_summary.dart';
+import '../utils/trip_plan_relations.dart';
 import '../utils/haptics.dart';
 import '../services/routing_options_service.dart';
 import '../services/transitous_geocode_service.dart';
@@ -575,8 +579,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// journey not saved yet, the first save keeps it as Plan A.
   SaveTarget _backupTarget() {
     final saved = SavedTripsService.savedTripsListenable.value;
-    final id = widget.savedTrip?.id ?? SaveTarget.savedIdOf(_itinerary);
-    final stored = saved.where((t) => t.id == id).firstOrNull;
+    final stored = saved.where((t) => t.id == _savedId).firstOrNull;
     if (stored != null) return SaveTarget(stored.group);
     try {
       return SaveTarget.backupFor(
@@ -709,6 +712,82 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   @override
   Widget build(BuildContext context) {
     context.watch<ThemeProvider>();
+    // The trip's plans come and go from other screens too.
+    return ValueListenableBuilder<List<SavedTrip>>(
+      valueListenable: SavedTripsService.savedTripsListenable,
+      builder: (context, saved, _) => _buildScreen(context, saved),
+    );
+  }
+
+  /// The id this connection is (or would be) saved under. Kept from the
+  /// start: a refresh moves the times, not the connection.
+  late final String? _savedId =
+      widget.savedTrip?.id ?? SaveTarget.savedIdOf(widget.itinerary);
+
+  /// This connection's trip, when it is saved as a plan of one with others.
+  ({SavedTrip plan, TripGroup group})? _tripOf(List<SavedTrip> saved) {
+    final plan = saved.where((t) => t.id == _savedId).firstOrNull;
+    if (plan == null) return null;
+    final group = TripGroup.fromTrips(
+      saved,
+    ).firstWhere((g) => g.id == plan.group);
+    return group.hasPlans ? (plan: plan, group: group) : null;
+  }
+
+  /// Opens [plan] in this screen's place: switching plans is a sideways
+  /// move, not a step deeper.
+  void _openPlan(SavedTrip plan) {
+    Haptics.lightTick();
+    context.replaceScreen(
+      ItineraryDetailScreen(
+        itinerary: plan.itinerary,
+        savedTrip: plan,
+        saveTarget: widget.saveTarget,
+      ),
+    );
+  }
+
+  /// Every other plan of [trip], as a branch card at its place in this
+  /// plan's timeline: after the returned display index, -1 before all.
+  Map<int, List<Widget>> _branches(
+    ({SavedTrip plan, TripGroup group}) trip,
+    List<DisplayLegInfo> displayLegs,
+  ) {
+    final slots = <int, List<Widget>>{};
+    for (final other in trip.group.plans) {
+      if (other.id == trip.plan.id) continue;
+      final letter = other.letter ?? '';
+      final relation = relatePlans(_itinerary, other.itinerary);
+      final point = relation.branchPoint ?? relation.joiningPoints.firstOrNull;
+      final via = relation.via == null ? '' : ', via ${relation.via}';
+      final title = switch (relation.role) {
+        PlanRole.missedChange => 'Plan $letter, if you miss this change',
+        PlanRole.earlierFromChange => 'Plan $letter goes on from here',
+        _ when point != null => 'Plan $letter also leaves from here$via',
+        _ => 'Plan $letter: ${relation.wording}',
+      };
+      final ride =
+          point?.ride ??
+          other.itinerary.legs.where((l) => l.isRide).firstOrNull;
+      final leaves = ride == null
+          ? formatTime(other.departureTime)
+          : formatTime(ride.startTime);
+      slots
+          .putIfAbsent(branchSlot(displayLegs, point), () => [])
+          .add(
+            PlanBranchCard(
+              letter: letter,
+              title: title,
+              ride: ride,
+              detail: '$leaves · arr ${formatTime(other.arrivalTime)}',
+              onTap: () => _openPlan(other),
+            ),
+          );
+    }
+    return slots;
+  }
+
+  Widget _buildScreen(BuildContext context, List<SavedTrip> saved) {
     final displayLegs = buildDisplayLegs(_itinerary.legs);
     final changeovers = changeoversOf(displayLegs);
     final savedTripNotice = _savedTripNotice();
@@ -716,6 +795,13 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     // traveller is. `_agoTicker` already rebuilds twice a minute, which is
     // what makes the fade advance without any machinery of its own.
     final progress = JourneyProgress(DateTime.now());
+    final trip = _tripOf(saved);
+    final branches = trip == null
+        ? const <int, List<Widget>>{}
+        : _branches(trip, displayLegs);
+    final role = trip == null || trip.plan.isMainPlan
+        ? null
+        : summarizePlan(trip.group.main, trip.plan).relation;
 
     return Container(
       color: AppColors.white,
@@ -732,6 +818,14 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
                 toName: widget.toName ?? widget.savedTrip?.toName,
               ),
             ),
+            if (trip != null)
+              PlanSwitcher(
+                plans: trip.group.plans,
+                selectedId: trip.plan.id,
+                onSelect: _openPlan,
+              ),
+            if (trip != null && role != null)
+              PlanRoleLine(letter: trip.plan.letter ?? '', role: role.wording),
             JourneyOverviewWidget(
               itinerary: _itinerary,
               changeovers: changeovers,
@@ -739,7 +833,17 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
             ),
             if (savedTripNotice != null) savedTripNotice,
             Expanded(
-              child: _buildDetailList(displayLegs, changeovers, progress),
+              child: _buildDetailList(
+                displayLegs,
+                changeovers,
+                progress,
+                branches: branches,
+                sharedUntil: switch (role?.role) {
+                  PlanRole.missedChange ||
+                  PlanRole.earlierFromChange => role!.station,
+                  _ => null,
+                },
+              ),
             ),
           ],
         ),
@@ -752,17 +856,35 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// Each section is a builder rather than a widget so the list stays lazy,
   /// and the delegate indexes into it rather than reconstructing where each
   /// card falls from a running count.
+  ///
+  /// [branches] are the trip's other plans, after the display index they
+  /// part at (-1: before the first leg); a change with one there has no
+  /// backup link of its own. [sharedUntil] names the change this plan rides
+  /// to with Plan A.
   List<Widget Function()> _buildDetailSections(
     List<DisplayLegInfo> displayLegs,
     List<Changeover> changeovers,
-    JourneyProgress progress,
-  ) {
+    JourneyProgress progress, {
+    Map<int, List<Widget>> branches = const {},
+    String? sharedUntil,
+  }) {
     return [
+      if (sharedUntil != null)
+        () => SharedWithPlanLabel(letter: kMainPlanLetter, until: sharedUntil),
+      for (final card in branches[-1] ?? const <Widget>[]) () => card,
       if (displayLegs.isEmpty)
         _buildNoStepsMessage
       else
-        for (int i = 0; i < displayLegs.length; i++)
-          () => _buildLegCard(displayLegs, changeovers, progress, i),
+        for (int i = 0; i < displayLegs.length; i++) ...[
+          () => _buildLegCard(
+            displayLegs,
+            changeovers,
+            progress,
+            i,
+            withBackupLink: !branches.containsKey(i),
+          ),
+          for (final card in branches[i] ?? const <Widget>[]) () => card,
+        ],
       if (_itinerary.legs.isNotEmpty)
         () => FinishLegCard(
           leg: _itinerary.legs.last,
@@ -788,9 +910,17 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   Widget _buildDetailList(
     List<DisplayLegInfo> displayLegs,
     List<Changeover> changeovers,
-    JourneyProgress progress,
-  ) {
-    final sections = _buildDetailSections(displayLegs, changeovers, progress);
+    JourneyProgress progress, {
+    Map<int, List<Widget>> branches = const {},
+    String? sharedUntil,
+  }) {
+    final sections = _buildDetailSections(
+      displayLegs,
+      changeovers,
+      progress,
+      branches: branches,
+      sharedUntil: sharedUntil,
+    );
     return CustomScrollView(
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
@@ -824,8 +954,9 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     List<DisplayLegInfo> displayLegs,
     List<Changeover> changeovers,
     JourneyProgress progress,
-    int legIndex,
-  ) {
+    int legIndex, {
+    bool withBackupLink = true,
+  }) {
     final entry = displayLegs[legIndex];
     // A node belongs to the leg arriving at it as well as the one leaving it,
     // and where those times differ you waited there.
@@ -835,7 +966,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       return TransferLegCard(
         leg: entry.leg,
         previousLeg: previous,
-        onFindOnward: previous != null && previous.isRide
+        onFindOnward: withBackupLink && previous != null && previous.isRide
             ? () => _openGraphUpTo(previous)
             : null,
         changeover: changeovers
@@ -864,7 +995,8 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       onShowOnMap: () => _showLegOnMap(legIndex),
       progress: progress,
       // Straight onto another ride: a change with no walk to carry it.
-      onFindOnward: entry.leg.isRide && next != null && next.isRide
+      onFindOnward:
+          withBackupLink && entry.leg.isRide && next != null && next.isRide
           ? () => _openGraphUpTo(entry.leg)
           : null,
     );

@@ -1,46 +1,14 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/models/itinerary.dart';
-import 'package:transportia/models/itinerary_response.dart';
+import 'package:transportia/utils/itinerary_leg_utils.dart';
 import 'package:transportia/utils/trip_plan_relations.dart';
 
-/// `plan_trip_plans.json`: Alexanderplatz → Augustusplatz, Leipzig.
-final Map<String, dynamic> _response =
-    jsonDecode(
-          File(
-            'test/fixtures/transitous/plan_trip_plans.json',
-          ).readAsStringSync(),
-        )
-        as Map<String, dynamic>;
+import 'support/trip_plans_fixture.dart';
 
-List<Map<String, dynamic>> get _raw => [
-  for (final it in _response['itineraries'] as List) it as Map<String, dynamic>,
-];
-
-/// S5, 3 min change at Berlin Hbf, ICE 597, tram 4.
-final Itinerary a = ItineraryResponse.fromJson(_response).itineraries[0];
-
-/// U5, ICE 91 half an hour after ICE 597, tram 4.
-final Itinerary u5 = ItineraryResponse.fromJson(_response).itineraries[1];
-
-/// S3, ICE 373 from Berlin Hbf, IC 2235 via Halle, tram 15.
-final Itinerary b = ItineraryResponse.fromJson(_response).itineraries[2];
-
-/// A's S5 to Berlin Hbf, then the U5 journey's ICE 91 onward: the backup
-/// for A's tight change, as "Backup from here" would find it.
-final Itinerary c = () {
-  final aLegs = _raw[0]['legs'] as List;
-  final u5Legs = _raw[1]['legs'] as List;
-  final ice = u5Legs.indexWhere((l) => (l as Map)['displayName'] == 'ICE 91');
-  final legs = [...aLegs.sublist(0, 3), ...u5Legs.sublist(ice)];
-  return Itinerary.fromJson({
-    ..._raw[1],
-    'startTime': _raw[0]['startTime'],
-    'legs': legs,
-  });
-}();
+final Itinerary a = tripPlanA();
+final Itinerary u5 = tripPlanU5();
+final Itinerary b = tripPlanB();
+final Itinerary c = tripPlanC();
 
 String _ride(Leg leg) => leg.displayName ?? '';
 
@@ -125,6 +93,29 @@ void main() {
       // Every ride shared to the end: not a branch, and no joining point.
       expect(relation.joiningPoints, isEmpty);
       expect(relation.role, PlanRole.other);
+    });
+  });
+
+  group('where a branch card goes', () {
+    test('a backup boarded at a change sits under that change', () {
+      final display = buildDisplayLegs(a.legs);
+      final slot = branchSlot(display, relatePlans(a, c).branchPoint);
+
+      expect(display[slot].isTransfer, isTrue);
+      expect(display[slot].leg.from.name, contains('Berlin Hauptbahnhof'));
+    });
+
+    test('a plan boarded where this one starts sits above the first ride', () {
+      final display = buildDisplayLegs(a.legs);
+      final start = relatePlans(a, b).joiningPoints.first;
+      final slot = branchSlot(display, start);
+
+      expect(display[slot + 1].leg.displayName, 'S5');
+    });
+
+    test('a plan with no joining point sits at the start', () {
+      final display = buildDisplayLegs(b.legs);
+      expect(branchSlot(display, null), display.first.leg.isRide ? -1 : 0);
     });
   });
 }

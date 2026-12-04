@@ -1,4 +1,5 @@
 import '../models/itinerary.dart';
+import 'itinerary_leg_utils.dart';
 import 'journey_graph.dart';
 import 'station_names.dart';
 import 'time_utils.dart';
@@ -311,4 +312,21 @@ String? _via(List<_Ride> base, List<_Ride> other) {
     if (!baseLines.contains(name)) return name;
   }
   return null;
+}
+
+/// Where a branch card for [point] goes among the [display]ed legs of the
+/// base plan: after the returned index, or before the first leg for -1.
+///
+/// A plan boarded on arriving somewhere sits under that change (the walk
+/// row after the ride), or under the ride when another ride follows
+/// straight on. One boarded where the base plan boards a ride sits above
+/// that ride. Without a point, a plan sits at the start.
+int branchSlot(List<DisplayLegInfo> display, JoiningPoint? point) {
+  if (point == null)
+    return display.isNotEmpty && !display.first.leg.isRide ? 0 : -1;
+  final at = display.indexWhere((d) => d.originalIndex == point.legIndex);
+  if (at == -1) return -1;
+  if (!point.onArrival) return at - 1;
+  final next = at + 1;
+  return next < display.length && display[next].isTransfer ? next : at;
 }

@@ -37,7 +37,14 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
         - Itinerary map → …
       - Stop departures sheet → Connection info
       - Itinerary list, graph from a ride → Itinerary detail → … (no end, on
-        purpose: every level may be the one the rider wants back to)
+        purpose: every level may be the one the rider wants back to). The
+        change rows' "Backup from here ›" opens it; saves there go into
+        this journey's trip
+      - Another plan of the same trip (switcher segment or branch card) —
+        *replaces this screen: switching plans is sideways, so back goes
+        where this plan's detail would have gone*
+      - "Add to a saved trip?" dialog (from the bookmark) — back cancels and
+        saves nothing
       - Itinerary list, find alternatives — *clears down to Routing first, so
         back lands where the search can be changed*
       - Share sheet
@@ -49,7 +56,10 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
   - Connection info
     - Itinerary map
 - **Saved trips** (tab; back: to Routing)
-  - Itinerary detail — as under Itinerary list
+  - Itinerary detail — as under Itinerary list; a trip's card opens Plan A,
+    a plan's row opens that plan
+  - Trip sheet (long press or ⋯) — back closes it
+    - Itinerary detail of a plan (its Open)
 - **Settings** (tab; back: to Routing)
   - Location
   - Appearance

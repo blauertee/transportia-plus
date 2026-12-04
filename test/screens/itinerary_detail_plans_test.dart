@@ -1,0 +1,106 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:transportia/api/transitous_client.dart';
+import 'package:transportia/models/saved_trip.dart';
+import 'package:transportia/providers/theme_provider.dart';
+import 'package:transportia/screens/itinerary_detail_screen.dart';
+import 'package:transportia/services/saved_trips_service.dart';
+
+import '../support/trip_plans_fixture.dart';
+
+const _backupLink = 'Backup from here: other ways on from this change';
+
+/// A, B and C of one trip, saved in that order so they get those letters.
+Future<List<SavedTrip>> _saveTrip() async {
+  final a = SavedTrip.fromItinerary(itinerary: tripPlanA());
+  await SavedTripsService.saveTrip(a);
+  for (final plan in [tripPlanB(), tripPlanC()]) {
+    await SavedTripsService.saveTrip(
+      SavedTrip.fromItinerary(itinerary: plan),
+      into: a.group,
+    );
+  }
+  return SavedTripsService.getSavedTrips();
+}
+
+Future<void> _open(WidgetTester tester, SavedTrip plan) async {
+  tester.view.physicalSize = const Size(400, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    ChangeNotifierProvider<ThemeProvider>(
+      create: (_) => ThemeProvider(),
+      child: CupertinoApp(
+        home: ItineraryDetailScreen(itinerary: plan.itinerary, savedTrip: plan),
+      ),
+    ),
+  );
+  for (var i = 0; i < 5; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+}
+
+void main() {
+  setUp(() {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    SavedTripsService.savedTripsListenable.value = const [];
+    TransitousClient.instance = TransitousClient(
+      httpClient: MockClient(
+        (_) async => throw http.ClientException('offline'),
+      ),
+    );
+  });
+  tearDown(() => TransitousClient.instance = TransitousClient());
+
+  testWidgets('Plan A shows its other plans where they part', (tester) async {
+    final plans = await _saveTrip();
+    await _open(tester, plans.firstWhere((p) => p.letter == 'A'));
+
+    expect(find.text('Plan C, if you miss this change'), findsOneWidget);
+    expect(
+      find.text('Plan B also leaves from here, via Halle Hbf'),
+      findsOneWidget,
+    );
+    // Both part at Berlin Hbf, so that change has no link of its own; the
+    // change at Leipzig keeps its.
+    expect(find.bySemanticsLabel(_backupLink), findsOneWidget);
+  });
+
+  testWidgets('the switcher names every plan, by departure', (tester) async {
+    final plans = await _saveTrip();
+    await _open(tester, plans.firstWhere((p) => p.letter == 'A'));
+
+    final segments = find.bySemanticsLabel(RegExp(r'^Plan [ABC], \d'));
+    expect(segments, findsNWidgets(3));
+    final labels = [
+      for (final e in segments.evaluate())
+        tester.getSemantics(find.byWidget(e.widget)).label,
+    ];
+    expect(labels.map((l) => l.substring(0, 6)), [
+      'Plan A',
+      'Plan C',
+      'Plan B',
+    ]);
+  });
+
+  testWidgets('Plan C says what it is for and where Plan A goes on', (
+    tester,
+  ) async {
+    final plans = await _saveTrip();
+    await _open(tester, plans.firstWhere((p) => p.letter == 'C'));
+
+    expect(find.text('If you miss the change at Berlin Hbf'), findsOneWidget);
+    expect(find.text('Same as Plan A until Berlin Hbf'), findsOneWidget);
+    expect(find.text('Plan A goes on from here'), findsOneWidget);
+  });
+}
