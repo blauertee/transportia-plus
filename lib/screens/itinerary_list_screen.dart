@@ -6,6 +6,7 @@ import 'package:transportia/utils/leg_helper.dart';
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import '../models/trip_group.dart';
 import '../models/time_selection.dart';
 import '../widgets/custom_card.dart';
 import '../widgets/empty_state.dart';
@@ -25,6 +26,7 @@ import '../services/routing_options_service.dart';
 import '../services/routing_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/custom_app_bar.dart';
+import '../utils/still_works.dart';
 import '../utils/departure_label.dart';
 import '../utils/leg_notices.dart';
 import '../utils/color_utils.dart';
@@ -91,6 +93,57 @@ class ItineraryListScreen extends StatefulWidget {
     this.lockedUpTo,
     this.saveTarget,
   });
+
+  /// The way out when a plan of [group] breaks, as a link's words and
+  /// action: before the trip is near, the trip searched again at its time;
+  /// once near or under way, from where the rider is. Saves from either go
+  /// into the trip.
+  static ({String label, VoidCallback onTap}) recoveryFor(
+    BuildContext context,
+    TripGroup group,
+    DateTime now,
+  ) {
+    final main = group.main;
+    final to = TransitousLocationSuggestion(
+      id: 'saved-to-${main.id}',
+      name: main.toName,
+      lat: main.toLat,
+      lon: main.toLon,
+      type: 'PLACE',
+    );
+    void open(TransitousLocationSuggestion from, TimeSelection time) =>
+        unawaited(
+          openOverRoutingScreen(
+            Navigator.of(context),
+            from: from,
+            to: to,
+            time: time,
+            saveTarget: SaveTarget(group.id),
+          ),
+        );
+    if (recoversFromHere(main.departureTime, now)) {
+      return (
+        label: 'Other ways from where I am',
+        onTap: () => open(
+          myLocationSuggestion,
+          TimeSelection(dateTime: now, isArriveBy: false),
+        ),
+      );
+    }
+    return (
+      label: 'Search this trip again',
+      onTap: () => open(
+        TransitousLocationSuggestion(
+          id: 'saved-from-${main.id}',
+          name: main.fromName,
+          lat: main.fromLat,
+          lon: main.fromLon,
+          type: 'PLACE',
+        ),
+        main.timeSelection,
+      ),
+    );
+  }
 
   /// Shows results for a journey the routing screen did not search for, with
   /// the routing screen underneath holding the same journey — so Back lands

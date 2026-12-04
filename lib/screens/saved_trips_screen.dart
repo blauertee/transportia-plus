@@ -7,7 +7,10 @@ import 'package:provider/provider.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../providers/theme_provider.dart';
+import '../services/routing_options_service.dart';
+import '../services/itinerary_refresh_service.dart';
 import '../services/saved_trips_service.dart';
+import '../utils/log_caught.dart';
 import '../theme/app_colors.dart';
 import '../navigation/routes.dart';
 import '../widgets/app_screen.dart';
@@ -15,6 +18,7 @@ import '../widgets/edit_saved_trip_overlay.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/saved_trip_card.dart';
 import '../widgets/validation_toast.dart';
+import 'itinerary_list_screen.dart';
 import 'itinerary_detail_screen.dart';
 import '../theme/app_text.dart';
 
@@ -31,13 +35,72 @@ class SavedTripsScreen extends StatefulWidget {
   State<SavedTripsScreen> createState() => _SavedTripsScreenState();
 }
 
+/// How often a near trip's plans are checked again while the list is open.
+const Duration _kLiveEvery = Duration(minutes: 1);
+
+/// From how long before Plan A leaves a trip's plans are kept live: what
+/// the card says on the day is only as good as the last check.
+const Duration _kLiveFrom = Duration(hours: 3);
+
 class _SavedTripsScreenState extends State<SavedTripsScreen> {
   bool _isLoading = true;
+  Timer? _liveTicker;
+  bool _refreshing = false;
 
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+    _liveTicker = Timer.periodic(_kLiveEvery, (_) => unawaited(_refreshLive()));
+  }
+
+  @override
+  void dispose() {
+    _liveTicker?.cancel();
+    super.dispose();
+  }
+
+  /// Checks every plan of the trips that are near or under way, and keeps
+  /// what came back, as the detail screen does for the one it shows.
+  Future<void> _refreshLive() async {
+    if (_refreshing) return;
+    _refreshing = true;
+    try {
+      final now = DateTime.now();
+      final near = [
+        for (final group in TripGroup.fromTrips(
+          SavedTripsService.savedTripsListenable.value,
+        ))
+          if (group.hasPlans &&
+              !group.isPastAt(now) &&
+              group.main.departureTime.isBefore(now.add(_kLiveFrom)))
+            group,
+      ];
+      if (near.isEmpty) return;
+      final options = await RoutingOptionsService.load();
+      for (final plan in [for (final group in near) ...group.plans]) {
+        if (!mounted) return;
+        try {
+          final result = await ItineraryRefreshService.refresh(
+            plan.itinerary,
+            options: options,
+          );
+          await SavedTripsService.storeLiveItinerary(
+            id: plan.id,
+            refreshed: result.itinerary,
+            didRefresh: result.didRefresh,
+            freshness: result.freshness,
+            at: DateTime.now(),
+          );
+        } catch (error, stack) {
+          // One plan's check failing leaves its last stored times, and the
+          // others still get theirs.
+          logCaught(error, stack, name: 'SavedTripsScreen', context: 'live');
+        }
+      }
+    } finally {
+      _refreshing = false;
+    }
   }
 
   Future<void> _load() async {
@@ -48,6 +111,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     if (mounted) {
       setState(() => _isLoading = false);
     }
+    unawaited(_refreshLive());
   }
 
   void _openTrip(SavedTrip trip) {
@@ -189,6 +253,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
       onTap: () => _openTrip(group.main),
       onOpenPlan: _openTrip,
       onLongPress: () => unawaited(_editTrip(group)),
+      recovery: ItineraryListScreen.recoveryFor(context, group, DateTime.now()),
     );
   }
 

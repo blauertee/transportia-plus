@@ -3,10 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/models/time_selection.dart';
+import 'package:transportia/models/trip_group.dart';
 import 'package:transportia/services/itinerary_refresh_service.dart';
 import 'package:transportia/widgets/saved_trip_card.dart';
 
 import 'support/plan_fixtures.dart';
+import 'support/trip_plans_fixture.dart';
 
 SavedTrip _trip({
   required DateTime departure,
@@ -119,5 +121,27 @@ void main() {
 
     expect(tapped, 1);
     expect(longPressed, 1);
+  });
+
+  testWidgets('a trip whose Plan A breaks says so, and what still works', (
+    tester,
+  ) async {
+    final a = SavedTrip.fromItinerary(itinerary: tripPlanALate(6));
+    final b = SavedTrip.fromItinerary(itinerary: tripPlanB());
+    final group = TripGroup.fromTrips([
+      a.asPlan(group: a.id, letter: 'A'),
+      b.asPlan(group: a.id, letter: 'B'),
+    ]).single;
+
+    await _pump(tester, SavedTripCard.plans(group: group));
+
+    expect(
+      find.text('S5 is 6 min late: you’ll likely miss ICE 597 at Berlin Hbf.'),
+      findsOneWidget,
+    );
+    // STILL WORKS while B can still be boarded; on a later run of this test
+    // its trains have left, and the card says that instead.
+    expect(find.textContaining('STILL WORKS'), findsOneWidget);
+    expect(find.text('OTHER PLANS'), findsNothing);
   });
 }

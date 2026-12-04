@@ -8,6 +8,10 @@ import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../services/itinerary_refresh_service.dart';
 import '../theme/app_colors.dart';
+import '../utils/still_works.dart';
+import '../utils/journey_colors.dart';
+import '../utils/itinerary_leg_utils.dart';
+import '../utils/changeover.dart';
 import '../utils/color_utils.dart';
 import '../utils/duration_formatter.dart';
 import '../utils/leg_helper.dart';
@@ -33,7 +37,8 @@ class SavedTripCard extends StatefulWidget {
     this.freshness,
     this.margin,
   }) : group = null,
-       onOpenPlan = null;
+       onOpenPlan = null,
+       recovery = null;
 
   /// A trip with plans: Plan A as the card, then a row for each other plan
   /// with what it is for and what it costs.
@@ -44,6 +49,7 @@ class SavedTripCard extends StatefulWidget {
     this.onLongPress,
     this.onOpenPlan,
     this.margin,
+    this.recovery,
   }) : trip = group.main,
        freshness = null;
 
@@ -54,6 +60,9 @@ class SavedTripCard extends StatefulWidget {
 
   /// Opens one of the other plans, from its row.
   final ValueChanged<SavedTrip>? onOpenPlan;
+
+  /// The way out when Plan A breaks, shown under the plans that still work.
+  final ({String label, VoidCallback onTap})? recovery;
 
   /// Rows shown for the plans besides A; the rest are counted.
   static const int maxPlanRows = 2;
@@ -85,6 +94,17 @@ class _SavedTripCardState extends State<SavedTripCard> {
   void dispose() {
     _countdownTicker?.cancel();
     super.dispose();
+  }
+
+  /// The dot's colour for a trip with plans on the day, from Plan A's stored
+  /// live times; null when nothing is wrong.
+  static Color? _dayTint(TripGroup group) {
+    final main = group.main.itinerary;
+    if (PlanBreak.of(main) != null) return kMissedChangeColor;
+    final atRisk = changeoversOf(
+      buildDisplayLegs(main.legs),
+    ).any((c) => c.isAtRisk);
+    return atRisk ? AppColors.alertIcon : null;
   }
 
   bool get _isCancelled =>
@@ -134,6 +154,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
                     freshness: widget.freshness,
                     isPast: isPast,
                     isCancelled: _isCancelled,
+                    dayTint: group == null ? null : _dayTint(group),
                   ),
                   if (group != null && widget.onLongPress != null)
                     _MoreButton(onTap: widget.onLongPress!),
@@ -146,7 +167,11 @@ class _SavedTripCardState extends State<SavedTripCard> {
                 _LegBadges(legs: trip.itinerary.legs),
               ],
               if (group != null && group.hasPlans)
-                _OtherPlans(group: group, onOpenPlan: widget.onOpenPlan),
+                _OtherPlans(
+                  group: group,
+                  onOpenPlan: widget.onOpenPlan,
+                  recovery: widget.recovery,
+                ),
             ],
           ),
         ),
@@ -309,60 +334,212 @@ class _MoreButton extends StatelessWidget {
 /// The plans besides A, each as a two-line row: what it is for, then its
 /// rides, times and what choosing it costs.
 class _OtherPlans extends StatelessWidget {
-  const _OtherPlans({required this.group, required this.onOpenPlan});
+  const _OtherPlans({
+    required this.group,
+    required this.onOpenPlan,
+    required this.recovery,
+  });
 
   final TripGroup group;
   final ValueChanged<SavedTrip>? onOpenPlan;
+  final ({String label, VoidCallback onTap})? recovery;
+
+  static TextStyle get _faint => TextStyle(
+    fontSize: 12,
+    fontWeight: FontWeight.w500,
+    color: AppColors.black.withValues(alpha: 0.55),
+  );
 
   @override
   Widget build(BuildContext context) {
-    final others = otherPlans(group);
-    final shown = others.take(SavedTripCard.maxPlanRows).toList();
-    final hidden = others.length - shown.length;
-    final faint = TextStyle(
-      fontSize: 12,
-      fontWeight: FontWeight.w500,
-      color: AppColors.black.withValues(alpha: 0.55),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 12),
-        Container(height: 1, color: AppColors.black.withValues(alpha: 0.08)),
-        const SizedBox(height: 8),
-        Text(
-          'OTHER PLANS',
-          style: faint.copyWith(fontSize: 10, letterSpacing: 0.6),
-        ),
+    final main = group.main;
+    final others = group.plans.skip(1).toList();
+    // From the stored live times: what the last check found.
+    final now = DateTime.now();
+    if (PlanBreak.of(main.itinerary) case final broken?) {
+      return _broken(context, broken, others, now);
+    }
+    final risky = changeoversOf(
+      buildDisplayLegs(main.itinerary.legs),
+    ).where((c) => c.isAtRisk).firstOrNull;
+    final ifMissed = risky?.arriving == null
+        ? null
+        : planIfMissed(
+            main.itinerary,
+            others,
+            main.itinerary.legs.indexOf(risky!.arriving!),
+          );
+    if (risky != null && ifMissed != null) {
+      return _section(
+        warning: _Warning(text: atRiskMessage(risky), atRisk: true),
+        label: 'IF YOU MISS IT',
+        rows: [_workingRow(ifMissed)],
+        hidden: others.length - 1,
+      );
+    }
+    final ordered = otherPlans(group);
+    final shown = ordered.take(SavedTripCard.maxPlanRows).toList();
+    return _section(
+      warning: risky == null
+          ? null
+          : _Warning(text: atRiskMessage(risky), atRisk: true),
+      label: 'OTHER PLANS',
+      rows: [
         for (final (:plan, :summary) in shown)
           _PlanRow(
             plan: plan,
-            summary: summary,
+            role: summary.role,
+            rides: summary.rides,
+            times: summary.cost == null
+                ? summary.times
+                : '${summary.times} · ${summary.cost}',
             onTap: onOpenPlan == null ? null : () => onOpenPlan!(plan),
           ),
-        if (hidden > 0)
-          Padding(
-            padding: const EdgeInsets.only(left: 30, top: 2),
+      ],
+      hidden: ordered.length - shown.length,
+    );
+  }
+
+  Widget _broken(
+    BuildContext context,
+    PlanBreak broken,
+    List<SavedTrip> others,
+    DateTime now,
+  ) {
+    final working = plansThatStillWork(main, others, now: now);
+    final recovery = this.recovery;
+    return _section(
+      warning: _Warning(text: breakMessage(broken), atRisk: false),
+      label: working.isEmpty ? 'NO OTHER PLAN STILL WORKS' : 'STILL WORKS',
+      rows: [for (final option in working) _workingRow(option)],
+      footer: recovery == null
+          ? null
+          : GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: recovery.onTap,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 2),
+                child: Text(
+                  '${recovery.label} ›',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.accentOf(context),
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
+
+  Itinerary get main => group.main.itinerary;
+
+  /// A plan that still works: every place it can be boarded, latest first,
+  /// then when it gets in.
+  Widget _workingRow(WorkingPlan option) {
+    final places = option.places;
+    final where = places.length == 1
+        ? 'From ${places.first.stationName}'
+        : 'From ${places.first.stationName}, or '
+              '${[for (final p in places.skip(1)) p.stationName].join(', ')}';
+    return _PlanRow(
+      plan: option.plan,
+      role: where,
+      rides: [places.first.ride],
+      times:
+          '${boardingText(places.first)} · arr '
+          '${formatTime(option.plan.arrivalTime)}',
+      onTap: onOpenPlan == null ? null : () => onOpenPlan!(option.plan),
+    );
+  }
+
+  Widget _section({
+    required _Warning? warning,
+    required String label,
+    required List<Widget> rows,
+    int hidden = 0,
+    Widget? footer,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      ?warning,
+      const SizedBox(height: 12),
+      Container(height: 1, color: AppColors.black.withValues(alpha: 0.08)),
+      const SizedBox(height: 8),
+      Text(label, style: _faint.copyWith(fontSize: 10, letterSpacing: 0.6)),
+      ...rows,
+      if (hidden > 0)
+        Padding(
+          padding: const EdgeInsets.only(left: 30, top: 2),
+          child: Text(
+            hidden == 1 ? '1 more plan' : '$hidden more plans',
+            style: _faint.copyWith(fontSize: 13),
+          ),
+        ),
+      ?footer,
+    ],
+  );
+}
+
+/// What live data says about Plan A, under its rides on the card.
+class _Warning extends StatelessWidget {
+  const _Warning({required this.text, required this.atRisk});
+
+  final String text;
+  final bool atRisk;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = atRisk ? AppColors.alertIcon : kMissedChangeColor;
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            atRisk ? LucideIcons.triangleAlert : LucideIcons.octagonAlert,
+            size: 16,
+            color: tint,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
             child: Text(
-              hidden == 1 ? '1 more plan' : '$hidden more plans',
-              style: faint.copyWith(fontSize: 13),
+              text,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.black.withValues(alpha: 0.8),
+              ),
             ),
           ),
-      ],
+        ],
+      ),
     );
   }
 }
 
 class _PlanRow extends StatelessWidget {
-  const _PlanRow({required this.plan, required this.summary, this.onTap});
+  const _PlanRow({
+    required this.plan,
+    required this.role,
+    required this.rides,
+    required this.times,
+    this.onTap,
+  });
 
   final SavedTrip plan;
-  final PlanSummary summary;
+  final String role;
+  final List<Leg> rides;
+  final String times;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final cost = summary.cost;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -378,7 +555,7 @@ class _PlanRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    summary.role,
+                    role,
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -391,19 +568,10 @@ class _PlanRow extends StatelessWidget {
                     runSpacing: 4,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      for (final leg in summary.rides)
+                      for (final leg in rides)
                         if (leg.displayName?.isNotEmpty ?? false)
                           _LegBadges.badge(context, leg),
-                      Text(
-                        cost == null
-                            ? summary.times
-                            : '${summary.times} · $cost',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.black.withValues(alpha: 0.55),
-                        ),
-                      ),
+                      Text(times, style: _OtherPlans._faint),
                     ],
                   ),
                 ],
@@ -422,18 +590,25 @@ class _StatusDot extends StatelessWidget {
     required this.freshness,
     required this.isPast,
     required this.isCancelled,
+    this.dayTint,
   });
 
   final ItineraryFreshness? freshness;
   final bool isPast;
   final bool isCancelled;
 
+  /// On the day, Plan A's state: red when it breaks, amber when a change is
+  /// at risk. The words are under the rides; the dot finds the card.
+  final Color? dayTint;
+
   @override
   Widget build(BuildContext context) {
     if (isPast) return const SizedBox.shrink();
 
     final Color color;
-    if (isCancelled) {
+    if (dayTint case final tint?) {
+      color = tint;
+    } else if (isCancelled) {
       color = AppColors.disrupted;
     } else if (freshness == ItineraryFreshness.live) {
       color = AppColors.accentOf(context);

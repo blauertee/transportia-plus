@@ -8,7 +8,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../models/my_location.dart';
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import '../models/time_selection.dart';
@@ -774,54 +773,10 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     );
   }
 
-  /// The way out when a plan breaks: before the trip is near, the trip
-  /// searched again at its time; once near or under way, from where the
-  /// rider is. Saves from either go into the trip.
   ({String label, VoidCallback onTap}) _recovery(
     TripGroup group,
     DateTime now,
-  ) {
-    final main = group.main;
-    final to = TransitousLocationSuggestion(
-      id: 'saved-to-${main.id}',
-      name: main.toName,
-      lat: main.toLat,
-      lon: main.toLon,
-      type: 'PLACE',
-    );
-    void open(TransitousLocationSuggestion from, TimeSelection time) =>
-        unawaited(
-          ItineraryListScreen.openOverRoutingScreen(
-            Navigator.of(context),
-            from: from,
-            to: to,
-            time: time,
-            saveTarget: SaveTarget(group.id),
-          ),
-        );
-    if (recoversFromHere(main.departureTime, now)) {
-      return (
-        label: 'Other ways from where I am',
-        onTap: () => open(
-          myLocationSuggestion,
-          TimeSelection(dateTime: now, isArriveBy: false),
-        ),
-      );
-    }
-    return (
-      label: 'Search this trip again',
-      onTap: () => open(
-        TransitousLocationSuggestion(
-          id: 'saved-from-${main.id}',
-          name: main.fromName,
-          lat: main.fromLat,
-          lon: main.fromLon,
-          type: 'PLACE',
-        ),
-        main.timeSelection,
-      ),
-    );
-  }
+  ) => ItineraryListScreen.recoveryFor(context, group, now);
 
   /// Opens [plan] in this screen's place: switching plans is a sideways
   /// move, not a step deeper.
