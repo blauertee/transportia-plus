@@ -127,61 +127,66 @@ class _SavedTripCardState extends State<SavedTripCard> {
     // taken any of them.
     final isPast = group?.isPastAt(_now) ?? trip.isPast;
 
-    return Opacity(
-      opacity: isPast ? 0.55 : 1.0,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        onLongPress: widget.onLongPress,
-        child: CustomCard.elevated(
-          margin:
-              widget.margin ??
-              const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          padding: const EdgeInsets.all(14),
-          borderRadius: BorderRadius.circular(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  IconBadge(
-                    icon: group == null
-                        ? LucideIcons.bookmark
-                        : LucideIcons.layers,
-                    size: 36,
-                    iconSize: 18,
-                    backgroundColor: AppColors.accentWash(accent),
-                    iconColor: accent,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: _routeSummary(trip)),
-                  _StatusDot(
-                    freshness: widget.freshness,
-                    isPast: isPast,
-                    isCancelled: _isCancelled,
-                    dayTint: group == null ? null : _dayTint(group),
-                  ),
-                  if (group != null && widget.onLongPress != null)
-                    _MoreButton(onTap: widget.onLongPress!),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _metaRow(context, trip, isPast: isPast),
-              if (trip.itinerary.legs.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                _LegBadges(legs: trip.itinerary.legs),
+    // Not faded: the Past heading and "Completed" already say it, and a
+    // faded card read as disabled.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onTap,
+      onLongPress: widget.onLongPress,
+      child: CustomCard.elevated(
+        margin:
+            widget.margin ??
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.all(14),
+        borderRadius: BorderRadius.circular(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                IconBadge(
+                  icon: group == null
+                      ? LucideIcons.bookmark
+                      : LucideIcons.layers,
+                  size: 36,
+                  iconSize: 18,
+                  backgroundColor: AppColors.accentWash(accent),
+                  iconColor: accent,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: _routeSummary(trip)),
+                _StatusDot(
+                  freshness: widget.freshness,
+                  isPast: isPast,
+                  isCancelled: _isCancelled,
+                  dayTint: group == null ? null : _dayTint(group),
+                ),
+                if (group != null && widget.onLongPress != null)
+                  _MoreButton(onTap: widget.onLongPress!),
               ],
-              if (group != null && group.hasPlans)
+            ),
+            const SizedBox(height: 12),
+            _metaRow(context, trip, isPast: isPast),
+            if (trip.itinerary.legs.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _LegBadges(legs: trip.itinerary.legs),
+            ],
+            if (group != null && group.hasPlans)
+              if (isPast)
+                _PastPlans(
+                  count: group.plans.length - 1,
+                  onTap: widget.onLongPress,
+                )
+              else
                 _OtherPlans(
                   group: group,
                   onOpenPlan: widget.onOpenPlan,
                   recovery: widget.recovery,
                   now: _now,
                 ),
-            ],
-          ),
+          ],
         ),
       ),
     );
@@ -349,6 +354,47 @@ class _SavedTripCardState extends State<SavedTripCard> {
         fontSize: 13,
         fontWeight: FontWeight.w700,
         color: AppColors.accentOf(context),
+      ),
+    );
+  }
+}
+
+/// A past trip's other plans, as one line: what each was for no longer
+/// matters once the trip is over. Opens the trip's sheet.
+class _PastPlans extends StatelessWidget {
+  const _PastPlans({required this.count, required this.onTap});
+
+  final int count;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = count == 1 ? '1 other plan' : '$count other plans';
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Row(
+          children: [
+            Text(
+              text,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.black.withValues(alpha: 0.6),
+              ),
+            ),
+            if (onTap != null) ...[
+              const SizedBox(width: 2),
+              Icon(
+                LucideIcons.chevronRight,
+                size: 14,
+                color: AppColors.black.withValues(alpha: 0.6),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

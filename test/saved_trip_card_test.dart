@@ -124,6 +124,33 @@ void main() {
     expect(longPressed, 1);
   });
 
+  testWidgets('a past trip with plans is one plain line, and not faded', (
+    tester,
+  ) async {
+    final a = SavedTrip.fromItinerary(itinerary: tripPlanA());
+    final trips = [
+      a.asPlan(group: a.id, letter: 'A'),
+      for (final (plan, letter) in [(tripPlanB(), 'B'), (tripPlanC(), 'C')])
+        SavedTrip.fromItinerary(
+          itinerary: plan,
+        ).asPlan(group: a.id, letter: letter),
+    ];
+    final group = TripGroup.fromTrips(trips).single;
+    var sheet = 0;
+    final after = group.lastArrival.add(const Duration(hours: 1));
+
+    await _pump(
+      tester,
+      SavedTripCard.plans(group: group, now: after, onLongPress: () => sheet++),
+    );
+
+    expect(find.text('Completed'), findsOneWidget);
+    expect(find.text('OTHER PLANS'), findsNothing);
+    expect(find.byType(Opacity), findsNothing);
+    await tester.tap(find.text('2 other plans'));
+    expect(sheet, 1);
+  });
+
   testWidgets('a trip whose Plan A breaks says so, and what still works', (
     tester,
   ) async {
