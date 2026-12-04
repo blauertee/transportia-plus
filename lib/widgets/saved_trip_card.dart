@@ -120,6 +120,9 @@ class _SavedTripCardState extends State<SavedTripCard> {
     );
   }
 
+  /// Where the trip goes is what tells two saved trips apart at a glance, so
+  /// the destination (or the rider's own name for the trip) is the title and
+  /// where it starts is the line under it.
   Widget _routeSummary(SavedTrip trip) {
     final label = trip.label?.trim();
     final hasCustomLabel = label != null && label.isNotEmpty;
@@ -128,7 +131,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          hasCustomLabel ? label : trip.fromName,
+          hasCustomLabel ? label : trip.toName,
           style: TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w700,
@@ -138,31 +141,17 @@ class _SavedTripCardState extends State<SavedTripCard> {
           overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 2),
-        Row(
-          children: [
-            if (!hasCustomLabel) ...[
-              Icon(
-                LucideIcons.chevronRight,
-                size: 14,
-                color: AppColors.black.withValues(alpha: 0.6),
-              ),
-              const SizedBox(width: 4),
-            ],
-            Expanded(
-              child: Text(
-                hasCustomLabel
-                    ? '${trip.fromName} → ${trip.toName}'
-                    : trip.toName,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.black.withValues(alpha: 0.6),
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
+        Text(
+          hasCustomLabel
+              ? '${trip.fromName} → ${trip.toName}'
+              : 'from ${trip.fromName}',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: AppColors.black.withValues(alpha: 0.6),
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ],
     );

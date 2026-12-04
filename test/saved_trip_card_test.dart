@@ -41,8 +41,10 @@ void main() {
     final departure = DateTime.now().add(const Duration(hours: 2));
     await _pump(tester, SavedTripCard(trip: _trip(departure: departure)));
 
-    expect(find.text('S+U Berlin Hauptbahnhof'), findsOneWidget);
-    expect(find.text('Flughafen BER'), findsOneWidget);
+    // Where it goes is the title; where it starts is the line under it.
+    final to = tester.getRect(find.text('Flughafen BER'));
+    final from = tester.getRect(find.text('from S+U Berlin Hauptbahnhof'));
+    expect(to.bottom, lessThanOrEqualTo(from.top));
     expect(find.text('RE7'), findsOneWidget);
     expect(find.textContaining(RegExp(r'^in \d')), findsOneWidget);
   });
