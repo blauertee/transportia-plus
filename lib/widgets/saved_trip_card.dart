@@ -5,14 +5,17 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
+import '../models/trip_group.dart';
 import '../services/itinerary_refresh_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/color_utils.dart';
 import '../utils/duration_formatter.dart';
 import '../utils/leg_helper.dart';
 import '../utils/time_utils.dart';
+import '../utils/trip_plan_summary.dart';
 import 'custom_card.dart';
 import 'icon_badge.dart';
+import 'plan_letter_tag.dart';
 import 'route_badge_pill.dart';
 
 /// One entry in a list of saved trips.
@@ -29,9 +32,31 @@ class SavedTripCard extends StatefulWidget {
     this.onLongPress,
     this.freshness,
     this.margin,
-  });
+  }) : group = null,
+       onOpenPlan = null;
+
+  /// A trip with plans: Plan A as the card, then a row for each other plan
+  /// with what it is for and what it costs.
+  SavedTripCard.plans({
+    super.key,
+    required TripGroup this.group,
+    this.onTap,
+    this.onLongPress,
+    this.onOpenPlan,
+    this.margin,
+  }) : trip = group.main,
+       freshness = null;
 
   final SavedTrip trip;
+
+  /// The trip's plans, for [SavedTripCard.plans]; [trip] is its Plan A.
+  final TripGroup? group;
+
+  /// Opens one of the other plans, from its row.
+  final ValueChanged<SavedTrip>? onOpenPlan;
+
+  /// Rows shown for the plans besides A; the rest are counted.
+  static const int maxPlanRows = 2;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
@@ -70,7 +95,10 @@ class _SavedTripCardState extends State<SavedTripCard> {
   Widget build(BuildContext context) {
     final trip = widget.trip;
     final accent = AppColors.accentOf(context);
-    final isPast = trip.isPast;
+    final group = widget.group;
+    // A trip with plans is over once its last plan is: the rider may have
+    // taken any of them.
+    final isPast = group?.isPastAt(DateTime.now()) ?? trip.isPast;
 
     return Opacity(
       opacity: isPast ? 0.55 : 1.0,
@@ -91,7 +119,9 @@ class _SavedTripCardState extends State<SavedTripCard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   IconBadge(
-                    icon: LucideIcons.bookmark,
+                    icon: group == null
+                        ? LucideIcons.bookmark
+                        : LucideIcons.layers,
                     size: 36,
                     iconSize: 18,
                     backgroundColor: AppColors.accentWash(accent),
@@ -105,6 +135,8 @@ class _SavedTripCardState extends State<SavedTripCard> {
                     isPast: isPast,
                     isCancelled: _isCancelled,
                   ),
+                  if (group != null && widget.onLongPress != null)
+                    _MoreButton(onTap: widget.onLongPress!),
                 ],
               ),
               const SizedBox(height: 12),
@@ -113,6 +145,8 @@ class _SavedTripCardState extends State<SavedTripCard> {
                 const SizedBox(height: 10),
                 _LegBadges(legs: trip.itinerary.legs),
               ],
+              if (group != null && group.hasPlans)
+                _OtherPlans(group: group, onOpenPlan: widget.onOpenPlan),
             ],
           ),
         ),
@@ -169,11 +203,14 @@ class _SavedTripCardState extends State<SavedTripCard> {
 
     return Row(
       children: [
-        Icon(
-          LucideIcons.clock,
-          size: 14,
-          color: AppColors.black.withValues(alpha: 0.5),
-        ),
+        if (widget.group?.hasPlans ?? false)
+          const PlanLetterTag(letter: kMainPlanLetter, size: 16)
+        else
+          Icon(
+            LucideIcons.clock,
+            size: 14,
+            color: AppColors.black.withValues(alpha: 0.5),
+          ),
         const SizedBox(width: 6),
         Expanded(
           child: Text(
@@ -240,6 +277,145 @@ class _SavedTripCardState extends State<SavedTripCard> {
   }
 }
 
+/// The card's ⋯: the same sheet as a long press, so managing a trip's plans
+/// doesn't depend on knowing about long presses.
+class _MoreButton extends StatelessWidget {
+  const _MoreButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Semantics(
+        button: true,
+        label: 'Manage this trip',
+        excludeSemantics: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 0, 8),
+          child: Icon(
+            LucideIcons.ellipsis,
+            size: 20,
+            color: AppColors.black.withValues(alpha: 0.5),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The plans besides A, each as a two-line row: what it is for, then its
+/// rides, times and what choosing it costs.
+class _OtherPlans extends StatelessWidget {
+  const _OtherPlans({required this.group, required this.onOpenPlan});
+
+  final TripGroup group;
+  final ValueChanged<SavedTrip>? onOpenPlan;
+
+  @override
+  Widget build(BuildContext context) {
+    final others = group.plans.skip(1).toList();
+    final shown = others.take(SavedTripCard.maxPlanRows).toList();
+    final hidden = others.length - shown.length;
+    final faint = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w500,
+      color: AppColors.black.withValues(alpha: 0.55),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 12),
+        Container(height: 1, color: AppColors.black.withValues(alpha: 0.08)),
+        const SizedBox(height: 8),
+        Text(
+          'OTHER PLANS',
+          style: faint.copyWith(fontSize: 10, letterSpacing: 0.6),
+        ),
+        for (final plan in shown)
+          _PlanRow(
+            plan: plan,
+            summary: summarizePlan(group.main, plan),
+            onTap: onOpenPlan == null ? null : () => onOpenPlan!(plan),
+          ),
+        if (hidden > 0)
+          Padding(
+            padding: const EdgeInsets.only(left: 30, top: 2),
+            child: Text(
+              hidden == 1 ? '1 more plan' : '$hidden more plans',
+              style: faint.copyWith(fontSize: 13),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _PlanRow extends StatelessWidget {
+  const _PlanRow({required this.plan, required this.summary, this.onTap});
+
+  final SavedTrip plan;
+  final PlanSummary summary;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cost = summary.cost;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            PlanLetterTag(letter: plan.letter ?? '', size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    summary.role,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.black.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 5,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      for (final leg in summary.rides)
+                        if (leg.displayName?.isNotEmpty ?? false)
+                          _LegBadges.badge(context, leg),
+                      Text(
+                        cost == null
+                            ? summary.times
+                            : '${summary.times} · $cost',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.black.withValues(alpha: 0.55),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A single dot conveying how current the card's information is.
 class _StatusDot extends StatelessWidget {
   const _StatusDot({
@@ -300,7 +476,7 @@ class _LegBadges extends StatelessWidget {
               ),
               if (leg.displayName != null && leg.displayName!.isNotEmpty) ...[
                 const SizedBox(width: 4),
-                _badge(context, leg),
+                badge(context, leg),
               ],
             ],
           ),
@@ -308,7 +484,7 @@ class _LegBadges extends StatelessWidget {
     );
   }
 
-  Widget _badge(BuildContext context, Leg leg) {
+  static Widget badge(BuildContext context, Leg leg) {
     final routeColor = lineColor(leg.routeColor);
 
     return RouteBadgePill(

@@ -91,6 +91,16 @@ class SavedTripsService {
   static Future<void> moveTrip(String id, {String? into}) =>
       _edit((trips) => TripPlanEdits.move(trips, id, into: into));
 
+  /// Puts the trip [group] back exactly as [plans] were: what Undo does
+  /// after an edit to it. Plans of other trips are left alone, so a live
+  /// refresh stored meanwhile is kept.
+  static Future<void> restoreGroup(String group, List<SavedTrip> plans) =>
+      _edit((trips) {
+        final ids = {for (final plan in plans) plan.id};
+        trips.removeWhere((t) => t.group == group || ids.contains(t.id));
+        trips.addAll(plans);
+      });
+
   /// Sets a user-chosen name for the trip [id] belongs to. Pass null or
   /// blank to fall back to the generated label.
   static Future<void> renameTrip(String id, String? label) async {

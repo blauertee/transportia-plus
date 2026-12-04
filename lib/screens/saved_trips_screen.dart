@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import '../models/saved_trip.dart';
+import '../models/trip_group.dart';
 import '../providers/theme_provider.dart';
 import '../services/saved_trips_service.dart';
 import '../theme/app_colors.dart';
@@ -13,6 +14,7 @@ import '../widgets/app_screen.dart';
 import '../widgets/edit_saved_trip_overlay.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/saved_trip_card.dart';
+import '../widgets/validation_toast.dart';
 import 'itinerary_detail_screen.dart';
 import '../theme/app_text.dart';
 
@@ -54,16 +56,69 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     );
   }
 
-  Future<void> _editTrip(SavedTrip trip) async {
+  Future<void> _editTrip(TripGroup group) async {
+    final trip = group.main;
+    void rename(String? label) =>
+        unawaited(SavedTripsService.renameTrip(trip.id, label));
     await showCupertinoDialog<void>(
       context: context,
       barrierDismissible: true,
-      builder: (_) => EditSavedTripOverlay(
-        trip: trip,
-        onRename: (label) =>
-            unawaited(SavedTripsService.renameTrip(trip.id, label)),
-        onDelete: () => unawaited(SavedTripsService.removeTrip(trip.id)),
-      ),
+      builder: (_) => group.hasPlans
+          ? EditSavedTripOverlay.plans(
+              group: group,
+              onRename: rename,
+              onDelete: () => _withUndo(
+                group,
+                'Trip and its ${group.plans.length} plans removed',
+                () => SavedTripsService.removeGroup(group.id),
+              ),
+              planActions: PlanActions(
+                onOpen: _openTrip,
+                onMakeMain: (plan) => _withUndo(
+                  group,
+                  'Plan ${plan.letter} is now Plan A',
+                  () => SavedTripsService.makeMain(plan.id),
+                ),
+                onKeepOnly: (plan) => _withUndo(
+                  group,
+                  'Kept Plan ${plan.letter} only',
+                  () => SavedTripsService.keepOnly(plan.id),
+                ),
+                onRemove: (plan) => _withUndo(
+                  group,
+                  'Plan ${plan.letter} removed',
+                  () => SavedTripsService.removeTrip(plan.id),
+                ),
+              ),
+            )
+          : EditSavedTripOverlay(
+              trip: trip,
+              onRename: rename,
+              onDelete: () => unawaited(SavedTripsService.removeTrip(trip.id)),
+            ),
+    );
+  }
+
+  /// Runs an edit to [group]'s plans and offers to undo it: the trip comes
+  /// back exactly as it was.
+  void _withUndo(
+    TripGroup group,
+    String message,
+    Future<void> Function() edit,
+  ) {
+    final before = List.of(group.plans);
+    unawaited(
+      edit().then((_) {
+        if (!mounted) return;
+        showValidationToast(
+          context,
+          message,
+          accentColor: AppColors.accentOf(context),
+          actionLabel: 'Undo',
+          onAction: () =>
+              unawaited(SavedTripsService.restoreGroup(group.id, before)),
+        );
+      }),
     );
   }
 
@@ -90,9 +145,11 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
   }
 
   Widget _tripList(List<SavedTrip> trips) {
-    final upcoming = trips.where((t) => !t.isPast).toList();
+    final now = DateTime.now();
+    final groups = TripGroup.fromTrips(trips);
+    final upcoming = groups.where((g) => !g.isPastAt(now)).toList();
     // Most recently finished first — the useful end of the history.
-    final past = trips.where((t) => t.isPast).toList().reversed.toList();
+    final past = groups.where((g) => g.isPastAt(now)).toList().reversed;
 
     return ListView(
       // Clears the floating navigation bar, as the timetables tab does.
@@ -100,16 +157,17 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
       children: [
         if (upcoming.isNotEmpty) ...[
           _sectionLabel('Upcoming'),
-          for (final trip in upcoming) _card(trip),
+          for (final group in upcoming) _card(group),
         ],
         if (past.isNotEmpty) ...[
           _sectionLabel('Past'),
-          for (final trip in past) _card(trip),
+          for (final group in past) _card(group),
         ],
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
           child: Text(
-            'Tap a trip to open it. Long press to rename or remove.',
+            'Tap a trip to open it. Long press to rename, remove or manage '
+            'its plans.',
             textAlign: TextAlign.center,
             style: AppText.subtitle,
           ),
@@ -118,11 +176,19 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     );
   }
 
-  Widget _card(SavedTrip trip) {
-    return SavedTripCard(
-      trip: trip,
-      onTap: () => _openTrip(trip),
-      onLongPress: () => unawaited(_editTrip(trip)),
+  Widget _card(TripGroup group) {
+    if (!group.hasPlans) {
+      return SavedTripCard(
+        trip: group.main,
+        onTap: () => _openTrip(group.main),
+        onLongPress: () => unawaited(_editTrip(group)),
+      );
+    }
+    return SavedTripCard.plans(
+      group: group,
+      onTap: () => _openTrip(group.main),
+      onOpenPlan: _openTrip,
+      onLongPress: () => unawaited(_editTrip(group)),
     );
   }
 

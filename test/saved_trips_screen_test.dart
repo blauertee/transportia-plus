@@ -127,4 +127,23 @@ void main() {
     expect(find.text('No saved trips yet'), findsOneWidget);
     expect(await SavedTripsService.getSavedTrips(), isEmpty);
   });
+  testWidgets('a trip with plans is one card: Plan A, then the others', (
+    tester,
+  ) async {
+    final departure = DateTime.now().add(const Duration(days: 1));
+    final a = _trip(departure: departure, to: 'Airport');
+    final b = _trip(
+      departure: departure.add(const Duration(hours: 1)),
+      to: 'Airport ',
+    );
+    await SavedTripsService.saveTrip(a);
+    await SavedTripsService.saveTrip(b, into: a.group);
+
+    await _pump(tester);
+
+    expect(find.byType(SavedTripCard), findsOneWidget);
+    expect(find.text('OTHER PLANS'), findsOneWidget);
+    expect(find.textContaining('Later'), findsOneWidget);
+    expect(find.text('B'), findsOneWidget);
+  });
 }
