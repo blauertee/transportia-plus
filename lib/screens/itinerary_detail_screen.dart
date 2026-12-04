@@ -1585,12 +1585,10 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
                 size: 14,
                 color: AppColors.accentOf(context),
               ),
-              const Spacer(),
-              // At the right edge, where a change card keeps it.
-              if (widget.onFindOnward case final onFindOnward?)
-                FindOnwardButton(onTap: onFindOnward),
             ],
           ),
+          if (widget.onFindOnward case final onFindOnward?)
+            BackupLink(onTap: onFindOnward),
         ],
         if (_isExpanded) ...[
           const SizedBox(height: 8),
@@ -1978,31 +1976,27 @@ class TransferLegCard extends StatelessWidget {
               style: AppText.footnote,
             ),
           ],
+          if (onFindOnward case final onFindOnward?)
+            BackupLink(onTap: onFindOnward),
         ],
       ),
     );
   }
 
-  /// Other ways on from here, then the map. The map icon keeps the right
-  /// edge every leg's has; the row's own tap is the map as well.
+  /// The map, alone on the right edge every leg's map icon keeps; the row's
+  /// own tap is the map as well. The way on lives in the text column instead
+  /// ([BackupLink]): stacked over the map, a small fork kept getting the
+  /// map's taps.
   Widget? _actions(BuildContext context) {
-    final accent = AppColors.accentOf(context);
-    final onFindOnward = this.onFindOnward;
-    final map = onShowOnMap == null
-        ? null
-        : Semantics(
-            button: true,
-            label: 'Show this change on the map',
-            child: Icon(LucideIcons.map, size: 16, color: accent),
-          );
-    if (onFindOnward == null) return map;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        FindOnwardButton(onTap: onFindOnward),
-        if (map != null) ...[const SizedBox(height: 6), map],
-      ],
+    if (onShowOnMap == null) return null;
+    return Semantics(
+      button: true,
+      label: 'Show this change on the map',
+      child: Icon(
+        LucideIcons.map,
+        size: 16,
+        color: AppColors.accentOf(context),
+      ),
     );
   }
 
@@ -2020,32 +2014,48 @@ class TransferLegCard extends StatelessWidget {
   }
 }
 
-/// Other ways on from a change: a fork, turned over so the paths fork on
-/// from the change below.
-class FindOnwardButton extends StatelessWidget {
-  const FindOnwardButton({super.key, required this.onTap});
+/// Other ways on from a change, as a text link under the change's walk line,
+/// styled like "Show stops".
+///
+/// It used to be a 16 px fork stacked over the map icon, and riders kept
+/// hitting the map. In the text column it has a full-height target of its
+/// own, and the map keeps the right edge. "Backup" because what you look
+/// for from a change is a way on if this one fails.
+class BackupLink extends StatelessWidget {
+  const BackupLink({super.key, required this.onTap});
 
   final VoidCallback onTap;
 
+  /// Touch target height; the text is centred in it.
+  static const double _target = 40;
+
   @override
   Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
     return GestureDetector(
+      // Opaque, so a tap beside the words doesn't fall through to the row,
+      // whose tap is the map.
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Semantics(
         button: true,
-        label: 'Other ways on from this change',
-        child: Padding(
-          // A wider target than the icon, without moving it off the right
-          // edge the map icons keep.
-          padding: const EdgeInsets.fromLTRB(10, 4, 0, 4),
-          child: RotatedBox(
-            quarterTurns: 2,
-            child: Icon(
-              LucideIcons.split,
-              size: 16,
-              color: AppColors.accentOf(context),
-            ),
+        label: 'Backup from here: other ways on from this change',
+        excludeSemantics: true,
+        child: SizedBox(
+          height: _target,
+          child: Row(
+            children: [
+              Text(
+                'Backup from here',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(LucideIcons.chevronRight, size: 14, color: accent),
+            ],
           ),
         ),
       ),
