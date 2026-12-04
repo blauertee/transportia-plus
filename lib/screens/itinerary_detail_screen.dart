@@ -1813,7 +1813,11 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
           const SizedBox(height: 8),
           _buildMetadataSection(),
         ],
-        const SizedBox(height: 14),
+        SizedBox(
+          height: widget.onFindOnward != null && !isStreet && !_isExpanded
+              ? 14 - BackupLink.spaceBelow
+              : 14,
+        ),
       ],
     );
   }
@@ -2154,8 +2158,12 @@ class TransferLegCard extends StatelessWidget {
       meta: _actions(context),
       onTap: onShowOnMap,
       footer: Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: LegNoticeStack(legNotices(leg, changeover: changeover)),
+        padding: EdgeInsets.only(
+          bottom: onFindOnward != null && notices.isEmpty
+              ? 14 - BackupLink.spaceBelow
+              : 14,
+        ),
+        child: LegNoticeStack(notices),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2182,6 +2190,7 @@ class TransferLegCard extends StatelessWidget {
               fontSize: 14,
               fontWeight: FontWeight.w600,
               color: AppColors.black.withValues(alpha: 0.75),
+    final notices = legNotices(leg, changeover: changeover);
             ),
           ),
           if (_platforms() case final platforms?) ...[
@@ -2245,8 +2254,15 @@ class BackupLink extends StatelessWidget {
 
   final VoidCallback onTap;
 
-  /// Touch target height; the text is centred in it.
-  static const double _target = 40;
+  /// Touch target height. The text sits [_gapAbove] down from its top, as
+  /// "Show stops" sits under its line, and the rest is below it.
+  static const double _target = 32;
+  static const double _gapAbove = 6;
+
+  /// The part of a row's closing gap the target already leaves under the
+  /// text: rows ending in the link take this off their own, so it doesn't
+  /// leave a bigger hole under the row than any other row has.
+  static const double spaceBelow = 9;
 
   @override
   Widget build(BuildContext context) {
@@ -2260,7 +2276,7 @@ class BackupLink extends StatelessWidget {
         button: true,
         label: 'Backup from here: other ways on from this change',
         excludeSemantics: true,
-        child: SizedBox(
+        child: Container(
           height: _target,
           child: Row(
             children: [
@@ -2330,6 +2346,8 @@ class FinishLegCard extends StatelessWidget {
         point: SpinePoint(
           arrival: arrivalTime,
           scheduledArrival: leg.scheduledEndTime,
+          alignment: Alignment.topLeft,
+          padding: const EdgeInsets.only(top: _gapAbove),
           arrivalIsLive: leg.realTime,
         ),
       ),

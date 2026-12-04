@@ -478,7 +478,8 @@ void main() {
       final name = tester.getRect(find.text(_change().fromName));
       expect(link.left, closeTo(name.left, 0.5));
       expect(link.top, greaterThanOrEqualTo(mapIcon.bottom));
-      expect(link.height, greaterThanOrEqualTo(40));
+      // A band the width of the text column; taller left a hole under it.
+      expect(link.height, greaterThanOrEqualTo(32));
 
       // A tap at the far end of the link's band is still the link.
       await tester.tapAt(Offset(link.right - 1, link.center.dy));
