@@ -18,6 +18,7 @@ import '../../utils/journey_graph.dart';
 import '../../utils/leg_helper.dart';
 import '../../utils/station_names.dart';
 import '../../utils/time_utils.dart';
+import '../plan_letter_tag.dart';
 
 /// Room left of the first column for the hour labels.
 const double _kAxisWidth = 44;
@@ -64,6 +65,9 @@ TextStyle get _durationStyle => TextStyle(
   fontWeight: FontWeight.w700,
   color: AppColors.black,
 );
+
+/// Room a plan's tag takes beside a duration in the header, gap included.
+const double _kPlanTagRoom = 17;
 
 /// The row of journey durations above the columns.
 const double _kHeaderHeight = 24;
@@ -135,9 +139,15 @@ class JourneyGraphView extends StatefulWidget {
     this.loadingEarlier = false,
     this.loadingLater = false,
     this.showCopyData = false,
+    this.planLetters = const {},
   });
 
   final JourneyGraph graph;
+
+  /// Results already saved, by column: the plan's letter, or '' for a trip
+  /// saved on its own. Shown beside the column's duration, so saving one
+  /// marks it where it is.
+  final Map<int, String> planLetters;
 
   /// Index into [JourneyGraph.itineraries].
   final int selected;
@@ -699,7 +709,12 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   ) {
     final zoom = math.min(_pxPerMinute!, _fittedPxPerMinute ?? _pxPerMinute!);
     // Locked stations, whose names grow a lock.
-    final key = (zoom, badges, (locks.stationKeys.toList()..sort()).join('|'));
+    final key = (
+      zoom,
+      badges,
+      '${(locks.stationKeys.toList()..sort()).join('|')}'
+          '#${widget.planLetters.keys.join(',')}',
+    );
     if (_spacedFor == key) return _columns;
     final scale = zoom == _pxPerMinute
         ? _scale
@@ -810,8 +825,13 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     }
 
     final durations = [
-      for (final itinerary in graph.itineraries)
-        _textWidth(context, formatDuration(itinerary.duration), _durationStyle),
+      for (var i = 0; i < graph.columnCount; i++)
+        _textWidth(
+              context,
+              formatDuration(graph.itineraries[i].duration),
+              _durationStyle,
+            ) +
+            (widget.planLetters.containsKey(i) ? _kPlanTagRoom : 0),
     ];
     final xs = packColumns(
       graph.columnCount,
@@ -881,13 +901,31 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         onTap: () => onSelect(column),
         child: _fade(
           column == selected,
-          Text(
-            formatDuration(graph.itineraries[column].duration),
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.visible,
-            style: _durationStyle,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (widget.planLetters[column] case final letter?) ...[
+                if (letter.isEmpty)
+                  Icon(
+                    LucideIcons.bookmarkCheck,
+                    size: 14,
+                    color: AppColors.accentOf(context),
+                  )
+                else
+                  PlanLetterTag(letter: letter, size: 14),
+                const SizedBox(width: 3),
+              ],
+              Flexible(
+                child: Text(
+                  formatDuration(graph.itineraries[column].duration),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.visible,
+                  style: _durationStyle,
+                ),
+              ),
+            ],
           ),
         ),
       ),

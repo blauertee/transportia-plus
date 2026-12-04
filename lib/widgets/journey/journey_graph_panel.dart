@@ -13,6 +13,12 @@ import '../../utils/station_names.dart';
 import '../buttons/primary_button.dart';
 import '../empty_state.dart';
 import 'journey_graph_view.dart';
+import '../../models/saved_trip.dart';
+import '../../providers/save_target.dart';
+import '../../services/saved_trips_service.dart';
+import '../../utils/time_utils.dart';
+import '../save_trip_button.dart';
+import '../sheet_option.dart';
 
 /// How often the "now" line moves.
 const Duration _kClockTick = Duration(minutes: 1);
@@ -36,9 +42,23 @@ class JourneyGraphPanel extends StatefulWidget {
     this.loadingLater = false,
     this.showCopyData = false,
     this.overlay,
+    this.saveTarget,
+    this.fromName,
+    this.toName,
+    this.onRideDetails,
   });
 
   final JourneyLocksController controller;
+
+  /// Where the Save button's saves go; see [SaveTarget].
+  final SaveTarget? saveTarget;
+
+  /// The places searched for, to name saved trips by.
+  final String? fromName;
+  final String? toName;
+
+  /// Opens a ride's details (Connection info), from its sheet.
+  final ValueChanged<Leg>? onRideDetails;
 
   /// What the search found, before anything is locked.
   final List<Itinerary> results;
@@ -124,21 +144,124 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
     final chosen = _shown == null ? null : _graph.itineraries[_selected];
     _shown = shown;
     _graph = JourneyGraph.build(shown);
+    _savedIds = null;
     final kept = chosen == null ? -1 : _graph.itineraries.indexOf(chosen);
     _selected = kept < 0 ? 0 : kept;
   }
 
+  /// A ride's actions, in a sheet: a tap no longer starts a search by
+  /// itself, so focusing a journey and acting on it are two separate taps.
   void _tapRide(GraphRide ride) {
     Haptics.lightTick();
     if (_controller.locks.rideKeys.contains(ride.key)) {
       return _controller.unlockRide();
     }
-    _controller.lockRide(_graph.itineraries[_selected], ride.leg);
+    final itinerary = _graph.itineraries[_selected];
+    final leg = ride.leg;
+    final name = leg.displayName ?? leg.routeShortName ?? 'Ride';
+    final alighting = shortStationName(leg.to.name);
+    unawaited(
+      showActionSheet(
+        context,
+        title:
+            '$name · ${formatTime(leg.startTime)} '
+            '${shortStationName(leg.from.name)} – '
+            '${formatTime(leg.endTime)} $alighting',
+        options: (close) => [
+          SheetOption(
+            icon: LucideIcons.split,
+            turnIcon: true,
+            title: 'Backup from $alighting',
+            subtitle:
+                'Keeps this journey up to $alighting, finds other '
+                'ways on',
+            onTap: () {
+              close();
+              _controller.lockRide(itinerary, leg);
+            },
+          ),
+          if (widget.onRideDetails case final details?)
+            SheetOption(
+              icon: LucideIcons.info,
+              title: 'Ride details',
+              subtitle: 'Every stop, and what is known about it today',
+              onTap: () {
+                close();
+                details(leg);
+              },
+            ),
+        ],
+      ),
+    );
   }
 
+  /// A station's actions: going via it, and a backup from it when the
+  /// focused journey gets there by a ride.
   void _tapStation(GraphStation station) {
     Haptics.lightTick();
-    _controller.toggleStation(station);
+    if (_controller.locks.stationKeys.contains(station.key)) {
+      return _controller.toggleStation(station);
+    }
+    final itinerary = _graph.itineraries[_selected];
+    final arriving = itinerary.legs
+        .where(
+          (leg) =>
+              leg.isRide &&
+              GraphStation.of(leg, arriving: true).key == station.key,
+        )
+        .firstOrNull;
+    final name = shortStationName(station.name);
+    unawaited(
+      showActionSheet(
+        context,
+        title: station.name,
+        options: (close) => [
+          SheetOption(
+            icon: LucideIcons.mapPin,
+            title: 'Go via $name',
+            subtitle: 'Only journeys through this station',
+            onTap: () {
+              close();
+              _controller.toggleStation(station);
+            },
+          ),
+          if (arriving != null)
+            SheetOption(
+              icon: LucideIcons.split,
+              turnIcon: true,
+              title: 'Backup from here',
+              subtitle:
+                  'Keeps this journey up to $name, finds other '
+                  'ways on',
+              onTap: () {
+                close();
+                _controller.lockRide(itinerary, arriving);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// The id each column would be saved under, worked out once per graph:
+  /// it parses the journey.
+  List<String?>? _savedIds;
+
+  /// Saved results by column: their letter, or '' for a trip on its own.
+  Map<int, String> _planLetters(List<SavedTrip> saved) {
+    if (saved.isEmpty) return const {};
+    final ids = _savedIds ??= [
+      for (final itinerary in _graph.itineraries)
+        SaveTarget.savedIdOf(itinerary),
+    ];
+    final byId = {for (final trip in saved) trip.id: trip};
+    final letters = <int, String>{};
+    for (var i = 0; i < ids.length; i++) {
+      final id = ids[i];
+      final trip = id == null ? null : byId[id];
+      if (trip != null) letters[i] = trip.letter ?? '';
+    }
+    return letters;
   }
 
   @override
@@ -159,7 +282,9 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             chips: [
               if (controller.lock case final lock?)
                 _LockChip(
-                  label: 'Locked until ${shortStationName(lock.upTo.to.name)}',
+                  label: 'Backups from ${shortStationName(lock.upTo.to.name)}',
+                  icon: LucideIcons.split,
+                  turnIcon: true,
                   onRemove: () {
                     Haptics.lightTick();
                     controller.unlockRide();
@@ -167,29 +292,57 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
                 ),
               for (final station in controller.stations)
                 _LockChip(
-                  label: 'Locked via ${shortStationName(station.name)}',
-                  onRemove: () => _tapStation(station),
+                  label: 'Via ${shortStationName(station.name)}',
+                  icon: LucideIcons.mapPin,
+                  onRemove: () {
+                    Haptics.lightTick();
+                    controller.toggleStation(station);
+                  },
                 ),
             ],
             searching: controller.searching,
             problem: controller.problem,
           ),
-        Expanded(child: _withOverlay(_buildGraphView(graph, controller))),
+        Expanded(
+          child: ValueListenableBuilder<List<SavedTrip>>(
+            valueListenable: SavedTripsService.savedTripsListenable,
+            builder: (context, saved, _) => _withOverlay(
+              _buildGraphView(graph, controller, _planLetters(saved)),
+            ),
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          child: PrimaryButton(
-            onTap: () => widget.onOpen(chosen),
-            child: Text(
-              'Open journey · ${formatDuration(chosen.duration)} · '
-              '${chosen.transfers} '
-              '${chosen.transfers == 1 ? 'change' : 'changes'}',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: AppColors.solidWhite,
+          child: Row(
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 176),
+                child: SaveTripButton.labelled(
+                  // One per journey, so a save in flight stays with it.
+                  key: ValueKey(chosen),
+                  itinerary: chosen,
+                  fromName: widget.fromName,
+                  toName: widget.toName,
+                  saveTarget: widget.saveTarget,
+                ),
               ),
-            ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: PrimaryButton(
+                  onTap: () => widget.onOpen(chosen),
+                  child: Text(
+                    'Open · ${formatDuration(chosen.duration)}',
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.solidWhite,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -199,6 +352,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
   Widget _buildGraphView(
     JourneyGraph graph,
     JourneyLocksController controller,
+    Map<int, String> planLetters,
   ) {
     return AnimatedOpacity(
       opacity: controller.searching ? 0.5 : 1,
@@ -224,6 +378,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             ? controller.loadingLater
             : widget.loadingLater,
         showCopyData: widget.showCopyData,
+        planLetters: planLetters,
       ),
     );
   }
@@ -279,9 +434,16 @@ class _LockRow extends StatelessWidget {
 }
 
 class _LockChip extends StatelessWidget {
-  const _LockChip({required this.label, required this.onRemove});
+  const _LockChip({
+    required this.label,
+    required this.icon,
+    required this.onRemove,
+    this.turnIcon = false,
+  });
 
   final String label;
+  final IconData icon;
+  final bool turnIcon;
   final VoidCallback onRemove;
 
   @override
@@ -292,7 +454,7 @@ class _LockChip extends StatelessWidget {
       onTap: onRemove,
       child: Semantics(
         button: true,
-        label: '$label, tap to unlock',
+        label: '$label, tap to remove',
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
@@ -302,7 +464,19 @@ class _LockChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(label, style: TextStyle(fontSize: 12, color: accent)),
+              RotatedBox(
+                quarterTurns: turnIcon ? 2 : 0,
+                child: Icon(icon, size: 12, color: accent),
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: accent),
+                ),
+              ),
               const SizedBox(width: 6),
               Icon(LucideIcons.x, size: 12, color: accent),
             ],

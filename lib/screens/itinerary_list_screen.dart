@@ -33,6 +33,7 @@ import '../utils/journey_graph.dart';
 import '../utils/log_caught.dart';
 import '../utils/street_leg_limits.dart';
 import '../utils/time_utils.dart';
+import 'connection_info_screen.dart';
 import 'itinerary_detail_screen.dart';
 import '../widgets/bidirectional_paged_list.dart';
 import '../widgets/journey/journey_graph_panel.dart';
@@ -573,6 +574,14 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       controller: _locks,
       results: _shown,
       onOpen: _openItinerary,
+      saveTarget: _saveTarget,
+      fromName: widget.fromSelection?.name,
+      toName: widget.toSelection?.name,
+      onRideDetails: (leg) {
+        final tripId = leg.tripId;
+        if (tripId == null) return;
+        context.openScreen(ConnectionInfoScreen(tripId: tripId));
+      },
       onLoadEarlier: _listed?.previous == null ? null : _loadPrevious,
       onLoadLater: _listed?.next == null ? null : _loadMore,
       loadingEarlier: _isLoadingPrevious,
@@ -990,8 +999,9 @@ class _LockedJourneyHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
+    // In the Mesh's words: a search on from a change is for a backup.
     final parts = [
-      if (controller.lock case final lock?) 'until ${lock.upTo.to.name}',
+      if (controller.lock case final lock?) 'Backups from ${lock.upTo.to.name}',
       for (final station in controller.stations) 'via ${station.name}',
     ];
     final status = controller.searching ? 'Searching…' : controller.problem;
@@ -1005,7 +1015,7 @@ class _LockedJourneyHint extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Locked ${parts.join(', ')}.',
+            '${_capitalised(parts.join(', '))}.',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -1076,7 +1086,7 @@ class ResultsViewTabs extends StatelessWidget {
       child: Row(
         children: [
           _tab(context, ResultsView.list, 'List', LucideIcons.list),
-          _tab(context, ResultsView.graph, 'Graph', LucideIcons.route),
+          _tab(context, ResultsView.graph, 'Mesh', LucideIcons.route),
         ],
       ),
     );
@@ -1129,3 +1139,7 @@ class ResultsViewTabs extends StatelessWidget {
     );
   }
 }
+
+/// [text] with its first letter upper case.
+String _capitalised(String text) =>
+    text.isEmpty ? text : '${text[0].toUpperCase()}${text.substring(1)}';

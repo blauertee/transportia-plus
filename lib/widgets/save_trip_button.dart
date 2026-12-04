@@ -11,7 +11,9 @@ import '../services/saved_trips_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/haptics.dart';
 import '../utils/trip_match.dart';
+import '../utils/trip_plan_edits.dart';
 import 'add_to_trip_dialog.dart';
+import 'plan_letter_tag.dart';
 import 'validation_toast.dart';
 
 /// Bookmark toggle for keeping a connection.
@@ -34,7 +36,22 @@ class SaveTripButton extends StatefulWidget {
     this.saveTarget,
     this.size = 20,
     this.padding = const EdgeInsets.all(6),
-  });
+  }) : labelled = false;
+
+  /// A button that says where the save goes: "Save", "Save as Plan B", and
+  /// once saved "Plan B ✓". For the Mesh view's bar, where the bookmark
+  /// alone would not say which journey or which trip.
+  const SaveTripButton.labelled({
+    super.key,
+    required this.itinerary,
+    this.fromName,
+    this.toName,
+    this.saveTarget,
+  }) : labelled = true,
+       size = 18,
+       padding = EdgeInsets.zero;
+
+  final bool labelled;
 
   final Itinerary itinerary;
 
@@ -202,16 +219,43 @@ class _SaveTripButtonState extends State<SaveTripButton> {
     );
   }
 
+  /// The letter a save would get in the target trip, or null when it would
+  /// be a trip of its own (or no trip is chosen yet).
+  String? _nextLetter(List<SavedTrip> saved) {
+    final target = widget.saveTarget?.value;
+    if (target == null) return null;
+    final plans = saved.where((t) => t.group == target).toList();
+    if (plans.isEmpty) return null;
+    if (plans.length == 1) return 'B';
+    return TripPlanEdits.nextLetter({for (final p in plans) ?p.letter});
+  }
+
   @override
   Widget build(BuildContext context) {
     final trip = _trip;
     if (trip == null) return const SizedBox.shrink();
 
-    return ValueListenableBuilder<List<SavedTrip>>(
-      valueListenable: SavedTripsService.savedTripsListenable,
-      builder: (context, savedTrips, _) {
+    // The label says which trip a save goes to, which can change without a
+    // save: results that show a saved plan adopt its trip.
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        SavedTripsService.savedTripsListenable,
+        ?widget.saveTarget,
+      ]),
+      builder: (context, _) {
+        final savedTrips = SavedTripsService.savedTripsListenable.value;
         final isSaved = savedTrips.any((t) => t.id == trip.id);
         final accent = AppColors.accentOf(context);
+        if (widget.labelled) {
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _toggle(isSaved),
+            child: _SaveLabel(
+              saved: savedTrips.where((t) => t.id == trip.id).firstOrNull,
+              nextLetter: _nextLetter(savedTrips),
+            ),
+          );
+        }
 
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -226,6 +270,74 @@ class _SaveTripButtonState extends State<SaveTripButton> {
           ),
         );
       },
+    );
+  }
+}
+
+/// The labelled save button's face: what a tap does, and once saved, under
+/// which letter.
+class _SaveLabel extends StatelessWidget {
+  const _SaveLabel({required this.saved, required this.nextLetter});
+
+  final SavedTrip? saved;
+  final String? nextLetter;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
+    final saved = this.saved;
+    final letter = saved?.letter;
+    final label = saved != null
+        ? (letter == null ? 'Saved' : 'Plan $letter')
+        : nextLetter == null
+        ? 'Save'
+        : 'Save as Plan $nextLetter';
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: saved == null
+            ? AppColors.black.withValues(alpha: 0.04)
+            : AppColors.accentWash(accent),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: saved == null
+              ? AppColors.hairline
+              : accent.withValues(alpha: 0.4),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (letter != null)
+            PlanLetterTag(letter: letter, size: 20)
+          else
+            Icon(
+              saved == null
+                  ? LucideIcons.bookmarkPlus
+                  : LucideIcons.bookmarkCheck,
+              size: 18,
+              color: accent,
+            ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: accent,
+              ),
+            ),
+          ),
+          if (saved != null) ...[
+            const SizedBox(width: 3),
+            Icon(LucideIcons.check, size: 16, color: accent),
+          ],
+        ],
+      ),
     );
   }
 }
