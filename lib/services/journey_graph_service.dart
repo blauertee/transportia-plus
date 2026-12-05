@@ -41,9 +41,14 @@ class JourneyGraphSearch {
     this.via = const [],
     this.lock,
     this.pageCursor,
+    this.catchRide,
   });
 
   final JourneyQuery query;
+
+  /// A ride to catch (#87): ways to it, rather than on from it as [lock]
+  /// searches. Wins over [lock].
+  final RideLock? catchRide;
 
   /// At most [JourneyGraphService.maxVia]; none the fixed part already
   /// passes.
@@ -99,6 +104,10 @@ class JourneyGraphService {
           ViaStopOption(stopId: station.id, name: station.name),
       ],
     );
+
+    if (search.catchRide case final target?) {
+      return _catch(query, target, options);
+    }
 
     final lock = search.lock;
     if (lock == null) {
@@ -176,6 +185,39 @@ class JourneyGraphService {
     return JourneyGraphPage(
       mergeOnward(changing, staying),
       later: response.nextPageCursor,
+    );
+  }
+
+  /// Ways to [target]'s ride, joined with it and the rest of its journey
+  /// by [catchRide]: one search arriving at its boarding stop by the time
+  /// it leaves less the change margin. No pages: earlier ways to it would
+  /// only wait longer, and later ones miss it.
+  static Future<JourneyGraphPage> _catch(
+    JourneyQuery query,
+    RideLock target,
+    RoutingOptions options,
+  ) async {
+    final ride = target.upTo;
+    final board = ride.from;
+    final waysTo = await RoutingService.findRoutesPaginated(
+      fromLat: query.fromLat,
+      fromLon: query.fromLon,
+      toLat: board.lat,
+      toLon: board.lon,
+      toStopId: board.stopId,
+      timeSelection: TimeSelection(
+        dateTime: (board.departure ?? ride.startTime).subtract(changeMargin),
+        isArriveBy: true,
+      ),
+      options: options,
+    );
+    return JourneyGraphPage(
+      catchRide(
+        journey: target.itinerary,
+        ride: ride,
+        waysTo: waysTo.itineraries,
+        margin: changeMargin,
+      ),
     );
   }
 

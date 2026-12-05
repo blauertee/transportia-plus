@@ -37,6 +37,7 @@ class RoutingService {
   /// [fromStopId] starts the search at that stop rather than at the
   /// coordinates, for going on from a station partway through a journey:
   /// the results then board there instead of walking in from its centre.
+  /// [toStopId] ends it at a stop the same way: getting to a train.
   ///
   /// [streetLegFloor] makes it the wider search: see
   /// [RoutingOptions.toPlanParams].
@@ -49,6 +50,7 @@ class RoutingService {
     String? pageCursor,
     RoutingOptions? options,
     String? fromStopId,
+    String? toStopId,
     Duration? streetLegFloor,
   }) async {
     final resolved = options ?? await RoutingOptionsService.load();
@@ -56,7 +58,7 @@ class RoutingService {
 
     final params = resolved.toPlanParams(
       fromPlace: fromStopId ?? Q.latLonComma(fromLat, fromLon),
-      toPlace: Q.latLonComma(toLat, toLon),
+      toPlace: toStopId ?? Q.latLonComma(toLat, toLon),
       pageCursor: pageCursor,
       rentalProviderGroups: providerGroups,
       time: timeSelection == null || timeSelection.isNow

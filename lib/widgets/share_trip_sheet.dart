@@ -6,13 +6,11 @@ import '../environment.dart';
 import '../models/itinerary.dart';
 import '../navigation/routes.dart';
 import '../services/calendar_service.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_text.dart';
 import '../utils/itinerary_calendar_event.dart';
 import '../utils/itinerary_text.dart';
+import '../utils/time_utils.dart';
 import '../utils/trip_link.dart';
-import 'bottom_overlay_card.dart';
-import 'pressable_highlight.dart';
+import 'sheet_option.dart';
 import 'validation_toast.dart';
 
 /// Hands [text] to the system share sheet. A parameter so tests can see what
@@ -35,15 +33,17 @@ void showShareTripSheet(
   required Itinerary itinerary,
   String? fromName,
   String? toName,
+  String? planLetter,
   ShareText share = _shareWithSystem,
   AddToCalendar? addToCalendar,
 }) {
   context.openSheet<void>(
-    label: ShareTripSheet.title,
+    label: ShareTripSheet.titleFor(planLetter),
     builder: (sheetContext) => ShareTripSheet(
       itinerary: itinerary,
       fromName: fromName,
       toName: toName,
+      planLetter: planLetter,
       share: share,
       addToCalendar:
           addToCalendar ??
@@ -70,11 +70,20 @@ class ShareTripSheet extends StatelessWidget {
     this.onNoCalendarApp,
     this.fromName,
     this.toName,
+    this.planLetter,
   });
 
   /// The sheet's heading, and the label of the button that opens it, so the
   /// rider sees the same words they tapped.
   static const String title = 'Share this trip';
+
+  /// The sheet's title: a plan of a trip shares that plan alone, so it says
+  /// which.
+  static String titleFor(String? planLetter) =>
+      planLetter == null ? title : 'Share Plan $planLetter';
+
+  /// The letter of the plan shared, when it is one of a trip's plans.
+  final String? planLetter;
 
   final Itinerary itinerary;
   final String? fromName;
@@ -94,6 +103,16 @@ class ShareTripSheet extends StatelessWidget {
     final id = itinerary.id;
     if (id == null || id.isEmpty) return null;
     return TripLink(itineraryId: id, host: Environment.transitousHost);
+  }
+
+  /// Which trip is shared, as a ride's sheet says which ride: when and
+  /// where it leaves, when and where it gets in.
+  String get _summary {
+    final leaves = formatTime(itinerary.startTime);
+    final arrives = formatTime(itinerary.endTime);
+    final from = fromName == null ? '' : ' $fromName';
+    final to = toName == null ? '' : ' $toName';
+    return '$leaves$from – $arrives$to';
   }
 
   String get _subject {
@@ -122,110 +141,43 @@ class ShareTripSheet extends StatelessWidget {
     final link = _link;
     final addToCalendar = this.addToCalendar;
     const unavailable = 'Not available for this trip';
-    return BottomOverlayCard(
-      title: ShareTripSheet.title,
+    return ActionSheetCard(
+      title: ShareTripSheet.titleFor(planLetter),
+      subtitle: _summary,
       onDismiss: onDismiss,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _ShareOption(
-            icon: LucideIcons.smartphone,
-            title: 'App link',
-            subtitle: link == null
-                ? unavailable
-                : 'Opens in Transportia+ or another MOTIS app',
-            onTap: link == null ? null : () => _send(link.shareLink.toString()),
-          ),
-          _ShareOption(
-            icon: LucideIcons.globe,
-            title: 'Web link',
-            subtitle: link == null
-                ? unavailable
-                : 'Opens in a browser, on ${link.host}',
-            onTap: link == null ? null : () => _send(link.webLink.toString()),
-          ),
-          _ShareOption(
-            icon: LucideIcons.listOrdered,
-            title: 'Text',
-            subtitle: 'The trip written out, step by step',
-            onTap: () => _send(
-              itineraryAsText(itinerary, fromName: fromName, toName: toName),
-            ),
-          ),
-          if (addToCalendar != null)
-            _ShareOption(
-              icon: LucideIcons.calendarPlus,
-              title: 'Add to calendar',
-              subtitle: 'A filled-in event in your calendar app',
-              onTap: () => _addToCalendar(addToCalendar),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ShareOption extends StatelessWidget {
-  const _ShareOption({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  /// Null when this way of sharing does not work for the trip.
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = AppColors.accentOf(context);
-    final row = Opacity(
-      opacity: onTap == null ? 0.4 : 1,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: AppColors.accentWash(accent),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 20, color: accent),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: AppText.bodyStrong),
-                  const SizedBox(height: 2),
-                  Text(subtitle, style: AppText.bodyMuted),
-                ],
-              ),
-            ),
-          ],
+      options: [
+        SheetOption(
+          icon: LucideIcons.smartphone,
+          title: 'App link',
+          subtitle: link == null
+              ? unavailable
+              : 'Opens in Transportia+ or another MOTIS app',
+          onTap: link == null ? null : () => _send(link.shareLink.toString()),
         ),
-      ),
-    );
-    return Semantics(
-      button: true,
-      enabled: onTap != null,
-      // Inside the highlight even when it cannot be tapped, so every row
-      // takes the same padding and they line up.
-      child: IgnorePointer(
-        ignoring: onTap == null,
-        child: PressableHighlight(
-          onPressed: onTap ?? () {},
-          borderRadius: const BorderRadius.all(Radius.circular(12)),
-          child: row,
+        SheetOption(
+          icon: LucideIcons.globe,
+          title: 'Web link',
+          subtitle: link == null
+              ? unavailable
+              : 'Opens in a browser, on ${link.host}',
+          onTap: link == null ? null : () => _send(link.webLink.toString()),
         ),
-      ),
+        SheetOption(
+          icon: LucideIcons.listOrdered,
+          title: 'Text',
+          subtitle: 'The trip written out, step by step',
+          onTap: () => _send(
+            itineraryAsText(itinerary, fromName: fromName, toName: toName),
+          ),
+        ),
+        if (addToCalendar != null)
+          SheetOption(
+            icon: LucideIcons.calendarPlus,
+            title: 'Add to calendar',
+            subtitle: 'A filled-in event in your calendar app',
+            onTap: () => _addToCalendar(addToCalendar),
+          ),
+      ],
     );
   }
 }

@@ -6,15 +6,19 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:oktoast/oktoast.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/itinerary_response.dart';
 import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/providers/journey_locks_controller.dart';
 import 'package:transportia/services/journey_graph_service.dart';
+import 'package:transportia/services/saved_trips_service.dart';
 import 'package:transportia/utils/duration_formatter.dart';
 import 'package:transportia/utils/journey_graph.dart';
 import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/widgets/journey/journey_graph_panel.dart';
+import 'package:transportia/widgets/sheet_option.dart';
 import 'package:transportia/widgets/journey/journey_graph_view.dart';
 
 import '../support/app_shell.dart';
@@ -82,6 +86,7 @@ void main() {
     JourneyGraphSearcher? search,
     List<Itinerary>? first,
     bool showCopyData = false,
+    ValueChanged<Leg>? onRideDetails,
   }) async {
     searches = [];
     opened = null;
@@ -95,19 +100,39 @@ void main() {
     addTearDown(controller.dispose);
     await pumpInAppShell(
       tester,
-      ValueListenableBuilder<List<Itinerary>>(
-        valueListenable: shown,
-        builder: (_, results, _) => JourneyGraphPanel(
-          controller: controller,
-          results: results,
-          onOpen: (itinerary) => opened = itinerary,
-          now: () => DateTime.utc(2026, 10, 27, 8),
-          onLoadEarlier: () => earlier++,
-          onLoadLater: () => later++,
-          showCopyData: showCopyData,
+      OKToast(
+        child: ValueListenableBuilder<List<Itinerary>>(
+          valueListenable: shown,
+          builder: (_, results, _) => JourneyGraphPanel(
+            controller: controller,
+            results: results,
+            onOpen: (itinerary) => opened = itinerary,
+            now: () => DateTime.utc(2026, 10, 27, 8),
+            onLoadEarlier: () => earlier++,
+            onLoadLater: () => later++,
+            showCopyData: showCopyData,
+            onRideDetails: onRideDetails,
+          ),
         ),
       ),
     );
+  }
+
+  /// Taps the ride called [name] on the selected result, then the sheet's
+  /// "Backup from …": the search on from where it gets off.
+  Future<void> openBackupFrom(
+    WidgetTester tester,
+    String name, {
+    bool settle = true,
+  }) async {
+    await tester.tap(rideBar(name));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Backup from'));
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
   }
 
   /// Drags the graph sideways by [by], a step at a time as a finger would.
@@ -130,7 +155,7 @@ void main() {
 
     expect(searches, isEmpty);
     expect(rideBar('ICE 1507'), findsOneWidget);
-    expect(find.textContaining('Open journey'), findsOneWidget);
+    expect(find.textContaining('Open ·'), findsOneWidget);
   });
 
   testWidgets('locking a ride on the selected result searches on from it', (
@@ -138,12 +163,11 @@ void main() {
   ) async {
     await pumpPanel(tester);
 
-    await tester.tap(rideBar('ICE 1507'));
-    await tester.pumpAndSettle();
+    await openBackupFrom(tester, 'ICE 1507');
 
     expect(searches, hasLength(1));
     expect(searches.single.lock?.upTo.displayName, 'ICE 1507');
-    expect(find.textContaining('Locked until'), findsOneWidget);
+    expect(find.textContaining('Backups from'), findsOneWidget);
   });
 
   testWidgets('tapping a ride off the selected result selects one instead', (
@@ -155,7 +179,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(searches, isEmpty);
-    await tester.tap(find.textContaining('Open journey'));
+    await tester.tap(find.textContaining('Open ·'));
     expect(opened, same(viaIngolstadt));
   });
 
@@ -166,9 +190,9 @@ void main() {
 
     expect(searches, hasLength(1));
     expect(searches.single.lock?.key, GraphRide.keyOf(ice1009));
-    expect(find.text('Locked until Ingolstadt Hbf'), findsOneWidget);
+    expect(find.text('Backups from Ingolstadt Hbf'), findsOneWidget);
 
-    await tester.tap(find.textContaining('Open journey'));
+    await tester.tap(find.textContaining('Open ·'));
     final legs = opened!.legs;
     expect(legs.map((leg) => leg.displayName), contains('ICE 1009'));
     expect(legs.last.endTime, onward.first.legs.last.endTime);
@@ -177,11 +201,11 @@ void main() {
   testWidgets('removing the lock goes back to the results', (tester) async {
     await pumpPanel(tester, initialLock: RideLock(viaIngolstadt, ice1009));
 
-    await tester.tap(find.text('Locked until Ingolstadt Hbf'));
+    await tester.tap(find.text('Backups from Ingolstadt Hbf'));
     await tester.pumpAndSettle();
 
     expect(searches, hasLength(1));
-    expect(find.text('Locked until Ingolstadt Hbf'), findsNothing);
+    expect(find.text('Backups from Ingolstadt Hbf'), findsNothing);
     expect(rideBar('ICE 1507'), findsOneWidget);
   });
 
@@ -190,11 +214,13 @@ void main() {
 
     await tester.tap(find.text('München Hbf').first);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Go via München Hbf'));
+    await tester.pumpAndSettle();
 
     expect(searches, hasLength(1));
     expect(searches.single.lock, isNull);
     expect(searches.single.via.single.name, 'München Hbf');
-    expect(find.text('Locked via München Hbf'), findsOneWidget);
+    expect(find.text('Via München Hbf'), findsOneWidget);
   });
 
   testWidgets('a failed search says so and keeps what is shown', (
@@ -205,8 +231,7 @@ void main() {
       search: (search) => Future.error(const SocketException('offline')),
     );
 
-    await tester.tap(rideBar('ICE 1507'));
-    await tester.pumpAndSettle();
+    await openBackupFrom(tester, 'ICE 1507');
 
     expect(find.textContaining('Could not search again'), findsOneWidget);
     expect(rideBar('ICE 1507'), findsOneWidget);
@@ -227,16 +252,15 @@ void main() {
       },
     );
 
-    await tester.tap(rideBar('ICE 1507'));
-    await tester.pump();
-    await tester.tap(find.textContaining('Locked until'));
+    await openBackupFrom(tester, 'ICE 1507', settle: false);
+    await tester.tap(find.textContaining('Backups from'));
     await tester.pumpAndSettle();
     slow.complete(
       JourneyGraphPage(continueAfter(viaIngolstadt, ice1009, onward)),
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Locked until'), findsNothing);
+    expect(find.textContaining('Backups from'), findsNothing);
     expect(rideBar('ICE 1507'), findsOneWidget);
   });
 
@@ -299,7 +323,7 @@ void main() {
 
       shown.value = results;
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Open journey'));
+      await tester.tap(find.textContaining('Open ·'));
 
       expect(opened, same(viaIngolstadt));
     });
@@ -436,5 +460,61 @@ void main() {
       );
       expect(lines, isNot(contains(formatTime(ice1507.startTime))));
     });
+  });
+
+  testWidgets('a ride\'s sheet also opens its details', (tester) async {
+    Leg? details;
+    await pumpPanel(tester, onRideDetails: (leg) => details = leg);
+
+    await tester.tap(rideBar('ICE 1507'));
+    await tester.pumpAndSettle();
+    // Headed by the ride's badge and where it goes, as on a departure board.
+    final sheet = find.byType(ActionSheetCard);
+    expect(
+      find.descendant(of: sheet, matching: find.text('ICE 1507')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.textContaining(RegExp('^to '))),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Ride details'));
+    await tester.pumpAndSettle();
+
+    expect(details?.displayName, 'ICE 1507');
+    expect(searches, isEmpty);
+  });
+
+  testWidgets('Save keeps the focused journey, and its column says so', (
+    tester,
+  ) async {
+    SavedTripsService.savedTripsListenable.value = const [];
+    await pumpPanel(tester);
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(await SavedTripsService.getSavedTrips(), hasLength(1));
+    expect(find.text('Saved'), findsOneWidget);
+    // The button's mark and the column's, in the header.
+    expect(find.byIcon(LucideIcons.bookmarkCheck), findsNWidgets(2));
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(days: 2));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Ways to catch keeps the ride and searches for ways to it', (
+    tester,
+  ) async {
+    await pumpPanel(tester);
+
+    await tester.tap(rideBar('ICE 1507'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ways to catch ICE 1507'));
+    await tester.pumpAndSettle();
+
+    expect(searches.single.catchRide?.upTo.displayName, 'ICE 1507');
+    expect(searches.single.lock, isNull);
+    expect(find.text('Ways to catch ICE 1507'), findsOneWidget);
   });
 }

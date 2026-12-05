@@ -1,0 +1,243 @@
+import 'package:flutter/widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../models/itinerary.dart';
+import '../navigation/routes.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_text.dart';
+import '../utils/color_utils.dart';
+import 'bottom_overlay_card.dart';
+import 'pressable_highlight.dart';
+import 'route_badge_pill.dart';
+
+/// A sheet of [SheetOption]s under [title]: the actions on something the
+/// rider tapped. Each option closes the sheet before it runs.
+///
+/// [leading] sits before the title, as a ride's line badge does; [label]
+/// is what a screen reader announces the sheet as, [title] when null.
+Future<void> showActionSheet(
+  BuildContext context, {
+  required String title,
+  String? subtitle,
+  Widget? leading,
+  String? label,
+  required List<SheetOption> Function(VoidCallback close) options,
+}) => context.openSheet<void>(
+  label: label ?? title,
+  builder: (sheetContext) {
+    void close() => Navigator.of(sheetContext).pop();
+    return ActionSheetCard(
+      title: title,
+      subtitle: subtitle,
+      leading: leading,
+      onDismiss: close,
+      options: options(close),
+    );
+  },
+);
+
+/// The card every action sheet is drawn in: a header naming what was
+/// tapped, then one row per action, each under a hairline running the
+/// card's full width.
+class ActionSheetCard extends StatelessWidget {
+  const ActionSheetCard({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leading,
+    required this.onDismiss,
+    required this.options,
+  });
+
+  final String title;
+
+  /// A line under [title], muted: when and where, for a ride.
+  final String? subtitle;
+  final Widget? leading;
+  final VoidCallback onDismiss;
+  final List<Widget> options;
+
+  static const double _radius = 24;
+
+  @override
+  Widget build(BuildContext context) {
+    final rule = Container(height: 1, color: AppColors.hairline);
+    return BottomOverlayCard(
+      onDismiss: onDismiss,
+      showClose: false,
+      padding: EdgeInsets.zero,
+      child: ClipRRect(
+        // The last row's highlight keeps to the card's rounded corners.
+        borderRadius: const BorderRadius.vertical(
+          bottom: Radius.circular(_radius),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _header(context),
+            for (final option in options) ...[rule, option],
+            const SizedBox(height: 6),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context) {
+    final subtitle = this.subtitle;
+    final leading = this.leading;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 16, 10, 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (leading != null) ...[leading, const SizedBox(width: 8)],
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.heading,
+                      ),
+                    ),
+                  ],
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 4),
+                  Text(subtitle, style: AppText.bodyMuted),
+                ],
+              ],
+            ),
+          ),
+          Semantics(
+            button: true,
+            label: 'Close',
+            child: PressableHighlight(
+              onPressed: onDismiss,
+              highlightColor: AppColors.accentOf(context),
+              borderRadius: BorderRadius.circular(10),
+              enableHaptics: false,
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Icon(
+                  LucideIcons.x,
+                  size: 16,
+                  color: AppColors.black.withValues(alpha: 0.6),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// [ride]'s line badge in its feed's colours, the accent when it has none:
+/// the badge a ride's action sheet leads with.
+class SheetLineBadge extends StatelessWidget {
+  const SheetLineBadge(this.ride, {super.key});
+
+  final Leg ride;
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = lineColorOrAccent(context, ride.routeColor);
+    return RouteBadgePill(
+      label: ride.displayName ?? ride.routeShortName ?? '',
+      background: fill,
+      foreground: onLineColor(
+        fill,
+        ride.routeTextColor,
+        fallback: AppColors.solidWhite,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      fontSize: 14,
+      fontWeight: FontWeight.w700,
+    );
+  }
+}
+
+/// One action in a sheet: an icon, a title and what it does.
+class SheetOption extends StatelessWidget {
+  const SheetOption({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    required this.onTap,
+    this.turnIcon = false,
+  });
+
+  final IconData icon;
+  final String title;
+
+  /// What the action does, when its title alone does not say.
+  final String? subtitle;
+
+  /// The icon turned upside down: the split glyph for "backup from here",
+  /// whose paths then fork on from the point above, as in the itinerary.
+  final bool turnIcon;
+
+  /// Null when this way of sharing does not work for the trip.
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
+    final subtitle = this.subtitle;
+    final row = Opacity(
+      opacity: onTap == null ? 0.4 : 1,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 13, 18, 13),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              // Level with the title's first line.
+              padding: const EdgeInsets.only(top: 1),
+              child: RotatedBox(
+                quarterTurns: turnIcon ? 2 : 0,
+                child: Icon(icon, size: 20, color: accent),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: AppText.bodyStrong),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(subtitle, style: AppText.bodyMuted),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      // Inside the highlight even when it cannot be tapped, so every row
+      // takes the same padding and they line up.
+      child: IgnorePointer(
+        ignoring: onTap == null,
+        child: PressableHighlight(
+          onPressed: onTap ?? () {},
+          borderRadius: BorderRadius.zero,
+          child: row,
+        ),
+      ),
+    );
+  }
+}

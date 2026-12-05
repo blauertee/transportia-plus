@@ -56,7 +56,7 @@ class SpineNode extends StatelessWidget {
       alignment: Alignment.center,
       child: AppIconView(
         appIcon ?? GlyphIcon(icon!),
-        size: JourneyMetrics.iconSize * 0.72,
+        size: JourneyMetrics.glyph,
         color: filled ? AppColors.white : color,
       ),
     );

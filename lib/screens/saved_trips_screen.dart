@@ -5,14 +5,20 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import '../models/saved_trip.dart';
+import '../models/trip_group.dart';
 import '../providers/theme_provider.dart';
+import '../services/routing_options_service.dart';
+import '../services/itinerary_refresh_service.dart';
 import '../services/saved_trips_service.dart';
+import '../utils/log_caught.dart';
 import '../theme/app_colors.dart';
 import '../navigation/routes.dart';
 import '../widgets/app_screen.dart';
 import '../widgets/edit_saved_trip_overlay.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/saved_trip_card.dart';
+import '../widgets/validation_toast.dart';
+import 'itinerary_list_screen.dart';
 import 'itinerary_detail_screen.dart';
 import '../theme/app_text.dart';
 
@@ -29,13 +35,72 @@ class SavedTripsScreen extends StatefulWidget {
   State<SavedTripsScreen> createState() => _SavedTripsScreenState();
 }
 
+/// How often a near trip's plans are checked again while the list is open.
+const Duration _kLiveEvery = Duration(minutes: 1);
+
+/// From how long before Plan A leaves a trip's plans are kept live: what
+/// the card says on the day is only as good as the last check.
+const Duration _kLiveFrom = Duration(hours: 3);
+
 class _SavedTripsScreenState extends State<SavedTripsScreen> {
   bool _isLoading = true;
+  Timer? _liveTicker;
+  bool _refreshing = false;
 
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+    _liveTicker = Timer.periodic(_kLiveEvery, (_) => unawaited(_refreshLive()));
+  }
+
+  @override
+  void dispose() {
+    _liveTicker?.cancel();
+    super.dispose();
+  }
+
+  /// Checks every plan of the trips that are near or under way, and keeps
+  /// what came back, as the detail screen does for the one it shows.
+  Future<void> _refreshLive() async {
+    if (_refreshing) return;
+    _refreshing = true;
+    try {
+      final now = DateTime.now();
+      final near = [
+        for (final group in TripGroup.fromTrips(
+          SavedTripsService.savedTripsListenable.value,
+        ))
+          if (group.hasPlans &&
+              !group.isPastAt(now) &&
+              group.main.departureTime.isBefore(now.add(_kLiveFrom)))
+            group,
+      ];
+      if (near.isEmpty) return;
+      final options = await RoutingOptionsService.load();
+      for (final plan in [for (final group in near) ...group.plans]) {
+        if (!mounted) return;
+        try {
+          final result = await ItineraryRefreshService.refresh(
+            plan.itinerary,
+            options: options,
+          );
+          await SavedTripsService.storeLiveItinerary(
+            id: plan.id,
+            refreshed: result.itinerary,
+            didRefresh: result.didRefresh,
+            freshness: result.freshness,
+            at: DateTime.now(),
+          );
+        } catch (error, stack) {
+          // One plan's check failing leaves its last stored times, and the
+          // others still get theirs.
+          logCaught(error, stack, name: 'SavedTripsScreen', context: 'live');
+        }
+      }
+    } finally {
+      _refreshing = false;
+    }
   }
 
   Future<void> _load() async {
@@ -46,6 +111,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     if (mounted) {
       setState(() => _isLoading = false);
     }
+    unawaited(_refreshLive());
   }
 
   void _openTrip(SavedTrip trip) {
@@ -54,16 +120,69 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     );
   }
 
-  Future<void> _editTrip(SavedTrip trip) async {
+  Future<void> _editTrip(TripGroup group) async {
+    final trip = group.main;
+    void rename(String? label) =>
+        unawaited(SavedTripsService.renameTrip(trip.id, label));
     await showCupertinoDialog<void>(
       context: context,
       barrierDismissible: true,
-      builder: (_) => EditSavedTripOverlay(
-        trip: trip,
-        onRename: (label) =>
-            unawaited(SavedTripsService.renameTrip(trip.id, label)),
-        onDelete: () => unawaited(SavedTripsService.removeTrip(trip.id)),
-      ),
+      builder: (_) => group.hasPlans
+          ? EditSavedTripOverlay.plans(
+              group: group,
+              onRename: rename,
+              onDelete: () => _withUndo(
+                group,
+                'Trip and its ${group.plans.length} plans removed',
+                () => SavedTripsService.removeGroup(group.id),
+              ),
+              planActions: PlanActions(
+                onOpen: _openTrip,
+                onMakeMain: (plan) => _withUndo(
+                  group,
+                  'Plan ${plan.letter} is now Plan A',
+                  () => SavedTripsService.makeMain(plan.id),
+                ),
+                onKeepOnly: (plan) => _withUndo(
+                  group,
+                  'Kept Plan ${plan.letter} only',
+                  () => SavedTripsService.keepOnly(plan.id),
+                ),
+                onRemove: (plan) => _withUndo(
+                  group,
+                  'Plan ${plan.letter} removed',
+                  () => SavedTripsService.removeTrip(plan.id),
+                ),
+              ),
+            )
+          : EditSavedTripOverlay(
+              trip: trip,
+              onRename: rename,
+              onDelete: () => unawaited(SavedTripsService.removeTrip(trip.id)),
+            ),
+    );
+  }
+
+  /// Runs an edit to [group]'s plans and offers to undo it: the trip comes
+  /// back exactly as it was.
+  void _withUndo(
+    TripGroup group,
+    String message,
+    Future<void> Function() edit,
+  ) {
+    final before = List.of(group.plans);
+    unawaited(
+      edit().then((_) {
+        if (!mounted) return;
+        showValidationToast(
+          context,
+          message,
+          accentColor: AppColors.accentOf(context),
+          actionLabel: 'Undo',
+          onAction: () =>
+              unawaited(SavedTripsService.restoreGroup(group.id, before)),
+        );
+      }),
     );
   }
 
@@ -90,9 +209,11 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
   }
 
   Widget _tripList(List<SavedTrip> trips) {
-    final upcoming = trips.where((t) => !t.isPast).toList();
+    final now = DateTime.now();
+    final groups = TripGroup.fromTrips(trips);
+    final upcoming = groups.where((g) => !g.isPastAt(now)).toList();
     // Most recently finished first — the useful end of the history.
-    final past = trips.where((t) => t.isPast).toList().reversed.toList();
+    final past = groups.where((g) => g.isPastAt(now)).toList().reversed;
 
     return ListView(
       // Clears the floating navigation bar, as the timetables tab does.
@@ -100,16 +221,17 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
       children: [
         if (upcoming.isNotEmpty) ...[
           _sectionLabel('Upcoming'),
-          for (final trip in upcoming) _card(trip),
+          for (final group in upcoming) _card(group),
         ],
         if (past.isNotEmpty) ...[
           _sectionLabel('Past'),
-          for (final trip in past) _card(trip),
+          for (final group in past) _card(group),
         ],
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
           child: Text(
-            'Tap a trip to open it. Long press to rename or remove.',
+            'Tap a trip to open it. Long press to rename, remove or manage '
+            'its plans.',
             textAlign: TextAlign.center,
             style: AppText.subtitle,
           ),
@@ -118,11 +240,20 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     );
   }
 
-  Widget _card(SavedTrip trip) {
-    return SavedTripCard(
-      trip: trip,
-      onTap: () => _openTrip(trip),
-      onLongPress: () => unawaited(_editTrip(trip)),
+  Widget _card(TripGroup group) {
+    if (!group.hasPlans) {
+      return SavedTripCard(
+        trip: group.main,
+        onTap: () => _openTrip(group.main),
+        onLongPress: () => unawaited(_editTrip(group)),
+      );
+    }
+    return SavedTripCard.plans(
+      group: group,
+      onTap: () => _openTrip(group.main),
+      onOpenPlan: _openTrip,
+      onLongPress: () => unawaited(_editTrip(group)),
+      recovery: ItineraryListScreen.recoveryFor(context, group, DateTime.now()),
     );
   }
 

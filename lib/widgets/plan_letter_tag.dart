@@ -1,0 +1,44 @@
+import 'package:flutter/widgets.dart';
+
+import '../models/saved_trip.dart';
+import '../theme/app_colors.dart';
+
+/// The letter of one plan of a saved trip, in a small rounded square:
+/// filled for Plan A, outlined for the others.
+class PlanLetterTag extends StatelessWidget {
+  const PlanLetterTag({super.key, required this.letter, this.size = 20});
+
+  final String letter;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
+    final main = letter == kMainPlanLetter;
+    return Semantics(
+      label: 'Plan $letter',
+      excludeSemantics: true,
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: main ? accent : AppColors.accentWash(accent),
+          borderRadius: BorderRadius.circular(size * 0.3),
+          border: main
+              ? null
+              : Border.all(color: accent.withValues(alpha: 0.5)),
+        ),
+        child: Text(
+          letter,
+          style: TextStyle(
+            fontSize: size * 0.62,
+            height: 1,
+            fontWeight: FontWeight.w800,
+            color: main ? AppColors.solidWhite : accent,
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -725,6 +725,126 @@ Map<String, dynamic>? _joinedSnapshot(
   };
 }
 
+/// Spare time at the train beyond the change margin that makes a way to it
+/// the default one: enough that a few minutes' delay doesn't lose it.
+const Duration kCatchComfort = Duration(minutes: 5);
+
+/// What "Ways to catch" shows for [ride], a ride of [journey]: every way to
+/// it in [waysTo] (searches arriving at its boarding stop), each joined with
+/// the ride and the rest of [journey] after it. Only the way to the ride
+/// varies: ways on from it are what a backup from where it gets off is
+/// for. The ride is in every result, so the graph draws it once across
+/// them all.
+///
+/// The default way to it is the latest one leaving at least [margin] plus
+/// [kCatchComfort] at the boarding stop, else the latest. It comes first,
+/// so the screen opens on it. Without any way to it, [journey]'s own.
+List<Itinerary> catchRide({
+  required Itinerary journey,
+  required Leg ride,
+  required List<Itinerary> waysTo,
+  Duration margin = Duration.zero,
+}) {
+  final at = _endOf(journey, ride);
+  if (at < 0) return const [];
+  final rideJson = _legJson(journey, at);
+  final leaves = ride.startTime;
+
+  final prefixes = [
+    for (final way in waysTo)
+      if (!way.endTime.isAfter(leaves)) ?_withRide(way, ride, rideJson),
+  ];
+  if (prefixes.isEmpty) prefixes.add(_upTo(journey, at));
+  final comfortable = prefixes.where(
+    (p) => !_arrivalBefore(p, ride).add(margin + kCatchComfort).isAfter(leaves),
+  );
+  final main = comfortable.isEmpty ? prefixes.last : comfortable.last;
+
+  final hasRest = at + 1 < journey.legs.length;
+  Itinerary withRest(Itinerary prefix) => hasRest
+      ? _join(prefix, prefix.legs.length - 1, _tailOf(journey, at))
+      : prefix;
+  return [
+    withRest(main),
+    for (final prefix in prefixes)
+      if (!identical(prefix, main)) withRest(prefix),
+  ];
+}
+
+/// When the way to [ride] in [prefix] gets to its boarding stop: the end of
+/// the leg before it.
+DateTime _arrivalBefore(Itinerary prefix, Leg ride) {
+  final legs = prefix.legs;
+  return legs.length < 2 ? ride.startTime : legs[legs.length - 2].endTime;
+}
+
+/// The planner's JSON for [journey]'s leg [index], when its snapshot lines
+/// up with its legs.
+Map<String, dynamic>? _legJson(Itinerary journey, int index) {
+  final legs = journey.sourceJson?['legs'];
+  if (legs is! List || legs.length != journey.legs.length) return null;
+  final leg = legs[index];
+  return leg is Map<String, dynamic> ? leg : null;
+}
+
+/// [way] (to [ride]'s boarding stop) followed by [ride]; null when its
+/// snapshot can't be joined, since a result that can't be saved would be
+/// a dead end.
+Itinerary? _withRide(Itinerary way, Leg ride, Map<String, dynamic>? rideJson) {
+  final head = way.sourceJson?['legs'];
+  if (rideJson == null || head is! List || head.length != way.legs.length) {
+    return null;
+  }
+  return _concat([...way.legs, ride], [...head, rideJson]);
+}
+
+/// [journey] up to and including its leg [end].
+Itinerary _upTo(Itinerary journey, int end) {
+  final legs = journey.legs.sublist(0, end + 1);
+  final json = journey.sourceJson?['legs'];
+  return _concat(
+    legs,
+    json is List && json.length == journey.legs.length
+        ? json.sublist(0, end + 1)
+        : null,
+  );
+}
+
+/// [journey] after its leg [end].
+Itinerary _tailOf(Itinerary journey, int end) {
+  final legs = journey.legs.sublist(end + 1);
+  final json = journey.sourceJson?['legs'];
+  return _concat(
+    legs,
+    json is List && json.length == journey.legs.length
+        ? json.sublist(end + 1)
+        : null,
+  );
+}
+
+Itinerary _concat(List<Leg> legs, List<Object?>? jsonLegs) {
+  final rides = legs.where((leg) => !leg.isStreet).length;
+  final transfers = rides > 0 ? rides - 1 : 0;
+  final start = legs.first.startTime;
+  final end = legs.last.endTime;
+  return Itinerary(
+    duration: end.difference(start).inSeconds,
+    startTime: start,
+    endTime: end,
+    transfers: transfers,
+    legs: legs,
+    sourceJson: jsonLegs == null
+        ? null
+        : {
+            'duration': end.difference(start).inSeconds,
+            'startTime': (jsonLegs.first as Map)['startTime'],
+            'endTime': (jsonLegs.last as Map)['endTime'],
+            'transfers': transfers,
+            'legs': jsonLegs,
+          },
+  );
+}
+
 /// The id to ask the planner for [joined] as one journey: its legs, with a
 /// walk put in where [upTo] gets off and the onward part boards straight
 /// away.

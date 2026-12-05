@@ -17,6 +17,9 @@ class MigrateV103ToV104 {
   /// The released version this migration reads storage from.
   static const String from = '1.0.3';
 
+  /// The version whose storage it writes.
+  static const String to = '1.0.4';
+
   /// Keys 1.0.3 wrote that 1.0.4 renamed. Left as literals: they are facts
   /// about a released build, not names this app still uses.
   static const String _oldWelcomeSeen = 'welcome_seen_v1';

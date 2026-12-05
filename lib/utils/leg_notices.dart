@@ -4,7 +4,11 @@ import 'itinerary_leg_utils.dart';
 
 /// Said on the change itself and, naming the station, at the head of the
 /// journey, so the banner and the row it points at read as one statement.
-const String kMissedChangeMessage = 'You will not make this change.';
+const String kMissedChangeMessage = 'You’ll likely miss this change.';
+
+/// Said on a change that got tight: how long is left of it.
+String atRiskChangeMessage(Duration gap) =>
+    'Only ${gap.inMinutes < 0 ? 0 : gap.inMinutes} min left to change.';
 
 const String kPlatformUnknownMessage =
     'Platform unknown: walking route and time may be off.';
@@ -41,6 +45,8 @@ List<LegNotice> legNotices(Leg leg, {Changeover? changeover}) {
   final missed = changeover?.isMissed ?? false;
   final notices = <LegNotice>[
     if (missed) const LegNotice(NoticeSeverity.problem, kMissedChangeMessage),
+    if (changeover != null && changeover.isAtRisk)
+      LegNotice(NoticeSeverity.caution, atRiskChangeMessage(changeover.gap!)),
     if (leg.cancelled) LegNotice(NoticeSeverity.problem, _cancelledTitle(leg)),
     if (!leg.cancelled && leg.from.cancelled)
       LegNotice(

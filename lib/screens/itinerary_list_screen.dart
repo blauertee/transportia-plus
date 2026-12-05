@@ -6,6 +6,7 @@ import 'package:transportia/utils/leg_helper.dart';
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import '../models/trip_group.dart';
 import '../models/time_selection.dart';
 import '../widgets/custom_card.dart';
 import '../widgets/empty_state.dart';
@@ -14,6 +15,8 @@ import '../models/itinerary_response.dart';
 import '../models/my_location.dart';
 import '../models/routing_options.dart';
 import '../providers/journey_locks_controller.dart';
+import '../providers/save_target.dart';
+import '../services/saved_trips_service.dart';
 import '../providers/theme_provider.dart';
 import '../services/location_service.dart';
 import '../services/plan_request.dart';
@@ -23,6 +26,7 @@ import '../services/routing_options_service.dart';
 import '../services/routing_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/custom_app_bar.dart';
+import '../utils/still_works.dart';
 import '../utils/departure_label.dart';
 import '../utils/leg_notices.dart';
 import '../utils/color_utils.dart';
@@ -31,6 +35,7 @@ import '../utils/journey_graph.dart';
 import '../utils/log_caught.dart';
 import '../utils/street_leg_limits.dart';
 import '../utils/time_utils.dart';
+import 'connection_info_screen.dart';
 import 'itinerary_detail_screen.dart';
 import '../widgets/bidirectional_paged_list.dart';
 import '../widgets/journey/journey_graph_panel.dart';
@@ -70,6 +75,10 @@ class ItineraryListScreen extends StatefulWidget {
   /// when a change on an itinerary is to be replaced.
   final RideLock? lockedUpTo;
 
+  /// Where saves from these results go; see [SaveTarget]. Null for a fresh
+  /// search, which gets one of its own.
+  final SaveTarget? saveTarget;
+
   const ItineraryListScreen({
     super.key,
     required this.fromLat,
@@ -82,7 +91,59 @@ class ItineraryListScreen extends StatefulWidget {
     this.toSelection,
     this.initialView = ResultsView.list,
     this.lockedUpTo,
+    this.saveTarget,
   });
+
+  /// The way out when a plan of [group] breaks, as a link's words and
+  /// action: before the trip is near, the trip searched again at its time;
+  /// once near or under way, from where the rider is. Saves from either go
+  /// into the trip.
+  static ({String label, VoidCallback onTap}) recoveryFor(
+    BuildContext context,
+    TripGroup group,
+    DateTime now,
+  ) {
+    final main = group.main;
+    final to = TransitousLocationSuggestion(
+      id: 'saved-to-${main.id}',
+      name: main.toName,
+      lat: main.toLat,
+      lon: main.toLon,
+      type: 'PLACE',
+    );
+    void open(TransitousLocationSuggestion from, TimeSelection time) =>
+        unawaited(
+          openOverRoutingScreen(
+            Navigator.of(context),
+            from: from,
+            to: to,
+            time: time,
+            saveTarget: SaveTarget(group.id),
+          ),
+        );
+    if (recoversFromHere(main.departureTime, now)) {
+      return (
+        label: 'Other ways from where you are',
+        onTap: () => open(
+          myLocationSuggestion,
+          TimeSelection(dateTime: now, isArriveBy: false),
+        ),
+      );
+    }
+    return (
+      label: 'Search this trip again',
+      onTap: () => open(
+        TransitousLocationSuggestion(
+          id: 'saved-from-${main.id}',
+          name: main.fromName,
+          lat: main.fromLat,
+          lon: main.fromLon,
+          type: 'PLACE',
+        ),
+        main.timeSelection,
+      ),
+    );
+  }
 
   /// Shows results for a journey the routing screen did not search for, with
   /// the routing screen underneath holding the same journey — so Back lands
@@ -94,6 +155,7 @@ class ItineraryListScreen extends StatefulWidget {
     required TransitousLocationSuggestion from,
     required TransitousLocationSuggestion to,
     required TimeSelection time,
+    SaveTarget? saveTarget,
   }) async {
     // Resolved once and handed to both, so the fields and the results
     // describe the same search.
@@ -128,6 +190,7 @@ class ItineraryListScreen extends StatefulWidget {
           options: options,
           fromSelection: from.isMyLocation ? null : from,
           toSelection: to,
+          saveTarget: saveTarget,
         ),
       ),
     );
@@ -201,6 +264,10 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   bool _appliedInitialPreviousOffset = false;
   late ResultsView _view = widget.initialView;
 
+  /// Where saves from these results go, shared with the detail screens they
+  /// open.
+  late final SaveTarget _saveTarget = widget.saveTarget ?? SaveTarget();
+
   /// What is locked, shared by the list and the graph.
   late final JourneyLocksController _locks = JourneyLocksController(
     query: _query,
@@ -221,6 +288,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   void initState() {
     super.initState();
     _scrollController = ScrollController();
+    SavedTripsService.savedTripsListenable.addListener(_adoptSaveTarget);
     _loadInitial();
   }
 
@@ -228,8 +296,16 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   void dispose() {
     _scrollController.dispose();
     _locks.dispose();
+    SavedTripsService.savedTripsListenable.removeListener(_adoptSaveTarget);
+    if (widget.saveTarget == null) _saveTarget.dispose();
     super.dispose();
   }
+
+  /// Results that show a plan of exactly one saved trip save into it.
+  void _adoptSaveTarget() => _saveTarget.adoptFromResults(
+    _shown,
+    SavedTripsService.savedTripsListenable.value,
+  );
 
   void _locksChanged() => setState(() {});
 
@@ -466,6 +542,11 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   @override
   Widget build(BuildContext context) {
     context.watch<ThemeProvider>();
+    // After the frame: adopting tells the save buttons, which mustn't be
+    // rebuilt in the middle of this build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _adoptSaveTarget();
+    });
     return Container(
       color: AppColors.white,
       child: SafeArea(
@@ -532,6 +613,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
         itinerary: itinerary,
         fromName: widget.fromSelection?.name,
         toName: widget.toSelection?.name,
+        saveTarget: _saveTarget,
       ),
     );
   }
@@ -547,6 +629,14 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       controller: _locks,
       results: _shown,
       onOpen: _openItinerary,
+      saveTarget: _saveTarget,
+      fromName: widget.fromSelection?.name,
+      toName: widget.toSelection?.name,
+      onRideDetails: (leg) {
+        final tripId = leg.tripId;
+        if (tripId == null) return;
+        context.openScreen(ConnectionInfoScreen(tripId: tripId));
+      },
       onLoadEarlier: _listed?.previous == null ? null : _loadPrevious,
       onLoadLater: _listed?.next == null ? null : _loadMore,
       loadingEarlier: _isLoadingPrevious,
@@ -598,6 +688,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
         itinerary: itinerary,
         fromName: widget.fromSelection?.name,
         toName: widget.toSelection?.name,
+        saveTarget: _saveTarget,
       ),
     );
     // Only the routes Show added: in a list of nothing else, the warning at
@@ -629,11 +720,15 @@ class ItineraryCard extends StatefulWidget {
   final String? fromName;
   final String? toName;
 
+  /// Where its save goes; see [SaveTarget].
+  final SaveTarget? saveTarget;
+
   const ItineraryCard({
     super.key,
     required this.itinerary,
     this.fromName,
     this.toName,
+    this.saveTarget,
   });
 
   @override
@@ -741,6 +836,7 @@ class _ItineraryCardState extends State<ItineraryCard>
                     itinerary: itinerary,
                     fromName: widget.fromName,
                     toName: widget.toName,
+                    saveTarget: widget.saveTarget,
                     size: 18,
                     padding: const EdgeInsets.only(left: 10),
                   ),
@@ -958,8 +1054,11 @@ class _LockedJourneyHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
+    // In the Mesh's words: a search on from a change is for a backup.
     final parts = [
-      if (controller.lock case final lock?) 'until ${lock.upTo.to.name}',
+      if (controller.catching case final target?)
+        'Ways to catch ${target.upTo.displayName ?? 'this ride'}',
+      if (controller.lock case final lock?) 'Backups from ${lock.upTo.to.name}',
       for (final station in controller.stations) 'via ${station.name}',
     ];
     final status = controller.searching ? 'Searching…' : controller.problem;
@@ -973,7 +1072,7 @@ class _LockedJourneyHint extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Locked ${parts.join(', ')}.',
+            '${_capitalised(parts.join(', '))}.',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -1044,7 +1143,7 @@ class ResultsViewTabs extends StatelessWidget {
       child: Row(
         children: [
           _tab(context, ResultsView.list, 'List', LucideIcons.list),
-          _tab(context, ResultsView.graph, 'Graph', LucideIcons.route),
+          _tab(context, ResultsView.graph, 'Mesh', LucideIcons.route),
         ],
       ),
     );
@@ -1097,3 +1196,7 @@ class ResultsViewTabs extends StatelessWidget {
     );
   }
 }
+
+/// [text] with its first letter upper case.
+String _capitalised(String text) =>
+    text.isEmpty ? text : '${text[0].toUpperCase()}${text.substring(1)}';
