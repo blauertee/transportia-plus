@@ -361,38 +361,46 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          child: Row(
-            children: [
-              // Fixed, so Open keeps its width as the label changes
-              // between "Save", "Save as Plan D" and "Plan D ✓".
-              SizedBox(
-                width: 176,
-                child: SaveTripButton.labelled(
-                  // One per journey, so a save in flight stays with it.
-                  key: ValueKey(chosen),
-                  itinerary: chosen,
-                  fromName: widget.fromName,
-                  toName: widget.toName,
-                  saveTarget: widget.saveTarget,
+          // One height for both buttons, which each fill it: side by side,
+          // they read as one bar.
+          child: SizedBox(
+            height: 48,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Fixed, so Open keeps its width as the label changes
+                // between "Save", "Save as Plan D" and "Plan D ✓".
+                SizedBox(
+                  width: 176,
+                  child: SaveTripButton.labelled(
+                    // One per journey, so a save in flight stays with it.
+                    key: ValueKey(chosen),
+                    itinerary: chosen,
+                    fromName: widget.fromName,
+                    toName: widget.toName,
+                    saveTarget: widget.saveTarget,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: PrimaryButton(
-                  onTap: () => widget.onOpen(chosen),
-                  child: Text(
-                    'Open · ${formatDuration(chosen.duration)}',
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.solidWhite,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: PrimaryButton(
+                    onTap: () => widget.onOpen(chosen),
+                    child: Center(
+                      child: Text(
+                        'Open · ${formatDuration(chosen.duration)}',
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.solidWhite,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],

@@ -292,8 +292,8 @@ class _SaveLabel extends StatelessWidget {
         : nextLetter == null
         ? 'Save'
         : 'Save as Plan $nextLetter';
+    // As tall as the bar it sits in makes it, beside the bar's Open.
     return Container(
-      height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
         color: saved == null
