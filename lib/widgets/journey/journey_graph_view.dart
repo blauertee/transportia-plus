@@ -899,24 +899,26 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => onSelect(column),
-        child: _fade(
-          column == selected,
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (widget.planLetters[column] case final letter?) ...[
-                if (letter.isEmpty)
-                  Icon(
-                    LucideIcons.bookmarkCheck,
-                    size: 14,
-                    color: AppColors.accentOf(context),
-                  )
-                else
-                  PlanLetterTag(letter: letter, size: 14),
-                const SizedBox(width: 3),
-              ],
-              Flexible(
-                child: Text(
+        // The plan's mark stays at full strength on a faded column: a pale
+        // outline on white is lost, and it is how a plan is found.
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (widget.planLetters[column] case final letter?) ...[
+              if (letter.isEmpty)
+                Icon(
+                  LucideIcons.bookmarkCheck,
+                  size: 14,
+                  color: AppColors.accentOf(context),
+                )
+              else
+                PlanLetterTag(letter: letter, size: 14),
+              const SizedBox(width: 3),
+            ],
+            Flexible(
+              child: _fade(
+                column == selected,
+                Text(
                   formatDuration(graph.itineraries[column].duration),
                   textAlign: TextAlign.center,
                   maxLines: 1,
@@ -925,8 +927,8 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
                   style: _durationStyle,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

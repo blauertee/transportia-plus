@@ -96,7 +96,6 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
   @override
   Widget build(BuildContext context) {
     final trip = widget.trip;
-    final departure = trip.departureTime.toLocal();
 
     return OverlayDialogCard(
       children: [
@@ -112,7 +111,11 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
         ),
         if (widget.group case final group?) ...[
           const SizedBox(height: 16),
-          for (final plan in group.plans)
+          // In the order the card and the switcher list them.
+          for (final plan in [
+            group.main,
+            for (final other in otherPlans(group)) other.plan,
+          ])
             _PlanEntry(
               plan: plan,
               role: plan.isMainPlan
@@ -127,13 +130,12 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
         const SizedBox(height: 8),
         OverlayTextField(
           controller: _nameController,
-          placeholder:
-              '${formatRelativeDay(departure)} ${formatTime(departure)}',
+          placeholder: trip.toName,
           onSubmitted: (_) => _save(),
         ),
         const SizedBox(height: 8),
         Text(
-          'Leave empty to use the departure time.',
+          'Leave empty to use the destination.',
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w500,
@@ -141,9 +143,12 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
           ),
         ),
         const SizedBox(height: 24),
+        // The plan actions above take effect at once; this saves the name
+        // alone, and says so.
         OverlayDialogActions(
           onCancel: () => Navigator.of(context).pop(),
           onConfirm: _save,
+          confirmLabel: 'Save name',
         ),
         const SizedBox(height: 12),
         _RemoveTripButton(

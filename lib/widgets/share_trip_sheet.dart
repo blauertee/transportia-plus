@@ -33,15 +33,17 @@ void showShareTripSheet(
   required Itinerary itinerary,
   String? fromName,
   String? toName,
+  String? planLetter,
   ShareText share = _shareWithSystem,
   AddToCalendar? addToCalendar,
 }) {
   context.openSheet<void>(
-    label: ShareTripSheet.title,
+    label: ShareTripSheet.titleFor(planLetter),
     builder: (sheetContext) => ShareTripSheet(
       itinerary: itinerary,
       fromName: fromName,
       toName: toName,
+      planLetter: planLetter,
       share: share,
       addToCalendar:
           addToCalendar ??
@@ -68,11 +70,20 @@ class ShareTripSheet extends StatelessWidget {
     this.onNoCalendarApp,
     this.fromName,
     this.toName,
+    this.planLetter,
   });
 
   /// The sheet's heading, and the label of the button that opens it, so the
   /// rider sees the same words they tapped.
   static const String title = 'Share this trip';
+
+  /// The sheet's title: a plan of a trip shares that plan alone, so it says
+  /// which.
+  static String titleFor(String? planLetter) =>
+      planLetter == null ? title : 'Share Plan $planLetter';
+
+  /// The letter of the plan shared, when it is one of a trip's plans.
+  final String? planLetter;
 
   final Itinerary itinerary;
   final String? fromName;
@@ -131,7 +142,7 @@ class ShareTripSheet extends StatelessWidget {
     final addToCalendar = this.addToCalendar;
     const unavailable = 'Not available for this trip';
     return ActionSheetCard(
-      title: ShareTripSheet.title,
+      title: ShareTripSheet.titleFor(planLetter),
       subtitle: _summary,
       onDismiss: onDismiss,
       options: [

@@ -73,7 +73,17 @@ void main() {
   });
 
   test('the caption names the change before the ride and the last ride', () {
-    expect(catchCaption(journey, ice597), 'S5 · 3 min change › ICE 597 › 4');
+    expect(catchCaption(journey, ice597), 'S5 › 3 min change › ICE 597 › 4');
+  });
+
+  test('the caption marks rides it leaves out', () {
+    // ICE 373, then IC 2235 and tram 15 after it.
+    final b = tripPlanB();
+    final ice373 = b.legs.firstWhere((l) => l.displayName == 'ICE 373');
+    expect(
+      catchCaption(b, ice373),
+      matches(RegExp(r'^S3 › \d+ min change › ICE 373 › … › 15$')),
+    );
   });
 
   test('a ride not on the journey has no caption', () {

@@ -1119,6 +1119,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       itinerary: _itinerary,
       fromName: widget.fromName ?? widget.savedTrip?.fromName,
       toName: widget.toName ?? widget.savedTrip?.toName,
+      planLetter: widget.savedTrip?.letter,
     );
   }
 }
@@ -1263,12 +1264,14 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
           : 'Arrival $time, likely missed. Plan ${instead.letter} '
                 'arrives $insteadTime',
       excludeSemantics: true,
+      // The arrival still made is the figure to read; the lost one stays
+      // above it, small and struck, so the change is plain.
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Text(
             time,
-            style: style.copyWith(
+            style: (instead == null ? style : AppText.bodyStrong).copyWith(
               color: AppColors.black.withValues(alpha: 0.45),
               decoration: TextDecoration.lineThrough,
               decorationColor: AppColors.black.withValues(alpha: 0.45),
@@ -1278,9 +1281,16 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(insteadTime!, style: AppText.bodyStrong),
-                const SizedBox(width: 4),
-                PlanLetterTag(letter: instead.letter, size: 16),
+                PlanLetterTag(letter: instead.letter, size: 20),
+                const SizedBox(width: 6),
+                // Shrinks rather than overflow in the arrival's third of
+                // the row at large text sizes.
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(insteadTime!, style: style),
+                  ),
+                ),
               ],
             ),
         ],
@@ -2331,7 +2341,10 @@ class TransferLegCard extends StatelessWidget {
     final to = leg.toTrack?.trim();
     final hasFrom = from != null && from.isNotEmpty;
     final hasTo = to != null && to.isNotEmpty;
-    if (hasFrom && hasTo) return 'Track $from → Track $to';
+    // "to", not an arrow: as the at-risk notice words it, and in every
+    // font.
+    if (hasFrom && hasTo && from == to) return 'Stays on Track $to';
+    if (hasFrom && hasTo) return 'Track $from to Track $to';
     if (hasTo) return 'To Track $to';
     if (hasFrom) return 'From Track $from';
     return null;

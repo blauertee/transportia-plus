@@ -205,4 +205,23 @@ void main() {
     );
     expect(find.textContaining('Plan B no longer works'), findsNothing);
   });
+
+  testWidgets('a trip under way says so, not that it is departing', (
+    tester,
+  ) async {
+    final trip = SavedTrip.fromItinerary(itinerary: tripPlanA());
+    final leaves = trip.departureTime;
+
+    await _pump(
+      tester,
+      SavedTripCard(trip: trip, now: leaves.add(const Duration(seconds: 30))),
+    );
+    expect(find.text('Departing now'), findsOneWidget);
+
+    await _pump(
+      tester,
+      SavedTripCard(trip: trip, now: leaves.add(const Duration(minutes: 20))),
+    );
+    expect(find.text('On the way'), findsOneWidget);
+  });
 }

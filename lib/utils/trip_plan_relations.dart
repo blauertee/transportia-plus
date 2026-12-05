@@ -2,7 +2,6 @@ import '../models/itinerary.dart';
 import 'itinerary_leg_utils.dart';
 import 'journey_graph.dart';
 import 'station_names.dart';
-import 'time_utils.dart';
 
 /// How far apart two plans' departures may be and still count as leaving
 /// at the same time: "Later" and "Earlier" mean more than this.
@@ -77,7 +76,6 @@ class PlanRelation {
     this.station,
     this.via,
     this.rideName,
-    this.departure,
     this.startName,
   });
 
@@ -97,9 +95,6 @@ class PlanRelation {
   /// The base plan's ride the other boards, for [PlanRole.wayToRide].
   final String? rideName;
 
-  /// When the other plan leaves, for the roles that say so.
-  final DateTime? departure;
-
   /// Where the other plan starts, for [PlanRole.elsewhere].
   final String? startName;
 
@@ -118,19 +113,17 @@ class PlanRelation {
     return joiningPoints.where((p) => p.rideIndex <= main).lastOrNull;
   }
 
-  /// The role in full, as the card and the detail say it.
+  /// The role in full, as the card and the detail say it. When the plan
+  /// leaves is left to the times shown beside it everywhere.
   String get wording {
-    final leaves = departure == null
-        ? ''
-        : ' · leaves ${formatTime(departure!)}';
     final viaPart = via == null ? '' : ', via $via';
     return switch (role) {
       PlanRole.missedChange => 'If you miss the change at $station',
       PlanRole.earlierFromChange => 'Earlier from $station',
       PlanRole.wayToRide => 'Another way to $rideName',
-      PlanRole.later => 'Later$viaPart$leaves',
-      PlanRole.earlier => 'Earlier$viaPart$leaves',
-      PlanRole.other => via == null ? 'Another way$leaves' : 'Via $via$leaves',
+      PlanRole.later => 'Later$viaPart',
+      PlanRole.earlier => 'Earlier$viaPart',
+      PlanRole.other => via == null ? 'Another way' : 'Via $via',
       PlanRole.elsewhere => 'From $startName',
     };
   }
@@ -215,7 +208,6 @@ PlanRelation relatePlans(
     joiningPoints: joiningPoints,
     mainRideIndex: mainRide,
     via: _via(baseRides, otherRides),
-    departure: other.startTime,
   );
 }
 

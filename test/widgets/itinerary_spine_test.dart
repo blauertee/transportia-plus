@@ -410,7 +410,18 @@ void main() {
         TransferLegCard(leg: _change(), openStopSheet: _noop),
       );
       expect(find.text('Naturkundemuseum'), findsOneWidget);
-      expect(find.text('Track 2 → Track 7'), findsOneWidget);
+      expect(find.text('Track 2 to Track 7'), findsOneWidget);
+    });
+
+    testWidgets('a change on one track says it stays there', (tester) async {
+      await _pump(
+        tester,
+        TransferLegCard(
+          leg: _change(arrivesAtTrack: '2'),
+          openStopSheet: _noop,
+        ),
+      );
+      expect(find.text('Stays on Track 2'), findsOneWidget);
     });
 
     testWidgets('it keeps the walking distance the old card printed', (
@@ -743,7 +754,7 @@ void main() {
       );
 
       expect(find.textContaining('Change'), findsOneWidget);
-      expect(find.text('Track 2 → Track 7'), findsOneWidget);
+      expect(find.text('Track 2 to Track 7'), findsOneWidget);
       expect(find.textContaining('0.26 km walk'), findsOneWidget);
     });
   });

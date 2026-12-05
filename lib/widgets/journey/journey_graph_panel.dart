@@ -233,7 +233,8 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
     unawaited(
       showActionSheet(
         context,
-        title: station.name,
+        // Short, as the actions under it name it.
+        title: name,
         subtitle: arriving == null
             ? null
             : '${arriving.displayName ?? 'The ride'} gets in at '
@@ -546,7 +547,8 @@ class _LockChip extends StatelessWidget {
 }
 
 /// What the picked journey does around a ride being caught, in one line:
-/// "S7 · 9 min change › ICE 91 › 4". Null when the ride isn't on it.
+/// "S7 › 9 min change › ICE 91 › 4", with "…" for rides left out. Null
+/// when the ride isn't on it.
 String? catchCaption(Itinerary journey, Leg ride) {
   final rides = [
     for (final leg in journey.legs)
@@ -556,13 +558,17 @@ String? catchCaption(Itinerary journey, Leg ride) {
   final at = rides.indexWhere((leg) => GraphRide.keyOf(leg) == key);
   if (at < 0) return null;
   String name(Leg leg) => leg.displayName ?? leg.routeShortName ?? 'ride';
-  final parts = <String>[];
-  if (at > 0) {
-    final before = rides[at - 1];
-    final spare = rides[at].startTime.difference(before.endTime).inMinutes;
-    parts.add('${name(before)} · $spare min change');
-  }
-  parts.add(name(rides[at]));
-  if (at + 1 < rides.length) parts.add(name(rides.last));
+  final after = rides.length - at - 1;
+  final parts = <String>[
+    if (at > 1) '…',
+    if (at > 0) ...[
+      name(rides[at - 1]),
+      '${rides[at].startTime.difference(rides[at - 1].endTime).inMinutes} '
+          'min change',
+    ],
+    name(rides[at]),
+    if (after > 1) '…',
+    if (after > 0) name(rides.last),
+  ];
   return parts.join(' › ');
 }

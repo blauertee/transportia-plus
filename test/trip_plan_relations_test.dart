@@ -45,7 +45,7 @@ void main() {
 
       expect(relation.role, PlanRole.later);
       expect(relation.via, 'Halle Hbf');
-      expect(relation.wording, startsWith('Later, via Halle Hbf · leaves '));
+      expect(relation.wording, 'Later, via Halle Hbf');
     });
 
     test('can still be boarded at the start and at the change', () {

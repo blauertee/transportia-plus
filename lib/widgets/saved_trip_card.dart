@@ -22,6 +22,9 @@ import 'icon_badge.dart';
 import 'plan_letter_tag.dart';
 import 'route_badge_pill.dart';
 
+/// How long either side of departure a trip reads "Departing now".
+const int _kDepartingSeconds = 60;
+
 /// One entry in a list of saved trips.
 ///
 /// Shows where the trip goes, when it leaves and how long that is from now,
@@ -246,7 +249,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
     return Row(
       children: [
         if (widget.group?.hasPlans ?? false)
-          const PlanLetterTag(letter: kMainPlanLetter, size: 16)
+          const PlanLetterTag(letter: kMainPlanLetter, size: 18)
         else
           Icon(
             LucideIcons.clock,
@@ -341,10 +344,12 @@ class _SavedTripCardState extends State<SavedTripCard> {
       );
     }
 
+    // Departing only around the minute it leaves: after that the rider is
+    // on the way, and the card says so until the trip is over.
     final secondsUntil = trip.departureTime.difference(_now).inSeconds;
-    final text = secondsUntil <= 0
-        ? 'Departing'
-        : secondsUntil < 60
+    final text = secondsUntil < -_kDepartingSeconds
+        ? 'On the way'
+        : secondsUntil < _kDepartingSeconds
         ? 'Departing now'
         : 'in ${formatDuration(secondsUntil)}';
 
@@ -662,7 +667,7 @@ class _PlanRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            PlanLetterTag(letter: plan.letter ?? '', size: 20),
+            PlanLetterTag(letter: plan.letter ?? '', size: 18),
             const SizedBox(width: 10),
             Expanded(
               child: Column(

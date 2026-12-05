@@ -48,7 +48,7 @@ class _AddToTripDialog extends StatelessWidget {
     final departure = candidate.departureTime.toLocal();
     final when =
         '${formatRelativeDay(departure)} ${formatTime(departure)}'
-        '–${formatTime(candidate.arrivalTime)}';
+        ' – ${formatTime(candidate.arrivalTime)}';
     final faint = TextStyle(
       fontSize: 13,
       fontWeight: FontWeight.w500,
@@ -66,9 +66,9 @@ class _AddToTripDialog extends StatelessWidget {
           _Choice(
             icon: LucideIcons.layers,
             title: group.label ?? group.main.toName,
-            subtitle:
-                '${_plansLine(group)} · add as Plan '
-                '${_nextLetter(group)}',
+            // What it would become on a line of its own, so it never
+            // breaks across two.
+            subtitle: '${_plansLine(group)}\nAdd as Plan ${_nextLetter(group)}',
             onTap: () => Navigator.of(context).pop(AddAsPlan(group.id)),
           ),
         _Choice(
@@ -79,8 +79,7 @@ class _AddToTripDialog extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'Plans of one trip sit together in Saved trips and share one '
-          'calendar entry.',
+          'Plans of one trip sit together in Saved trips.',
           textAlign: TextAlign.center,
           style: faint,
         ),
