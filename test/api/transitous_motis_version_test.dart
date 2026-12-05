@@ -1,0 +1,37 @@
+// Trips when Transitous upgrades MOTIS, so an upgrade gets looked at rather
+// than noticed through a broken screen. Needs the network, by design.
+//
+// CI skips it (`--exclude-tags network`), so it trips on local runs; skip it
+// offline the same way.
+@Tags(['network'])
+library;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:transportia/api/endpoints/map_endpoint.dart';
+
+/// The MOTIS version Transitous ran when the app was last checked against it.
+///
+/// If this test fails, Transitous has moved to another MOTIS version. Before
+/// bumping this constant:
+/// - read the MOTIS changelog between the two versions
+///   (https://github.com/motis-project/motis/releases);
+/// - check the app is still compatible: removed or renamed fields, changed
+///   defaults or limits, endpoints moving API version (`transitous_endpoint.dart`,
+///   `ServerConfig.fallback`), and run `test/live/transitous_api_live.dart`;
+/// - note new features the app might want to support.
+const _kLastKnownMotisVersion = 'v2.11.4';
+
+void main() {
+  test('Transitous still runs the MOTIS version the app was checked '
+      'against', () async {
+    final initial = await MapEndpoint.initial();
+
+    expect(
+      initial.serverConfig.motisVersion,
+      _kLastKnownMotisVersion,
+      reason:
+          'Transitous upgraded MOTIS. Check the changelog, app compatibility '
+          'and new features, then bump _kLastKnownMotisVersion.',
+    );
+  });
+}
