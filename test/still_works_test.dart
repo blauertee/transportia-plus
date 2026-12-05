@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/utils/still_works.dart';
+import 'package:transportia/utils/time_utils.dart';
 
 import 'support/trip_plans_fixture.dart';
 
@@ -52,6 +53,21 @@ void main() {
     final working = plansThatStillWork(broken.itinerary, [b], now: late);
 
     expect(working.single.places.map((p) => _ride(p.ride)), ['ICE 373']);
+  });
+
+  test('a plan that no longer works says why', () {
+    // At 10:35 ICE 91 has gone, and Plan C with it.
+    final late = tripPlanB().startTime.add(const Duration(minutes: 6));
+    final ice91 = c.itinerary.legs.firstWhere((l) => l.displayName == 'ICE 91');
+    final left = formatTime(ice91.from.departure ?? ice91.startTime);
+    expect(
+      whyNoLongerWorks(broken.itinerary, c, now: late),
+      'ICE 91 left at $left',
+    );
+    expect(
+      whyNoLongerWorks(broken.itinerary, _plan(tripPlanBCancelled()), now: now),
+      'ICE 373 is cancelled',
+    );
   });
 
   test('a plan that is broken itself is not offered', () {

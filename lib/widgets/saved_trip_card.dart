@@ -506,11 +506,25 @@ class _OtherPlans extends StatelessWidget {
     DateTime now,
   ) {
     final working = plansThatStillWork(main, others, now: now);
+    final workingIds = {for (final option in working) option.plan.id};
     final recovery = this.recovery;
     return _section(
       warning: _Warning(text: breakMessage(broken), atRisk: false),
       label: working.isEmpty ? 'NO OTHER PLAN STILL WORKS' : 'STILL WORKS',
-      rows: [for (final option in working) _workingRow(option)],
+      rows: [
+        for (final option in working) _workingRow(option),
+        // A plan the rider counted on doesn't just vanish: it says why.
+        for (final plan in others)
+          if (!workingIds.contains(plan.id))
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Plan ${plan.letter} no longer works · '
+                '${whyNoLongerWorks(main, plan, now: now)}',
+                style: _faint.copyWith(fontSize: 13),
+              ),
+            ),
+      ],
       footer: recovery == null
           ? null
           : GestureDetector(
@@ -545,8 +559,9 @@ class _OtherPlans extends StatelessWidget {
       plan: option.plan,
       role: where,
       rides: [places.first.ride],
+      // The role line names the station, so this one doesn't again.
       times:
-          '${boardingText(places.first)} · arr '
+          '${boardingTime(places.first)} · arr '
           '${formatTime(option.plan.arrivalTime)}',
       onTap: onOpenPlan == null ? null : () => onOpenPlan!(option.plan),
     );

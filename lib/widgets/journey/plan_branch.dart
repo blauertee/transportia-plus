@@ -206,9 +206,14 @@ class PlanBranchCard extends StatelessWidget {
     required this.ride,
     required this.detail,
     required this.onTap,
+    this.lost = false,
   });
 
   final String letter;
+
+  /// The plan no longer works, on the day: drawn faded, [detail] saying
+  /// why. It still opens, to see what it was.
+  final bool lost;
 
   /// "Plan C, if you miss this change", "Plan A goes on from here".
   final String title;
@@ -248,10 +253,19 @@ class PlanBranchCard extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  PlanLetterTag(letter: letter, size: 22),
+                  Opacity(
+                    opacity: lost ? 0.5 : 1,
+                    child: PlanLetterTag(letter: letter, size: 22),
+                  ),
                   const SizedBox(width: 10),
                   Expanded(child: _text(context)),
-                  Icon(LucideIcons.chevronRight, size: 18, color: accent),
+                  Icon(
+                    LucideIcons.chevronRight,
+                    size: 18,
+                    color: lost
+                        ? AppColors.black.withValues(alpha: 0.3)
+                        : accent,
+                  ),
                 ],
               ),
             ),
@@ -271,7 +285,7 @@ class PlanBranchCard extends StatelessWidget {
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
-            color: AppColors.black,
+            color: lost ? kMissedChangeColor : AppColors.black,
           ),
         ),
         const SizedBox(height: 3),

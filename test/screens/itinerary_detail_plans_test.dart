@@ -119,7 +119,12 @@ void main() {
       ChangeNotifierProvider<ThemeProvider>(
         create: (_) => ThemeProvider(),
         child: CupertinoApp(
-          home: ItineraryDetailScreen(itinerary: late, savedTrip: a),
+          home: ItineraryDetailScreen(
+            itinerary: late,
+            savedTrip: a,
+            // On the S5, before Berlin Hbf: Plan C's ICE 91 hasn't left.
+            now: tripPlanA().startTime.add(const Duration(minutes: 8)),
+          ),
         ),
       ),
     );
@@ -131,6 +136,7 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(find.textContaining('no longer works'), findsNothing);
     // The generic banner doesn't say it a second time.
     expect(find.textContaining('likely miss the change at'), findsNothing);
     // And the arrival it was going to make is struck through.
@@ -140,5 +146,34 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a plan whose train has gone says so where it branches off', (
+    tester,
+  ) async {
+    final plans = await _saveTrip();
+    final a = plans.firstWhere((p) => p.letter == 'A');
+    tester.view.physicalSize = const Size(400, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ThemeProvider>(
+        create: (_) => ThemeProvider(),
+        child: CupertinoApp(
+          home: ItineraryDetailScreen(
+            itinerary: tripPlanALate(6),
+            savedTrip: a,
+            // Past ICE 91's departure, before Plan B's S3.
+            now: tripPlanB().startTime.add(const Duration(minutes: -10)),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Plan C no longer works'), findsOneWidget);
+    expect(find.textContaining('ICE 91 left at'), findsOneWidget);
+    expect(find.text('Plan B no longer works'), findsNothing);
   });
 }

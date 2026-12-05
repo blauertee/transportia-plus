@@ -94,6 +94,38 @@ WorkingPlan? soonestArriving(List<WorkingPlan> working) {
   );
 }
 
+/// Why [other] is not among [plansThatStillWork] for a rider on [base]:
+/// "ICE 91 left at 09:55", "ICE 91 is cancelled". Its own break first,
+/// then the ride where it would have been boarded.
+String whyNoLongerWorks(
+  Itinerary base,
+  SavedTrip other, {
+  required DateTime now,
+}) {
+  if (PlanBreak.of(other.itinerary) case final broken?) {
+    if (broken.cancelled case final ride?) {
+      return '${_rideName(ride)} is cancelled';
+    }
+    final station = shortStationName(broken.change!.placeName);
+    return 'Its change at $station will likely be missed';
+  }
+  final points = relatePlans(base, other.itinerary).joiningPoints;
+  if (points.isEmpty) return 'It can’t be reached from this plan';
+  final limit = PlanBreak.of(base)?.along;
+  final before = [
+    for (final point in points)
+      if (limit == null || point.along <= limit) point,
+  ];
+  // Every place before the break is out of reach, or there is none.
+  final point = before.lastOrNull ?? points.first;
+  final ride = point.ride;
+  final leaves = ride.from.departure ?? ride.startTime;
+  if (before.isNotEmpty && !leaves.isAfter(now)) {
+    return '${_rideName(ride)} left at ${formatTime(leaves)}';
+  }
+  return 'You won’t get to ${point.stationName} in time';
+}
+
 /// Whether [point]'s ride still leaves after the rider on [base] gets
 /// there, and after [now].
 bool _reachable(Itinerary base, JoiningPoint point, DateTime now) {
@@ -165,11 +197,16 @@ String atRiskMessage(Changeover change) {
 }
 
 /// Where and when a plan can be boarded: "Berlin Hbf 09:55 · Track 3".
-String boardingText(JoiningPoint place) {
+String boardingText(JoiningPoint place) =>
+    '${place.stationName} ${boardingTime(place)}';
+
+/// When and from which track a plan can be boarded, for a line that
+/// already names the station: "09:55 · Track 3".
+String boardingTime(JoiningPoint place) {
   final ride = place.ride;
   final track = ride.from.track;
   final time = formatTime(ride.from.departure ?? ride.startTime);
-  return '${place.stationName} $time${track == null ? '' : ' · Track $track'}';
+  return '$time${track == null ? '' : ' · Track $track'}';
 }
 
 /// The plan of [others] that parts from [base] at the change [base]'s leg

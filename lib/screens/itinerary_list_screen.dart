@@ -123,7 +123,7 @@ class ItineraryListScreen extends StatefulWidget {
         );
     if (recoversFromHere(main.departureTime, now)) {
       return (
-        label: 'Other ways from where I am',
+        label: 'Other ways from where you are',
         onTap: () => open(
           myLocationSuggestion,
           TimeSelection(dateTime: now, isArriveBy: false),

@@ -35,10 +35,16 @@ Itinerary tripPlanC() {
   final aLegs = a['legs'] as List;
   final u5Legs = u5['legs'] as List;
   final ice = u5Legs.indexWhere((l) => (l as Map)['displayName'] == 'ICE 91');
+  // A's walk at Berlin Hbf, but to ICE 91's track rather than ICE 597's.
+  final walk = Map<String, dynamic>.of(aLegs[2] as Map<String, dynamic>)
+    ..['to'] = (u5Legs[ice] as Map)['from'];
+  final start = DateTime.parse(a['startTime'] as String);
+  final end = DateTime.parse(u5['endTime'] as String);
   return Itinerary.fromJson({
     ...u5,
     'startTime': a['startTime'],
-    'legs': [...aLegs.sublist(0, 3), ...u5Legs.sublist(ice)],
+    'duration': end.difference(start).inSeconds,
+    'legs': [...aLegs.sublist(0, 2), walk, ...u5Legs.sublist(ice)],
   });
 }
 

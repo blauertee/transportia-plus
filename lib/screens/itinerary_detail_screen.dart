@@ -388,6 +388,10 @@ class ItineraryDetailScreen extends StatefulWidget {
   /// from; see [SaveTarget].
   final SaveTarget? saveTarget;
 
+  /// The time the screen works out what still works and where the rider
+  /// is by; the real clock when null. For tests and renders.
+  final DateTime? now;
+
   const ItineraryDetailScreen({
     super.key,
     required this.itinerary,
@@ -395,6 +399,7 @@ class ItineraryDetailScreen extends StatefulWidget {
     this.fromName,
     this.toName,
     this.saveTarget,
+    this.now,
   });
 
   @override
@@ -402,6 +407,8 @@ class ItineraryDetailScreen extends StatefulWidget {
 }
 
 class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
+  DateTime get _now => widget.now ?? DateTime.now();
+
   late Itinerary _itinerary;
   DateTime? _lastUpdated;
   bool _isRefreshing = false;
@@ -747,7 +754,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       for (final plan in trip.group.plans)
         if (plan.id != trip.plan.id) plan,
     ];
-    final now = DateTime.now();
+    final now = _now;
     if (PlanBreak.of(_itinerary) case final broken?) {
       return TripDayNotice.broken(
         message: breakMessage(broken),
@@ -784,7 +791,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         if (plan.id != trip.plan.id) plan,
     ];
     final soonest = soonestArriving(
-      plansThatStillWork(_itinerary, others, now: DateTime.now()),
+      plansThatStillWork(_itinerary, others, now: _now),
     );
     if (soonest == null) return null;
     return (letter: soonest.plan.letter ?? '', time: soonest.plan.arrivalTime);
@@ -804,6 +811,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         itinerary: plan.itinerary,
         savedTrip: plan,
         saveTarget: widget.saveTarget,
+        now: widget.now,
       ),
     );
   }
@@ -815,6 +823,20 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     List<DisplayLegInfo> displayLegs,
   ) {
     final slots = <int, List<Widget>>{};
+    // On the day, once this plan has broken: the plans that no longer work
+    // say so and why, as the trip's card does, rather than offering a
+    // backup whose train has gone.
+    final now = _now;
+    final broken = PlanBreak.of(_itinerary) != null;
+    final working = !broken
+        ? null
+        : {
+            for (final option in plansThatStillWork(_itinerary, [
+              for (final plan in trip.group.plans)
+                if (plan.id != trip.plan.id) plan,
+            ], now: now))
+              option.plan.id,
+          };
     // Within one place, the backup for a missed change first, then by when
     // each leaves: the order a rider standing there would want them.
     final others =
@@ -832,12 +854,15 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       final letter = other.letter ?? '';
       final point = relation.branchPoint ?? relation.joiningPoints.firstOrNull;
       final via = relation.via == null ? '' : ', via ${relation.via}';
-      final title = switch (relation.role) {
-        PlanRole.missedChange => 'Plan $letter, if you miss this change',
-        PlanRole.earlierFromChange => 'Plan $letter goes on from here',
-        _ when point != null => 'Plan $letter also leaves from here$via',
-        _ => 'Plan $letter: ${relation.wording}',
-      };
+      final lost = working != null && !working.contains(other.id);
+      final title = lost
+          ? 'Plan $letter no longer works'
+          : switch (relation.role) {
+              PlanRole.missedChange => 'Plan $letter, if you miss this change',
+              PlanRole.earlierFromChange => 'Plan $letter goes on from here',
+              _ when point != null => 'Plan $letter also leaves from here$via',
+              _ => 'Plan $letter: ${relation.wording}',
+            };
       final ride =
           point?.ride ??
           other.itinerary.legs.where((l) => l.isRide).firstOrNull;
@@ -850,8 +875,11 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
             PlanBranchCard(
               letter: letter,
               title: title,
-              ride: ride,
-              detail: '$leaves · arr ${formatTime(other.arrivalTime)}',
+              ride: lost ? null : ride,
+              detail: lost
+                  ? whyNoLongerWorks(_itinerary, other, now: now)
+                  : '$leaves · arr ${formatTime(other.arrivalTime)}',
+              lost: lost,
               onTap: () => _openPlan(other),
             ),
           );
@@ -866,7 +894,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     // Read once per build so every row on screen agrees about where the
     // traveller is. `_agoTicker` already rebuilds twice a minute, which is
     // what makes the fade advance without any machinery of its own.
-    final progress = JourneyProgress(DateTime.now());
+    final progress = JourneyProgress(_now);
     final trip = _tripOf(saved);
     final branches = trip == null
         ? const <int, List<Widget>>{}

@@ -182,4 +182,27 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('a plan that no longer works on the day says why', (
+    tester,
+  ) async {
+    final a = SavedTrip.fromItinerary(itinerary: tripPlanALate(6));
+    final b = SavedTrip.fromItinerary(itinerary: tripPlanB());
+    final c = SavedTrip.fromItinerary(itinerary: tripPlanC());
+    final group = TripGroup.fromTrips([
+      a.asPlan(group: a.id, letter: 'A'),
+      b.asPlan(group: a.id, letter: 'B'),
+      c.asPlan(group: a.id, letter: 'C'),
+    ]).single;
+
+    // ICE 91 has left; B's S3 hasn't.
+    final now = tripPlanB().startTime.subtract(const Duration(minutes: 10));
+    await _pump(tester, SavedTripCard.plans(group: group, now: now));
+
+    expect(
+      find.textContaining(RegExp('^Plan C no longer works · ICE 91 left at')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Plan B no longer works'), findsNothing);
+  });
 }

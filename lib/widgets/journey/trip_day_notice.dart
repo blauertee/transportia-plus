@@ -77,8 +77,9 @@ class TripDayNotice extends StatelessWidget {
                       ? message
                       : working.isEmpty
                       ? '$message None of the other plans still works.'
-                      : '$message These still work, latest place to board '
-                            'first:',
+                      : working.length == 1
+                      ? '$message This still works:'
+                      : '$message These still work:',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
