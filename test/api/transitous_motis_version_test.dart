@@ -1,7 +1,8 @@
 // Trips when Transitous upgrades MOTIS, so an upgrade gets looked at rather
 // than noticed through a broken screen. Needs the network, by design.
 //
-// Skip it offline with `flutter test --exclude-tags network`.
+// CI skips it (`--exclude-tags network`), so it trips on local runs; skip it
+// offline the same way.
 @Tags(['network'])
 library;
 

@@ -1,4 +1,4 @@
 tags:
-  # Tests that call the real api.transitous.org. Skip them with
+  # Tests that call the real api.transitous.org. CI skips them; so can you, with
   # `flutter test --exclude-tags network`.
   network:
