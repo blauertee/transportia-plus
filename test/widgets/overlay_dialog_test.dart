@@ -93,4 +93,63 @@ void main() {
     expect(save.dy, cancel.dy);
     expect(cancel.dx, lessThan(save.dx));
   });
+
+  testWidgets('while typing, a tap beside the card keeps the dialog, and '
+      'the removal stays out of reach of the keys', (tester) async {
+    await _open(tester, _dialog([]));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(find.text('Remove favourite'), findsNothing);
+
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.byType(OverlayDialogCard), findsOne);
+  });
+
+  testWidgets('a small phone with the keyboard up keeps the buttons', (
+    tester,
+  ) async {
+    final taps = <String>[];
+    await _open(tester, _dialog(taps, blocks: 10), size: const Size(360, 640));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Save'));
+    expect(taps, ['save']);
+  });
+
+  testWidgets('the keyboard coming up keeps the field focused, and scrolls '
+      'it into view', (tester) async {
+    final name = TextEditingController();
+    addTearDown(name.dispose);
+    await _open(
+      tester,
+      OverlayDialogCard(
+        header: const OverlayDialogHeader(
+          icon: LucideIcons.pen,
+          title: 'Edit favourite',
+        ),
+        body: [
+          for (var i = 0; i < 6; i++) OverlayDialogText('Paragraph $i'),
+          OverlayField(
+            label: 'Name',
+            child: OverlayTextField(controller: name, placeholder: 'Name'),
+          ),
+        ],
+        actions: OverlayDialogActions(onCancel: () {}, onConfirm: () {}),
+      ),
+      size: const Size(360, 640),
+    );
+    await tester.showKeyboard(find.byType(EditableText));
+    final field = FocusManager.instance.primaryFocus;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 400);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+
+    expect(FocusManager.instance.primaryFocus, same(field));
+    expect(field!.context!.mounted, isTrue);
+    expect(find.byType(EditableText).hitTestable(), findsOne);
+  });
 }

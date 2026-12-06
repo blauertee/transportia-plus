@@ -47,6 +47,11 @@ class AppColors {
   /// either theme, which [disrupted] is not on white.
   static Color get destructive => _isDark ? disrupted : cancelled;
 
+  /// A label on a filled accent or [destructive] button. On the dark
+  /// theme those fills are light, and white on them cannot be read.
+  static Color get onFill =>
+      _isDark ? ThemeProvider.darkBackground : solidWhite;
+
   static bool get _isDark => ThemeProvider.instance?.isDark ?? false;
 
   static Color get black =>
