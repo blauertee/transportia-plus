@@ -1,0 +1,110 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:transportia/models/itinerary.dart';
+import 'package:transportia/models/saved_trip.dart';
+import 'package:transportia/utils/still_works.dart';
+import 'package:transportia/utils/time_utils.dart';
+
+import 'support/trip_plans_fixture.dart';
+
+SavedTrip _plan(Itinerary itinerary) =>
+    SavedTrip.fromItinerary(itinerary: itinerary);
+
+String _ride(Leg leg) => leg.displayName ?? '';
+
+void main() {
+  final broken = _plan(tripPlanALate(6));
+  final c = _plan(tripPlanC());
+  final b = _plan(tripPlanB());
+  // On the S5, before it gets to Berlin Hbf.
+  final now = tripPlanA().startTime.add(const Duration(minutes: 8));
+
+  test('six minutes late, the change at Berlin Hbf is the break', () {
+    final at = PlanBreak.of(broken.itinerary);
+    expect(at?.change?.placeName, contains('Berlin Hauptbahnhof'));
+    expect(PlanBreak.of(tripPlanALate(1)), isNull);
+  });
+
+  test('names every plan that still works, the soonest first', () {
+    final working = plansThatStillWork(broken.itinerary, [b, c], now: now);
+
+    expect(working.map((w) => w.plan.id), [c.id, b.id]);
+    expect(working.first.places.map((p) => _ride(p.ride)), ['ICE 91']);
+  });
+
+  test('the arrival still made is the working plan that gets in first', () {
+    final working = plansThatStillWork(broken.itinerary, [b, c], now: now);
+
+    expect(soonestArriving(working.reversed.toList())?.plan.id, c.id);
+    expect(soonestArriving(const []), isNull);
+  });
+
+  test('each with every place it can still be boarded, latest first', () {
+    final working = plansThatStillWork(broken.itinerary, [b], now: now);
+
+    expect(working.single.places.map((p) => p.stationName), [
+      'Berlin Hbf',
+      'Alexanderplatz',
+    ]);
+  });
+
+  test('a place whose ride has left is no place to board', () {
+    // At 10:35 the S3 from Alexanderplatz (10:29) has gone; ICE 373 hasn't.
+    final late = tripPlanB().startTime.add(const Duration(minutes: 6));
+    final working = plansThatStillWork(broken.itinerary, [b], now: late);
+
+    expect(working.single.places.map((p) => _ride(p.ride)), ['ICE 373']);
+  });
+
+  test('a plan that no longer works says why', () {
+    // At 10:35 ICE 91 has gone, and Plan C with it.
+    final late = tripPlanB().startTime.add(const Duration(minutes: 6));
+    final ice91 = c.itinerary.legs.firstWhere((l) => l.displayName == 'ICE 91');
+    final left = formatTime(ice91.from.departure ?? ice91.startTime);
+    expect(
+      whyNoLongerWorks(broken.itinerary, c, now: late),
+      'ICE 91 left at $left',
+    );
+    expect(
+      whyNoLongerWorks(broken.itinerary, _plan(tripPlanBCancelled()), now: now),
+      'ICE 373 is cancelled',
+    );
+  });
+
+  test('a plan that is broken itself is not offered', () {
+    final cancelled = _plan(tripPlanBCancelled());
+    expect(
+      PlanBreak.of(cancelled.itinerary)?.cancelled?.displayName,
+      'ICE 373',
+    );
+    expect(
+      plansThatStillWork(broken.itinerary, [
+        cancelled,
+        c,
+      ], now: now).map((w) => w.plan.id),
+      [c.id],
+    );
+  });
+
+  test('the break says what is late and what is lost', () {
+    expect(
+      breakMessage(PlanBreak.of(broken.itinerary)!),
+      'S5 is 6 min late: you’ll likely miss ICE 597 at Berlin Hbf.',
+    );
+    expect(
+      breakMessage(PlanBreak.of(tripPlanBCancelled())!),
+      'ICE 373 is cancelled.',
+    );
+  });
+
+  test('the way out follows the clock', () {
+    final leaves = tripPlanA().startTime;
+    expect(
+      recoversFromHere(leaves, leaves.subtract(const Duration(hours: 12))),
+      isFalse,
+    );
+    expect(
+      recoversFromHere(leaves, leaves.subtract(const Duration(minutes: 30))),
+      isTrue,
+    );
+  });
+}

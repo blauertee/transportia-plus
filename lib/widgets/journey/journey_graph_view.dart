@@ -16,7 +16,9 @@ import '../../utils/journey_colors.dart';
 import '../../utils/hyphenation.dart';
 import '../../utils/journey_graph.dart';
 import '../../utils/leg_helper.dart';
+import '../../utils/station_names.dart';
 import '../../utils/time_utils.dart';
+import '../plan_letter_tag.dart';
 
 /// Room left of the first column for the hour labels.
 const double _kAxisWidth = 44;
@@ -52,6 +54,9 @@ const double _kStartNodeSize = 22;
 /// Room between a street leg and the time it takes, written beside it.
 const double _kStreetTimeGap = 6;
 
+/// The line the time a street leg takes is written on.
+const double _kStreetTimeHeight = 14;
+
 TextStyle get _streetTimeStyle => TextStyle(
   fontSize: 10,
   fontWeight: FontWeight.w600,
@@ -63,6 +68,9 @@ TextStyle get _durationStyle => TextStyle(
   fontWeight: FontWeight.w700,
   color: AppColors.black,
 );
+
+/// Room a plan's tag takes beside a duration in the header, gap included.
+const double _kPlanTagRoom = 17;
 
 /// The row of journey durations above the columns.
 const double _kHeaderHeight = 24;
@@ -134,9 +142,15 @@ class JourneyGraphView extends StatefulWidget {
     this.loadingEarlier = false,
     this.loadingLater = false,
     this.showCopyData = false,
+    this.planLetters = const {},
   });
 
   final JourneyGraph graph;
+
+  /// Results already saved, by column: the plan's letter, or '' for a trip
+  /// saved on its own. Shown beside the column's duration, so saving one
+  /// marks it where it is.
+  final Map<int, String> planLetters;
 
   /// Index into [JourneyGraph.itineraries].
   final int selected;
@@ -375,8 +389,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
               for (final ride in graph.rides)
                 if (_lockOf(ride, implicit) case final lock?)
                   _lockBadge(geometry, ride, lock, accent),
-              for (final end in [...graph.departures, ...graph.arrivals])
-                if (_streetTime(geometry, end) case final label?) label,
+              ..._streetTimes(geometry, badges.keys),
               for (final end in [...graph.departures, ...graph.arrivals])
                 if (end.hasStreetLeg) _endNode(geometry, end),
               for (final departure in graph.departures)
@@ -698,7 +711,12 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   ) {
     final zoom = math.min(_pxPerMinute!, _fittedPxPerMinute ?? _pxPerMinute!);
     // Locked stations, whose names grow a lock.
-    final key = (zoom, badges, (locks.stationKeys.toList()..sort()).join('|'));
+    final key = (
+      zoom,
+      badges,
+      '${(locks.stationKeys.toList()..sort()).join('|')}'
+          '#${widget.planLetters.keys.join(',')}',
+    );
     if (_spacedFor == key) return _columns;
     final scale = zoom == _pxPerMinute
         ? _scale
@@ -793,7 +811,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     for (final end in [...graph.departures, ...graph.arrivals]) {
       final text = _streetTimeText(end);
       if (text == null) continue;
-      final mid = _streetTimeY(end, y);
+      final mid = _streetTimeY(end, y, badges.keys);
       boxes.add(
         GraphBox(
           end,
@@ -802,15 +820,20 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
               _kBarWidth / 2 +
               _kStreetTimeGap +
               _textWidth(context, text, _streetTimeStyle),
-          top: mid - 7,
-          bottom: mid + 7,
+          top: mid - _kStreetTimeHeight / 2,
+          bottom: mid + _kStreetTimeHeight / 2,
         ),
       );
     }
 
     final durations = [
-      for (final itinerary in graph.itineraries)
-        _textWidth(context, formatDuration(itinerary.duration), _durationStyle),
+      for (var i = 0; i < graph.columnCount; i++)
+        _textWidth(
+              context,
+              formatDuration(graph.itineraries[i].duration),
+              _durationStyle,
+            ) +
+            (widget.planLetters.containsKey(i) ? _kPlanTagRoom : 0),
     ];
     final xs = packColumns(
       graph.columnCount,
@@ -878,16 +901,36 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => onSelect(column),
-        child: _fade(
-          column == selected,
-          Text(
-            formatDuration(graph.itineraries[column].duration),
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.visible,
-            style: _durationStyle,
-          ),
+        // The plan's mark stays at full strength on a faded column: a pale
+        // outline on white is lost, and it is how a plan is found.
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (widget.planLetters[column] case final letter?) ...[
+              if (letter.isEmpty)
+                Icon(
+                  LucideIcons.bookmarkCheck,
+                  size: 14,
+                  color: AppColors.accentOf(context),
+                )
+              else
+                PlanLetterTag(letter: letter, size: 14),
+              const SizedBox(width: 3),
+            ],
+            Flexible(
+              child: _fade(
+                column == selected,
+                Text(
+                  formatDuration(graph.itineraries[column].duration),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.visible,
+                  style: _durationStyle,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -968,10 +1011,9 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   /// scale leaves room for it: the bar is tall enough to keep it clear of
   /// the name, and the station name below moves down past it.
   Widget _lockBadge(_Geometry g, GraphRide ride, _Lock lock, Color accent) {
-    const inside = _LockBadge.size - _LockBadge.overhang;
     return Positioned(
-      left: g.x(ride) + _kBarWidth / 2 - inside,
-      top: g.y(ride.leg.endTime) - inside,
+      left: g.x(ride) + _kBarWidth / 2 - _LockBadge.inside,
+      top: g.y(ride.leg.endTime) - _LockBadge.inside,
       child: IgnorePointer(
         child: _LockBadge(
           color: legSpineColor(
@@ -1016,40 +1058,34 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     );
   }
 
-  /// A marker where each change gets off, and another where it gets on when
-  /// that is a different station.
-  List<Widget> _stationMarkers(_Geometry g, Color accent, Set<String> badged) {
+  /// Where each station is named: where each change gets off, and where
+  /// it gets on when that is a different station, and where the results
+  /// get on first and off last. Once per station, ride and time.
+  List<_StationName> _stationNames(_Geometry g, Set<String> badged) {
     final seen = <String>{};
-    final markers = <Widget>[];
+    final names = <_StationName>[];
     void add(
       GraphStation station,
       GraphRide ride,
       DateTime at, {
       required bool above,
     }) {
-      final slot = ride.slot;
-      if (!seen.add('${station.key}@$slot@${at.millisecondsSinceEpoch}')) {
+      if (!seen.add(
+        '${station.key}@${ride.slot}@${at.millisecondsSinceEpoch}',
+      )) {
         return;
       }
-      markers.add(
-        _StationMarker.positioned(
-          station: station,
-          center: Offset(
-            g.x(ride),
-            g.y(at) +
-                (!above && badged.contains(ride.key) ? _LockBadge.overhang : 0),
-          ),
-          width: _stationWidth(context, station),
-          above: above,
-          locked: locks.stationKeys.contains(station.key),
-          accent: accent,
-          onSelected: ride.itineraries.contains(selected),
-          onTap: _tap(
-            ride.itineraries,
-            onStationTap == null ? null : () => onStationTap!(station),
-          ),
+      names.add((
+        station: station,
+        ride: ride,
+        center: Offset(
+          g.x(ride),
+          g.y(at) +
+              (!above && badged.contains(ride.key) ? _LockBadge.overhang : 0),
         ),
-      );
+        width: _stationWidth(context, station),
+        above: above,
+      ));
     }
 
     for (final change in graph.changes) {
@@ -1070,7 +1106,6 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         );
       }
     }
-    // Where the results get on first and off last.
     for (final departure in graph.departures) {
       final ride = departure.ride;
       add(ride.boarding, ride, ride.leg.startTime, above: true);
@@ -1079,8 +1114,26 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       final ride = arrival.ride;
       add(ride.alighting, ride, ride.leg.endTime, above: false);
     }
-    return markers;
+    return names;
   }
+
+  List<Widget> _stationMarkers(_Geometry g, Color accent, Set<String> badged) =>
+      [
+        for (final name in _stationNames(g, badged))
+          _StationMarker.positioned(
+            station: name.station,
+            center: name.center,
+            width: name.width,
+            above: name.above,
+            locked: locks.stationKeys.contains(name.station.key),
+            accent: accent,
+            onSelected: name.ride.itineraries.contains(selected),
+            onTap: _tap(
+              name.ride.itineraries,
+              onStationTap == null ? null : () => onStationTap!(name.station),
+            ),
+          ),
+      ];
 
   /// Whether [change] stays at a station already named over the ride it
   /// changes onto, because some result sets off on that ride: the name
@@ -1165,12 +1218,19 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
 
   /// Where the time a street leg takes is written: halfway between the
   /// node at [end] and the station name at the ride.
-  static double _streetTimeY(GraphEnd end, double Function(DateTime) y) {
+  static double _streetTimeY(
+    GraphEnd end,
+    double Function(DateTime) y,
+    Set<String> badged,
+  ) {
     const node = _kStartNodeSize / 2;
     const name = _StationMarker.labelHeight + 1;
-    return end is GraphDeparture
-        ? (y(end.time) + node + y(_rideTimeAt(end)) - name) / 2
-        : (y(_rideTimeAt(end)) + name + y(end.time) - node) / 2;
+    if (end is GraphDeparture) {
+      return (y(end.time) + node + y(_rideTimeAt(end)) - name) / 2;
+    }
+    // Under a locked ride, the name hangs below its badge.
+    final badge = badged.contains(end.ride.key) ? _LockBadge.overhang : 0.0;
+    return (y(_rideTimeAt(end)) + badge + name + y(end.time) - node) / 2;
   }
 
   /// When the street leg at [end] meets its ride.
@@ -1186,15 +1246,78 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     return formatDuration(seconds);
   }
 
-  /// The time the street leg at [end] takes, beside it halfway along.
-  Widget? _streetTime(_Geometry g, GraphEnd end) {
-    final text = _streetTimeText(end);
-    if (text == null) return null;
-    final x = (g.x(end) + g.x(end.ride)) / 2;
-    final y = _streetTimeY(end, g.y);
+  /// The time each street leg takes, where it fits: a walk too short to
+  /// leave room between the station name and its node, or one written over
+  /// another label, goes without. The node's tap still says it.
+  ///
+  /// Within a column, the labels that name things are placed first and
+  /// the walk times only fill the room they leave; across columns,
+  /// [_spaceColumns] already keeps everything apart.
+  List<Widget> _streetTimes(_Geometry g, Set<String> badged) {
+    final taken = _namingLabels(g, badged);
+    final shown = <Widget>[];
+    for (final end in [...graph.departures, ...graph.arrivals]) {
+      final text = _streetTimeText(end);
+      if (text == null) continue;
+      final box = Rect.fromLTWH(
+        (g.x(end) + g.x(end.ride)) / 2 + _kStreetTimeGap,
+        _streetTimeY(end, g.y, badged) - _kStreetTimeHeight / 2,
+        _textWidth(context, text, _streetTimeStyle),
+        _kStreetTimeHeight,
+      );
+      if (taken.any(box.overlaps)) continue;
+      taken.add(box);
+      shown.add(_streetTime(end, text, box));
+    }
+    return shown;
+  }
+
+  /// Where the labels naming things sit: station names, the times results
+  /// leave and get in, end nodes and lock badges.
+  List<Rect> _namingLabels(_Geometry g, Set<String> badged) => [
+    for (final name in _stationNames(g, badged))
+      _StationMarker.boxOf(
+        center: name.center,
+        width: name.width,
+        above: name.above,
+      ),
+    for (final departure in graph.departures)
+      Rect.fromLTWH(
+        g.x(departure) - _kArrivalWidth / 2,
+        g.y(departure.time) - 2 - _departureLift(departure) - _kDepartureHeight,
+        _kArrivalWidth,
+        _kDepartureHeight,
+      ),
+    for (final arrival in graph.arrivals)
+      Rect.fromLTWH(
+        g.x(arrival) - _kArrivalWidth / 2,
+        g.y(arrival.time) + 2 + _arrivalDrop(arrival, badged),
+        _kArrivalWidth,
+        _kArrivalHeight,
+      ),
+    for (final end in [...graph.departures, ...graph.arrivals])
+      if (end.hasStreetLeg)
+        Rect.fromCenter(
+          center: Offset(g.x(end), g.y(end.time)),
+          width: _kStartNodeSize,
+          height: _kStartNodeSize,
+        ),
+    for (final ride in graph.rides)
+      if (badged.contains(ride.key))
+        Rect.fromLTWH(
+          g.x(ride) + _kBarWidth / 2 - _LockBadge.inside,
+          g.y(ride.leg.endTime) - _LockBadge.inside,
+          _LockBadge.size,
+          _LockBadge.size,
+        ),
+  ];
+
+  /// The time the street leg at [end] takes, [text], in [box]: beside it
+  /// halfway along.
+  Widget _streetTime(GraphEnd end, String text, Rect box) {
     return Positioned(
-      left: x + _kStreetTimeGap,
-      top: y - 7,
+      left: box.left,
+      top: box.top,
       child: IgnorePointer(
         child: _fade(
           end.itineraries.contains(selected),
@@ -1230,6 +1353,16 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     );
   }
 }
+
+/// A station's name on the graph: under the end of [ride] or over its
+/// start, centred on [center].
+typedef _StationName = ({
+  GraphStation station,
+  GraphRide ride,
+  Offset center,
+  double width,
+  bool above,
+});
 
 /// Where things go: columns across, time down at the current zoom.
 class _Geometry {
@@ -1391,6 +1524,18 @@ class _StationMarker extends StatelessWidget {
   static TextStyle textStyle(Color color) =>
       TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: color);
 
+  /// The box [positioned] puts a label in.
+  static Rect boxOf({
+    required Offset center,
+    required double width,
+    required bool above,
+  }) => Rect.fromLTWH(
+    center.dx - width / 2,
+    above ? center.dy - labelHeight - 1 : center.dy + 1,
+    width,
+    labelHeight,
+  );
+
   /// Positioned so the label hangs below [center], the end of a ride, or
   /// sits above it, the start of a ride walked to.
   static Widget positioned({
@@ -1403,9 +1548,10 @@ class _StationMarker extends StatelessWidget {
     required bool onSelected,
     VoidCallback? onTap,
   }) {
+    final box = boxOf(center: center, width: width, above: above);
     return Positioned(
-      left: center.dx - width / 2,
-      top: above ? center.dy - labelHeight - 1 : center.dy + 1,
+      left: box.left,
+      top: box.top,
       width: width,
       child: _StationMarker(
         station: station,
@@ -1485,6 +1631,9 @@ class _LockBadge extends StatelessWidget {
   /// badges did, a little under half of it.
   static const double overhang = 9;
 
+  /// How much of it lies over the bar, from the corner.
+  static const double inside = size - overhang;
+
   /// The border, and the lock drawn in it with the same line.
   static const double _stroke = 1.5;
 
@@ -1548,18 +1697,6 @@ class _LockGlyph extends CustomPainter {
   @override
   bool shouldRepaint(_LockGlyph old) =>
       old.color != color || old.stroke != stroke;
-}
-
-/// A station name short enough for one column: "S Südkreuz Bhf (Berlin)"
-/// becomes "Südkreuz".
-String shortStationName(String name) {
-  var short = name
-      .replaceFirst(RegExp(r'^(S\+U|S|U)\s+'), '')
-      .replaceAll(RegExp(r'\s*\([^)]*\)'), '')
-      .replaceAll(RegExp(r'\s+(Bhf|Bahnhof)$'), '')
-      .replaceAll('Hauptbahnhof', 'Hbf');
-  if (short.contains(', ')) short = short.split(', ').last;
-  return short.trim();
 }
 
 /// [shortStationName], cut to [_kMaxStationChars] with an ellipsis.

@@ -21,6 +21,9 @@ String _resolveEndpointName({
   return _coordinateLabel(lat, lon);
 }
 
+/// The letter of a trip's main plan.
+const String kMainPlanLetter = 'A';
+
 /// A connection kept for later: one the user chose to save, or one
 /// `RecentTripsService` kept because it was opened recently. The two are
 /// stored apart, so only the first kind is listed as saved.
@@ -52,9 +55,28 @@ class SavedTrip {
     this.fromStopId,
     this.toStopId,
     this.isDirect = false,
-  });
+    String? group,
+    this.letter,
+  }) : group = group ?? id;
 
   final String id;
+
+  /// The trip this connection is a plan of. Connections saved for the same
+  /// journey (a backup for a tight change, or options not yet decided
+  /// between) share it; a trip saved on its own is a group of one whose
+  /// group is its own [id].
+  final String group;
+
+  /// The plan's letter within its [group]: A, B, C…, or null while it is
+  /// the group's only plan. Letters stay put while plans come and go, so
+  /// "Plan C" keeps meaning the same connection; see `TripPlanEdits`.
+  final String? letter;
+
+  /// Plan A, or a trip with no other plans: the one the card shows first
+  /// and the calendar holds.
+  bool get isMainPlan => letter == null || letter == kMainPlanLetter;
+
+  /// The rider's name for the trip. Kept the same on every plan of a group.
   final String? label;
 
   final String fromName;
@@ -272,6 +294,34 @@ class SavedTrip {
       isDirect: isDirect,
       itineraryJson: itineraryJson,
       liveUpdatedAt: liveUpdatedAt,
+      group: group,
+      letter: letter,
+    );
+  }
+
+  /// The same connection as a plan of [group], lettered [letter] (null for
+  /// a trip with no other plans).
+  SavedTrip asPlan({required String group, required String? letter}) {
+    return SavedTrip(
+      id: id,
+      label: label,
+      fromName: fromName,
+      fromLat: fromLat,
+      fromLon: fromLon,
+      fromStopId: fromStopId,
+      toName: toName,
+      toLat: toLat,
+      toLon: toLon,
+      toStopId: toStopId,
+      timeSelection: timeSelection,
+      departureTime: departureTime,
+      arrivalTime: arrivalTime,
+      savedAt: savedAt,
+      isDirect: isDirect,
+      itineraryJson: itineraryJson,
+      liveUpdatedAt: liveUpdatedAt,
+      group: group,
+      letter: letter,
     );
   }
 
@@ -306,11 +356,15 @@ class SavedTrip {
       isDirect: isDirect,
       itineraryJson: json,
       liveUpdatedAt: at,
+      group: group,
+      letter: letter,
     );
   }
 
   Map<String, dynamic> toJson() => {
     'id': id,
+    'group': group,
+    if (letter != null) 'letter': letter,
     if (label != null) 'label': label,
     'fromName': fromName,
     'fromLat': fromLat,
@@ -362,8 +416,17 @@ class SavedTrip {
       );
     }
 
+    final storedId = json['id'] as String;
+    final id = _currentId(storedId, itineraryJson);
+    final storedGroup = json['group'] as String?;
     return SavedTrip(
-      id: _currentId(json['id'] as String, itineraryJson),
+      id: id,
+      // A trip founds its group under its own id, so a group that is the
+      // stored id follows the id when it is read back in today's form, as
+      // the calendar's keys did. Trips stored before 1.0.5 have no group;
+      // the migration adds it, and one that missed it is a group of one.
+      group: storedGroup == null || storedGroup == storedId ? id : storedGroup,
+      letter: json['letter'] as String?,
       label: json['label'] as String?,
       fromName: fromName,
       fromLat: fromLat,

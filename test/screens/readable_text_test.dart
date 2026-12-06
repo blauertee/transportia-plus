@@ -134,7 +134,7 @@ void main() {
       await pump(tester, resultsScreen());
       expectReadableText(tester);
 
-      await tester.tap(find.text('Graph'));
+      await tester.tap(find.text('Mesh'));
       await answer(tester);
       expectReadableText(tester);
     });
@@ -145,7 +145,7 @@ void main() {
       await pump(tester, resultsScreen(lock: RideLock(viaIngolstadt, ice1009)));
       expectReadableText(tester);
 
-      await tester.tap(find.text('Graph'));
+      await tester.tap(find.text('Mesh'));
       await answer(tester);
       expectReadableText(tester);
     });

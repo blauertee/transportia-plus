@@ -1,0 +1,62 @@
+# Change states: at risk and likely missed
+
+`Changeover.state` (`lib/utils/changeover.dart`) gives every change one
+verdict from live times, shared by its row and the notices:
+
+- **Likely missed**: the live gap is shorter than the walk itself, its
+  distance at `kChangeWalkMetresPerMinute` (70 m/min, 4.2 km/h), capped at
+  the planner's transfer time.
+- **At risk**: the gap is shorter than planned and shorter than the
+  planner's transfer time plus `kAtRiskSlack` (2 min).
+- **Fine** otherwise, and always without real-time data.
+
+## Why not the planner's transfer time for "missed"
+
+The planner pads short walks heavily. On a tight change the padded time is
+the whole planned gap, so judging "missed" by it turns every minute of delay
+into a miss, and "at risk" can never show on the changes it is for. Berlin
+Hbf, Track 16 to Track 4: 56 m, planned as 3 min, in a 3 min change. One
+minute late leaves 2 min for a walk of under one.
+
+## Measured
+
+Every change (a walk between two rides) in the captures in
+`test/fixtures/transitous/`, de-duplicated:
+
+| Station | Distance | Transfer time | Walk at 70 m/min | Padding |
+|---|---:|---:|---:|---:|
+| S+U Berlin Hauptbahnhof | 54 m | 180 s | 46 s | 134 s |
+| S+U Berlin Hauptbahnhof | 56 m | 180 s | 48 s | 132 s |
+| S+U Berlin Hauptbahnhof | 216 m | 240 s | 185 s | 55 s |
+| Bergedorf | 68 m | 120 s | 58 s | 62 s |
+| S Hackescher Markt | 125 m | 120 s | 107 s | 13 s |
+| S Südkreuz | 40 m | 120 s | 34 s | 86 s |
+| S Südkreuz | 101 m | 120 s | 87 s | 33 s |
+| Wasserburg Bahnhof | 56 m | 300 s | 48 s | 252 s |
+| Ulm Hauptbahnhof | 241 m | 300 s | 207 s | 93 s |
+| Leipzig Hbf | 295 m | 300 s | 253 s | 47 s |
+| Gare de l'Est | 85 m | 120 s | 73 s | 47 s |
+| Paris-Nord | 258 m | 240 s | 221 s | 19 s |
+| Offenburg | 207 m | 180 s | 177 s | 3 s |
+| Freiburg Hauptbahnhof | 334 m | 300 s | 286 s | 14 s |
+| München Hbf | 371 m | 120 s | 318 s | −198 s |
+| S+U Alexanderplatz | 306 m | 120 s | 262 s | −142 s |
+| München Hbf | 1033 m | 660 s | 885 s | −225 s |
+| Hamburg Hbf, Ingolstadt Hbf, Halle (Saale) Hbf, Strasbourg | 0 m | 60–300 s | — | — |
+
+What it shows:
+
+- **Short walks are padded by one to two minutes**, up to four (Wasserburg).
+  Those are the tight changes this is for.
+- **Longer walks are padded little**, and some are planned faster than
+  70 m/min (München Hbf, Alexanderplatz). Hence the cap: the walk is never
+  taken as longer than the planner's own time.
+- **A distance of 0 comes with minutes of transfer time**: the walk was not
+  routed, it is not the same platform. It counts as no distance, and the
+  transfer time stands in.
+
+## Open
+
+These are timetable captures, not observed changes. Whether riders make a
+56 m change in under a minute at a station like Berlin Hbf (stairs, crowds)
+is the question to check against real trips before tuning the pace.

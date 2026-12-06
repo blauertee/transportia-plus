@@ -10,6 +10,7 @@ import 'rental_providers_service.dart';
 import 'routing_options_service.dart';
 import 'routing_service.dart';
 import 'server_capabilities_service.dart';
+import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
 
 const String _kLog = 'JourneyGraph';
@@ -44,9 +45,14 @@ class JourneyGraphSearch {
     this.via = const [],
     this.lock,
     this.pageCursor,
+    this.catchRide,
   });
 
   final JourneyQuery query;
+
+  /// A ride to catch (#87): ways to it, rather than on from it as [lock]
+  /// searches. Wins over [lock].
+  final RideLock? catchRide;
 
   /// At most [JourneyGraphService.maxVia]; none the fixed part already
   /// passes.
@@ -102,6 +108,10 @@ class JourneyGraphService {
           ViaStopOption(stopId: station.id, name: station.name),
       ],
     );
+
+    if (search.catchRide case final target?) {
+      return _catch(query, target, options);
+    }
 
     final lock = search.lock;
     if (lock == null) {
@@ -180,6 +190,43 @@ class JourneyGraphService {
       mergeOnward(changing, staying),
       later: response.nextPageCursor,
     );
+  }
+
+  /// Ways to [target]'s ride, joined with it and the rest of its journey
+  /// by [catchRide]: one search arriving at its boarding stop by the time
+  /// it leaves less the change margin. No pages: earlier ways to it would
+  /// only wait longer, and later ones miss it.
+  static Future<JourneyGraphPage> _catch(
+    JourneyQuery query,
+    RideLock target,
+    RoutingOptions options,
+  ) async {
+    final ride = target.upTo;
+    final board = ride.from;
+    final waysTo = await RoutingService.findRoutesPaginated(
+      fromLat: query.fromLat,
+      fromLon: query.fromLon,
+      toLat: board.lat,
+      toLon: board.lon,
+      toStopId: board.stopId,
+      timeSelection: TimeSelection(
+        dateTime: (board.departure ?? ride.startTime).subtract(changeMargin),
+        isArriveBy: true,
+      ),
+      options: options,
+    );
+    final caught = catchRide(
+      journey: target.itinerary,
+      ride: ride,
+      waysTo: waysTo.itineraries,
+      margin: changeMargin,
+    );
+    AppLog.info(
+      _kLog,
+      'Ways to catch: ${waysTo.itineraries.length} found, '
+      '${caught.length} shown',
+    );
+    return JourneyGraphPage(caught);
   }
 
   /// [lock]'s journey staying on the locked ride one stop further, and on

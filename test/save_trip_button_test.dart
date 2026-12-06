@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:oktoast/oktoast.dart';
@@ -8,10 +8,11 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
+import 'package:transportia/providers/save_target.dart';
 import 'package:transportia/services/saved_trips_service.dart';
 import 'package:transportia/widgets/save_trip_button.dart';
 
-Itinerary _parsedItinerary(DateTime departure) {
+Itinerary _parsedItinerary(DateTime departure, {String tripId = 'trip-re7'}) {
   final arrival = departure.add(const Duration(minutes: 15));
   return Itinerary.fromJson(
     jsonDecode(
@@ -26,7 +27,7 @@ Itinerary _parsedItinerary(DateTime departure) {
                 'startTime': departure.toUtc().toIso8601String(),
                 'endTime': arrival.toUtc().toIso8601String(),
                 'duration': 900,
-                'tripId': 'trip-re7',
+                'tripId': tripId,
                 'displayName': 'RE7',
                 'from': {'name': 'Hauptbahnhof', 'lat': 52.525, 'lon': 13.369},
                 'to': {'name': 'Airport', 'lat': 52.366, 'lon': 13.503},
@@ -123,5 +124,122 @@ void main() {
 
     expect(find.byIcon(LucideIcons.bookmark), findsNothing);
     expect(find.byIcon(LucideIcons.bookmarkCheck), findsNothing);
+  });
+  group('trips with plans', () {
+    /// With a navigator, for the dialog.
+    Future<void> pumpApp(WidgetTester tester, Widget child) =>
+        tester.pumpWidget(
+          OKToast(
+            child: CupertinoApp(home: Center(child: child)),
+          ),
+        );
+
+    Itinerary other() => _parsedItinerary(
+      departure.add(const Duration(hours: 1)),
+      tripId: 'trip-other',
+    );
+
+    testWidgets('a save into the screen\'s trip becomes its next plan', (
+      tester,
+    ) async {
+      final a = SavedTrip.fromItinerary(itinerary: itinerary());
+      await SavedTripsService.saveTrip(a);
+      final target = SaveTarget(a.group);
+
+      await pumpApp(
+        tester,
+        SaveTripButton(itinerary: other(), saveTarget: target),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Added to your trip to Airport as Plan B'),
+        findsOneWidget,
+      );
+      final stored = await SavedTripsService.getSavedTrips();
+      expect(stored.map((t) => t.letter), ['A', 'B']);
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('a save like a saved trip asks; a new trip keeps it apart', (
+      tester,
+    ) async {
+      await SavedTripsService.saveTrip(
+        SavedTrip.fromItinerary(itinerary: itinerary()),
+      );
+
+      await pumpApp(tester, SaveTripButton(itinerary: other()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Add to a saved trip?'), findsOneWidget);
+      await tester.tap(find.text('A new trip'));
+      await tester.pumpAndSettle();
+      await _letToastExpire(tester);
+
+      final stored = await SavedTripsService.getSavedTrips();
+      expect(stored, hasLength(2));
+      expect(stored.map((t) => t.group).toSet(), hasLength(2));
+    });
+
+    testWidgets('cancelling the question saves nothing', (tester) async {
+      await SavedTripsService.saveTrip(
+        SavedTrip.fromItinerary(itinerary: itinerary()),
+      );
+
+      await pumpApp(tester, SaveTripButton(itinerary: other()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel, save nothing'));
+      await tester.pumpAndSettle();
+
+      expect(await SavedTripsService.getSavedTrips(), hasLength(1));
+    });
+
+    testWidgets('removing a plan offers to undo it', (tester) async {
+      final a = SavedTrip.fromItinerary(itinerary: itinerary());
+      final b = SavedTrip.fromItinerary(itinerary: other());
+      await SavedTripsService.saveTrip(a);
+      await SavedTripsService.saveTrip(b, into: a.group);
+
+      await pumpApp(tester, SaveTripButton(itinerary: other()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Plan B removed'), findsOneWidget);
+      expect(await SavedTripsService.getSavedTrips(), hasLength(1));
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      final stored = await SavedTripsService.getSavedTrips();
+      expect(stored.map((t) => t.letter), ['A', 'B']);
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('a backup for an unsaved journey keeps both', (tester) async {
+      final journey = SavedTrip.fromItinerary(itinerary: itinerary());
+      await pumpApp(
+        tester,
+        SaveTripButton(
+          itinerary: other(),
+          saveTarget: SaveTarget.backupFor(journey),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+
+      final stored = await SavedTripsService.getSavedTrips();
+      expect(
+        {for (final t in stored) t.id: t.letter},
+        {journey.id: 'A', SavedTrip.fromItinerary(itinerary: other()).id: 'B'},
+      );
+      await _letToastExpire(tester);
+    });
   });
 }

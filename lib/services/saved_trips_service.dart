@@ -2,19 +2,33 @@ import 'package:flutter/foundation.dart';
 import '../constants/prefs_keys.dart';
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
+import '../models/trip_group.dart';
+import '../utils/trip_plan_edits.dart';
 import 'calendar_sync_service.dart';
 import 'itinerary_refresh_service.dart';
 import 'stored_list_store.dart';
+
 import '../utils/app_log.dart';
 
-/// Told when the rider saves, renames or removes a trip, and when the app
-/// clears old ones. Not told about live refreshes: those change times the
-/// rider sees in the app, not the trip they chose.
+const String _kLog = 'SavedTripsService';
+
+/// Told what happens to saved trips, a trip being a group of plans: when a
+/// trip's Plan A is new or another connection, when a trip is renamed or
+/// removed, and when the app clears old ones. Not told about live
+/// refreshes, nor about plans other than A coming and going: the calendar
+/// holds Plan A only.
 abstract class SavedTripsListener {
-  void saved(SavedTrip trip);
-  void renamed(SavedTrip trip);
-  void removed(String id);
-  void pruned(List<String> ids);
+  /// [main] is the Plan A of a trip that is new, or whose Plan A changed.
+  void mainChanged(SavedTrip main);
+
+  /// [main] is the Plan A of the trip that was renamed.
+  void renamed(SavedTrip main);
+
+  /// The trip [group] is gone, with all its plans.
+  void removed(String group);
+
+  /// The trips [groups] were cleared as long past.
+  void pruned(List<String> groups);
 }
 
 /// Storage for connections the user chose to keep.
@@ -48,51 +62,109 @@ class SavedTripsService {
     return trips;
   }
 
-  /// Adds [trip], replacing any existing trip with the same id so that
-  /// saving the same connection twice does not duplicate it. Keeps a
-  /// user-set label from the existing entry.
-  static Future<void> saveTrip(SavedTrip trip) async {
-    late SavedTrip toStore;
-    await _update((trips) {
-      final existingIndex = trips.indexWhere((t) => t.id == trip.id);
-      toStore = existingIndex == -1
-          ? trip
-          : trip.withLabel(trips[existingIndex].label ?? trip.label);
-      if (existingIndex != -1) {
-        trips.removeAt(existingIndex);
-      }
-      trips.add(toStore);
-      return true;
-    });
-    listener.saved(toStore);
-  }
+  /// The saved trips as the rider sees them: each with its plans, soonest
+  /// Plan A first.
+  static List<TripGroup> groupsOf(List<SavedTrip> trips) =>
+      TripGroup.fromTrips(trips);
 
-  static Future<void> removeTrip(String id) async {
-    var removed = false;
-    await _update((trips) {
-      final before = trips.length;
-      trips.removeWhere((t) => t.id == id);
-      removed = trips.length < before;
-      return removed;
-    });
-    if (removed) listener.removed(id);
-  }
+  /// Saves [trip] as a trip of its own, or as a plan of the trip [into]
+  /// (a [SavedTrip.group]). Saving a connection that is already saved keeps
+  /// its name, and its letter where it stays; saved into another trip, it
+  /// moves there.
+  static Future<void> saveTrip(SavedTrip trip, {String? into}) => _edit(
+    into == null ? 'Saved a trip' : 'Saved as a plan of a trip',
+    (trips) => TripPlanEdits.add(trips, trip, into: into),
+  );
 
-  /// Sets a user-chosen name. Pass null or blank to fall back to the
-  /// generated label.
+  /// Removes the connection [id]. A trip that loses its Plan A gets the plan
+  /// leaving first as Plan A; one left with a single plan is a plain trip.
+  static Future<void> removeTrip(String id) => _edit(
+    'Removed a trip or plan',
+    (trips) => TripPlanEdits.remove(trips, id),
+  );
+
+  /// Removes the trip [group] with all its plans.
+  static Future<void> removeGroup(String group) => _edit(
+    'Removed a trip with its plans',
+    (trips) => TripPlanEdits.removeGroup(trips, group),
+  );
+
+  /// Makes [id] its trip's Plan A; the plan that was A takes its letter.
+  static Future<void> makeMain(String id) =>
+      _edit('Made a plan Plan A', (trips) => TripPlanEdits.makeMain(trips, id));
+
+  /// Keeps only [id] of its trip, removing the other plans.
+  static Future<void> keepOnly(String id) => _edit(
+    'Kept one plan of a trip',
+    (trips) => TripPlanEdits.keepOnly(trips, id),
+  );
+
+  /// Moves [id] into the trip [into], or into a trip of its own.
+  static Future<void> moveTrip(String id, {String? into}) => _edit(
+    into == null
+        ? 'Moved a plan to a trip of its own'
+        : 'Moved a plan to another trip',
+    (trips) => TripPlanEdits.move(trips, id, into: into),
+  );
+
+  /// Puts the trip [group] back exactly as [plans] were: what Undo does
+  /// after an edit to it. Plans of other trips are left alone, so a live
+  /// refresh stored meanwhile is kept.
+  static Future<void> restoreGroup(String group, List<SavedTrip> plans) =>
+      _edit('Put a trip back as it was, ${plans.length} plan(s)', (trips) {
+        final ids = {for (final plan in plans) plan.id};
+        trips.removeWhere((t) => t.group == group || ids.contains(t.id));
+        trips.addAll(plans);
+      });
+
+  /// Sets a user-chosen name for the trip [id] belongs to. Pass null or
+  /// blank to fall back to the generated label.
   static Future<void> renameTrip(String id, String? label) async {
-    SavedTrip? renamed;
+    final trimmed = label?.trim();
+    final name = trimmed == null || trimmed.isEmpty ? null : trimmed;
+    SavedTrip? main;
     await _update((trips) {
-      final index = trips.indexWhere((t) => t.id == id);
-      if (index == -1) return false;
-
-      final trimmed = label?.trim();
-      renamed = trips[index] = trips[index].withLabel(
-        trimmed == null || trimmed.isEmpty ? null : trimmed,
-      );
+      final plan = trips.where((t) => t.id == id).firstOrNull;
+      if (plan == null) return false;
+      TripPlanEdits.rename(trips, id, name);
+      main = trips.firstWhere((t) => t.group == plan.group && t.isMainPlan);
       return true;
     });
-    if (renamed case final trip?) listener.renamed(trip);
+    AppLog.info(_kLog, name == null ? 'Trip name cleared' : 'Trip renamed');
+    if (main case final trip?) listener.renamed(trip);
+  }
+
+  /// Runs [edit] in the storage queue and tells the listener what it did to
+  /// the trips' Plan A's.
+  ///
+  /// [what] says in the log what the edit was, never which trip.
+  static Future<void> _edit(
+    String what,
+    void Function(List<SavedTrip> trips) edit,
+  ) async {
+    TripPlanChange? change;
+    List<SavedTrip> after = const [];
+    await _update((trips) {
+      change = TripPlanEdits.apply(trips, edit);
+      after = List.of(trips);
+      return true;
+    });
+    final done = change;
+    AppLog.info(
+      _kLog,
+      done == null
+          ? '$what: nothing changed'
+          : '$what: ${done.removed.length} trip(s) gone, '
+                '${done.mainChanged.length} with a new Plan A',
+    );
+    if (done == null) return;
+    for (final group in done.removed) {
+      listener.removed(group);
+    }
+    for (final group in done.mainChanged) {
+      final main = after.where((t) => t.group == group && t.isMainPlan);
+      if (main.firstOrNull case final trip?) listener.mainChanged(trip);
+    }
   }
 
   /// Whether a refresh result is worth storing over the saved snapshot.
@@ -151,19 +223,19 @@ class SavedTripsService {
     return trips.any((t) => t.id == id);
   }
 
-  /// Drops trips that finished more than [_keepPastTripsFor] ago. Returns
-  /// how many were removed.
+  /// Drops trips whose last plan finished more than [_keepPastTripsFor]
+  /// ago, all plans at once. Returns how many trips were removed.
   static Future<int> pruneExpired({DateTime? now}) async {
     final cutoff = (now ?? DateTime.now()).subtract(_keepPastTripsFor);
     var expired = <String>[];
     try {
       await _update((trips) {
         expired = [
-          for (final trip in trips)
-            if (trip.arrivalTime.isBefore(cutoff)) trip.id,
+          for (final group in TripGroup.fromTrips(trips))
+            if (group.isPastAt(cutoff)) group.id,
         ];
         if (expired.isEmpty) return false;
-        trips.removeWhere((t) => expired.contains(t.id));
+        trips.removeWhere((t) => expired.contains(t.group));
         return true;
       });
     } on StoredListUnreadable {
@@ -172,7 +244,7 @@ class SavedTripsService {
       return 0;
     }
     if (expired.isEmpty) return 0;
-    AppLog.info('SavedTripsService', 'Pruned ${expired.length} past trip(s)');
+    AppLog.info(_kLog, 'Pruned ${expired.length} past trip(s)');
     listener.pruned(expired);
     return expired.length;
   }

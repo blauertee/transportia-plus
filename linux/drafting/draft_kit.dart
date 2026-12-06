@@ -214,7 +214,13 @@ class DraftApp extends StatelessWidget {
           // the text colour, not the CupertinoTheme's blue.
           child: IconTheme(
             data: const IconThemeData(color: ThemeProvider.lightText),
-            child: child ?? const SizedBox.shrink(),
+            // The window's own background, which the phone draws behind
+            // every screen: without it, a widget that paints none (the
+            // Mesh) is see-through in the PNG and takes the viewer's.
+            child: ColoredBox(
+              color: ThemeProvider.lightBackground,
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         ),
         onGenerateRoute: (settings) => PageRouteBuilder<void>(

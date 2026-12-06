@@ -12,9 +12,17 @@ import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import '../models/time_selection.dart';
 import '../providers/theme_provider.dart';
+import '../providers/save_target.dart';
 import '../services/itinerary_refresh_service.dart';
 import '../services/plan_request.dart';
 import '../services/saved_trips_service.dart';
+import '../models/trip_group.dart';
+import '../widgets/journey/trip_day_notice.dart';
+import '../widgets/journey/plan_branch.dart';
+import '../widgets/plan_letter_tag.dart';
+import '../utils/still_works.dart';
+import '../utils/trip_plan_summary.dart';
+import '../utils/trip_plan_relations.dart';
 import '../utils/haptics.dart';
 import '../services/routing_options_service.dart';
 import '../services/transitous_geocode_service.dart';
@@ -379,12 +387,22 @@ class ItineraryDetailScreen extends StatefulWidget {
   final String? fromName;
   final String? toName;
 
+  /// Where saves from here go, shared with the results this was opened
+  /// from; see [SaveTarget].
+  final SaveTarget? saveTarget;
+
+  /// The time the screen works out what still works and where the rider
+  /// is by; the real clock when null. For tests and renders.
+  final DateTime? now;
+
   const ItineraryDetailScreen({
     super.key,
     required this.itinerary,
     this.savedTrip,
     this.fromName,
     this.toName,
+    this.saveTarget,
+    this.now,
   });
 
   @override
@@ -392,6 +410,8 @@ class ItineraryDetailScreen extends StatefulWidget {
 }
 
 class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
+  DateTime get _now => widget.now ?? DateTime.now();
+
   late Itinerary _itinerary;
   DateTime? _lastUpdated;
   bool _isRefreshing = false;
@@ -460,6 +480,16 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         initialLegIndex: displayLegIndex,
       ),
     );
+  }
+
+  /// What the day's live data last made of this plan, so the log says when
+  /// that changes rather than on every build.
+  String? _loggedDayState;
+
+  void _logDayState(String state) {
+    if (state == _loggedDayState) return;
+    _loggedDayState = state;
+    AppLog.info(_kLog, state);
   }
 
   /// Where the clock puts the traveller, at debug, when it changes.
@@ -531,6 +561,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// Re-plans the same journey, so the user has somewhere to go when the
   /// stored connection no longer works.
   void _findAlternatives(SavedTrip trip, {required DateTime departAt}) {
+    AppLog.info(_kLog, 'Searching the saved trip again');
     unawaited(
       ItineraryListScreen.openOverRoutingScreen(
         Navigator.of(context),
@@ -557,6 +588,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// on from where it gets off: how to replace a change that will not work,
   /// or see what else there is from there.
   void _openGraphUpTo(Leg ride) {
+    AppLog.info(_kLog, 'Looking for backups from a change');
     Haptics.lightTick();
     final legs = _itinerary.legs;
     final origin = legs.first.from;
@@ -587,8 +619,28 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         toSelection: to,
         initialView: ResultsView.graph,
         lockedUpTo: RideLock(_itinerary, ride),
+        saveTarget: _backupTarget(),
       ),
     );
+  }
+
+  /// Saves from a search for a backup go into this journey's trip; for a
+  /// journey not saved yet, the first save keeps it as Plan A.
+  SaveTarget _backupTarget() {
+    final saved = SavedTripsService.savedTripsListenable.value;
+    final stored = saved.where((t) => t.id == _savedId).firstOrNull;
+    if (stored != null) return SaveTarget(stored.group);
+    try {
+      return SaveTarget.backupFor(
+        SavedTrip.fromItinerary(
+          itinerary: _itinerary,
+          fromName: widget.fromName,
+          toName: widget.toName,
+        ),
+      );
+    } on ArgumentError {
+      return SaveTarget();
+    }
   }
 
   /// The graph, fixed up to the ride that reaches the first change that
@@ -600,6 +652,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     if (missed?.arriving case final ride? when ride.isRide) {
       return _openGraphUpTo(ride);
     }
+    AppLog.info(_kLog, 'No ride reaches the missed change: replanning');
     _replanFromHere();
   }
 
@@ -709,13 +762,213 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   @override
   Widget build(BuildContext context) {
     context.watch<ThemeProvider>();
+    // The trip's plans come and go from other screens too.
+    return ValueListenableBuilder<List<SavedTrip>>(
+      valueListenable: SavedTripsService.savedTripsListenable,
+      builder: (context, saved, _) => _buildScreen(context, saved),
+    );
+  }
+
+  /// The id this connection is (or would be) saved under. Kept from the
+  /// start: a refresh moves the times, not the connection.
+  late final String? _savedId =
+      widget.savedTrip?.id ?? SaveTarget.savedIdOf(widget.itinerary);
+
+  /// This connection's trip, when it is saved as a plan of one with others.
+  ({SavedTrip plan, TripGroup group})? _tripOf(List<SavedTrip> saved) {
+    final plan = saved.where((t) => t.id == _savedId).firstOrNull;
+    if (plan == null) return null;
+    final group = TripGroup.fromTrips(
+      saved,
+    ).firstWhere((g) => g.id == plan.group);
+    return group.hasPlans ? (plan: plan, group: group) : null;
+  }
+
+  /// On the day, for a plan of a trip: what still works when it breaks, or
+  /// which plan takes over at a change at risk. Null when neither.
+  Widget? _dayNotice(
+    ({SavedTrip plan, TripGroup group}) trip,
+    List<Changeover> changeovers,
+  ) {
+    final others = [
+      for (final plan in trip.group.plans)
+        if (plan.id != trip.plan.id) plan,
+    ];
+    final now = _now;
+    if (PlanBreak.of(_itinerary) case final broken?) {
+      final working = plansThatStillWork(_itinerary, others, now: now);
+      final why = broken.cancelled != null
+          ? 'a ride is cancelled'
+          : 'a change will be missed';
+      _logDayState(
+        'Plan ${trip.plan.letter} broke: $why; '
+        '${working.length} of ${others.length} other plan(s) still work',
+      );
+      return TripDayNotice.broken(
+        message: breakMessage(broken),
+        working: working,
+        onOpenPlan: _openPlan,
+        recovery: _recovery(trip.group, now),
+      );
+    }
+    final risky = changeovers.where((c) => c.isAtRisk).firstOrNull;
+    final arriving = risky?.arriving;
+    if (risky == null || arriving == null) return null;
+    final ifMissed = planIfMissed(
+      _itinerary,
+      others,
+      _itinerary.legs.indexOf(arriving),
+    );
+    _logDayState(
+      'Plan ${trip.plan.letter}: a change is at risk; '
+      '${ifMissed == null ? 'no plan' : 'Plan ${ifMissed.plan.letter}'} '
+      'takes over if it is missed',
+    );
+    // The row itself says how long is left; the notice is for the plan
+    // that takes over.
+    if (ifMissed == null) return null;
+    return TripDayNotice.atRisk(
+      message: atRiskMessage(risky),
+      ifMissed: ifMissed,
+      onOpenPlan: _openPlan,
+    );
+  }
+
+  /// The arrival still made once this plan broke on the day: the working
+  /// plan that gets in first. Null when nothing still works.
+  ({String letter, DateTime time})? _arrivalInstead(
+    ({SavedTrip plan, TripGroup group}) trip,
+  ) {
+    final others = [
+      for (final plan in trip.group.plans)
+        if (plan.id != trip.plan.id) plan,
+    ];
+    final soonest = soonestArriving(
+      plansThatStillWork(_itinerary, others, now: _now),
+    );
+    if (soonest == null) return null;
+    return (letter: soonest.plan.letter ?? '', time: soonest.plan.arrivalTime);
+  }
+
+  ({String label, VoidCallback onTap}) _recovery(
+    TripGroup group,
+    DateTime now,
+  ) => ItineraryListScreen.recoveryFor(context, group, now);
+
+  /// Opens [plan] in this screen's place: switching plans is a sideways
+  /// move, not a step deeper.
+  void _openPlan(SavedTrip plan) {
+    AppLog.info(
+      _kLog,
+      'Switched from Plan ${widget.savedTrip?.letter ?? '?'} '
+      'to Plan ${plan.letter ?? '?'}',
+    );
+    Haptics.lightTick();
+    context.replaceScreen(
+      ItineraryDetailScreen(
+        itinerary: plan.itinerary,
+        savedTrip: plan,
+        saveTarget: widget.saveTarget,
+        now: widget.now,
+      ),
+    );
+  }
+
+  /// Every other plan of [trip], as a branch card at its place in this
+  /// plan's timeline: after the returned display index, -1 before all.
+  Map<int, List<Widget>> _branches(
+    ({SavedTrip plan, TripGroup group}) trip,
+    List<DisplayLegInfo> displayLegs,
+  ) {
+    final slots = <int, List<Widget>>{};
+    // On the day, once this plan has broken: the plans that no longer work
+    // say so and why, as the trip's card does, rather than offering a
+    // backup whose train has gone.
+    final now = _now;
+    final broken = PlanBreak.of(_itinerary) != null;
+    final working = !broken
+        ? null
+        : {
+            for (final option in plansThatStillWork(_itinerary, [
+              for (final plan in trip.group.plans)
+                if (plan.id != trip.plan.id) plan,
+            ], now: now))
+              option.plan.id,
+          };
+    // Within one place, the backup for a missed change first, then by when
+    // each leaves: the order a rider standing there would want them.
+    final others =
+        [
+          for (final other in trip.group.plans)
+            if (other.id != trip.plan.id)
+              (plan: other, relation: relatePlans(_itinerary, other.itinerary)),
+        ]..sort((a, b) {
+          final aBackup = a.relation.role == PlanRole.missedChange;
+          final bBackup = b.relation.role == PlanRole.missedChange;
+          if (aBackup != bBackup) return aBackup ? -1 : 1;
+          return a.plan.departureTime.compareTo(b.plan.departureTime);
+        });
+    for (final (plan: other, :relation) in others) {
+      final letter = other.letter ?? '';
+      final point = relation.branchPoint ?? relation.joiningPoints.firstOrNull;
+      // The card's badge names a line it goes via.
+      final via = switch (relation.viaStation) {
+        final station? => ', via $station',
+        null => '',
+      };
+      final lost = working != null && !working.contains(other.id);
+      final title = lost
+          ? 'Plan $letter no longer works'
+          : switch (relation.role) {
+              PlanRole.missedChange => 'Plan $letter, if you miss this change',
+              PlanRole.earlierFromChange => 'Plan $letter goes on from here',
+              _ when point != null => 'Plan $letter also leaves from here$via',
+              _ => 'Plan $letter: ${relation.wording}',
+            };
+      final ride =
+          point?.ride ??
+          other.itinerary.legs.where((l) => l.isRide).firstOrNull;
+      final leaves = ride == null
+          ? formatTime(other.departureTime)
+          : formatTime(ride.startTime);
+      slots
+          .putIfAbsent(branchSlot(displayLegs, point), () => [])
+          .add(
+            PlanBranchCard(
+              letter: letter,
+              title: title,
+              ride: lost ? null : ride,
+              detail: lost
+                  ? whyNoLongerWorks(_itinerary, other, now: now)
+                  : '$leaves · arr ${formatTime(other.arrivalTime)}',
+              lost: lost,
+              onTap: () => _openPlan(other),
+            ),
+          );
+    }
+    return slots;
+  }
+
+  Widget _buildScreen(BuildContext context, List<SavedTrip> saved) {
     final displayLegs = buildDisplayLegs(_itinerary.legs);
     final changeovers = changeoversOf(displayLegs);
     final savedTripNotice = _savedTripNotice();
     // Read once per build so every row on screen agrees about where the
     // traveller is. `_agoTicker` already rebuilds twice a minute, which is
     // what makes the fade advance without any machinery of its own.
-    final progress = JourneyProgress(DateTime.now());
+    final progress = JourneyProgress(_now);
+    final trip = _tripOf(saved);
+    final branches = trip == null
+        ? const <int, List<Widget>>{}
+        : _branches(trip, displayLegs);
+    final role = trip == null || trip.plan.isMainPlan
+        ? null
+        : summarizePlan(trip.group.main, trip.plan).relation;
+    final dayNotice = trip == null ? null : _dayNotice(trip, changeovers);
+    final arrivalLost = trip != null && PlanBreak.of(_itinerary) != null;
+    final arrivalInstead = trip == null || !arrivalLost
+        ? null
+        : _arrivalInstead(trip);
 
     return Container(
       color: AppColors.white,
@@ -726,19 +979,43 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
             CustomAppBar(
               title: 'Itinerary Details',
               trailing: SaveTripButton(
+                saveTarget: widget.saveTarget,
                 itinerary: _itinerary,
                 fromName: widget.fromName ?? widget.savedTrip?.fromName,
                 toName: widget.toName ?? widget.savedTrip?.toName,
               ),
             ),
+            if (trip != null)
+              PlanSwitcher(
+                plans: trip.group.plans,
+                selectedId: trip.plan.id,
+                onSelect: _openPlan,
+              ),
+            if (trip != null && role != null)
+              PlanRoleLine(letter: trip.plan.letter ?? '', role: role.wording),
             JourneyOverviewWidget(
               itinerary: _itinerary,
-              changeovers: changeovers,
+              // A trip's own notice says what still works, and how else to
+              // get there; the generic banner would say it twice.
+              changeovers: dayNotice == null ? changeovers : const [],
               onFindAlternatives: () => _findAlternativesFor(changeovers),
+              arrivalLost: arrivalLost,
+              arrivalInstead: arrivalInstead,
             ),
+            ?dayNotice,
             if (savedTripNotice != null) savedTripNotice,
             Expanded(
-              child: _buildDetailList(displayLegs, changeovers, progress),
+              child: _buildDetailList(
+                displayLegs,
+                changeovers,
+                progress,
+                branches: branches,
+                sharedUntil: switch (role?.role) {
+                  PlanRole.missedChange ||
+                  PlanRole.earlierFromChange => role!.station,
+                  _ => null,
+                },
+              ),
             ),
           ],
         ),
@@ -751,17 +1028,35 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// Each section is a builder rather than a widget so the list stays lazy,
   /// and the delegate indexes into it rather than reconstructing where each
   /// card falls from a running count.
+  ///
+  /// [branches] are the trip's other plans, after the display index they
+  /// part at (-1: before the first leg); a change with one there has no
+  /// backup link of its own. [sharedUntil] names the change this plan rides
+  /// to with Plan A.
   List<Widget Function()> _buildDetailSections(
     List<DisplayLegInfo> displayLegs,
     List<Changeover> changeovers,
-    JourneyProgress progress,
-  ) {
+    JourneyProgress progress, {
+    Map<int, List<Widget>> branches = const {},
+    String? sharedUntil,
+  }) {
     return [
+      if (sharedUntil != null)
+        () => SharedWithPlanLabel(letter: kMainPlanLetter, until: sharedUntil),
+      for (final card in branches[-1] ?? const <Widget>[]) () => card,
       if (displayLegs.isEmpty)
         _buildNoStepsMessage
       else
-        for (int i = 0; i < displayLegs.length; i++)
-          () => _buildLegCard(displayLegs, changeovers, progress, i),
+        for (int i = 0; i < displayLegs.length; i++) ...[
+          () => _buildLegCard(
+            displayLegs,
+            changeovers,
+            progress,
+            i,
+            withBackupLink: !branches.containsKey(i),
+          ),
+          for (final card in branches[i] ?? const <Widget>[]) () => card,
+        ],
       if (_itinerary.legs.isNotEmpty)
         () => FinishLegCard(
           leg: _itinerary.legs.last,
@@ -787,9 +1082,17 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   Widget _buildDetailList(
     List<DisplayLegInfo> displayLegs,
     List<Changeover> changeovers,
-    JourneyProgress progress,
-  ) {
-    final sections = _buildDetailSections(displayLegs, changeovers, progress);
+    JourneyProgress progress, {
+    Map<int, List<Widget>> branches = const {},
+    String? sharedUntil,
+  }) {
+    final sections = _buildDetailSections(
+      displayLegs,
+      changeovers,
+      progress,
+      branches: branches,
+      sharedUntil: sharedUntil,
+    );
     return CustomScrollView(
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
@@ -823,8 +1126,9 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     List<DisplayLegInfo> displayLegs,
     List<Changeover> changeovers,
     JourneyProgress progress,
-    int legIndex,
-  ) {
+    int legIndex, {
+    bool withBackupLink = true,
+  }) {
     final entry = displayLegs[legIndex];
     // A node belongs to the leg arriving at it as well as the one leaving it,
     // and where those times differ you waited there.
@@ -834,7 +1138,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       return TransferLegCard(
         leg: entry.leg,
         previousLeg: previous,
-        onFindOnward: previous != null && previous.isRide
+        onFindOnward: withBackupLink && previous != null && previous.isRide
             ? () => _openGraphUpTo(previous)
             : null,
         changeover: changeovers
@@ -863,7 +1167,8 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       onShowOnMap: () => _showLegOnMap(legIndex),
       progress: progress,
       // Straight onto another ride: a change with no walk to carry it.
-      onFindOnward: entry.leg.isRide && next != null && next.isRide
+      onFindOnward:
+          withBackupLink && entry.leg.isRide && next != null && next.isRide
           ? () => _openGraphUpTo(entry.leg)
           : null,
     );
@@ -876,6 +1181,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       itinerary: _itinerary,
       fromName: widget.fromName ?? widget.savedTrip?.fromName,
       toName: widget.toName ?? widget.savedTrip?.toName,
+      planLetter: widget.savedTrip?.letter,
     );
   }
 }
@@ -965,11 +1271,20 @@ class JourneyOverviewWidget extends StatefulWidget {
 
   final VoidCallback? onFindAlternatives;
 
+  /// Whether the arrival is likely lost: a saved plan that broke on the day.
+  /// Its time is then struck through.
+  final bool arrivalLost;
+
+  /// When the plan that still works gets in, shown beside a lost arrival.
+  final ({String letter, DateTime time})? arrivalInstead;
+
   const JourneyOverviewWidget({
     super.key,
     required this.itinerary,
     this.changeovers = const [],
     this.onFindAlternatives,
+    this.arrivalLost = false,
+    this.arrivalInstead,
   });
 
   /// The heading over a journey that no longer connects.
@@ -978,11 +1293,11 @@ class JourneyOverviewWidget extends StatefulWidget {
   /// search below starts from; a count carries the rest without listing
   /// stations nobody has got to yet.
   static String missedChangeMessage(List<Changeover> missed) {
-    final first = 'You will not make the change at ${missed.first.placeName}.';
+    final first = 'You’ll likely miss the change at ${missed.first.placeName}.';
     if (missed.length == 1) return first;
     final rest = missed.length - 1;
     return '$first ${rest == 1 ? '1 more change' : '$rest more changes'} '
-        'after it will not be made either.';
+        'after it likely won’t be made either.';
   }
 
   @override
@@ -992,6 +1307,58 @@ class JourneyOverviewWidget extends StatefulWidget {
 class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
   /// Whether the fares under the price are showing.
   bool _ticketsOpen = false;
+
+  /// The arrival time; when it is likely lost, struck through, with when the
+  /// plan that still works gets in under it.
+  Widget _arrival() {
+    final time = formatTime(itinerary.endTime);
+    final style = TextStyle(
+      fontSize: 20,
+      fontWeight: FontWeight.bold,
+      color: AppColors.black,
+    );
+    if (!widget.arrivalLost) return Text(time, style: style);
+    final instead = widget.arrivalInstead;
+    final insteadTime = instead == null ? null : formatTime(instead.time);
+    return Semantics(
+      label: instead == null
+          ? 'Arrival $time, likely missed'
+          : 'Arrival $time, likely missed. Plan ${instead.letter} '
+                'arrives $insteadTime',
+      excludeSemantics: true,
+      // The arrival still made is the figure to read; the lost one stays
+      // above it, small and struck, so the change is plain.
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(
+            time,
+            style: (instead == null ? style : AppText.bodyStrong).copyWith(
+              color: AppColors.black.withValues(alpha: 0.45),
+              decoration: TextDecoration.lineThrough,
+              decorationColor: AppColors.black.withValues(alpha: 0.45),
+            ),
+          ),
+          if (instead != null)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PlanLetterTag(letter: instead.letter, size: 20),
+                const SizedBox(width: 6),
+                // Shrinks rather than overflow in the arrival's third of
+                // the row at large text sizes.
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(insteadTime!, style: style),
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
 
   Itinerary get itinerary => widget.itinerary;
   List<Changeover> get changeovers => widget.changeovers;
@@ -1055,14 +1422,7 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
                   children: [
                     Text('Arrival', style: AppText.caption),
                     const SizedBox(height: 4),
-                    Text(
-                      formatTime(itinerary.endTime),
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.black,
-                      ),
-                    ),
+                    _arrival(),
                   ],
                 ),
               ),
@@ -1612,18 +1972,20 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
                 size: 14,
                 color: AppColors.accentOf(context),
               ),
-              const Spacer(),
-              // At the right edge, where a change card keeps it.
-              if (widget.onFindOnward case final onFindOnward?)
-                FindOnwardButton(onTap: onFindOnward),
             ],
           ),
+          if (widget.onFindOnward case final onFindOnward?)
+            BackupLink(onTap: onFindOnward),
         ],
         if (_isExpanded) ...[
           const SizedBox(height: 8),
           _buildMetadataSection(),
         ],
-        const SizedBox(height: 14),
+        SizedBox(
+          height: widget.onFindOnward != null && !isStreet && !_isExpanded
+              ? 14 - BackupLink.spaceBelow
+              : 14,
+        ),
       ],
     );
   }
@@ -1924,25 +2286,26 @@ class TransferLegCard extends StatelessWidget {
       scheduledDeparture: node.scheduledDeparture ?? leg.scheduledStartTime,
       departureIsLive: leg.realTime,
     );
+    final notices = legNotices(leg, changeover: changeover);
 
     final missed = changeover?.isMissed ?? false;
-    // A break has to be findable while scrolling, before a word is read.
-    final changeColor = missed ? kMissedChangeColor : kStreetLegColor;
-    // A change you have already made is behind you like any other stretch —
-    // but a change you cannot make keeps its full red wherever you are, since
-    // it is a warning rather than a piece of the route.
+    // A change you cannot make is told by its notice alone. Painting the
+    // node and the walk red as well made the whole stretch shout, and the red
+    // notice is already found while scrolling. It still never fades as
+    // passed: it is a warning rather than a piece of the route.
     final arrived = !missed && progress.hasPassed(point.departure?.shown);
 
     return SpineRow(
       node: SpineNode(
-        // The problem notice's own shape, so node and notice read as one.
-        icon: missed ? LucideIcons.octagonAlert : LucideIcons.arrowLeftRight,
+        icon: LucideIcons.arrowLeftRight,
         color: arrived
-            ? changeColor.withValues(alpha: changeColor.a * kTravelledOpacity)
-            : changeColor,
-        semanticLabel: missed ? 'Change you will not make' : 'Change',
+            ? kStreetLegColor.withValues(
+                alpha: kStreetLegColor.a * kTravelledOpacity,
+              )
+            : kStreetLegColor,
+        semanticLabel: missed ? 'Change you’ll likely miss' : 'Change',
       ),
-      railColor: changeColor,
+      railColor: kStreetLegColor,
       railDashed: true,
       railTravelled: missed
           ? 0
@@ -1964,8 +2327,12 @@ class TransferLegCard extends StatelessWidget {
       meta: _actions(context),
       onTap: onShowOnMap,
       footer: Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: LegNoticeStack(legNotices(leg, changeover: changeover)),
+        padding: EdgeInsets.only(
+          bottom: onFindOnward != null && notices.isEmpty
+              ? 14 - BackupLink.spaceBelow
+              : 14,
+        ),
+        child: LegNoticeStack(notices),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2005,31 +2372,27 @@ class TransferLegCard extends StatelessWidget {
               style: AppText.footnote,
             ),
           ],
+          if (onFindOnward case final onFindOnward?)
+            BackupLink(onTap: onFindOnward),
         ],
       ),
     );
   }
 
-  /// Other ways on from here, then the map. The map icon keeps the right
-  /// edge every leg's has; the row's own tap is the map as well.
+  /// The map, alone on the right edge every leg's map icon keeps; the row's
+  /// own tap is the map as well. The way on lives in the text column instead
+  /// ([BackupLink]): stacked over the map, a small fork kept getting the
+  /// map's taps.
   Widget? _actions(BuildContext context) {
-    final accent = AppColors.accentOf(context);
-    final onFindOnward = this.onFindOnward;
-    final map = onShowOnMap == null
-        ? null
-        : Semantics(
-            button: true,
-            label: 'Show this change on the map',
-            child: Icon(LucideIcons.map, size: 16, color: accent),
-          );
-    if (onFindOnward == null) return map;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        FindOnwardButton(onTap: onFindOnward),
-        if (map != null) ...[const SizedBox(height: 6), map],
-      ],
+    if (onShowOnMap == null) return null;
+    return Semantics(
+      button: true,
+      label: 'Show this change on the map',
+      child: Icon(
+        LucideIcons.map,
+        size: 16,
+        color: AppColors.accentOf(context),
+      ),
     );
   }
 
@@ -2040,39 +2403,67 @@ class TransferLegCard extends StatelessWidget {
     final to = leg.toTrack?.trim();
     final hasFrom = from != null && from.isNotEmpty;
     final hasTo = to != null && to.isNotEmpty;
-    if (hasFrom && hasTo) return 'Track $from → Track $to';
+    // "to", not an arrow: as the at-risk notice words it, and in every
+    // font.
+    if (hasFrom && hasTo && from == to) return 'Stays on Track $to';
+    if (hasFrom && hasTo) return 'Track $from to Track $to';
     if (hasTo) return 'To Track $to';
     if (hasFrom) return 'From Track $from';
     return null;
   }
 }
 
-/// Other ways on from a change: a fork, turned over so the paths fork on
-/// from the change below.
-class FindOnwardButton extends StatelessWidget {
-  const FindOnwardButton({super.key, required this.onTap});
+/// Other ways on from a change, as a text link under the change's walk line,
+/// styled like "Show stops".
+///
+/// It used to be a 16 px fork stacked over the map icon, and riders kept
+/// hitting the map. In the text column it has a full-height target of its
+/// own, and the map keeps the right edge. "Backup" because what you look
+/// for from a change is a way on if this one fails.
+class BackupLink extends StatelessWidget {
+  const BackupLink({super.key, required this.onTap});
 
   final VoidCallback onTap;
 
+  /// Touch target height. The text sits [_gapAbove] down from its top, as
+  /// "Show stops" sits under its line, and the rest is below it.
+  static const double _target = 32;
+  static const double _gapAbove = 6;
+
+  /// The part of a row's closing gap the target already leaves under the
+  /// text: rows ending in the link take this off their own, so it doesn't
+  /// leave a bigger hole under the row than any other row has.
+  static const double spaceBelow = 9;
+
   @override
   Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
     return GestureDetector(
+      // Opaque, so a tap beside the words doesn't fall through to the row,
+      // whose tap is the map.
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Semantics(
         button: true,
-        label: 'Other ways on from this change',
-        child: Padding(
-          // A wider target than the icon, without moving it off the right
-          // edge the map icons keep.
-          padding: const EdgeInsets.fromLTRB(10, 4, 0, 4),
-          child: RotatedBox(
-            quarterTurns: 2,
-            child: Icon(
-              LucideIcons.split,
-              size: 16,
-              color: AppColors.accentOf(context),
-            ),
+        label: 'Backup from here: other ways on from this change',
+        excludeSemantics: true,
+        child: Container(
+          height: _target,
+          alignment: Alignment.topLeft,
+          padding: const EdgeInsets.only(top: _gapAbove),
+          child: Row(
+            children: [
+              Text(
+                'Backup from here',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(LucideIcons.chevronRight, size: 14, color: accent),
+            ],
           ),
         ),
       ),

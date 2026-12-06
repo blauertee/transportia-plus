@@ -54,7 +54,7 @@ void main() {
   group('off', () {
     test('is off until the rider switches it on', () async {
       expect(await CalendarSyncService.isWanted(), isFalse);
-      await CalendarSyncService.onSaved(_trip());
+      await CalendarSyncService.onMainChanged(_trip());
 
       expect(bridge.calls, isEmpty);
     });
@@ -64,7 +64,7 @@ void main() {
       bridge.calls.clear();
       permitted = false;
 
-      await CalendarSyncService.onSaved(_trip());
+      await CalendarSyncService.onMainChanged(_trip());
 
       expect(bridge.calls, isEmpty);
       expect(await CalendarSyncService.currentCalendar(), isNull);
@@ -74,7 +74,7 @@ void main() {
       await CalendarSyncService.enable(const []);
       bridge.isRevoked = true;
 
-      await expectLater(CalendarSyncService.onSaved(_trip()), completes);
+      await expectLater(CalendarSyncService.onMainChanged(_trip()), completes);
       await expectLater(CalendarSyncService.onRemoved('x'), completes);
     });
   });
@@ -130,7 +130,7 @@ void main() {
   group('saving', () {
     test('adds one event with the trip, in the chosen calendar', () async {
       await CalendarSyncService.enable(const []);
-      await CalendarSyncService.onSaved(_trip(label: 'Airport run'));
+      await CalendarSyncService.onMainChanged(_trip(label: 'Airport run'));
 
       final event = bridge.eventsIn(own().id).single;
       expect(event.title, 'Airport run');
@@ -142,15 +142,15 @@ void main() {
     test('saving the same trip again keeps the first event', () async {
       await CalendarSyncService.enable(const []);
       final trip = _trip();
-      await CalendarSyncService.onSaved(trip);
-      await CalendarSyncService.onSaved(trip);
+      await CalendarSyncService.onMainChanged(trip);
+      await CalendarSyncService.onMainChanged(trip);
 
       expect(bridge.events, hasLength(1));
     });
 
     test('makes its calendar for the first trip it adds', () async {
       await CalendarSyncService.enable(const []);
-      await CalendarSyncService.onSaved(_trip());
+      await CalendarSyncService.onMainChanged(_trip());
 
       expect(bridge.eventsIn(own().id), hasLength(1));
     });
@@ -160,7 +160,7 @@ void main() {
       await CalendarSyncService.choose(_nextcloud, savedTrips: const []);
       bridge.calendars.remove(_nextcloud.id);
 
-      await CalendarSyncService.onSaved(_trip());
+      await CalendarSyncService.onMainChanged(_trip());
 
       expect(bridge.eventsIn(own().id), hasLength(1));
     });
@@ -173,7 +173,7 @@ void main() {
     setUp(() async {
       await CalendarSyncService.enable(const []);
       trip = _trip();
-      await CalendarSyncService.onSaved(trip);
+      await CalendarSyncService.onMainChanged(trip);
       eventId = bridge.events.keys.single;
     });
 
@@ -257,10 +257,88 @@ void main() {
     });
   });
 
+  group('a trip with plans', () {
+    // One event per trip, for its Plan A, stored under the trip's group.
+    late SavedTrip a;
+    late SavedTrip c;
+    late int eventId;
+
+    setUp(() async {
+      await CalendarSyncService.enable(const []);
+      a = _trip();
+      c = _trip(
+        tripId: 'trip-c',
+        departure: _departure.add(const Duration(minutes: 30)),
+      ).asPlan(group: a.id, letter: 'C');
+      await CalendarSyncService.onMainChanged(
+        a.asPlan(group: a.id, letter: 'A'),
+      );
+      eventId = bridge.events.keys.single;
+    });
+
+    test('a new Plan A moves the untouched event to its times', () async {
+      await CalendarSyncService.onMainChanged(
+        c.asPlan(group: a.id, letter: 'A'),
+      );
+
+      expect(bridge.events, hasLength(1));
+      expect(bridge.events, isNot(contains(eventId)));
+      expect(
+        bridge.events.values.single.start.isAtSameMomentAs(
+          _departure.add(const Duration(minutes: 30)),
+        ),
+        isTrue,
+      );
+    });
+
+    test('a new Plan A leaves an edited event and writes none', () async {
+      bridge.events[eventId]!.description += '\nBring the passport';
+
+      await CalendarSyncService.onMainChanged(
+        c.asPlan(group: a.id, letter: 'A'),
+      );
+
+      expect(bridge.events.keys, [eventId]);
+      expect(await CalendarSyncService.countIn(own().id), 0);
+    });
+
+    test('the same Plan A again keeps the event as written', () async {
+      await CalendarSyncService.onMainChanged(
+        a.asPlan(group: a.id, letter: 'A'),
+      );
+
+      expect(bridge.events.keys, [eventId]);
+    });
+
+    test('an event written before plans counts as the group\'s own', () async {
+      // Events from before 1.0.5 were stored under the trip's id with no
+      // plan; the trip's id is its group, so they show that connection.
+      await CalendarSyncService.onMainChanged(a);
+      expect(bridge.events.keys, [eventId]);
+    });
+
+    test('moving to another calendar takes Plan A only', () async {
+      await CalendarSyncService.choose(
+        _nextcloud,
+        savedTrips: [
+          a.asPlan(group: a.id, letter: 'A'),
+          c,
+        ],
+      );
+
+      expect(bridge.eventsIn(_nextcloud.id), hasLength(1));
+    });
+
+    test('removing the trip deletes its one event', () async {
+      await CalendarSyncService.onRemoved(a.id);
+      expect(bridge.events, isEmpty);
+    });
+  });
+
   group('switching off', () {
     test('keeping leaves every event and forgets them', () async {
       await CalendarSyncService.enable(const []);
-      await CalendarSyncService.onSaved(_trip());
+      await CalendarSyncService.onMainChanged(_trip());
 
       await CalendarSyncService.disable(remove: false);
 
@@ -271,7 +349,7 @@ void main() {
 
     test('removing deletes the app\'s own calendar whole', () async {
       await CalendarSyncService.enable(const []);
-      await CalendarSyncService.onSaved(_trip());
+      await CalendarSyncService.onMainChanged(_trip());
       final ownId = own().id;
 
       await CalendarSyncService.disable(remove: true);
@@ -283,8 +361,8 @@ void main() {
     test('removing from another calendar checks every event', () async {
       await CalendarSyncService.enable(const []);
       await CalendarSyncService.choose(_nextcloud, savedTrips: const []);
-      await CalendarSyncService.onSaved(_trip(tripId: 'a'));
-      await CalendarSyncService.onSaved(_trip(tripId: 'b'));
+      await CalendarSyncService.onMainChanged(_trip(tripId: 'a'));
+      await CalendarSyncService.onMainChanged(_trip(tripId: 'b'));
       final edited = bridge.events.keys.last;
       bridge.events[edited]!.title = 'Mine now';
 
@@ -296,7 +374,7 @@ void main() {
 
     test('removing leaves calendars it is not switching off alone', () async {
       await CalendarSyncService.enable(const []);
-      await CalendarSyncService.onSaved(_trip(tripId: 'a'));
+      await CalendarSyncService.onMainChanged(_trip(tripId: 'a'));
       final ownId = own().id;
       // Nothing to take along: the trip is not among those passed.
       await CalendarSyncService.choose(_nextcloud, savedTrips: const []);
@@ -373,8 +451,8 @@ void main() {
 
     test('past trips stay, and so does the calendar holding them', () async {
       await CalendarSyncService.enable(const []);
-      await CalendarSyncService.onSaved(past);
-      await CalendarSyncService.onSaved(upcoming);
+      await CalendarSyncService.onMainChanged(past);
+      await CalendarSyncService.onMainChanged(upcoming);
       final ownId = own().id;
 
       await CalendarSyncService.choose(
