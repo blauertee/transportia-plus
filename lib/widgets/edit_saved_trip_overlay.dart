@@ -1,11 +1,33 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../models/saved_trip.dart';
+import '../models/trip_group.dart';
 import '../utils/time_utils.dart';
+import '../utils/trip_plan_summary.dart';
 import 'overlay_dialog.dart';
+import 'plan_letter_tag.dart';
+import 'sheet_option.dart';
 
-/// Rename or remove a saved trip.
+/// What the trip sheet can do to one plan of a trip.
+class PlanActions {
+  const PlanActions({
+    required this.onMakeMain,
+    required this.onKeepOnly,
+    required this.onRemove,
+    required this.onOpen,
+  });
+
+  final ValueChanged<SavedTrip> onMakeMain;
+  final ValueChanged<SavedTrip> onKeepOnly;
+  final ValueChanged<SavedTrip> onRemove;
+  final ValueChanged<SavedTrip> onOpen;
+}
+
+/// Rename or remove a saved trip, and, for a trip with plans, manage each
+/// plan: make it Plan A, keep only it, or remove it.
 ///
 /// Leaving the field empty restores the generated label — a route and a
 /// timestamp — rather than forcing a name.
@@ -15,9 +37,21 @@ class EditSavedTripOverlay extends StatefulWidget {
     required this.trip,
     required this.onRename,
     required this.onDelete,
-  });
+  }) : group = null,
+       planActions = null;
+
+  /// The sheet of a trip with plans: every plan with its role and actions.
+  EditSavedTripOverlay.plans({
+    super.key,
+    required TripGroup this.group,
+    required PlanActions this.planActions,
+    required this.onRename,
+    required this.onDelete,
+  }) : trip = group.main;
 
   final SavedTrip trip;
+  final TripGroup? group;
+  final PlanActions? planActions;
 
   /// Called with the new name, or null to fall back to the generated label.
   final ValueChanged<String?> onRename;
@@ -54,25 +88,104 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
     Navigator.of(context).pop();
   }
 
+  /// Runs a plan action and closes the dialog: the card shows the result,
+  /// and the toast offers Undo. A name typed first is kept, not lost.
+  void _act(ValueChanged<SavedTrip> action, SavedTrip plan) {
+    final name = _nameController.text.trim();
+    if (name != (widget.trip.label ?? '')) {
+      widget.onRename(name.isEmpty ? null : name);
+    }
+    Navigator.of(context).pop();
+    action(plan);
+  }
+
+  /// [plan]'s row: tag, times and role. A tap opens its actions, as a
+  /// sheet of their own.
+  OverlayRow _planRow(BuildContext context, TripGroup group, SavedTrip plan) {
+    final role = plan.isMainPlan ? null : summarizePlan(group.main, plan).role;
+    final tag = PlanLetterTag(letter: plan.letter ?? '', size: 22);
+    return OverlayRow.item(
+      leading: tag,
+      title: _times(plan),
+      subtitle: role,
+      semanticLabel:
+          'Plan ${plan.letter}, ${_times(plan)}${role == null ? '' : ', $role'}',
+      onTap: () => _openPlanActions(plan, role, tag),
+    );
+  }
+
+  void _openPlanActions(SavedTrip plan, String? role, Widget tag) {
+    final actions = widget.planActions!;
+    final times = _times(plan);
+    unawaited(
+      showActionSheet(
+        context,
+        title: 'Plan ${plan.letter}',
+        label: 'Plan actions',
+        subtitle: role == null ? times : '$times · $role',
+        leading: tag,
+        options: (close) {
+          SheetOption option(
+            IconData icon,
+            String title,
+            ValueChanged<SavedTrip> action,
+          ) => SheetOption(
+            icon: icon,
+            title: title,
+            onTap: () {
+              close();
+              _act(action, plan);
+            },
+          );
+          return [
+            option(LucideIcons.arrowRight, 'Open', actions.onOpen),
+            if (!plan.isMainPlan)
+              option(
+                LucideIcons.arrowUpToLine,
+                'Make it Plan A',
+                actions.onMakeMain,
+              ),
+            option(
+              LucideIcons.circleCheck,
+              'Keep only this plan',
+              actions.onKeepOnly,
+            ),
+            option(LucideIcons.trash2, 'Remove', actions.onRemove),
+          ];
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final trip = widget.trip;
-    final departure = trip.departureTime.toLocal();
+    final group = widget.group;
 
     return OverlayDialogCard(
       header: OverlayDialogHeader(
-        icon: LucideIcons.bookmark,
+        icon: group == null ? LucideIcons.bookmark : LucideIcons.layers,
         title: 'Edit saved trip',
         subtitle: '${trip.fromName} → ${trip.toName}',
       ),
       body: [
+        if (group != null)
+          OverlayRowGroup(
+            rows: [
+              // In the order the card and the switcher list them.
+              for (final plan in [
+                group.main,
+                for (final other in otherPlans(group)) other.plan,
+              ])
+                _planRow(context, group, plan),
+            ],
+          ),
         OverlayField(
           label: 'Name',
-          hint: 'Leave empty to use the departure time.',
+          hint: 'Leave empty to use the destination.',
           child: OverlayTextField(
             controller: _nameController,
-            placeholder:
-                '${formatRelativeDay(departure)} ${formatTime(departure)}',
+            placeholder: trip.toName,
             onSubmitted: (_) => _save(),
           ),
         ),
@@ -82,9 +195,12 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
         onConfirm: _save,
       ),
       destructive: OverlayDestructiveAction(
-        label: 'Remove trip',
+        label: group == null ? 'Remove trip' : 'Remove trip and all plans',
         onTap: _delete,
       ),
     );
   }
 }
+
+String _times(SavedTrip plan) =>
+    '${formatTime(plan.departureTime)} – ${formatTime(plan.arrivalTime)}';

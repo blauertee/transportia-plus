@@ -102,8 +102,8 @@ class _NoticeBlock extends StatelessWidget {
   static const double _detailSize = 12;
   static const double _detailLineHeight = 16;
 
-  /// A problem takes the red a missed change turns the spine, so the block
-  /// and the line beside it read as one warning.
+  /// A problem takes the missed-change red, the one colour that means the
+  /// journey breaks here.
   static Color _colorOf(BuildContext context, NoticeSeverity severity) =>
       switch (severity) {
         NoticeSeverity.problem => kMissedChangeColor,

@@ -505,8 +505,20 @@ class OverlayDialogActions extends StatelessWidget {
     this.cancelLabel = 'Cancel',
   }) : _destructive = true;
 
+  /// For a dialog whose body holds its answers, as rows to pick from:
+  /// leaving it is the one action left.
+  const OverlayDialogActions.cancelOnly({
+    super.key,
+    required this.onCancel,
+    this.cancelLabel = 'Cancel',
+  }) : onConfirm = null,
+       confirmLabel = '',
+       _destructive = false;
+
   final VoidCallback onCancel;
-  final VoidCallback onConfirm;
+
+  /// Null for [OverlayDialogActions.cancelOnly].
+  final VoidCallback? onConfirm;
   final String confirmLabel;
   final String cancelLabel;
   final bool _destructive;
@@ -522,6 +534,8 @@ class OverlayDialogActions extends StatelessWidget {
       background: AppColors.black.withValues(alpha: 0.05),
       labelColor: AppColors.black,
     );
+    final onConfirm = this.onConfirm;
+    if (onConfirm == null) return cancel;
     final confirm = _OverlayDialogButton(
       label: confirmLabel,
       onTap: onConfirm,
@@ -663,6 +677,137 @@ class OverlayDestructiveAction extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Rows to pick from in a dialog's body, in one rounded group: the
+/// answers to its question, or the items it manages.
+class OverlayRowGroup extends StatelessWidget {
+  const OverlayRowGroup({super.key, required this.rows});
+
+  final List<OverlayRow> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.hairline),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(11),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, row) in rows.indexed) ...[
+              if (i > 0) Container(height: 1, color: AppColors.hairline),
+              row,
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One row of an [OverlayRowGroup], laid out as an action sheet's option.
+/// Its trailing mark says what a tap does: a chevron answers the dialog,
+/// a ⋯ opens the item's actions.
+class OverlayRow extends StatelessWidget {
+  /// An answer to the dialog's question: a tap commits it and closes the
+  /// dialog. [outcome] says what picking it does: "Add as Plan D".
+  const OverlayRow.answer({
+    super.key,
+    required this.leading,
+    required this.title,
+    this.subtitle,
+    this.outcome,
+    required this.onTap,
+  }) : semanticLabel = null,
+       _opensActions = false;
+
+  /// An item the dialog manages: a tap opens its actions.
+  const OverlayRow.item({
+    super.key,
+    required this.leading,
+    required this.title,
+    this.subtitle,
+    required this.semanticLabel,
+    required this.onTap,
+  }) : outcome = null,
+       _opensActions = true;
+
+  final Widget leading;
+  final String title;
+  final String? subtitle;
+  final String? outcome;
+  final VoidCallback onTap;
+
+  /// Read in place of the row's text, which alone does not name the item.
+  final String? semanticLabel;
+  final bool _opensActions;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitle = this.subtitle;
+    final outcome = this.outcome;
+    final accent = AppColors.accentOf(context);
+    final faint = AppColors.black.withValues(alpha: 0.4);
+    final row = _Pressable(
+      onTap: onTap,
+      builder: (pressed) => AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        color: accent.withValues(alpha: pressed ? 0.12 : 0),
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+        child: Row(
+          children: [
+            leading,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: AppText.bodyStrong),
+                  if (subtitle != null)
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.footnote,
+                    ),
+                  if (outcome != null)
+                    Text(
+                      outcome,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: accent,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              _opensActions ? LucideIcons.ellipsis : LucideIcons.chevronRight,
+              size: _opensActions ? 20 : 18,
+              color: faint,
+            ),
+          ],
+        ),
+      ),
+    );
+    final label = semanticLabel;
+    if (label == null) return row;
+    return Semantics(
+      label: label,
+      hint: 'Actions',
+      excludeSemantics: true,
+      child: row,
     );
   }
 }

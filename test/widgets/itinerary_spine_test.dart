@@ -410,7 +410,18 @@ void main() {
         TransferLegCard(leg: _change(), openStopSheet: _noop),
       );
       expect(find.text('Naturkundemuseum'), findsOneWidget);
-      expect(find.text('Track 2 → Track 7'), findsOneWidget);
+      expect(find.text('Track 2 to Track 7'), findsOneWidget);
+    });
+
+    testWidgets('a change on one track says it stays there', (tester) async {
+      await _pump(
+        tester,
+        TransferLegCard(
+          leg: _change(arrivesAtTrack: '2'),
+          openStopSheet: _noop,
+        ),
+      );
+      expect(find.text('Stays on Track 2'), findsOneWidget);
     });
 
     testWidgets('it keeps the walking distance the old card printed', (
@@ -423,7 +434,7 @@ void main() {
       expect(find.textContaining('0.26 km walk'), findsOneWidget);
     });
 
-    testWidgets('its routing icon asks for other ways on, not the map', (
+    testWidgets('its backup link asks for other ways on, not the map', (
       tester,
     ) async {
       var onward = 0;
@@ -438,7 +449,11 @@ void main() {
         ),
       );
 
-      await tester.tap(find.bySemanticsLabel('Other ways on from this change'));
+      await tester.tap(
+        find.bySemanticsLabel(
+          'Backup from here: other ways on from this change',
+        ),
+      );
       expect(onward, 1);
       expect(map, 0);
       expect(
@@ -447,25 +462,39 @@ void main() {
       );
     });
 
-    testWidgets('its way on sits above the map, in one column', (tester) async {
+    testWidgets('its way on sits in the text column, clear of the map', (
+      tester,
+    ) async {
+      // The owner kept hitting the map when the way on was a small fork
+      // stacked over it: the two must not share the right edge.
+      var map = 0;
       await _pump(
         tester,
         TransferLegCard(
           leg: _change(),
           openStopSheet: _noop,
-          onShowOnMap: () {},
+          onShowOnMap: () => map++,
           onFindOnward: () {},
         ),
       );
 
-      final fork = tester.getRect(
-        find.bySemanticsLabel('Other ways on from this change'),
+      final link = tester.getRect(
+        find.bySemanticsLabel(
+          'Backup from here: other ways on from this change',
+        ),
       );
-      final map = tester.getRect(
+      final mapIcon = tester.getRect(
         find.bySemanticsLabel('Show this change on the map'),
       );
-      expect(fork.bottom, lessThanOrEqualTo(map.top));
-      expect(fork.right, closeTo(map.right, 0.5));
+      final name = tester.getRect(find.text(_change().fromName));
+      expect(link.left, closeTo(name.left, 0.5));
+      expect(link.top, greaterThanOrEqualTo(mapIcon.bottom));
+      // A band the width of the text column; taller left a hole under it.
+      expect(link.height, greaterThanOrEqualTo(32));
+
+      // A tap at the far end of the link's band is still the link.
+      await tester.tapAt(Offset(link.right - 1, link.center.dy));
+      expect(map, 0);
     });
 
     testWidgets('without a way on it shows only the map', (tester) async {
@@ -479,7 +508,9 @@ void main() {
       );
 
       expect(
-        find.bySemanticsLabel('Other ways on from this change'),
+        find.bySemanticsLabel(
+          'Backup from here: other ways on from this change',
+        ),
         findsNothing,
       );
     });
@@ -496,25 +527,24 @@ void main() {
       ),
     );
 
-    testWidgets('offers the ways on at its foot, on the right', (tester) async {
+    testWidgets('offers the ways on at its foot, under Show stops', (
+      tester,
+    ) async {
       var onward = 0;
       await pumpRide(tester, () => onward++);
 
-      final fork = find.bySemanticsLabel('Other ways on from this change');
-      expect(fork, findsOneWidget);
-      expect(
-        tester.getCenter(fork).dy,
-        closeTo(tester.getCenter(find.text('Show stops')).dy, 4),
+      final link = find.bySemanticsLabel(
+        'Backup from here: other ways on from this change',
       );
-      expect(
-        tester.getRect(fork).right,
-        closeTo(tester.getRect(find.text('Track 7')).right, 0.5),
-      );
+      expect(link, findsOneWidget);
+      final stops = tester.getRect(find.text('Show stops'));
+      expect(tester.getRect(link).top, greaterThanOrEqualTo(stops.bottom));
+      expect(tester.getRect(link).left, closeTo(stops.left, 0.5));
 
-      await tester.tap(fork);
+      await tester.tap(link);
       await tester.pumpAndSettle();
       expect(onward, 1);
-      // The fork is its own button, not the row's: the stops stay folded.
+      // The link is its own button, not the row's: the stops stay folded.
       expect(find.text('Show stops'), findsOneWidget);
     });
 
@@ -524,7 +554,9 @@ void main() {
       await pumpRide(tester, null);
 
       expect(
-        find.bySemanticsLabel('Other ways on from this change'),
+        find.bySemanticsLabel(
+          'Backup from here: other ways on from this change',
+        ),
         findsNothing,
       );
     });
@@ -672,9 +704,9 @@ void main() {
   });
 
   group('a change the journey cannot make', () {
-    testWidgets('the row says so, in words as well as in red', (tester) async {
-      // Colour alone reaches nobody using a screen reader, and a rider
-      // scrolling past needs the sentence to know what the red means.
+    testWidgets('the row says so in its notice alone', (tester) async {
+      // The red notice is what a rider scrolling past finds; painting the
+      // node and the walk red as well made the whole stretch shout.
       await _pump(
         tester,
         TransferLegCard(
@@ -686,9 +718,9 @@ void main() {
 
       expect(find.text(kMissedChangeMessage), findsOneWidget);
       final node = tester.widget<SpineNode>(find.byType(SpineNode));
-      // The problem notice's shape, so node and notice read as one.
-      expect(node.icon, LucideIcons.octagonAlert);
-      expect(node.color, kMissedChangeColor);
+      expect(node.icon, LucideIcons.arrowLeftRight);
+      expect(node.color, kStreetLegColor);
+      expect(node.semanticLabel, 'Change you’ll likely miss');
     });
 
     testWidgets('a change that works says nothing at all', (tester) async {
@@ -722,7 +754,7 @@ void main() {
       );
 
       expect(find.textContaining('Change'), findsOneWidget);
-      expect(find.text('Track 2 → Track 7'), findsOneWidget);
+      expect(find.text('Track 2 to Track 7'), findsOneWidget);
       expect(find.textContaining('0.26 km walk'), findsOneWidget);
     });
   });

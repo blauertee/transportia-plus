@@ -174,7 +174,7 @@ void main() {
       wider = () => _plan([_soonLongWalk()]);
       await pumpResults(tester);
 
-      await tester.tap(find.text('Graph'));
+      await tester.tap(find.text('Mesh'));
       await answer(tester);
       expect(find.text('Longer walk than you set'), findsOne);
 
@@ -258,7 +258,7 @@ void main() {
       );
 
       // The graph has them too, and no offer.
-      await tester.tap(find.text('Graph'));
+      await tester.tap(find.text('Mesh'));
       await answer(tester);
       expect(find.textContaining('sooner'), findsNothing);
     });
@@ -270,7 +270,7 @@ void main() {
       wider = () => _plan([_soonLongWalk()]);
       await pumpResults(tester, options: lookFurther);
 
-      await tester.tap(find.text('Graph'));
+      await tester.tap(find.text('Mesh'));
       await answer(tester);
       expect(find.text('Show 1 faster route'), findsOne);
 

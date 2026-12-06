@@ -5,12 +5,28 @@ import '../theme/app_colors.dart';
 
 bool _globalToastOpen = false;
 
+/// How long a toast stays up.
+const Duration _kToastShown = Duration(milliseconds: 2400);
+
+/// How long a toast with an action stays up: long enough to read it and
+/// reach the action.
+const Duration _kActionToastShown = Duration(seconds: 5);
+
+/// Shows [message] at the foot of the screen. With [actionLabel], the toast
+/// carries one action ("Undo", "Not this trip") that runs [onAction] and
+/// closes it.
 void showValidationToast(
   BuildContext context,
   String message, {
   Color accentColor = const Color.fromARGB(255, 228, 164, 0),
+  String? actionLabel,
+  VoidCallback? onAction,
 }) {
-  if (_globalToastOpen) return;
+  if (_globalToastOpen) {
+    // A toast with an action must not be lost behind an earlier one.
+    if (actionLabel == null) return;
+    dismissAllToast();
+  }
   _globalToastOpen = true;
 
   final toastKey = GlobalKey<_DismissableToastState>();
@@ -19,6 +35,8 @@ void showValidationToast(
       key: toastKey,
       accentColor: accentColor,
       message: message,
+      actionLabel: actionLabel,
+      onAction: onAction,
       onRequestClose: () {
         dismissAllToast();
         _globalToastOpen = false;
@@ -29,7 +47,7 @@ void showValidationToast(
     duration: const Duration(days: 1),
   );
 
-  Future.delayed(const Duration(milliseconds: 2400), () {
+  Future.delayed(actionLabel == null ? _kToastShown : _kActionToastShown, () {
     toastKey.currentState?.close();
   });
 }
@@ -40,11 +58,15 @@ class _DismissableToast extends StatefulWidget {
     required this.accentColor,
     required this.message,
     required this.onRequestClose,
+    this.actionLabel,
+    this.onAction,
   });
 
   final Color accentColor;
   final String message;
   final VoidCallback onRequestClose;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   State<_DismissableToast> createState() => _DismissableToastState();
@@ -75,6 +97,13 @@ class _DismissableToastState extends State<_DismissableToast> {
           child: _ToastCard(
             accentColor: widget.accentColor,
             message: widget.message,
+            actionLabel: widget.actionLabel,
+            onAction: widget.onAction == null
+                ? null
+                : () {
+                    widget.onAction!();
+                    close();
+                  },
           ),
         ),
       ),
@@ -83,10 +112,17 @@ class _DismissableToastState extends State<_DismissableToast> {
 }
 
 class _ToastCard extends StatelessWidget {
-  const _ToastCard({required this.accentColor, required this.message});
+  const _ToastCard({
+    required this.accentColor,
+    required this.message,
+    this.actionLabel,
+    this.onAction,
+  });
 
   final Color accentColor;
   final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -138,6 +174,32 @@ class _ToastCard extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (actionLabel case final label?) ...[
+                  const SizedBox(width: 6),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onAction,
+                    child: Semantics(
+                      button: true,
+                      label: label,
+                      excludeSemantics: true,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 10,
+                        ),
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            color: AppColors.accentOf(context),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

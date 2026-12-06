@@ -24,6 +24,7 @@ class JourneyLocksController extends ChangeNotifier {
     this.search = JourneyGraphService.search,
   }) {
     if (initialLock != null) {
+      AppLog.info(_kLog, 'Opened as a backup from ${_rideOf(initialLock)}');
       _lock = initialLock;
       _locks = JourneyLocks(rideKeys: {initialLock.key});
       // Until the search answers, the fixed journey on its own.
@@ -47,6 +48,11 @@ class JourneyLocksController extends ChangeNotifier {
 
   RideLock? _lock;
   RideLock? get lock => _lock;
+
+  /// A ride being caught (#87): other ways to it. Exclusive with [lock],
+  /// which searches on from it instead.
+  RideLock? _catching;
+  RideLock? get catching => _catching;
 
   bool get isLocked => !_locks.isEmpty;
 
@@ -82,6 +88,8 @@ class JourneyLocksController extends ChangeNotifier {
   /// Locks the journey [on] up to [ride], replacing any ride locked before:
   /// locking another ride moves where the journey is fixed up to.
   void lockRide(Itinerary on, Leg ride) {
+    AppLog.info(_kLog, 'Backup from ${_rideOf(RideLock(on, ride))}');
+    _catching = null;
     _lock = RideLock(on, ride);
     _locks = JourneyLocks(
       stationKeys: _locks.stationKeys,
@@ -90,8 +98,23 @@ class JourneyLocksController extends ChangeNotifier {
     unawaited(_search());
   }
 
-  void unlockRide() {
+  /// Finds other ways to [ride] of [on], keeping the ride and the journey
+  /// after it: for a train the rider must catch.
+  void catchRide(Itinerary on, Leg ride) {
+    AppLog.info(_kLog, 'Ways to catch ${_rideOf(RideLock(on, ride))}');
     _lock = null;
+    _catching = RideLock(on, ride);
+    _locks = JourneyLocks(
+      stationKeys: _locks.stationKeys,
+      rideKeys: {_catching!.key},
+    );
+    unawaited(_search());
+  }
+
+  void unlockRide() {
+    AppLog.info(_kLog, 'Ride unlocked');
+    _lock = null;
+    _catching = null;
     _locks = JourneyLocks(stationKeys: _locks.stationKeys);
     unawaited(_search());
   }
@@ -100,12 +123,16 @@ class JourneyLocksController extends ChangeNotifier {
     if (_stations.remove(station.key) == null) {
       final passed = _lock?.passes(station.key) ?? false;
       if (!passed && _via.length >= JourneyGraphService.maxVia) {
+        AppLog.info(_kLog, 'Station not kept: ${_via.length} already');
         _problem =
             'At most ${JourneyGraphService.maxVia} stations can be locked.';
         notifyListeners();
         return;
       }
       _stations[station.key] = station;
+      AppLog.info(_kLog, 'Station kept (${_stations.length} kept)');
+    } else {
+      AppLog.info(_kLog, 'Station let go (${_stations.length} kept)');
     }
     _locks = _locks.toggleStation(station.key);
     unawaited(_search());
@@ -113,10 +140,21 @@ class JourneyLocksController extends ChangeNotifier {
 
   /// Drops every lock: back to the search from where the journey starts.
   void clear() {
+    AppLog.info(_kLog, 'All locks cleared');
     _lock = null;
+    _catching = null;
     _stations.clear();
     _locks = const JourneyLocks();
     unawaited(_search());
+  }
+
+  /// Which ride a lock is on, for the log: its place in the journey and
+  /// its mode, never its line or where it runs.
+  static String _rideOf(RideLock lock) {
+    final legs = lock.itinerary.legs;
+    final rides = legs.where((leg) => leg.isRide).toList();
+    final ride = lock.upTo;
+    return 'ride ${rides.indexOf(ride) + 1} of ${rides.length} (${ride.mode})';
   }
 
   /// Locked stations the fixed part does not already pass, as via stops.
@@ -141,7 +179,12 @@ class JourneyLocksController extends ChangeNotifier {
     AppLog.info(_kLog, 'Searching again with ${_via.length} station(s) kept');
     try {
       final found = await search(
-        JourneyGraphSearch(query: query(), via: _via, lock: _lock),
+        JourneyGraphSearch(
+          query: query(),
+          via: _via,
+          lock: _lock,
+          catchRide: _catching,
+        ),
       );
       if (_disposed || generation != _generation) return;
       _searching = false;

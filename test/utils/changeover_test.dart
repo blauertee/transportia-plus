@@ -47,11 +47,13 @@ Leg _walk({
   required Duration takes,
   String at = 'S Südkreuz',
   Duration? startsAt,
+  double? distance,
 }) => Leg.fromJson({
   'mode': 'WALK',
   'startTime': _at(startsAt ?? arrives),
   'endTime': _at(departs),
   'duration': takes.inSeconds,
+  'distance': ?distance,
   'from': {
     'name': at,
     'lat': 52.4,
@@ -163,6 +165,61 @@ Changeover _changeAtMannheim({
 ]);
 
 void main() {
+  group('how a tight change is judged', () {
+    // Berlin Hbf, Track 16 to Track 4: 56 m, which the planner pads to a
+    // three-minute walk, and a three-minute change.
+    Changeover tight({required int late}) => _single([
+      _ride(
+        departs: const Duration(minutes: -300),
+        arrives: Duration(minutes: 24 + late),
+        scheduledArrival: const Duration(minutes: 24),
+      ),
+      _walk(
+        arrives: Duration(minutes: 24 + late),
+        departs: const Duration(minutes: 27),
+        takes: const Duration(minutes: 3),
+        distance: 56,
+      ),
+      _onward(departs: const Duration(minutes: 27)),
+    ]);
+
+    test('on time it is fine, however tight', () {
+      expect(tight(late: 0).state, ChangeState.fine);
+    });
+
+    test('a minute late it is at risk, not lost', () {
+      // Two minutes for a 56 m walk: the padded transfer time would call it
+      // missed, the walk itself does not.
+      final change = tight(late: 1);
+      expect(change.state, ChangeState.atRisk);
+      expect(change.isMissed, isFalse);
+    });
+
+    test('later than the walk itself takes, it is likely missed', () {
+      final change = tight(late: 3);
+      expect(change.walk, const Duration(seconds: 48));
+      expect(change.state, ChangeState.likelyMissed);
+    });
+
+    test('a change with time to spare is not at risk however late', () {
+      final change = _single([
+        _ride(
+          departs: const Duration(minutes: -300),
+          arrives: const Duration(minutes: 14),
+          scheduledArrival: const Duration(minutes: 4),
+        ),
+        _walk(
+          arrives: const Duration(minutes: 14),
+          departs: const Duration(minutes: 27),
+          takes: const Duration(minutes: 3),
+          distance: 56,
+        ),
+        _onward(departs: const Duration(minutes: 27)),
+      ]);
+      expect(change.state, ChangeState.fine);
+    });
+  });
+
   group('whether a change can be made', () {
     test('a service that leaves before you arrive cannot be caught', () {
       // The screenshot exactly: in at :24, the S46 gone at :23.

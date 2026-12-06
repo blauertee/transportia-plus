@@ -15,7 +15,7 @@
   - `lib/services/`: platform/data services (e.g., `location_service.dart`).
   - `lib/navigation/`: how screens and sheets open and how back is caught;
     see Navigation.
-  - `lib/migrations/`: storage migrations; one at a time, see Storage & Migrations.
+  - `lib/migrations/`: storage migration steps, run as a chain; see Storage & Migrations.
   - `lib/utils/`: pure helpers — no widgets, no `BuildContext`. Shared logic
     belongs here.
   - `lib/widgets/`: reusable UI components (e.g., `route_field_box.dart`),
@@ -84,14 +84,27 @@
 
 ## Storage & Migrations
 - SharedPreferences is the only store; no database.
-- One migration class in `lib/migrations/` at a time, spanning last-released → in-development; delete and replace it when a release ships.
-- Both endpoints are released versions; never migrate between trunk states.
-- Upgrade only; downgrades are unsupported.
-- Migrations run from `main()` before `runApp`; services read storage lazily, so anything later races.
+- Every push to `nightly` is a release: friends' phones run it and keep its
+  storage. A change to what is stored (keys, value formats, JSON shapes) is
+  therefore always a new version.
+- Every storage change bumps the version in `pubspec.yaml` (1.0.4 → 1.0.5)
+  and adds one migration step from the previous version to it, in the same
+  commit. Changes that store nothing new don't bump it.
+- Once per release: if master's version is already bumped and that version
+  has not reached `nightly` yet, extend its step instead of bumping again.
+- Steps live in `lib/migrations/`, one class each, listed oldest first in
+  `StorageMigrations`; an install runs every step between the version that
+  wrote its storage and the running one. Drop a step only once no install
+  can still be on its `from` version.
+- The stamp is `PrefsKeys.storageVersion`; nightly builds stamp their full
+  name (1.0.5-dev.41), which counts as 1.0.5.
+- Upgrade only; downgrades are unsupported and leave storage alone.
+- Migrations run from `main()` before `runApp`; services read storage lazily, so anything later is a race.
 - Migrations must be idempotent, and must not throw past their own boundary.
-- No version suffixes in key names; the stamp is `PrefsKeys.storageVersion`.
+- No version suffixes in key names.
 - Old key names live in the migration as literals, not in `PrefsKeys`.
-- Bump `pubspec.yaml` and the migration pair together; `AppVersion` reads the package.
+- The version name may go down; the versionCode never does (nightly uses
+  the workflow's run number). `AppVersion` reads the package.
 - Adding a key whose absence means its default needs no migration and no version bump; renaming, removing or reshaping stored data does.
 
 ## UI Changes & Screenshots

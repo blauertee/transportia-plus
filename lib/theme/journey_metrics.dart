@@ -19,16 +19,22 @@ abstract final class JourneyMetrics {
 
   /// Diameter of the ring that carries a mode glyph.
   ///
-  /// Enough room for the glyph plus the ring's own stroke and a little air, so
-  /// the two do not touch.
-  static const double ring = 38;
+  /// Enough room for the [glyph] plus the ring's own stroke and a little air,
+  /// so the two do not touch, and no more: the ring marks a place on the
+  /// line, and a bigger one outweighed the names beside it.
+  static const double ring = 32;
+
+  /// The mode glyph inside a [ring]: smaller than [iconSize], so the ring
+  /// reads first and the glyph second.
+  static const double glyph = iconSize * 0.6;
 
   /// The dot for a stop the service only passes through.
   static const double minorDot = 11;
 
-  /// The gutter the rail and its nodes live in. Same as [ring], so a node is
-  /// centred on the rail by construction.
-  static const double gutter = ring;
+  /// The gutter the rail and its nodes live in, wider than a [ring] so the
+  /// text beside it keeps its place. Nodes are centred in it, and so on the
+  /// rail.
+  static const double gutter = 38;
 
   /// Right-aligned column of times, left of the rail.
   static const double timeColumn = 52;

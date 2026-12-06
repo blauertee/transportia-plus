@@ -364,4 +364,15 @@ void main() {
       expect(journeyNotices(const []), isEmpty);
     });
   });
+
+  test('a change at risk says how long is left, never less than nothing', () {
+    expect(
+      atRiskChangeMessage(const Duration(minutes: 2)),
+      'Only 2 min left to change.',
+    );
+    expect(
+      atRiskChangeMessage(const Duration(seconds: -30)),
+      'Only 0 min left to change.',
+    );
+  });
 }

@@ -27,27 +27,39 @@ const String _kLog = 'CalendarSync';
 const int kOwnCalendarPlaceholderId = -1;
 
 /// The event the app wrote for one saved trip, and how it looked then.
+///
+/// Stored under the trip's group: one event per trip, for its Plan A.
 class _Written {
   const _Written({
     required this.eventId,
     required this.calendarId,
     required this.fingerprint,
+    this.plan,
   });
 
   factory _Written.fromJson(Map<String, dynamic> json) => _Written(
     eventId: json['event'] as int,
     calendarId: json['calendar'] as int,
     fingerprint: json['fingerprint'] as String,
+    plan: json['plan'] as String?,
   );
 
   final int eventId;
   final int calendarId;
   final String fingerprint;
 
+  /// The connection the event shows. Null for events written before trips
+  /// had plans, which show the connection the group is named after.
+  final String? plan;
+
+  /// Whether this event shows [trip].
+  bool shows(SavedTrip trip, String group) => (plan ?? group) == trip.id;
+
   Map<String, Object> toJson() => {
     'event': eventId,
     'calendar': calendarId,
     'fingerprint': fingerprint,
+    'plan': ?plan,
   };
 }
 
@@ -236,18 +248,19 @@ class CalendarSyncService {
     var riderKeptOne = false;
     try {
       for (final trip in savedTrips) {
+        if (!trip.isMainPlan) continue;
         if (!trip.arrivalTime.isAfter(at)) continue;
-        final entry = written[trip.id];
+        final entry = written[trip.group];
         if (entry != null) {
           if (entry.calendarId == targetId) continue;
-          written.remove(trip.id);
+          written.remove(trip.group);
           if (!await _isUntouched(entry)) {
             if (entry.calendarId == ownId) riderKeptOne = true;
             continue;
           }
           await bridge.deleteEvent(entry.eventId);
         }
-        written[trip.id] = await _write(trip);
+        written[trip.group] = await _write(trip);
       }
     } finally {
       await _writeWritten(written);
@@ -266,25 +279,37 @@ class CalendarSyncService {
     return written.values.where((w) => w.calendarId == calendarId).length;
   }
 
-  /// Adds an event for a trip the rider just saved. A trip that already has
-  /// one keeps it as first written: saving again does not re-plan it.
-  static Future<void> onSaved(SavedTrip trip) => _quietly(() async {
+  /// Keeps a trip's event on its Plan A [main]: adds one for a new trip,
+  /// and moves an untouched one to a new Plan A. An event already showing
+  /// [main] stays as first written: saving again does not re-plan it. An
+  /// event the rider edited is theirs; the app forgets it and writes none.
+  static Future<void> onMainChanged(SavedTrip main) => _quietly(() async {
     final written = await _readWritten();
-    if (written.containsKey(trip.id)) return;
-    written[trip.id] = await _write(trip);
+    final entry = written[main.group];
+    if (entry != null) {
+      if (entry.shows(main, main.group)) return;
+      written.remove(main.group);
+      if (!await _isUntouched(entry)) {
+        await _writeWritten(written);
+        return;
+      }
+      await bridge.deleteEvent(entry.eventId);
+    }
+    written[main.group] = await _write(main);
     await _writeWritten(written);
     AppLog.info(_kLog, 'Event added for a saved trip');
   });
 
   /// Gives a renamed trip's event the new name, if the event is untouched.
+  /// [trip] is the trip's Plan A.
   static Future<void> onRenamed(SavedTrip trip) => _quietly(() async {
     final written = await _readWritten();
-    final entry = written[trip.id];
+    final entry = written[trip.group];
     if (entry == null) return;
 
     final event = await _untouchedEvent(entry);
     if (event == null) {
-      written.remove(trip.id);
+      written.remove(trip.group);
       await _writeWritten(written);
       return;
     }
@@ -293,9 +318,10 @@ class CalendarSyncService {
     final title = savedTripEventTitle(trip, fallback: fallback);
     if (title == event.title) return;
     await bridge.updateEventTitle(entry.eventId, title);
-    written[trip.id] = _Written(
+    written[trip.group] = _Written(
       eventId: entry.eventId,
       calendarId: entry.calendarId,
+      plan: entry.plan,
       fingerprint: calendarEventFingerprint(
         title: title,
         description: event.description,
@@ -306,10 +332,11 @@ class CalendarSyncService {
     await _writeWritten(written);
   });
 
-  /// Deletes an unsaved trip's event, if the event is untouched.
-  static Future<void> onRemoved(String tripId) => _quietly(() async {
+  /// Deletes a removed trip's event, if the event is untouched. [group] is
+  /// the trip's [SavedTrip.group].
+  static Future<void> onRemoved(String group) => _quietly(() async {
     final written = await _readWritten();
-    final entry = written.remove(tripId);
+    final entry = written.remove(group);
     if (entry == null) return;
     if (await _isUntouched(entry)) {
       await bridge.deleteEvent(entry.eventId);
@@ -319,10 +346,10 @@ class CalendarSyncService {
 
   /// Stops looking after the events of trips the app cleared from the list
   /// once they were long past. The events stay: they are history now.
-  static Future<void> forget(Iterable<String> tripIds) => _quietly(() async {
+  static Future<void> forget(Iterable<String> groups) => _quietly(() async {
     final written = await _readWritten();
     final before = written.length;
-    written.removeWhere((id, _) => tripIds.contains(id));
+    written.removeWhere((group, _) => groups.contains(group));
     if (written.length != before) await _writeWritten(written);
   });
 
@@ -377,6 +404,7 @@ class CalendarSyncService {
     return _Written(
       eventId: eventId,
       calendarId: calendar.id,
+      plan: trip.id,
       fingerprint: calendarEventFingerprint(
         title: event.title,
         description: event.description,
@@ -489,15 +517,17 @@ class _CalendarSyncListener implements SavedTripsListener {
   const _CalendarSyncListener();
 
   @override
-  void saved(SavedTrip trip) => unawaited(CalendarSyncService.onSaved(trip));
+  void mainChanged(SavedTrip main) =>
+      unawaited(CalendarSyncService.onMainChanged(main));
 
   @override
-  void renamed(SavedTrip trip) =>
-      unawaited(CalendarSyncService.onRenamed(trip));
+  void renamed(SavedTrip main) =>
+      unawaited(CalendarSyncService.onRenamed(main));
 
   @override
-  void removed(String id) => unawaited(CalendarSyncService.onRemoved(id));
+  void removed(String group) => unawaited(CalendarSyncService.onRemoved(group));
 
   @override
-  void pruned(List<String> ids) => unawaited(CalendarSyncService.forget(ids));
+  void pruned(List<String> groups) =>
+      unawaited(CalendarSyncService.forget(groups));
 }
