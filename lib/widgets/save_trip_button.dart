@@ -15,6 +15,7 @@ import '../utils/trip_plan_edits.dart';
 import 'add_to_trip_dialog.dart';
 import 'plan_letter_tag.dart';
 import 'validation_toast.dart';
+import '../utils/app_log.dart';
 
 /// Bookmark toggle for keeping a connection.
 ///
@@ -100,7 +101,8 @@ class _SaveTripButtonState extends State<SaveTripButton> {
         fromName: widget.fromName,
         toName: widget.toName,
       );
-    } on ArgumentError {
+    } on ArgumentError catch (e) {
+      AppLog.warning('SaveTripButton', 'Cannot be saved: $e');
       return null;
     }
   }
@@ -118,7 +120,13 @@ class _SaveTripButtonState extends State<SaveTripButton> {
       } else {
         await _save(trip);
       }
-    } catch (_) {
+    } catch (e, stackTrace) {
+      AppLog.error(
+        'SaveTripButton',
+        'Failed: toggle',
+        error: e,
+        stackTrace: stackTrace,
+      );
       if (!mounted) return;
       showValidationToast(context, 'Could not update saved trips.');
     } finally {

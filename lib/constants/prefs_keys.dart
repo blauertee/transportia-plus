@@ -27,6 +27,11 @@ class PrefsKeys {
   /// the advanced settings. Absent means off.
   static const String logMotisRequests = 'log_motis_requests';
 
+  /// How much the app writes to the platform log, as a `LogLevel` name.
+  /// Absent means the build's default (`AppLog.defaultLevel`), which is
+  /// why adding it needed no migration.
+  static const String logLevel = 'log_level';
+
   /// Whether the timetable search lists departures near the rider, which
   /// sends their position. Absent means on.
   static const String showNearbyDepartures = 'show_nearby_departures';

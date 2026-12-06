@@ -1,11 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:developer' as developer;
 
 import 'package:http/http.dart' as http;
 
 import '../environment.dart';
 import '../models/place_details.dart';
+import '../utils/app_log.dart';
+import 'request_log_line.dart';
+
+/// The OSM id is left out of every line: it names the place the rider
+/// tapped as surely as its address would.
+const String _kLog = 'NominatimClient';
 
 /// Looks up what OpenStreetMap knows about a place, through Nominatim.
 ///
@@ -50,7 +55,10 @@ class NominatimClient {
     DateTime Function() now = DateTime.now,
   }) {
     final key = '$host/${ref.lookupId}';
-    if (_cache.containsKey(key)) return Future.value(_cache[key]);
+    if (_cache.containsKey(key)) {
+      AppLog.debug(_kLog, 'lookup: cached');
+      return Future.value(_cache[key]);
+    }
     final result = _queue.then((_) => _send(ref, host, now));
     // One failure must not stop the requests queued behind it.
     _queue = result.then((_) {}, onError: (_) {});
@@ -68,9 +76,16 @@ class NominatimClient {
     final last = _lastSent;
     if (last != null) {
       final remaining = minGap - now().difference(last);
-      if (remaining > Duration.zero) await _wait(remaining);
+      if (remaining > Duration.zero) {
+        AppLog.debug(
+          _kLog,
+          'lookup: waiting ${remaining.inMilliseconds} ms (rate limit)',
+        );
+        await _wait(remaining);
+      }
     }
     _lastSent = now();
+    final stopwatch = Stopwatch()..start();
     try {
       // Inside the try: a host that is no host throws here, and is one more
       // way of not having the details.
@@ -83,21 +98,40 @@ class NominatimClient {
       final response = await _http
           .get(uri, headers: Environment.transitousHeaders())
           .timeout(timeout);
+      final took = '${stopwatch.elapsedMilliseconds} ms';
       if (response.statusCode != 200) {
-        developer.log(
-          'lookup ${ref.lookupId}: HTTP ${response.statusCode}',
-          name: 'NominatimClient',
+        AppLog.warning(
+          _kLog,
+          'lookup -> ${response.statusCode} in $took; no details shown',
         );
         return null;
       }
+      AppLog.info(
+        _kLog,
+        'lookup -> 200 in $took, ${response.bodyBytes.length} B',
+      );
       final json = jsonDecode(utf8.decode(response.bodyBytes));
-      if (json is! List || json.isEmpty || json.first is! Map) return null;
+      if (json is! List || json.isEmpty || json.first is! Map) {
+        AppLog.debug(_kLog, 'lookup: OpenStreetMap knows nothing of it');
+        return null;
+      }
       final details = PlaceDetails.fromNominatim(
         (json.first as Map).cast<String, dynamic>(),
       );
       return details.isEmpty ? null : details;
+    } on TimeoutException {
+      AppLog.warning(
+        _kLog,
+        'lookup timed out after ${timeout.inSeconds} s; no details shown',
+      );
+      return null;
     } on Object catch (e) {
-      developer.log('lookup ${ref.lookupId}: $e', name: 'NominatimClient');
+      AppLog.warning(
+        _kLog,
+        'lookup failed after ${stopwatch.elapsedMilliseconds} ms; '
+        'no details shown',
+        error: loggableTransportError(e),
+      );
       return null;
     }
   }

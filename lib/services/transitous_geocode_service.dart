@@ -1,13 +1,19 @@
 import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../api/endpoints/geocode_endpoint.dart';
+import '../api/request_log_line.dart';
 import '../api/transitous_api_exception.dart';
 import '../models/transitous/enums.dart';
 import '../models/transitous/match.dart';
 import 'place_bias_service.dart';
+import '../utils/app_log.dart';
+import '../utils/log_caught.dart';
 import '../utils/geo_utils.dart';
 import '../utils/place_bias.dart';
 import '../utils/place_caption.dart';
+
+/// Searches are logged by counts alone: never the text, nor the places.
+const String _kLog = 'GeocodeService';
 
 class TransitousGeocodeException implements Exception {
   TransitousGeocodeException(this.message, [this.cause]);
@@ -188,6 +194,7 @@ class TransitousGeocodeService {
   }) async {
     final query = text.trim();
     if (query.length < 3) {
+      AppLog.debug(_kLog, 'Place search: too short to send');
       return (
         suggestions: const <TransitousLocationSuggestion>[],
         isFull: false,
@@ -213,20 +220,33 @@ class TransitousGeocodeService {
         type: type == null ? null : LocationType.fromWire(type),
       );
     } on TransitousApiException catch (e) {
+      AppLog.warning(
+        _kLog,
+        'Place search failed: ${loggableServerMessage(e.message)}',
+      );
       throw TransitousGeocodeException('Failed to fetch suggestions', e);
     }
 
     final suggestions = <TransitousLocationSuggestion>[];
+    var unreadable = 0;
     for (final match in matches) {
       final TransitousLocationSuggestion suggestion;
       try {
         suggestion = TransitousLocationSuggestion.fromMatch(match);
       } on TransitousGeocodeException {
+        unreadable++;
         continue;
       }
       if (suggestions.any(suggestion.isSamePlaceAs)) continue;
       suggestions.add(suggestion);
     }
+    AppLog.info(
+      _kLog,
+      'Place search: ${matches.length} match(es), '
+      '${suggestions.length} shown'
+      '${unreadable > 0 ? ', $unreadable unreadable' : ''}; '
+      'type ${type ?? 'any'}, biased ${place != null}',
+    );
     return (suggestions: suggestions, isFull: matches.length >= numResults);
   }
 
@@ -240,16 +260,24 @@ class TransitousGeocodeService {
         lon: place.longitude,
       );
     } on TransitousApiException catch (e) {
+      AppLog.warning(
+        _kLog,
+        'Reverse geocode failed: ${loggableServerMessage(e.message)}',
+      );
       throw TransitousGeocodeException('Failed to reverse geocode', e);
     }
 
     for (final match in matches) {
       try {
-        return TransitousLocationSuggestion.fromMatch(match);
-      } catch (_) {
+        final found = TransitousLocationSuggestion.fromMatch(match);
+        AppLog.debug(_kLog, 'Reverse geocode: ${matches.length} match(es)');
+        return found;
+      } catch (e, stack) {
+        logCaught(e, stack, name: _kLog, context: 'an unreadable match');
         continue;
       }
     }
+    AppLog.info(_kLog, 'Reverse geocode: nothing readable found');
     return null;
   }
 }

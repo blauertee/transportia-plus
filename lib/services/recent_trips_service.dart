@@ -2,6 +2,7 @@ import '../constants/prefs_keys.dart';
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import 'stored_list_store.dart';
+import '../utils/app_log.dart';
 
 /// The connections the rider most recently opened, kept as [SavedTrip]s.
 ///
@@ -44,7 +45,8 @@ class RecentTripsService {
         toName: toName,
         savedAt: now,
       );
-    } on ArgumentError {
+    } on ArgumentError catch (e) {
+      AppLog.warning('RecentTripsService', 'Not recorded: $e');
       return;
     }
 
@@ -57,7 +59,8 @@ class RecentTripsService {
         return true;
       });
     } on StoredListUnreadable {
-      // Remembered in passing; opening the trip matters more.
+      // Remembered in passing; opening the trip matters more. The store
+      // has logged it.
     }
   }
 

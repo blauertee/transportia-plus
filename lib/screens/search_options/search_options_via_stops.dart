@@ -12,6 +12,7 @@ import '../../widgets/custom_card.dart';
 import '../../widgets/section_title.dart';
 import '../../widgets/options/value_controls.dart';
 import '../../theme/app_text.dart';
+import '../../utils/log_caught.dart';
 
 /// Stops every journey should pass through.
 ///
@@ -82,7 +83,8 @@ class _SearchOptionsViaStopsCardState extends State<SearchOptionsViaStopsCard> {
         _suggestions = results.where((s) => s.match?.isStop ?? false).toList();
         _isSearching = false;
       });
-    } catch (_) {
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: 'ViaStops', context: 'search');
       if (!mounted || requestId != _requestId) return;
       // A failed lookup should leave the field usable, not surface an error
       // over a settings screen.

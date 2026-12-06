@@ -1,6 +1,11 @@
 import '../api/endpoints/stoptimes_endpoint.dart';
+import '../api/request_log_line.dart';
 import '../api/transitous_api_exception.dart';
 import '../models/stop_time.dart';
+import '../utils/app_log.dart';
+
+/// The stop itself stays out of the log: its id names it.
+const String _kLog = 'StopTimesService';
 
 class StopTimesServiceException implements Exception {
   StopTimesServiceException(this.message);
@@ -25,8 +30,15 @@ class StopTimesService {
     DateTime? startTime,
     bool arriveBy = false,
   }) async {
+    AppLog.info(
+      _kLog,
+      'Loading ${arriveBy ? 'arrivals' : 'departures'}: $n'
+      '${pageCursor == null ? '' : ', another page'}'
+      '${startTime == null ? ', from now' : ', from a set time'}',
+    );
+    final stopwatch = Stopwatch()..start();
     try {
-      return await StopTimesEndpoint.stopTimes(
+      final response = await StopTimesEndpoint.stopTimes(
         stopId: stopId,
         n: n,
         radius: _stopRadiusMetres,
@@ -34,7 +46,18 @@ class StopTimesService {
         time: startTime,
         arriveBy: arriveBy ? true : null,
       );
+      AppLog.info(
+        _kLog,
+        '${response.stopTimes.length} stop time(s) in '
+        '${stopwatch.elapsedMilliseconds} ms; '
+        'later page ${response.nextPageCursor == null ? 'no' : 'yes'}',
+      );
+      return response;
     } on TransitousApiException catch (e) {
+      AppLog.warning(
+        _kLog,
+        'Stop times failed: ${loggableServerMessage(e.message)}',
+      );
       throw StopTimesServiceException(e.message);
     }
   }

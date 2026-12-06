@@ -16,6 +16,8 @@ import '../widgets/skeletons/skeleton_card.dart';
 import '../widgets/skeletons/skeleton_shimmer.dart';
 import '../widgets/stop_departures_sheet.dart';
 import 'itinerary_map_screen.dart';
+import '../utils/app_log.dart';
+import '../utils/log_caught.dart';
 
 /// How often the screen redraws so live times stay current.
 const Duration _kLiveTimeTick = Duration(seconds: 5);
@@ -66,7 +68,13 @@ class _ConnectionInfoScreenState extends State<ConnectionInfoScreen> {
           _lastUpdated = DateTime.now();
         });
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      AppLog.error(
+        'ConnectionInfo',
+        'Failed: fetch trip details',
+        error: e,
+        stackTrace: stackTrace,
+      );
       if (mounted) {
         setState(() {
           _error = e.toString();
@@ -89,7 +97,13 @@ class _ConnectionInfoScreenState extends State<ConnectionInfoScreen> {
         _error = null;
         _lastUpdated = DateTime.now();
       });
-    } catch (_) {
+    } catch (e, stackTrace) {
+      logCaught(
+        e,
+        stackTrace,
+        name: 'ConnectionInfo',
+        context: 'refresh trip details',
+      );
       // Keep showing the previously loaded trip if the refresh fails.
     } finally {
       _isRefreshing = false;

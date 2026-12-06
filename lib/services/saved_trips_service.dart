@@ -7,6 +7,7 @@ import '../utils/trip_plan_edits.dart';
 import 'calendar_sync_service.dart';
 import 'itinerary_refresh_service.dart';
 import 'stored_list_store.dart';
+import '../utils/app_log.dart';
 
 /// Told what happens to saved trips, a trip being a group of plans: when a
 /// trip's Plan A is new or another connection, when a trip is renamed or
@@ -184,7 +185,8 @@ class SavedTripsService {
         return true;
       });
     } on StoredListUnreadable {
-      // Nobody asked for this write; the trip just stays as planned.
+      // Nobody asked for this write; the trip just stays as planned. The
+      // store has logged it.
     }
   }
 
@@ -209,10 +211,12 @@ class SavedTripsService {
         return true;
       });
     } on StoredListUnreadable {
-      // Housekeeping; the screen that asked still has to open.
+      // Housekeeping; the screen that asked still has to open. The store
+      // has logged it.
       return 0;
     }
     if (expired.isEmpty) return 0;
+    AppLog.info('SavedTripsService', 'Pruned ${expired.length} past trip(s)');
     listener.pruned(expired);
     return expired.length;
   }

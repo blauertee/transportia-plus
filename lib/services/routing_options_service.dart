@@ -1,11 +1,11 @@
 import 'dart:convert';
-import 'dart:developer' as developer;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants/prefs_keys.dart';
 import '../models/routing_options.dart';
+import '../utils/app_log.dart';
 
 /// Stores the user's routing preferences.
 ///
@@ -36,10 +36,14 @@ class RoutingOptionsService {
       optionsListenable.value = (stored != null && stored.isNotEmpty)
           ? _decode(stored)
           : RoutingOptions.defaults;
+      AppLog.debug(
+        'RoutingOptionsService',
+        'Loaded: ${optionsListenable.value.logSummary}',
+      );
     } catch (e, stackTrace) {
-      developer.log(
+      AppLog.warning(
+        'RoutingOptionsService',
         'Could not read routing options, using defaults',
-        name: 'RoutingOptionsService',
         error: e,
         stackTrace: stackTrace,
       );
@@ -54,6 +58,7 @@ class RoutingOptionsService {
   static Future<void> save(RoutingOptions options) async {
     optionsListenable.value = options;
     _loaded = true;
+    AppLog.info('RoutingOptionsService', 'Saved: ${options.logSummary}');
     await _write(SharedPreferencesAsync(), options);
   }
 

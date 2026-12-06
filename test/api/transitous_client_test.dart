@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:transportia/api/transitous_api_exception.dart';
 import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/api/transitous_endpoint.dart';
+import 'package:transportia/utils/app_log.dart';
 
 TransitousClient _clientReturning(
   Future<http.Response> Function(http.Request request) handler, {
@@ -217,6 +218,87 @@ void main() {
 
       await expectLater(request, throwsA(isA<TransitousApiException>()));
       expect(sent, isFalse);
+    });
+  });
+  group('the log', () {
+    final original = AppLog.sink;
+    late List<LogRecord> logged;
+    setUp(() {
+      logged = [];
+      AppLog.sink = (record, {required toPlatform}) => logged.add(record);
+    });
+    tearDown(() => AppLog.sink = original);
+
+    const query = {'fromPlace': '52.520000,13.405000', 'arriveBy': 'true'};
+
+    test('gets the endpoint, status, time and size, never the place', () async {
+      final client = _clientReturning((_) async => http.Response('{}', 200));
+      await client.get(TransitousEndpoint.plan, query, (json) => json);
+
+      final lines = logged.map((r) => r.message).toList();
+      expect(
+        lines.first,
+        matches(RegExp(r'^#\d+ GET plan: fromPlace arriveBy=true$')),
+      );
+      expect(logged.last.level, LogLevel.info);
+      expect(
+        lines.last,
+        matches(RegExp(r'^#\d+ GET plan -> 200 in \d+ ms, 2 B$')),
+      );
+      expect(lines.join(), isNot(contains('52.52')));
+    });
+
+    test('gets a failure once, as a warning', () async {
+      final client = _clientReturning(
+        (_) async => _json(const {'error': 'no route'}, status: 500),
+      );
+      await expectLater(
+        client.get(TransitousEndpoint.plan, query, (json) => json),
+        throwsA(isA<TransitousApiException>()),
+      );
+
+      final warnings = logged.where((r) => r.level == LogLevel.warning);
+      expect(
+        warnings.single.message,
+        matches(
+          RegExp(r'^#\d+ GET plan failed after \d+ ms \(HTTP 500\): no route$'),
+        ),
+      );
+    });
+
+    test(
+      'numbers requests, the same on the request and its response',
+      () async {
+        final client = _clientReturning((_) async => http.Response('{}', 200));
+        await Future.wait([
+          client.get(TransitousEndpoint.plan, query, (json) => json),
+          client.get(TransitousEndpoint.plan, query, (json) => json),
+        ]);
+
+        String number(String line) => RegExp(r'^#(\d+) ').firstMatch(line)![1]!;
+        final sent = logged.where((r) => r.level == LogLevel.debug);
+        final answered = logged.where((r) => r.level == LogLevel.info);
+        final sentNumbers = sent.map((r) => number(r.message)).toList();
+        expect(sentNumbers.toSet(), hasLength(2));
+        expect(
+          answered.map((r) => number(r.message)).toSet(),
+          sentNumbers.toSet(),
+        );
+      },
+    );
+
+    test('keeps the URL out of a transport failure', () async {
+      final client = _clientReturning(
+        (request) async => throw http.ClientException('reset', request.url),
+      );
+      await expectLater(
+        client.get(TransitousEndpoint.plan, query, (json) => json),
+        throwsA(isA<TransitousApiException>()),
+      );
+
+      final warning = logged.singleWhere((r) => r.level == LogLevel.warning);
+      expect(warning.error, 'ClientException: reset');
+      expect(warning.format(), isNot(contains('52.52')));
     });
   });
 }

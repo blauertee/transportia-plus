@@ -57,6 +57,7 @@ import 'itinerary_list_screen.dart';
 import 'itinerary_map_screen.dart';
 import '../theme/app_text.dart';
 import '../utils/log_caught.dart';
+import '../utils/app_log.dart';
 
 /// Opens the [StopDeparturesSheet] for a tapped stop. Passed down through
 /// the leg widgets so they don't need to know how the sheet is presented.
@@ -369,6 +370,8 @@ class SpineTracks extends StatelessWidget {
 /// How often the "updated N ago" line and the progress fade are redrawn.
 const Duration _kAgoTick = Duration(seconds: 30);
 
+const String _kLog = 'ItineraryDetail';
+
 class ItineraryDetailScreen extends StatefulWidget {
   final Itinerary itinerary;
 
@@ -412,6 +415,10 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   late Itinerary _itinerary;
   DateTime? _lastUpdated;
   bool _isRefreshing = false;
+
+  /// Legs behind the traveller when last logged, so the log says when the
+  /// journey moves on rather than every tick.
+  int? _loggedLegsPassed;
   Timer? _agoTicker;
   ItineraryFreshness? _freshness;
 
@@ -434,8 +441,11 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     // screen had fetched. `_refreshRealTimeInfo` guards its own re-entry.
     unawaited(_refreshRealTimeInfo());
 
+    _logProgress();
     _agoTicker = Timer.periodic(_kAgoTick, (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      _logProgress();
+      setState(() {});
     });
   }
 
@@ -472,8 +482,25 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     );
   }
 
+  /// Where the clock puts the traveller, at debug, when it changes.
+  void _logProgress() {
+    final progress = JourneyProgress(DateTime.now());
+    final legs = _itinerary.legs;
+    final passed = legs.where((leg) => progress.hasPassed(leg.endTime)).length;
+    if (passed == _loggedLegsPassed) return;
+    _loggedLegsPassed = passed;
+    AppLog.debug(_kLog, 'Journey progress: $passed of ${legs.length} leg(s)');
+  }
+
   Future<void> _refreshRealTimeInfo() async {
-    if (_isRefreshing) return;
+    if (_isRefreshing) {
+      AppLog.debug(_kLog, 'Live check already running');
+      return;
+    }
+    AppLog.debug(
+      _kLog,
+      'Live check${widget.savedTrip == null ? '' : ' of a saved trip'}',
+    );
 
     _isRefreshing = true;
     try {
@@ -1605,7 +1632,7 @@ class _TicketFaresState extends State<TicketFares> {
       await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     } catch (e, stack) {
       // A link that will not open has nothing to fall back to.
-      logCaught(e, stack, name: 'ItineraryDetail', context: 'opening $url');
+      logCaught(e, stack, name: _kLog, context: 'opening a link');
     }
   }
 

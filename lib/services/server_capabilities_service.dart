@@ -1,9 +1,8 @@
-import 'dart:developer' as developer;
-
 import 'package:flutter/foundation.dart';
 
 import '../api/endpoints/map_endpoint.dart';
 import '../models/transitous/server_config.dart';
+import '../utils/app_log.dart';
 
 /// What the connected server supports, fetched once and cached.
 ///
@@ -67,14 +66,23 @@ class ServerCapabilitiesService {
     try {
       final initial = await MapEndpoint.initial();
       if (!isCurrent()) return;
-      capabilities.value = initial.serverConfig;
+      final config = initial.serverConfig;
+      capabilities.value = config;
       _loaded = true;
+      AppLog.info(
+        'ServerCapabilitiesService',
+        'MOTIS ${config.motisVersion}; elevation ${config.hasElevation}, '
+            'routed transfers ${config.hasRoutedTransfers}, '
+            'street routing ${config.hasStreetRouting}, '
+            'max pre/post transit ${config.maxPrePostTransitTime.inMinutes} min, '
+            'max direct ${config.maxDirectTime.inMinutes} min',
+      );
     } catch (e) {
       // Keeping the fallback is better than blocking the settings screen; the
       // server enforces its own limits regardless of what we offer.
-      developer.log(
+      AppLog.warning(
+        'ServerCapabilitiesService',
         'Could not read server capabilities, using defaults',
-        name: 'ServerCapabilitiesService',
         error: e,
       );
     } finally {

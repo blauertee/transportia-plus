@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_colors.dart';
+import '../utils/app_log.dart';
 
 class OfflineBannerShell extends StatefulWidget {
   const OfflineBannerShell({super.key, required this.child});
@@ -49,6 +50,15 @@ class _OfflineBannerShellState extends State<OfflineBannerShell>
     if (isOffline == _isOffline && !shouldResetDismissed) {
       return;
     }
+    if (isOffline != _isOffline) {
+      // The kinds only (wifi, mobile, none), never network names.
+      final kinds = results.map((r) => r.name).join(', ');
+      if (isOffline) {
+        AppLog.warning('Connectivity', 'Offline ($kinds)');
+      } else {
+        AppLog.info('Connectivity', 'Back online ($kinds)');
+      }
+    }
     setState(() {
       _isOffline = isOffline;
       if (!isOffline) {
@@ -59,6 +69,7 @@ class _OfflineBannerShellState extends State<OfflineBannerShell>
 
   void _dismissBanner() {
     if (_dismissed) return;
+    AppLog.debug('Connectivity', 'Offline banner dismissed');
     setState(() => _dismissed = true);
   }
 

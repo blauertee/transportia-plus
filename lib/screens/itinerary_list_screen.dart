@@ -32,6 +32,7 @@ import '../utils/leg_notices.dart';
 import '../utils/color_utils.dart';
 import '../utils/duration_formatter.dart';
 import '../utils/journey_graph.dart';
+import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
 import '../utils/street_leg_limits.dart';
 import '../utils/time_utils.dart';
@@ -44,6 +45,8 @@ import '../widgets/save_trip_button.dart';
 import '../widgets/skeletons/skeleton_list.dart';
 import '../widgets/street_leg_notices.dart';
 import '../theme/app_text.dart';
+
+const String _kLog = 'ItineraryListScreen';
 
 /// How often each result's "departs in" countdown is redrawn. A minute is
 /// the resolution the countdown itself is printed at.
@@ -342,12 +345,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     try {
       return await _search(cursor: cursor, wider: true);
     } catch (e, stackTrace) {
-      logCaught(
-        e,
-        stackTrace,
-        name: 'ItineraryListScreen',
-        context: 'wider street-leg search',
-      );
+      logCaught(e, stackTrace, name: _kLog, context: 'wider street-leg search');
       return null;
     }
   }
@@ -378,6 +376,11 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
         final wider = await (alongside ?? _searchWider());
         if (!mounted) return;
         final widerInstead = wider != null && _hasTransit(wider.itineraries);
+        AppLog.info(
+          _kLog,
+          'No transit within the limits; wider search '
+          '${widerInstead ? 'shown instead' : 'found none either'}',
+        );
         setState(() {
           _own = _Pages(own);
           _wider = wider == null ? null : _Pages(wider);
@@ -400,7 +403,15 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
         _wider = _Pages(wider);
         _refreshShown();
       });
-    } catch (_) {
+      AppLog.debug(_kLog, '${_faster.length} faster route(s) beyond limits');
+    } catch (e, stackTrace) {
+      // The rider sees no routes and the error state.
+      AppLog.error(
+        _kLog,
+        'Route search failed',
+        error: e,
+        stackTrace: stackTrace,
+      );
       if (!mounted) return;
       setState(() => _isLoading = false);
     }
@@ -454,6 +465,11 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     });
     final wider = _widerInstead ? null : _wider;
     final widerCursor = later ? wider?.next : wider?.previous;
+    AppLog.info(
+      _kLog,
+      'Loading ${later ? 'a later' : 'an earlier'} page'
+      '${widerCursor == null ? '' : ', with the wider search'}',
+    );
     try {
       final widerPage = widerCursor == null
           ? null
@@ -471,8 +487,9 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
         }
         _refreshShown();
       });
-    } catch (_) {
+    } catch (e, stackTrace) {
       // The button stays, for another try.
+      logCaught(e, stackTrace, name: _kLog, context: 'loading a page');
     } finally {
       if (mounted) {
         setState(() {
@@ -555,7 +572,11 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
             const CustomAppBar(title: 'Search Results'),
             ResultsViewTabs(
               selected: _view,
-              onSelect: (view) => setState(() => _view = view),
+              onSelect: (view) {
+                if (view == _view) return;
+                AppLog.info(_kLog, 'Showing the ${view.name}');
+                setState(() => _view = view);
+              },
             ),
             if (_view == ResultsView.list && _locks.isLocked)
               _LockedJourneyHint(

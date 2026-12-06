@@ -7,6 +7,8 @@ class AppColors {
     try {
       return context.watch<ThemeProvider>().accentColor;
     } catch (_) {
+      // Left unlogged: this runs in build, and no provider above is the
+      // expected case for widgets drawn outside the app shell.
       final provider = ThemeProvider.instance;
       if (provider != null) {
         return provider.accentColor;
@@ -14,6 +16,7 @@ class AppColors {
       try {
         return context.read<ThemeProvider>().accentColor;
       } catch (_) {
+        // Left unlogged for the same reason.
         return accent;
       }
     }

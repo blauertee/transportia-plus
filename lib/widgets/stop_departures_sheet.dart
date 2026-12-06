@@ -17,6 +17,7 @@ import 'pressable_highlight.dart';
 import 'route_badge_pill.dart';
 import 'skeletons/skeleton_shimmer.dart';
 import '../theme/app_text.dart';
+import '../utils/app_log.dart';
 
 /// Shows [StopDeparturesSheet] over the current screen.
 ///
@@ -93,7 +94,13 @@ class _StopDeparturesSheetState extends State<StopDeparturesSheet> {
         _departures = response.stopTimes;
         _isLoading = false;
       });
-    } catch (_) {
+    } catch (e, stackTrace) {
+      AppLog.error(
+        'StopDeparturesSheet',
+        'Failed: load departures',
+        error: e,
+        stackTrace: stackTrace,
+      );
       if (!mounted) return;
       setState(() {
         _departures = const [];

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import '../constants/prefs_keys.dart';
 import '../utils/geo_utils.dart';
 import 'stored_list_store.dart';
+import '../utils/log_caught.dart';
 
 class FavoritePlace {
   final String id;
@@ -250,7 +251,8 @@ class FavoritesService {
     try {
       final favorites = await _store.read();
       return favorites.any((f) => f.id == id);
-    } catch (e) {
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: 'FavoritesService', context: 'isFavorite');
       return false;
     }
   }

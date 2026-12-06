@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:developer' as developer;
 
 import 'package:flutter/foundation.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
@@ -10,6 +9,7 @@ import '../constants/prefs_keys.dart';
 import '../environment.dart';
 import '../models/rental_provider_prefs.dart';
 import '../models/transitous/rentals_response.dart';
+import '../utils/app_log.dart';
 
 /// The rental providers the rider has an account with, and the server's list
 /// of providers to pick them from.
@@ -64,10 +64,11 @@ class RentalProvidersService {
       prefsListenable.value = decoded is Map<String, dynamic>
           ? RentalProviderPrefs.fromJson(decoded)
           : RentalProviderPrefs.none;
+      _logPrefs('Loaded', prefsListenable.value);
     } catch (e, stackTrace) {
-      developer.log(
+      AppLog.warning(
+        'RentalProvidersService',
         'Could not read rental providers, using none',
-        name: 'RentalProvidersService',
         error: e,
         stackTrace: stackTrace,
       );
@@ -79,7 +80,14 @@ class RentalProvidersService {
     return prefsListenable.value;
   }
 
+  static void _logPrefs(String what, RentalProviderPrefs prefs) => AppLog.info(
+    'RentalProvidersService',
+    '$what: ${prefs.groups.length} group(s) picked, '
+        'limit ${prefs.limit ? 'on' : 'off'}',
+  );
+
   static Future<void> savePrefs(RentalProviderPrefs prefs) async {
+    _logPrefs('Saved', prefs);
     prefsListenable.value = prefs;
     _prefsLoaded = true;
     await SharedPreferencesAsync().setString(
@@ -121,7 +129,10 @@ class RentalProvidersService {
         catalogueListenable.value != null &&
         fetchedAt != null &&
         now.difference(fetchedAt) < catalogueMaxAge;
-    if (fresh) return;
+    if (fresh) {
+      AppLog.debug('RentalProvidersService', 'Provider list is fresh');
+      return;
+    }
 
     try {
       final response = await RentalsEndpoint.rentals(withProviders: false);
@@ -132,6 +143,10 @@ class RentalProvidersService {
           if (group.id.isNotEmpty) group,
       ];
       catalogueListenable.value = groups;
+      AppLog.info(
+        'RentalProvidersService',
+        'Fetched ${groups.length} provider group(s)',
+      );
       _catalogueHost = host;
       _catalogueFetchedAt = now;
       await SharedPreferencesAsync().setString(
@@ -143,9 +158,9 @@ class RentalProvidersService {
         }),
       );
     } catch (e) {
-      developer.log(
+      AppLog.warning(
+        'RentalProvidersService',
         'Could not fetch rental providers, keeping the stored list',
-        name: 'RentalProvidersService',
         error: e,
       );
     }
@@ -174,9 +189,9 @@ class RentalProvidersService {
         decoded['fetchedAt'] as String? ?? '',
       );
     } catch (e) {
-      developer.log(
+      AppLog.warning(
+        'RentalProvidersService',
         'Could not read the stored provider list',
-        name: 'RentalProvidersService',
         error: e,
       );
     }
@@ -205,14 +220,19 @@ class RentalProvidersService {
         withVehicles: false,
         withZones: false,
       );
-      return _nearby[key] = {
+      final nearby = _nearby[key] = {
         for (final group in response.providerGroups)
           if (group.id.isNotEmpty) group.id,
       };
+      AppLog.debug(
+        'RentalProvidersService',
+        '${nearby.length} provider group(s) nearby',
+      );
+      return nearby;
     } catch (e) {
-      developer.log(
+      AppLog.warning(
+        'RentalProvidersService',
         'Could not find nearby rental providers',
-        name: 'RentalProvidersService',
         error: e,
       );
       return const {};

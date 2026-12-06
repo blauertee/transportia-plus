@@ -5,6 +5,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/providers/theme_provider.dart';
+import 'package:transportia/utils/app_log.dart';
 import 'package:transportia/utils/itinerary_calendar_event.dart';
 import 'package:transportia/widgets/share_trip_sheet.dart';
 
@@ -127,6 +128,19 @@ void main() {
     expect(text, startsWith('S+U Berlin Hauptbahnhof → Flughafen BER\n'));
     expect(text, isNot(contains('motis://')));
     expect(text, isNot(contains('https://')));
+  });
+
+  testWidgets('logs how the trip was shared, without the trip', (tester) async {
+    final original = AppLog.sink;
+    addTearDown(() => AppLog.sink = original);
+    final logged = <String>[];
+    AppLog.sink = (record, {required toPlatform}) {
+      if (record.name == 'ShareTrip') logged.add(record.message);
+    };
+    await _pump(tester, _trip(id: _id));
+    await _tap(tester, 'Text');
+
+    expect(logged, ['Shared as text']);
   });
 
   testWidgets('every share is titled with where the trip goes', (tester) async {

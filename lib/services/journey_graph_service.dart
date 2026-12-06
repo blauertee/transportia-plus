@@ -10,6 +10,9 @@ import 'rental_providers_service.dart';
 import 'routing_options_service.dart';
 import 'routing_service.dart';
 import 'server_capabilities_service.dart';
+import '../utils/log_caught.dart';
+
+const String _kLog = 'JourneyGraph';
 
 /// The search the results screen was opened with, which the journey graph
 /// searches again with whatever has been locked.
@@ -247,7 +250,8 @@ class JourneyGraphService {
               case (final joined, final ride))
             _planJoined(joined, ride, fetch),
       ]);
-    } catch (_) {
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: _kLog, context: 'staying on the ride');
       return const [];
     }
   }
@@ -324,7 +328,8 @@ class JourneyGraphService {
       final planned = await fetch(id);
       final hasId = planned.id?.isNotEmpty ?? false;
       return hasId && isSameJoinedJourney(joined, planned) ? planned : joined;
-    } catch (_) {
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: _kLog, context: 'planning a joined ride');
       return joined;
     }
   }

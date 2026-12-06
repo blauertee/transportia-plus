@@ -15,6 +15,12 @@ import '../utils/trip_link.dart';
 import 'calendar_bridge.dart';
 import 'calendar_service.dart';
 import 'saved_trips_service.dart';
+import '../utils/app_log.dart';
+import '../utils/log_caught.dart';
+
+/// Events and calendars are logged by count; their names can say where the
+/// rider goes and whose account it is.
+const String _kLog = 'CalendarSync';
 
 /// Stands for the app's own calendar in the picker while it does not exist
 /// yet; picking it makes it. Calendar ids from Android are never negative.
@@ -129,7 +135,8 @@ class CalendarSyncService {
     try {
       if (!await isWanted() || !await hasAccess()) return null;
       return await _serial(_current);
-    } catch (_) {
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: _kLog, context: 'current calendar');
       return null;
     }
   }
@@ -142,16 +149,20 @@ class CalendarSyncService {
     DateTime? now,
   }) async {
     await _prefs.setBool(PrefsKeys.calendarSyncWanted, true);
+    AppLog.info(_kLog, 'Calendar sync on; ${savedTrips.length} saved trip(s)');
     return _serial(() async {
       final at = now ?? DateTime.now();
       final written = await _readWritten();
+      var added = 0;
       try {
         for (final trip in savedTrips) {
           if (!trip.arrivalTime.isAfter(at)) continue;
           if (written.containsKey(trip.id)) continue;
           written[trip.id] = await _write(trip);
+          added++;
         }
       } finally {
+        AppLog.info(_kLog, 'Added $added event(s)');
         await _writeWritten(written);
       }
       return _current();
@@ -164,6 +175,10 @@ class CalendarSyncService {
   /// removed. Events anywhere else are left where they are. Either way the
   /// app stops looking after them.
   static Future<void> disable({required bool remove}) => _serial(() async {
+    AppLog.info(
+      _kLog,
+      'Calendar sync off${remove ? ', removing its events' : ''}',
+    );
     final prefs = _prefs;
     try {
       if (remove) {
@@ -179,8 +194,9 @@ class CalendarSyncService {
           }
         }
       }
-    } catch (_) {
+    } catch (e, stackTrace) {
       // Whatever could not be removed stays; the setting still goes off.
+      logCaught(e, stackTrace, name: _kLog, context: 'removing events');
     } finally {
       await prefs.remove(PrefsKeys.calendarSyncEvents);
       await prefs.setBool(PrefsKeys.calendarSyncWanted, false);
@@ -281,6 +297,7 @@ class CalendarSyncService {
     }
     written[main.group] = await _write(main);
     await _writeWritten(written);
+    AppLog.info(_kLog, 'Event added for a saved trip');
   });
 
   /// Gives a renamed trip's event the new name, if the event is untouched.
@@ -343,9 +360,10 @@ class CalendarSyncService {
         try {
           if (!await isWanted() || !await hasAccess()) return;
           await task();
-        } catch (_) {
+        } catch (e, stackTrace) {
           // A calendar that cannot be written must never fail a save; the trip
           // just goes without an event.
+          logCaught(e, stackTrace, name: _kLog, context: 'writing an event');
         }
       });
 
@@ -473,12 +491,14 @@ class CalendarSyncService {
         if (value is! Map<String, dynamic>) continue;
         try {
           written[key] = _Written.fromJson(value);
-        } catch (_) {
+        } catch (e, stackTrace) {
+          logCaught(e, stackTrace, name: _kLog, context: 'a written entry');
           continue;
         }
       }
       return written;
-    } catch (_) {
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: _kLog, context: 'written events');
       return {};
     }
   }
