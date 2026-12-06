@@ -38,7 +38,7 @@ class EditFavoriteOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return NameIconDialog(
-      title: 'Edit Favourite',
+      title: 'Edit favourite',
       name: favorite.name,
       iconName: favorite.iconName,
       suggestions: favoriteIconSuggestions,

@@ -8,6 +8,7 @@ import '../models/quick_access_layout.dart';
 import '../models/street_leg_choice.dart';
 import '../models/transit_mode_group.dart';
 import '../models/transitous/enums.dart';
+import '../navigation/routes.dart';
 import '../services/quick_access_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/app_icons.dart';
@@ -107,9 +108,8 @@ class _QuickAccessScreenState extends State<QuickAccessScreen> {
   }
 
   Future<void> _edit<T>(QuickGroup<T> group, {required bool street}) =>
-      showCupertinoDialog<void>(
-        context: context,
-        barrierDismissible: true,
+      context.openDialog<void>(
+        label: 'Edit section',
         builder: (_) => NameIconDialog(
           title: 'Edit section',
           name: group.title,

@@ -42,6 +42,11 @@ class AppColors {
   static Color get alertIcon =>
       _isDark ? const Color(0xFFFFC107) : const Color(0xFFF57C00);
 
+  /// An action that deletes something: a removal's label, a confirm that
+  /// removes. Strong enough to read as text on the card behind it, in
+  /// either theme, which [disrupted] is not on white.
+  static Color get destructive => _isDark ? disrupted : cancelled;
+
   static bool get _isDark => ThemeProvider.instance?.isDark ?? false;
 
   static Color get black =>
