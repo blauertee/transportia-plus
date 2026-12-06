@@ -38,8 +38,13 @@ class EditFavoriteOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return NameIconDialog(
-      title: 'Edit Favourite',
-      name: favorite.name,
+      title: 'Edit favourite',
+      subtitle: favorite.name,
+      // The name the rider gave it, over the place's own: saving with the
+      // place's name in the field would throw that name away.
+      name: favorite.label ?? '',
+      namePlaceholder: favorite.name,
+      nameHint: 'Leave empty to use the place’s own name.',
       iconName: favorite.iconName,
       suggestions: favoriteIconSuggestions,
       pickerTitle: 'Favourite icon',

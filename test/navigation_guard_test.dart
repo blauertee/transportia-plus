@@ -12,6 +12,8 @@ const Map<String, String> _kRules = {
       'open screens with context.openScreen (lib/navigation/routes.dart)',
   r'\b(Raw)?DialogRoute\b|\bshowGeneralDialog\b':
       'open sheets with context.openSheet (lib/navigation/routes.dart)',
+  r'\bshow(Cupertino)?Dialog\b':
+      'open dialogs with context.openDialog (lib/navigation/routes.dart)',
   r'\.(push|pushReplacement|pushAndRemoveUntil|pushNamed)\s*[<(]':
       'open screens with context.openScreen or replaceScreen',
   r'\b(PopScope|WillPopScope)\b':

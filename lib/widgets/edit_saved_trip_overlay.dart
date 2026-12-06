@@ -2,7 +2,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../models/saved_trip.dart';
-import '../theme/app_colors.dart';
 import '../utils/time_utils.dart';
 import 'overlay_dialog.dart';
 
@@ -61,76 +60,30 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
     final departure = trip.departureTime.toLocal();
 
     return OverlayDialogCard(
-      children: [
-        OverlayDialogHeader(
-          icon: LucideIcons.bookmark,
-          title: 'Saved trip',
-          subtitle: '${trip.fromName} → ${trip.toName}',
-        ),
-        const SizedBox(height: 20),
-        const OverlayFieldLabel('Name'),
-        const SizedBox(height: 8),
-        OverlayTextField(
-          controller: _nameController,
-          placeholder:
-              '${formatRelativeDay(departure)} ${formatTime(departure)}',
-          onSubmitted: (_) => _save(),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Leave empty to use the departure time.',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-            color: AppColors.black.withValues(alpha: 0.4),
+      header: OverlayDialogHeader(
+        icon: LucideIcons.bookmark,
+        title: 'Edit saved trip',
+        subtitle: '${trip.fromName} → ${trip.toName}',
+      ),
+      body: [
+        OverlayField(
+          label: 'Name',
+          hint: 'Leave empty to use the departure time.',
+          child: OverlayTextField(
+            controller: _nameController,
+            placeholder:
+                '${formatRelativeDay(departure)} ${formatTime(departure)}',
+            onSubmitted: (_) => _save(),
           ),
         ),
-        const SizedBox(height: 24),
-        OverlayDialogActions(
-          onCancel: () => Navigator.of(context).pop(),
-          onConfirm: _save,
-        ),
-        const SizedBox(height: 12),
-        _RemoveTripButton(onTap: _delete),
       ],
-    );
-  }
-}
-
-class _RemoveTripButton extends StatelessWidget {
-  const _RemoveTripButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          color: AppColors.disrupted.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              LucideIcons.trash2,
-              size: 18,
-              color: AppColors.disrupted,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              'Remove trip',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: AppColors.disrupted,
-              ),
-            ),
-          ],
-        ),
+      actions: OverlayDialogActions(
+        onCancel: () => Navigator.of(context).pop(),
+        onConfirm: _save,
+      ),
+      destructive: OverlayDestructiveAction(
+        label: 'Remove trip',
+        onTap: _delete,
       ),
     );
   }

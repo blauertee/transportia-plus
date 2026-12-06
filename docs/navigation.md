@@ -6,8 +6,9 @@ path here in the same commit that adds it.
 ## Two kinds of back
 
 - **Leaving a screen** slides it back out the way it came. Every screen is
-  opened with `context.openScreen` and every sheet with `context.openSheet`
-  (`lib/navigation/routes.dart`), so this is the same everywhere.
+  opened with `context.openScreen`, every sheet with `context.openSheet`
+  and every dialog with `context.openDialog` (`lib/navigation/routes.dart`),
+  so this is the same everywhere.
 - **A step** undoes something on the screen you are on — a picked stop, a
   card over the map, a tab other than routing — and is instant. Steps are
   declared with `BackStep` (`lib/navigation/back_step.dart`); one press undoes

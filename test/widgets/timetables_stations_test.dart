@@ -416,7 +416,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1200));
       await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.text('Edit Favourite'), findsOne);
+      expect(find.text('Edit favourite'), findsOne);
       await gesture.up();
       await tester.pumpAndSettle();
       expect(stored(), ['a', 'o']);
