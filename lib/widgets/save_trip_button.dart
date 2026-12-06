@@ -15,7 +15,10 @@ import '../utils/trip_plan_edits.dart';
 import 'add_to_trip_dialog.dart';
 import 'plan_letter_tag.dart';
 import 'validation_toast.dart';
+
 import '../utils/app_log.dart';
+
+const String _kLog = 'SaveTripButton';
 
 /// Bookmark toggle for keeping a connection.
 ///
@@ -102,7 +105,7 @@ class _SaveTripButtonState extends State<SaveTripButton> {
         toName: widget.toName,
       );
     } on ArgumentError catch (e) {
-      AppLog.warning('SaveTripButton', 'Cannot be saved: $e');
+      AppLog.warning(_kLog, 'Cannot be saved: $e');
       return null;
     }
   }
@@ -121,12 +124,7 @@ class _SaveTripButtonState extends State<SaveTripButton> {
         await _save(trip);
       }
     } catch (e, stackTrace) {
-      AppLog.error(
-        'SaveTripButton',
-        'Failed: toggle',
-        error: e,
-        stackTrace: stackTrace,
-      );
+      AppLog.error(_kLog, 'Failed: toggle', error: e, stackTrace: stackTrace);
       if (!mounted) return;
       showValidationToast(context, 'Could not update saved trips.');
     } finally {
@@ -149,6 +147,7 @@ class _SaveTripButtonState extends State<SaveTripButton> {
         !groups.any((g) => g.plans.any((p) => p.id == backupFor.id))) {
       // A backup for a journey not saved yet: keep that journey too, as
       // Plan A, so the backup has something to be a backup of.
+      AppLog.info(_kLog, 'Saving the journey this is a backup for as well');
       await SavedTripsService.saveTrip(backupFor);
       into = SavedTripsService.savedTripsListenable.value
           .firstWhere((t) => t.id == backupFor.id)
@@ -162,6 +161,15 @@ class _SaveTripButtonState extends State<SaveTripButton> {
           context,
           candidate: trip,
           matches: matches,
+        );
+        AppLog.info(
+          _kLog,
+          'Looks like ${matches.length} saved trip(s): '
+          '${switch (choice) {
+            null => 'not saved',
+            AddAsPlan() => 'added as a plan',
+            AddAsNewTrip() => 'saved as a trip of its own',
+          }}',
         );
         if (choice == null) return;
         into = switch (choice) {
@@ -189,7 +197,10 @@ class _SaveTripButtonState extends State<SaveTripButton> {
         'Saved with a backup: Plans A and $letter',
         accentColor: accent,
         actionLabel: 'Undo',
-        onAction: () => unawaited(SavedTripsService.removeGroup(stored.group)),
+        onAction: () {
+          AppLog.info(_kLog, 'Undo: save with a backup');
+          unawaited(SavedTripsService.removeGroup(stored.group));
+        },
       );
       return;
     }
@@ -199,6 +210,7 @@ class _SaveTripButtonState extends State<SaveTripButton> {
       accentColor: accent,
       actionLabel: 'Not this trip',
       onAction: () {
+        AppLog.info(_kLog, 'Not this trip: moved to a trip of its own');
         widget.saveTarget?.value = null;
         unawaited(SavedTripsService.moveTrip(trip.id));
       },
@@ -222,8 +234,10 @@ class _SaveTripButtonState extends State<SaveTripButton> {
       stored.letter == null ? 'Trip removed' : 'Plan ${stored.letter} removed',
       accentColor: AppColors.accentOf(context),
       actionLabel: 'Undo',
-      onAction: () =>
-          unawaited(SavedTripsService.restoreGroup(stored.group, before)),
+      onAction: () {
+        AppLog.info(_kLog, 'Undo: removal');
+        unawaited(SavedTripsService.restoreGroup(stored.group, before));
+      },
     );
   }
 

@@ -13,17 +13,19 @@ import 'route_badge_pill.dart';
 /// A sheet of [SheetOption]s under [title]: the actions on something the
 /// rider tapped. Each option closes the sheet before it runs.
 ///
-/// [leading] sits before the title, as a ride's line badge does; [label]
-/// is what a screen reader announces the sheet as, [title] when null.
+/// [leading] sits before the title, as a ride's line badge does. [label]
+/// names the sheet to a screen reader and in the log, so it is a fixed
+/// text ("Ride actions"), never the title: that often names a place.
+/// The header's text is read out on its own.
 Future<void> showActionSheet(
   BuildContext context, {
   required String title,
   String? subtitle,
   Widget? leading,
-  String? label,
+  required String label,
   required List<SheetOption> Function(VoidCallback close) options,
 }) => context.openSheet<void>(
-  label: label ?? title,
+  label: label,
   builder: (sheetContext) {
     void close() => Navigator.of(sheetContext).pop();
     return ActionSheetCard(

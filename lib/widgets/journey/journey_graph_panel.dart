@@ -19,6 +19,9 @@ import '../../services/saved_trips_service.dart';
 import '../../utils/time_utils.dart';
 import '../save_trip_button.dart';
 import '../sheet_option.dart';
+import '../../utils/app_log.dart';
+
+const String _kLog = 'JourneyGraph';
 
 /// How often the "now" line moves.
 const Duration _kClockTick = Duration(minutes: 1);
@@ -174,7 +177,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
         subtitle:
             '${formatTime(leg.startTime)} ${shortStationName(leg.from.name)}'
             ' – ${formatTime(leg.endTime)} $alighting',
-        label: '$name $towards',
+        label: 'Ride actions',
         options: (close) => [
           SheetOption(
             icon: LucideIcons.lock,
@@ -206,6 +209,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
               subtitle: 'Every stop, and what is known about it today',
               onTap: () {
                 close();
+                AppLog.info(_kLog, 'Ride details');
                 details(leg);
               },
             ),
@@ -235,6 +239,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
         context,
         // Short, as the actions under it name it.
         title: name,
+        label: 'Station actions',
         subtitle: arriving == null
             ? null
             : '${arriving.displayName ?? 'The ride'} gets in at '
@@ -385,7 +390,14 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: PrimaryButton(
-                    onTap: () => widget.onOpen(chosen),
+                    onTap: () {
+                      AppLog.info(
+                        _kLog,
+                        'Opened journey ${_selected + 1} of '
+                        '${graph.itineraries.length}',
+                      );
+                      widget.onOpen(chosen);
+                    },
                     child: Center(
                       child: Text(
                         'Open · ${formatDuration(chosen.duration)}',
@@ -419,7 +431,10 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
       child: JourneyGraphView(
         graph: graph,
         selected: _selected,
-        onSelect: (i) => setState(() => _selected = i),
+        onSelect: (i) {
+          AppLog.debug(_kLog, 'Focused journey ${i + 1}');
+          setState(() => _selected = i);
+        },
         locks: controller.locks,
         onStationTap: _tapStation,
         onRideTap: _tapRide,

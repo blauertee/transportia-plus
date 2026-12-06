@@ -121,6 +121,7 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
       showActionSheet(
         context,
         title: 'Plan ${plan.letter}',
+        label: 'Plan actions',
         subtitle: role == null ? times : '$times · $role',
         leading: tag,
         options: (close) {

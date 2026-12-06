@@ -10,6 +10,7 @@ import '../providers/theme_provider.dart';
 import '../services/routing_options_service.dart';
 import '../services/itinerary_refresh_service.dart';
 import '../services/saved_trips_service.dart';
+import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
 import '../theme/app_colors.dart';
 import '../navigation/routes.dart';
@@ -178,8 +179,10 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
           message,
           accentColor: AppColors.accentOf(context),
           actionLabel: 'Undo',
-          onAction: () =>
-              unawaited(SavedTripsService.restoreGroup(group.id, before)),
+          onAction: () {
+            AppLog.info('SavedTripsScreen', 'Undo: $message');
+            unawaited(SavedTripsService.restoreGroup(group.id, before));
+          },
         );
       }),
     );

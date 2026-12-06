@@ -10,6 +10,7 @@ import 'rental_providers_service.dart';
 import 'routing_options_service.dart';
 import 'routing_service.dart';
 import 'server_capabilities_service.dart';
+import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
 
 const String _kLog = 'JourneyGraph';
@@ -214,14 +215,18 @@ class JourneyGraphService {
       ),
       options: options,
     );
-    return JourneyGraphPage(
-      catchRide(
-        journey: target.itinerary,
-        ride: ride,
-        waysTo: waysTo.itineraries,
-        margin: changeMargin,
-      ),
+    final caught = catchRide(
+      journey: target.itinerary,
+      ride: ride,
+      waysTo: waysTo.itineraries,
+      margin: changeMargin,
     );
+    AppLog.info(
+      _kLog,
+      'Ways to catch: ${waysTo.itineraries.length} found, '
+      '${caught.length} shown',
+    );
+    return JourneyGraphPage(caught);
   }
 
   /// [lock]'s journey staying on the locked ride one stop further, and on

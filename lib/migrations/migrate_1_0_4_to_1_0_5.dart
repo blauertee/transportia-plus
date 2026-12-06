@@ -1,7 +1,8 @@
 import 'dart:convert';
-import 'dart:developer' as developer;
 
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../utils/app_log.dart';
 
 /// Brings storage written by 1.0.4 up to what 1.0.5 expects.
 ///
@@ -33,24 +34,30 @@ class MigrateV104ToV105 {
     try {
       decoded = jsonDecode(raw);
     } on FormatException catch (e) {
-      developer.log(
+      AppLog.warning(
+        'MigrateV104ToV105',
         'Saved trips unreadable; left for the app to report',
-        name: 'MigrateV104ToV105',
         error: e,
       );
       return;
     }
     if (decoded is! List) return;
 
-    var changed = false;
+    var changed = 0;
     for (final entry in decoded) {
       if (entry is! Map<String, dynamic>) continue;
       if (entry.containsKey('group')) continue;
       final id = entry['id'];
       if (id is! String) continue;
       entry['group'] = id;
-      changed = true;
+      changed++;
     }
-    if (changed) await prefs.setString(_savedTrips, jsonEncode(decoded));
+    AppLog.info(
+      'MigrateV104ToV105',
+      '$changed of ${decoded.length} saved trip(s) made a trip of their own',
+    );
+    if (changed > 0) {
+      await prefs.setString(_savedTrips, jsonEncode(decoded));
+    }
   }
 }

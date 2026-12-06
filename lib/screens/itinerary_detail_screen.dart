@@ -482,6 +482,16 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     );
   }
 
+  /// What the day's live data last made of this plan, so the log says when
+  /// that changes rather than on every build.
+  String? _loggedDayState;
+
+  void _logDayState(String state) {
+    if (state == _loggedDayState) return;
+    _loggedDayState = state;
+    AppLog.info(_kLog, state);
+  }
+
   /// Where the clock puts the traveller, at debug, when it changes.
   void _logProgress() {
     final progress = JourneyProgress(DateTime.now());
@@ -551,6 +561,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// Re-plans the same journey, so the user has somewhere to go when the
   /// stored connection no longer works.
   void _findAlternatives(SavedTrip trip, {required DateTime departAt}) {
+    AppLog.info(_kLog, 'Searching the saved trip again');
     unawaited(
       ItineraryListScreen.openOverRoutingScreen(
         Navigator.of(context),
@@ -577,6 +588,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// on from where it gets off: how to replace a change that will not work,
   /// or see what else there is from there.
   void _openGraphUpTo(Leg ride) {
+    AppLog.info(_kLog, 'Looking for backups from a change');
     Haptics.lightTick();
     final legs = _itinerary.legs;
     final origin = legs.first.from;
@@ -640,6 +652,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     if (missed?.arriving case final ride? when ride.isRide) {
       return _openGraphUpTo(ride);
     }
+    AppLog.info(_kLog, 'No ride reaches the missed change: replanning');
     _replanFromHere();
   }
 
@@ -783,9 +796,17 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     ];
     final now = _now;
     if (PlanBreak.of(_itinerary) case final broken?) {
+      final working = plansThatStillWork(_itinerary, others, now: now);
+      final why = broken.cancelled != null
+          ? 'a ride is cancelled'
+          : 'a change will be missed';
+      _logDayState(
+        'Plan ${trip.plan.letter} broke: $why; '
+        '${working.length} of ${others.length} other plan(s) still work',
+      );
       return TripDayNotice.broken(
         message: breakMessage(broken),
-        working: plansThatStillWork(_itinerary, others, now: now),
+        working: working,
         onOpenPlan: _openPlan,
         recovery: _recovery(trip.group, now),
       );
@@ -797,6 +818,11 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       _itinerary,
       others,
       _itinerary.legs.indexOf(arriving),
+    );
+    _logDayState(
+      'Plan ${trip.plan.letter}: a change is at risk; '
+      '${ifMissed == null ? 'no plan' : 'Plan ${ifMissed.plan.letter}'} '
+      'takes over if it is missed',
     );
     // The row itself says how long is left; the notice is for the plan
     // that takes over.
@@ -832,6 +858,11 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// Opens [plan] in this screen's place: switching plans is a sideways
   /// move, not a step deeper.
   void _openPlan(SavedTrip plan) {
+    AppLog.info(
+      _kLog,
+      'Switched from Plan ${widget.savedTrip?.letter ?? '?'} '
+      'to Plan ${plan.letter ?? '?'}',
+    );
     Haptics.lightTick();
     context.replaceScreen(
       ItineraryDetailScreen(
