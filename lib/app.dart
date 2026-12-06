@@ -11,6 +11,7 @@ import 'environment.dart';
 import 'constants/prefs_keys.dart';
 import 'models/my_location.dart';
 import 'models/time_selection.dart';
+import 'navigation/navigation_log.dart';
 import 'navigation/routes.dart';
 import 'providers/backend_provider.dart';
 import 'providers/theme_provider.dart';
@@ -25,6 +26,10 @@ import 'theme/system_bars.dart';
 import 'utils/trip_link.dart';
 import 'widgets/offline_banner_shell.dart';
 import 'utils/app_log.dart';
+
+/// One list for the life of the app: the theme rebuilds [WidgetsApp], and
+/// a new observer each time would be detached and attached again.
+final List<NavigatorObserver> _navigatorObservers = [NavigationLog()];
 
 class Transportia extends StatelessWidget {
   const Transportia({super.key, required this.backend});
@@ -60,6 +65,7 @@ class Transportia extends StatelessWidget {
                 DefaultCupertinoLocalizations.delegate,
               ],
               supportedLocales: const [Locale('en', 'US'), Locale('en')],
+              navigatorObservers: _navigatorObservers,
               pageRouteBuilder:
                   <T>(RouteSettings settings, WidgetBuilder builder) =>
                       ScreenRoute<T>(settings: settings, builder: builder),
