@@ -46,6 +46,7 @@ void main() {
       expect(relation.role, PlanRole.later);
       expect(relation.via, 'Halle Hbf');
       expect(relation.wording, 'Later, via Halle Hbf');
+      expect(relation.wordingBesideRides, 'Later, via Halle Hbf');
     });
 
     test('can still be boarded at the start and at the change', () {
@@ -74,6 +75,10 @@ void main() {
 
       expect(relation.role, PlanRole.later);
       expect(relation.via, 'U5');
+      expect(relation.wording, 'Later, via U5');
+      // Beside its ride badges, the U5 badge says it already.
+      expect(relation.viaStation, isNull);
+      expect(relation.wordingBesideRides, 'Later');
     });
 
     test('one that has left by the time the rider gets there is no point', () {

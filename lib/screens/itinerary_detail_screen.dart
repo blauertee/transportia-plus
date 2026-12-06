@@ -911,7 +911,11 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     for (final (plan: other, :relation) in others) {
       final letter = other.letter ?? '';
       final point = relation.branchPoint ?? relation.joiningPoints.firstOrNull;
-      final via = relation.via == null ? '' : ', via ${relation.via}';
+      // The card's badge names a line it goes via.
+      final via = switch (relation.viaStation) {
+        final station? => ', via $station',
+        null => '',
+      };
       final lost = working != null && !working.contains(other.id);
       final title = lost
           ? 'Plan $letter no longer works'

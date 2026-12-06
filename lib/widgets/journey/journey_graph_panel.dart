@@ -190,18 +190,20 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
               _controller.catchRide(itinerary, leg);
             },
           ),
-          SheetOption(
-            icon: LucideIcons.split,
-            turnIcon: true,
-            title: 'Backup from $alighting',
-            subtitle:
-                'Keeps this journey up to $alighting, finds other '
-                'ways on',
-            onTap: () {
-              close();
-              _controller.lockRide(itinerary, leg);
-            },
-          ),
+          // Off the last ride only a walk is left: nothing to back up.
+          if (!isLastRide(itinerary, leg))
+            SheetOption(
+              icon: LucideIcons.split,
+              turnIcon: true,
+              title: 'Backup from $alighting',
+              subtitle:
+                  'Keeps this journey up to $alighting, finds other '
+                  'ways on',
+              onTap: () {
+                close();
+                _controller.lockRide(itinerary, leg);
+              },
+            ),
           if (widget.onRideDetails case final details?)
             SheetOption(
               icon: LucideIcons.info,
@@ -233,6 +235,10 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
               GraphStation.of(leg, arriving: true).key == station.key,
         )
         .firstOrNull;
+    // Where the last ride gets in, only a walk is left to back up.
+    final backup = arriving != null && !isLastRide(itinerary, arriving)
+        ? arriving
+        : null;
     final name = shortStationName(station.name);
     unawaited(
       showActionSheet(
@@ -254,7 +260,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
               _controller.toggleStation(station);
             },
           ),
-          if (arriving != null)
+          if (backup != null)
             SheetOption(
               icon: LucideIcons.split,
               turnIcon: true,
@@ -264,7 +270,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
                   'ways on',
               onTap: () {
                 close();
-                _controller.lockRide(itinerary, arriving);
+                _controller.lockRide(itinerary, backup);
               },
             ),
         ],

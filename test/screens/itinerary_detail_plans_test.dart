@@ -77,7 +77,7 @@ void main() {
     expect(find.bySemanticsLabel(_backupLink), findsOneWidget);
   });
 
-  testWidgets('the switcher names every plan, by departure', (tester) async {
+  testWidgets('the switcher names every plan, by letter', (tester) async {
     final plans = await _saveTrip();
     await _open(tester, plans.firstWhere((p) => p.letter == 'A'));
 
@@ -89,8 +89,8 @@ void main() {
     ];
     expect(labels.map((l) => l.substring(0, 6)), [
       'Plan A',
-      'Plan C',
       'Plan B',
+      'Plan C',
     ]);
   });
 

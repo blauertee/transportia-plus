@@ -22,8 +22,8 @@ const double kSpineCentre =
 const double _kBranchReach = 28;
 
 /// The plans of a trip, one segment each, under the detail's title: which
-/// plan this is, and the others a tap away. Segments go by departure, so
-/// the order is the day's.
+/// plan this is, and the others a tap away. Segments go by letter, Plan A
+/// first, as the trip's card and sheet list them.
 class PlanSwitcher extends StatelessWidget {
   const PlanSwitcher({
     super.key,
@@ -39,12 +39,6 @@ class PlanSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
-    final ordered = [...plans]
-      ..sort(
-        (a, b) => a.itinerary.plannedStartTime.compareTo(
-          b.itinerary.plannedStartTime,
-        ),
-      );
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
       padding: const EdgeInsets.all(4),
@@ -54,7 +48,7 @@ class PlanSwitcher extends StatelessWidget {
       ),
       child: Row(
         children: [
-          for (final plan in ordered)
+          for (final plan in plans)
             Expanded(
               child: _Segment(
                 plan: plan,

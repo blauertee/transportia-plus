@@ -492,7 +492,7 @@ class _OtherPlans extends StatelessWidget {
         for (final (:plan, :summary) in shown)
           _PlanRow(
             plan: plan,
-            role: summary.role,
+            role: summary.relation.wordingBesideRides,
             rides: summary.rides,
             times: summary.cost == null
                 ? summary.times

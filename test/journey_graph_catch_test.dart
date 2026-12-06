@@ -38,6 +38,15 @@ void main() {
     expect(_rides(found.single).first, 'S5');
   });
 
+  test('a found way taking the journey\'s own rides gives way to it', () {
+    // The search finds A's own S5 again; the saved plan keeps its legs, so
+    // it is still recognised as saved.
+    final found = catchRide(journey: journey, ride: ice597, waysTo: [byS5]);
+
+    expect(found, hasLength(1));
+    expect(identical(found.single.legs.first, journey.legs.first), isTrue);
+  });
+
   test('without any way to it, the journey\'s own is kept', () {
     final found = catchRide(journey: journey, ride: ice597, waysTo: const []);
 
@@ -69,6 +78,20 @@ void main() {
       final found = catchRide(journey: u5, ride: ice91, waysTo: [byU5, byS5]);
 
       expect(found.map((f) => _rides(f).first), ['S5', 'U5']);
+    });
+  });
+
+  group('the last ride', () {
+    test('is the one only a walk follows', () {
+      expect(isLastRide(journey, journey.legs[5]), isTrue); // tram 4
+      expect(isLastRide(journey, ice597), isFalse);
+    });
+
+    test('is not a ride the journey doesn\'t take', () {
+      final ice91 = tripPlanU5().legs.firstWhere(
+        (l) => l.displayName == 'ICE 91',
+      );
+      expect(isLastRide(journey, ice91), isFalse);
     });
   });
 

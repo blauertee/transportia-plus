@@ -75,6 +75,7 @@ class PlanRelation {
     required this.mainRideIndex,
     this.station,
     this.via,
+    this.viaIsLine = false,
     this.rideName,
     this.startName,
   });
@@ -91,6 +92,13 @@ class PlanRelation {
   /// What tells a plan sharing no ride apart: a station it changes at that
   /// the base plan doesn't pass, or a line it takes.
   final String? via;
+
+  /// Whether [via] names a line rather than a station.
+  final bool viaIsLine;
+
+  /// [via] when it names a station. Beside the plan's ride badges a line
+  /// would be said twice.
+  String? get viaStation => viaIsLine ? null : via;
 
   /// The base plan's ride the other boards, for [PlanRole.wayToRide].
   final String? rideName;
@@ -115,7 +123,13 @@ class PlanRelation {
 
   /// The role in full, as the card and the detail say it. When the plan
   /// leaves is left to the times shown beside it everywhere.
-  String get wording {
+  String get wording => _wordingVia(via);
+
+  /// [wording] for beside the plan's ride badges, which already name a
+  /// line it goes via.
+  String get wordingBesideRides => _wordingVia(viaStation);
+
+  String _wordingVia(String? via) {
     final viaPart = via == null ? '' : ', via $via';
     return switch (role) {
       PlanRole.missedChange => 'If you miss the change at $station',
@@ -203,11 +217,13 @@ PlanRelation relatePlans(
       : gap < -kSameDepartureTolerance
       ? PlanRole.earlier
       : PlanRole.other;
+  final via = _via(baseRides, otherRides);
   return PlanRelation._(
     role: role,
     joiningPoints: joiningPoints,
     mainRideIndex: mainRide,
-    via: _via(baseRides, otherRides),
+    via: via?.name,
+    viaIsLine: via?.isLine ?? false,
   );
 }
 
@@ -285,7 +301,7 @@ List<JoiningPoint> _joiningPoints(
 
 /// A station [other] changes at that [base] never passes, else a line
 /// [base] doesn't take; null when nothing tells them apart.
-String? _via(List<_Ride> base, List<_Ride> other) {
+({String name, bool isLine})? _via(List<_Ride> base, List<_Ride> other) {
   final baseStations = {
     for (final r in base) ...[
       GraphStation.of(r.leg, arriving: false).key,
@@ -295,13 +311,13 @@ String? _via(List<_Ride> base, List<_Ride> other) {
   for (var i = 0; i < other.length - 1; i++) {
     final station = GraphStation.of(other[i].leg, arriving: true);
     if (!baseStations.contains(station.key)) {
-      return shortStationName(station.name);
+      return (name: shortStationName(station.name), isLine: false);
     }
   }
   final baseLines = {for (final r in base) _rideName(r.leg)};
   for (final ride in other) {
     final name = _rideName(ride.leg);
-    if (!baseLines.contains(name)) return name;
+    if (!baseLines.contains(name)) return (name: name, isLine: true);
   }
   return null;
 }

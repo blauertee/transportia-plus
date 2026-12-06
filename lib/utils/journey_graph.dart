@@ -736,9 +736,12 @@ const Duration kCatchComfort = Duration(minutes: 5);
 /// for. The ride is in every result, so the graph draws it once across
 /// them all.
 ///
+/// [journey]'s own way to it is always among them, so a saved plan stays
+/// in its own graph; a found way taking the same rides gives way to it.
+///
 /// The default way to it is the latest one leaving at least [margin] plus
 /// [kCatchComfort] at the boarding stop, else the latest. It comes first,
-/// so the screen opens on it. Without any way to it, [journey]'s own.
+/// so the screen opens on it.
 List<Itinerary> catchRide({
   required Itinerary journey,
   required Leg ride,
@@ -750,11 +753,25 @@ List<Itinerary> catchRide({
   final rideJson = _legJson(journey, at);
   final leaves = ride.startTime;
 
-  final prefixes = [
+  final own = _upTo(journey, at);
+  final ownRides = _ridesBefore(own);
+  final found = [
     for (final way in waysTo)
-      if (!way.endTime.isAfter(leaves)) ?_withRide(way, ride, rideJson),
+      if (!way.endTime.isAfter(leaves))
+        if (_withRide(way, ride, rideJson) case final prefix?)
+          if (!listEquals(_ridesBefore(prefix), ownRides)) prefix,
   ];
-  if (prefixes.isEmpty) prefixes.add(_upTo(journey, at));
+  // By when they get there, the journey's own after a found way getting
+  // there at the same time, so a tie makes it the default.
+  final ranked = [...found.indexed, (found.length, own)]
+    ..sort((a, b) {
+      final by = _arrivalBefore(
+        a.$2,
+        ride,
+      ).compareTo(_arrivalBefore(b.$2, ride));
+      return by != 0 ? by : a.$1.compareTo(b.$1);
+    });
+  final prefixes = [for (final (_, prefix) in ranked) prefix];
   final comfortable = prefixes.where(
     (p) => !_arrivalBefore(p, ride).add(margin + kCatchComfort).isAfter(leaves),
   );
@@ -769,6 +786,19 @@ List<Itinerary> catchRide({
     for (final prefix in prefixes)
       if (!identical(prefix, main)) withRest(prefix),
   ];
+}
+
+/// The rides [prefix] takes before its last one, the ride being caught.
+List<String> _ridesBefore(Itinerary prefix) => [
+  for (final leg in prefix.legs.sublist(0, prefix.legs.length - 1))
+    if (leg.isRide) GraphRide.keyOf(leg),
+];
+
+/// Whether [ride] is the last ride of [itinerary]: from where it gets off
+/// only a walk is left, so there is nothing to back up.
+bool isLastRide(Itinerary itinerary, Leg ride) {
+  final at = _endOf(itinerary, ride);
+  return at >= 0 && !itinerary.legs.skip(at + 1).any((leg) => leg.isRide);
 }
 
 /// When the way to [ride] in [prefix] gets to its boarding stop: the end of
