@@ -967,7 +967,8 @@ class Leg {
         error: e,
         stackTrace: stackTrace,
       );
-      AppLog.debug('Itinerary', 'Leg JSON: $json');
+      // Field names only: the values hold stop names and coordinates.
+      AppLog.debug('Itinerary', 'Leg fields: ${json.keys.join(', ')}');
       rethrow;
     }
   }

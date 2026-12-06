@@ -9,6 +9,8 @@ import 'rental_providers_service.dart';
 import 'routing_options_service.dart';
 import '../utils/app_log.dart';
 
+const String _kLog = 'RoutingService';
+
 class RoutingService {
   static Future<List<Itinerary>> findRoutes({
     required double fromLat,
@@ -67,16 +69,46 @@ class RoutingService {
       streetLegFloor: streetLegFloor,
     );
 
+    AppLog.info(
+      _kLog,
+      [
+        'Route search: ${_timeLogLine(timeSelection)}',
+        if (pageCursor != null) 'another page',
+        if (fromStopId != null) 'from a stop',
+        if (streetLegFloor != null)
+          'wider search (${streetLegFloor.inMinutes} min)',
+      ].join(', '),
+    );
+    AppLog.debug(
+      _kLog,
+      'Options: ${resolved.logSummary}; '
+      '${providerGroups.length} rental provider group(s)',
+    );
+    final stopwatch = Stopwatch()..start();
     try {
-      return await PlanEndpoint.plan(params);
+      final response = await PlanEndpoint.plan(params);
+      AppLog.info(
+        _kLog,
+        '${response.itineraries.length} itinerary(ies) in '
+        '${stopwatch.elapsedMilliseconds} ms; '
+        'earlier page ${response.previousPageCursor == null ? 'no' : 'yes'}, '
+        'later page ${response.nextPageCursor == null ? 'no' : 'yes'}',
+      );
+      return response;
     } on TransitousApiException catch (e, stackTrace) {
       AppLog.warning(
-        'RoutingService',
+        _kLog,
         'Failed to load routes',
         error: e,
         stackTrace: stackTrace,
       );
       rethrow;
     }
+  }
+
+  /// When the search is for, without the time itself.
+  static String _timeLogLine(TimeSelection? time) {
+    if (time == null || time.isNow) return 'leaving now';
+    return time.isArriveBy ? 'arriving by a set time' : 'leaving at a set time';
   }
 }

@@ -18,7 +18,9 @@ import '../services/transitous_geocode_service.dart';
 import '../utils/color_utils.dart';
 import '../navigation/back_step.dart';
 import '../navigation/routes.dart';
+import '../utils/app_log.dart';
 import '../utils/leg_helper.dart' show getLegIcon;
+import '../utils/log_caught.dart';
 import '../utils/reported_time.dart';
 import '../utils/stop_time_utils.dart';
 import '../widgets/app_screen.dart';
@@ -34,6 +36,8 @@ import '../widgets/bidirectional_paged_list.dart';
 import '../widgets/time_selection_overlay.dart';
 import '../widgets/validation_toast.dart';
 import '../theme/app_text.dart';
+
+const String _kLog = 'TimetablesScreen';
 
 class TimetablesScreen extends StatefulWidget {
   const TimetablesScreen({
@@ -155,7 +159,9 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
             _lastUserLatLng = LatLng(pos.latitude, pos.longitude);
           });
         }
-      } catch (_) {}
+      } catch (e, stackTrace) {
+        logCaught(e, stackTrace, name: _kLog, context: 'position for bias');
+      }
     }
   }
 
@@ -389,7 +395,14 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         _isLoadingStopTimes = false;
       });
       _maybeApplyInitialPreviousOffset();
-    } catch (e) {
+    } catch (e, stackTrace) {
+      // The rider sees the error in place of departures.
+      AppLog.error(
+        _kLog,
+        'Stop times failed to load',
+        error: e,
+        stackTrace: stackTrace,
+      );
       if (!mounted || _selectedStop?.stopId != stopId) return;
 
       // Recorded rather than toasted: a toast leaves the body with no
@@ -424,7 +437,8 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         _searchFocus.unfocus();
       });
       return suggestion;
-    } catch (_) {
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: _kLog, context: 'resolving a typed stop');
       return null;
     }
   }
@@ -462,7 +476,8 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         );
         _isLoadingMore = false;
       });
-    } catch (e) {
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: _kLog, context: 'loading later times');
       if (!mounted) return;
 
       setState(() {
@@ -506,7 +521,8 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         _previousPageCursor = _normalizeCursor(response.previousPageCursor);
         _isLoadingPrevious = false;
       });
-    } catch (e) {
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: _kLog, context: 'loading earlier times');
       if (!mounted) return;
 
       setState(() {
