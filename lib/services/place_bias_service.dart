@@ -49,6 +49,7 @@ class PlaceBiasService {
   }
 
   static Future<void> save(double value) async {
+    AppLog.info('PlaceBiasService', 'Place bias set to $value');
     biasListenable.value = value;
     _loaded = true;
     final prefs = SharedPreferencesAsync();

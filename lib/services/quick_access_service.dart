@@ -50,6 +50,7 @@ class QuickAccessService {
   }
 
   static Future<void> save(QuickAccessLayout layout) async {
+    AppLog.info('QuickAccessService', 'Layout saved');
     layoutListenable.value = layout;
     _loaded = true;
     await SharedPreferencesAsync().setString(

@@ -36,6 +36,10 @@ class RoutingOptionsService {
       optionsListenable.value = (stored != null && stored.isNotEmpty)
           ? _decode(stored)
           : RoutingOptions.defaults;
+      AppLog.debug(
+        'RoutingOptionsService',
+        'Loaded: ${optionsListenable.value.logSummary}',
+      );
     } catch (e, stackTrace) {
       AppLog.warning(
         'RoutingOptionsService',
@@ -54,6 +58,7 @@ class RoutingOptionsService {
   static Future<void> save(RoutingOptions options) async {
     optionsListenable.value = options;
     _loaded = true;
+    AppLog.info('RoutingOptionsService', 'Saved: ${options.logSummary}');
     await _write(SharedPreferencesAsync(), options);
   }
 

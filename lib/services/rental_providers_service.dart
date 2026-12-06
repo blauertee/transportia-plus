@@ -64,6 +64,7 @@ class RentalProvidersService {
       prefsListenable.value = decoded is Map<String, dynamic>
           ? RentalProviderPrefs.fromJson(decoded)
           : RentalProviderPrefs.none;
+      _logPrefs('Loaded', prefsListenable.value);
     } catch (e, stackTrace) {
       AppLog.warning(
         'RentalProvidersService',
@@ -79,7 +80,14 @@ class RentalProvidersService {
     return prefsListenable.value;
   }
 
+  static void _logPrefs(String what, RentalProviderPrefs prefs) => AppLog.info(
+    'RentalProvidersService',
+    '$what: ${prefs.groups.length} group(s) picked, '
+        'limit ${prefs.limit ? 'on' : 'off'}',
+  );
+
   static Future<void> savePrefs(RentalProviderPrefs prefs) async {
+    _logPrefs('Saved', prefs);
     prefsListenable.value = prefs;
     _prefsLoaded = true;
     await SharedPreferencesAsync().setString(
@@ -121,7 +129,10 @@ class RentalProvidersService {
         catalogueListenable.value != null &&
         fetchedAt != null &&
         now.difference(fetchedAt) < catalogueMaxAge;
-    if (fresh) return;
+    if (fresh) {
+      AppLog.debug('RentalProvidersService', 'Provider list is fresh');
+      return;
+    }
 
     try {
       final response = await RentalsEndpoint.rentals(withProviders: false);
@@ -132,6 +143,10 @@ class RentalProvidersService {
           if (group.id.isNotEmpty) group,
       ];
       catalogueListenable.value = groups;
+      AppLog.info(
+        'RentalProvidersService',
+        'Fetched ${groups.length} provider group(s)',
+      );
       _catalogueHost = host;
       _catalogueFetchedAt = now;
       await SharedPreferencesAsync().setString(
@@ -205,10 +220,15 @@ class RentalProvidersService {
         withVehicles: false,
         withZones: false,
       );
-      return _nearby[key] = {
+      final nearby = _nearby[key] = {
         for (final group in response.providerGroups)
           if (group.id.isNotEmpty) group.id,
       };
+      AppLog.debug(
+        'RentalProvidersService',
+        '${nearby.length} provider group(s) nearby',
+      );
+      return nearby;
     } catch (e) {
       AppLog.warning(
         'RentalProvidersService',
