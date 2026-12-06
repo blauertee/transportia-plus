@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:transportia/api/request_log_line.dart';
+import 'package:transportia/api/transitous_api_exception.dart';
 
 void main() {
   group('loggableQuery', () {
@@ -54,5 +55,29 @@ void main() {
         'FormatException: bad',
       );
     });
+  });
+
+  group('loggableServerMessage', () {
+    test('blanks a coordinate pair MOTIS quotes back', () {
+      expect(
+        loggableServerMessage('no stop near 52.520000,13.405000 found'),
+        'no stop near <coordinates> found',
+      );
+      expect(loggableServerMessage('at -33.86, 151.2'), 'at <coordinates>');
+    });
+
+    test('leaves a message without coordinates alone', () {
+      const message = 'enum RealtimeModeEnum: unknown value FULL';
+      expect(loggableServerMessage(message), message);
+    });
+  });
+
+  test('a TransitousApiException blanks coordinates in its text', () {
+    final error = TransitousApiException('no stop near 52.52,13.405');
+    expect(
+      error.toString(),
+      'TransitousApiException: no stop near <coordinates>',
+    );
+    expect(error.message, 'no stop near 52.52,13.405', reason: 'kept as is');
   });
 }

@@ -1,6 +1,7 @@
 import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../api/endpoints/geocode_endpoint.dart';
+import '../api/request_log_line.dart';
 import '../api/transitous_api_exception.dart';
 import '../models/transitous/enums.dart';
 import '../models/transitous/match.dart';
@@ -219,7 +220,10 @@ class TransitousGeocodeService {
         type: type == null ? null : LocationType.fromWire(type),
       );
     } on TransitousApiException catch (e) {
-      AppLog.warning(_kLog, 'Place search failed: ${e.message}');
+      AppLog.warning(
+        _kLog,
+        'Place search failed: ${loggableServerMessage(e.message)}',
+      );
       throw TransitousGeocodeException('Failed to fetch suggestions', e);
     }
 
@@ -256,7 +260,10 @@ class TransitousGeocodeService {
         lon: place.longitude,
       );
     } on TransitousApiException catch (e) {
-      AppLog.warning(_kLog, 'Reverse geocode failed: ${e.message}');
+      AppLog.warning(
+        _kLog,
+        'Reverse geocode failed: ${loggableServerMessage(e.message)}',
+      );
       throw TransitousGeocodeException('Failed to reverse geocode', e);
     }
 

@@ -98,6 +98,15 @@ String loggableQuery(Map<String, String?> query) {
   return parts.join(' ');
 }
 
+/// A latitude and longitude as MOTIS writes them back in an error:
+/// `52.520000,13.405000`, `52.52, 13.405`.
+final RegExp _kCoordinatePair = RegExp(r'-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+');
+
+/// [message] from the server with any coordinates in it blanked: MOTIS can
+/// quote back the place it could not use.
+String loggableServerMessage(String message) =>
+    message.replaceAll(_kCoordinatePair, '<coordinates>');
+
 /// What a failed request threw, without the request's URL: `package:http`
 /// puts the full URL, query and all, into a [http.ClientException]'s text.
 String loggableTransportError(Object error) => switch (error) {

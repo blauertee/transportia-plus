@@ -1,4 +1,5 @@
 import '../api/endpoints/stoptimes_endpoint.dart';
+import '../api/request_log_line.dart';
 import '../api/transitous_api_exception.dart';
 import '../models/stop_time.dart';
 import '../utils/app_log.dart';
@@ -53,7 +54,10 @@ class StopTimesService {
       );
       return response;
     } on TransitousApiException catch (e) {
-      AppLog.warning(_kLog, 'Stop times failed: ${e.message}');
+      AppLog.warning(
+        _kLog,
+        'Stop times failed: ${loggableServerMessage(e.message)}',
+      );
       throw StopTimesServiceException(e.message);
     }
   }

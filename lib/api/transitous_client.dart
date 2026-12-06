@@ -178,7 +178,7 @@ class TransitousClient {
         _kLog,
         '$request failed after ${stopwatch.elapsedMilliseconds} ms'
         '${e.statusCode == null ? '' : ' (HTTP ${e.statusCode})'}: '
-        '${e.message}',
+        '${loggableServerMessage(e.message)}',
         error: e.cause == null ? null : loggableTransportError(e.cause!),
       );
       if (logged) {
