@@ -1,5 +1,4 @@
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
@@ -11,7 +10,8 @@ import 'app_page_scaffold.dart';
 import 'buttons/primary_button.dart';
 import 'overlay_dialog.dart';
 
-/// One icon to pick: a square tile, filled when it is the one picked.
+/// One icon to pick: a square tile on a faint fill, washed in the accent
+/// and ringed when it is the one picked, as a selection is everywhere.
 class IconTile extends StatelessWidget {
   const IconTile({
     super.key,
@@ -19,20 +19,16 @@ class IconTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.semanticLabel,
-  }) : _isMore = false;
-
-  /// The tile that opens the full picker: a magnifier in the accent.
-  const IconTile.more({super.key, required this.onTap})
-    : icon = const GlyphIcon(LucideIcons.search),
-      selected = false,
-      semanticLabel = 'More icons',
-      _isMore = true;
+    this.size = 48,
+  });
 
   final AppIcon icon;
   final bool selected;
   final VoidCallback onTap;
   final String? semanticLabel;
-  final bool _isMore;
+
+  /// The tile's side: a grid that fills its width sets it.
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -45,25 +41,23 @@ class IconTile extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          width: 48,
-          height: 48,
+          width: size,
+          height: size,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: selected ? accent : AppColors.black.withValues(alpha: 0.03),
+            color: selected
+                ? AppColors.accentWash(accent)
+                : AppColors.black.withValues(alpha: 0.04),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: selected ? accent : AppColors.hairline,
-              width: selected ? 2 : 1,
+              color: selected ? accent : const Color(0x00000000),
+              width: 2,
             ),
           ),
           child: AppIconView(
             icon,
             size: 22,
-            color: selected
-                ? AppColors.solidWhite
-                : _isMore
-                ? accent
-                : AppColors.black.withValues(alpha: 0.6),
+            color: selected ? accent : AppColors.black.withValues(alpha: 0.6),
           ),
         ),
       ),

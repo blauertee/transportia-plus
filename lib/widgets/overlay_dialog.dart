@@ -216,12 +216,22 @@ class _OverlayDialogCardState extends State<OverlayDialogCard> {
 class OverlayDialogHeader extends StatelessWidget {
   const OverlayDialogHeader({
     super.key,
-    required this.icon,
+    required IconData this.icon,
     required this.title,
     this.subtitle,
-  });
+  }) : glyph = null;
 
-  final IconData icon;
+  /// For a dialog that edits an icon: [glyph], drawn in the accent, is
+  /// the one picked, so the header shows the result as it changes.
+  const OverlayDialogHeader.glyph({
+    super.key,
+    required Widget this.glyph,
+    required this.title,
+    this.subtitle,
+  }) : icon = null;
+
+  final IconData? icon;
+  final Widget? glyph;
 
   /// What the dialog does or asks.
   final String title;
@@ -240,11 +250,15 @@ class OverlayDialogHeader extends StatelessWidget {
         Container(
           width: 40,
           height: 40,
+          alignment: Alignment.center,
           decoration: BoxDecoration(
             color: AppColors.accentWash(accent),
             borderRadius: BorderRadius.circular(10),
           ),
-          child: Icon(icon, size: 20, color: accent),
+          child: IconTheme(
+            data: IconThemeData(size: 20, color: accent),
+            child: glyph ?? Icon(icon),
+          ),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -308,11 +322,16 @@ class OverlayField extends StatelessWidget {
     required this.label,
     required this.child,
     this.hint,
+    this.action,
   });
 
   final String label;
   final Widget child;
   final String? hint;
+
+  /// What else the input offers, at the end of the label's line: "All
+  /// icons".
+  final OverlayFieldAction? action;
 
   @override
   Widget build(BuildContext context) {
@@ -321,13 +340,20 @@ class OverlayField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: AppColors.black.withValues(alpha: 0.7),
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.black.withValues(alpha: 0.7),
+                ),
+              ),
+            ),
+            ?action,
+          ],
         ),
         const SizedBox(height: 8),
         child,
@@ -336,6 +362,50 @@ class OverlayField extends StatelessWidget {
           Text(hint, style: TextStyle(fontSize: 13, color: quiet)),
         ],
       ],
+    );
+  }
+}
+
+/// A link at the end of an [OverlayField]'s label: in the accent, with a
+/// chevron, as more of the same is offered elsewhere.
+class OverlayFieldAction extends StatelessWidget {
+  const OverlayFieldAction({
+    super.key,
+    required this.label,
+    required this.onTap,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
+    return _Pressable(
+      onTap: onTap,
+      builder: (pressed) => AnimatedOpacity(
+        opacity: pressed ? 0.6 : 1,
+        duration: const Duration(milliseconds: 120),
+        // Taller than its text, so a thumb finds it; the label's line
+        // grows by no more than it.
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: accent,
+                ),
+              ),
+              Icon(LucideIcons.chevronRight, size: 16, color: accent),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
