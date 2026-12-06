@@ -59,7 +59,7 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
   - Advanced
     - Request log
       - Request detail
-    - Logs (Android only)
+    - Runtime logs (Android only)
   - Calendar
   - About
   - Legal

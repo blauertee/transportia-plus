@@ -64,7 +64,7 @@ class AdvancedSettingsScreen extends StatelessWidget {
             onChanged: theme.setShowGraphCopyButton,
           ),
           const SizedBox(height: 32),
-          const SectionTitle(text: 'Requests'),
+          const SectionTitle(text: 'Request logs'),
           const SizedBox(height: 8),
           Text(
             'What the app asks the server, to compare with other clients',
@@ -154,7 +154,7 @@ class _LogsSection extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SectionTitle(text: 'Logs'),
+            const SectionTitle(text: 'Runtime logs'),
             const SizedBox(height: 8),
             Text(
               'Turn the level up before reporting a problem, so the logs '

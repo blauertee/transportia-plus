@@ -74,7 +74,7 @@ class _AppLogsScreenState extends State<AppLogsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             CustomAppBar(
-              title: 'Logs',
+              title: 'Runtime logs',
               trailing: _RefreshButton(
                 onPressed: () => setState(() => _lines = _read()),
               ),
