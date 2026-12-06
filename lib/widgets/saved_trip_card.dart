@@ -128,7 +128,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
     final group = widget.group;
     // A trip with plans is over once its last plan is: the rider may have
     // taken any of them.
-    final isPast = group?.isPastAt(_now) ?? trip.isPast;
+    final isPast = group?.isPastAt(_now) ?? trip.arrivalTime.isBefore(_now);
 
     // Not faded: the Past heading and "Completed" already say it, and a
     // faded card read as disabled.
