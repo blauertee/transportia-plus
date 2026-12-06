@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:oktoast/oktoast.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -12,13 +13,44 @@ const Duration _kToastShown = Duration(milliseconds: 2400);
 /// reach the action.
 const Duration _kActionToastShown = Duration(seconds: 5);
 
-/// Shows [message] at the foot of the screen. With [actionLabel], the toast
-/// carries one action ("Undo", "Not this trip") that runs [onAction] and
-/// closes it.
-void showValidationToast(
+/// How long a toast with an action stays up while a screen reader is on:
+/// the rider has to find the action by swiping to it, which takes far
+/// longer than seeing it.
+const Duration _kAccessibleActionToastShown = Duration(seconds: 30);
+
+/// The amber of a warning toast's icon.
+const Color _kWarningColor = Color.fromARGB(255, 228, 164, 0);
+
+/// Warns about [message] at the foot of the screen: something the rider
+/// asked for did not happen.
+void showValidationToast(BuildContext context, String message) {
+  _showToast(context, message, kind: _ToastKind.warning);
+}
+
+/// Confirms [message] at the foot of the screen: something the rider asked
+/// for did happen. With [actionLabel], the toast carries one action ("Undo",
+/// "Not this trip") that runs [onAction] and closes it.
+void showConfirmationToast(
   BuildContext context,
   String message, {
-  Color accentColor = const Color.fromARGB(255, 228, 164, 0),
+  String? actionLabel,
+  VoidCallback? onAction,
+}) {
+  _showToast(
+    context,
+    message,
+    kind: _ToastKind.confirmation,
+    actionLabel: actionLabel,
+    onAction: onAction,
+  );
+}
+
+enum _ToastKind { warning, confirmation }
+
+void _showToast(
+  BuildContext context,
+  String message, {
+  required _ToastKind kind,
   String? actionLabel,
   VoidCallback? onAction,
 }) {
@@ -29,11 +61,33 @@ void showValidationToast(
   }
   _globalToastOpen = true;
 
+  final screenReaderOn =
+      MediaQuery.maybeAccessibleNavigationOf(context) ?? false;
+  // The toast appears away from the screen reader's focus, so nothing reads
+  // it out by itself. Android announces it as a live region (see
+  // [_DismissableToast]) and no longer supports announcements; elsewhere it
+  // is announced.
+  final view = View.maybeOf(context);
+  if (view != null && (MediaQuery.maybeSupportsAnnounceOf(context) ?? false)) {
+    SemanticsService.sendAnnouncement(
+      view,
+      message,
+      Directionality.maybeOf(context) ?? TextDirection.ltr,
+    );
+  }
+
   final toastKey = GlobalKey<_DismissableToastState>();
   showToastWidget(
     _DismissableToast(
       key: toastKey,
-      accentColor: accentColor,
+      accentColor: switch (kind) {
+        _ToastKind.warning => _kWarningColor,
+        _ToastKind.confirmation => AppColors.accentOf(context),
+      },
+      icon: switch (kind) {
+        _ToastKind.warning => LucideIcons.triangleAlert,
+        _ToastKind.confirmation => LucideIcons.circleCheck,
+      },
       message: message,
       actionLabel: actionLabel,
       onAction: onAction,
@@ -47,7 +101,12 @@ void showValidationToast(
     duration: const Duration(days: 1),
   );
 
-  Future.delayed(actionLabel == null ? _kToastShown : _kActionToastShown, () {
+  final shown = switch ((actionLabel != null, screenReaderOn)) {
+    (false, _) => _kToastShown,
+    (true, false) => _kActionToastShown,
+    (true, true) => _kAccessibleActionToastShown,
+  };
+  Future.delayed(shown, () {
     toastKey.currentState?.close();
   });
 }
@@ -56,6 +115,7 @@ class _DismissableToast extends StatefulWidget {
   const _DismissableToast({
     super.key,
     required this.accentColor,
+    required this.icon,
     required this.message,
     required this.onRequestClose,
     this.actionLabel,
@@ -63,6 +123,7 @@ class _DismissableToast extends StatefulWidget {
   });
 
   final Color accentColor;
+  final IconData icon;
   final String message;
   final VoidCallback onRequestClose;
   final String? actionLabel;
@@ -83,27 +144,37 @@ class _DismissableToastState extends State<_DismissableToast> {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: close,
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedSlide(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        offset: _closing ? const Offset(0, 0.2) : Offset.zero,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          opacity: _closing ? 0.0 : 1.0,
-          child: _ToastCard(
-            accentColor: widget.accentColor,
-            message: widget.message,
-            actionLabel: widget.actionLabel,
-            onAction: widget.onAction == null
-                ? null
-                : () {
-                    widget.onAction!();
-                    close();
-                  },
+    // Like a snack bar: its own node, read out as it appears, and dismissible
+    // from the screen reader's actions.
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      onDismiss: close,
+      child: GestureDetector(
+        onTap: close,
+        behavior: HitTestBehavior.opaque,
+        // Screen readers close it by the dismiss action above.
+        excludeFromSemantics: true,
+        child: AnimatedSlide(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          offset: _closing ? const Offset(0, 0.2) : Offset.zero,
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            opacity: _closing ? 0.0 : 1.0,
+            child: _ToastCard(
+              accentColor: widget.accentColor,
+              icon: widget.icon,
+              message: widget.message,
+              actionLabel: widget.actionLabel,
+              onAction: widget.onAction == null
+                  ? null
+                  : () {
+                      widget.onAction!();
+                      close();
+                    },
+            ),
           ),
         ),
       ),
@@ -114,12 +185,14 @@ class _DismissableToastState extends State<_DismissableToast> {
 class _ToastCard extends StatelessWidget {
   const _ToastCard({
     required this.accentColor,
+    required this.icon,
     required this.message,
     this.actionLabel,
     this.onAction,
   });
 
   final Color accentColor;
+  final IconData icon;
   final String message;
   final String? actionLabel;
   final VoidCallback? onAction;
@@ -147,10 +220,13 @@ class _ToastCard extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: borderRadius,
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     begin: Alignment.centerLeft,
                     end: Alignment.centerRight,
-                    colors: [Color(0x26FF8A00), Color(0x00FF8A00)],
+                    colors: [
+                      accentColor.withValues(alpha: 0.15),
+                      accentColor.withValues(alpha: 0),
+                    ],
                     stops: [0.0, 0.28],
                   ),
                 ),
@@ -162,7 +238,7 @@ class _ToastCard extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(LucideIcons.triangleAlert, color: accentColor, size: 18),
+                Icon(icon, color: accentColor, size: 18),
                 const SizedBox(width: 10),
                 Flexible(
                   child: Text(
@@ -179,9 +255,14 @@ class _ToastCard extends StatelessWidget {
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: onAction,
+                    excludeFromSemantics: true,
                     child: Semantics(
+                      // Its own node: merged into the toast, the whole
+                      // message would read as the action's button.
+                      container: true,
                       button: true,
                       label: label,
+                      onTap: onAction,
                       excludeSemantics: true,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
