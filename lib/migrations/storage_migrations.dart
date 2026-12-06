@@ -3,12 +3,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/prefs_keys.dart';
 import '../utils/app_version.dart';
 import 'migrate_1_0_3_to_1_0_4.dart';
+import 'migrate_1_0_4_to_1_0_5.dart';
 import '../utils/app_log.dart';
 
 /// Brings stored preferences up to what the running build expects.
 ///
-/// Exactly one migration exists at a time, spanning the last released version
-/// and the one in development. Run once from `main` before `runApp`: every
+/// Runs every step between the version that wrote storage and the running
+/// one, oldest first. Run once from `main` before `runApp`: every
 /// service reads storage lazily on first use, so anything later is a race.
 class StorageMigrations {
   const StorageMigrations._();
@@ -48,8 +49,12 @@ class StorageMigrations {
       return;
     }
 
+    // Oldest first: each step leaves storage as the next one reads it.
     if (stored == MigrateV103ToV104.from) {
       await MigrateV103ToV104.run(prefs);
+    }
+    if (stored == MigrateV103ToV104.from || stored == MigrateV104ToV105.from) {
+      await MigrateV104ToV105.run(prefs);
     }
     await prefs.setString(PrefsKeys.storageVersion, current);
   }
@@ -62,6 +67,7 @@ class StorageMigrations {
   ) async {
     if (await MigrateV103ToV104.hasTraces(prefs)) {
       await MigrateV103ToV104.run(prefs);
+      await MigrateV104ToV105.run(prefs);
     }
     await prefs.setString(PrefsKeys.storageVersion, current);
   }
