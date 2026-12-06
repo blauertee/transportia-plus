@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import '../utils/app_log.dart';
+import 'navigation_log.dart';
 import 'routes.dart';
 
 /// Something a screen can undo when back is pressed, before back leaves it:
@@ -108,7 +110,12 @@ class _BackStepState extends State<BackStep> implements PopEntry<Object?> {
     for (final inner in _inner) {
       if (inner._takesBack) return inner._stepBack();
     }
-    if (_blocksPop) widget.onStepBack();
+    if (!_blocksPop) return;
+    AppLog.debug(
+      'Navigation',
+      'back undoes a step on ${NavigationLog.routeName(_route)}',
+    );
+    widget.onStepBack();
   }
 
   @override

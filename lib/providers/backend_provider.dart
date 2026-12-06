@@ -3,7 +3,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/nominatim_client.dart';
 import '../api/transitous_endpoint.dart';
 import '../constants/prefs_keys.dart';
+import '../utils/app_log.dart';
 import '../utils/host_input.dart';
+
+const String _kLog = 'BackendProvider';
 
 class BackendProvider extends ChangeNotifier {
   static const String defaultHost = 'api.transitous.org';
@@ -30,6 +33,15 @@ class BackendProvider extends ChangeNotifier {
   bool get isCustomNominatimHost =>
       _nominatimHost != NominatimClient.defaultHost;
   bool get isCustomHost => _host != defaultHost;
+
+  /// The settings as a log line. A server of the rider's own is called
+  /// custom, not named: it can say who they are.
+  String get logSummary =>
+      '${isCustomHost ? 'custom' : 'default'} server, API $apiVersion'
+      '${isCustomApiVersion ? ' (set by hand)' : ''}, '
+      '${_endpointVersions.length} endpoint override(s), '
+      'place details ${_placeDetailsEnabled ? 'on' : 'off'}'
+      '${isCustomNominatimHost ? ' (custom Nominatim)' : ''}';
 
   String get apiVersion => _apiVersionOverride ?? defaultApiVersion;
   bool get isCustomApiVersion => _apiVersionOverride != null;
@@ -131,6 +143,10 @@ class BackendProvider extends ChangeNotifier {
     if (effective == null) return false;
     if (effective == _host) return true;
     _host = effective;
+    AppLog.info(
+      _kLog,
+      'Server set to the ${isCustomHost ? 'custom' : 'default'} one',
+    );
     notifyListeners();
     final prefs = SharedPreferencesAsync();
     if (_host == defaultHost) {
@@ -146,6 +162,7 @@ class BackendProvider extends ChangeNotifier {
   Future<void> setPlaceDetailsEnabled(bool enabled) async {
     if (enabled == _placeDetailsEnabled) return;
     _placeDetailsEnabled = enabled;
+    AppLog.info(_kLog, 'Place details ${enabled ? 'on' : 'off'}');
     notifyListeners();
     final prefs = SharedPreferencesAsync();
     if (enabled) {
@@ -161,6 +178,11 @@ class BackendProvider extends ChangeNotifier {
     if (effective == null) return false;
     if (effective == _nominatimHost) return true;
     _nominatimHost = effective;
+    AppLog.info(
+      _kLog,
+      'Nominatim set to the '
+      '${isCustomNominatimHost ? 'custom' : 'default'} one',
+    );
     notifyListeners();
     final prefs = SharedPreferencesAsync();
     if (_nominatimHost == NominatimClient.defaultHost) {
@@ -178,6 +200,7 @@ class BackendProvider extends ChangeNotifier {
         : trimmed;
     if (effective == _apiVersionOverride) return;
     _apiVersionOverride = effective;
+    AppLog.info(_kLog, 'API version set to $apiVersion');
     notifyListeners();
     final prefs = SharedPreferencesAsync();
     if (_apiVersionOverride == null) {
@@ -200,6 +223,7 @@ class BackendProvider extends ChangeNotifier {
     if (trimmed.isEmpty) return resetEndpointVersion(endpoint);
     if (_endpointVersions[endpoint.prefKey] == trimmed) return;
     _endpointVersions[endpoint.prefKey] = trimmed;
+    AppLog.info(_kLog, '${endpoint.name} pinned to $trimmed');
     notifyListeners();
     final prefs = SharedPreferencesAsync();
     await prefs.setString(_endpointPrefKey(endpoint.prefKey), trimmed);
@@ -208,6 +232,7 @@ class BackendProvider extends ChangeNotifier {
   Future<void> resetEndpointVersion(TransitousEndpoint endpoint) async {
     if (!_endpointVersions.containsKey(endpoint.prefKey)) return;
     _endpointVersions.remove(endpoint.prefKey);
+    AppLog.info(_kLog, '${endpoint.name} back on the default version');
     notifyListeners();
     final prefs = SharedPreferencesAsync();
     await prefs.remove(_endpointPrefKey(endpoint.prefKey));

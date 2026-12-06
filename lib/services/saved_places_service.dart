@@ -9,6 +9,7 @@ import '../models/saved_place.dart';
 import '../models/transitous/enums.dart';
 import '../utils/stored_list.dart';
 import 'transitous_geocode_service.dart';
+import '../utils/app_log.dart';
 
 enum SavedPlacesBucket { search, timetable }
 
@@ -24,7 +25,12 @@ class SavedPlacesService {
   }) async {
     final prefs = SharedPreferencesAsync();
     final raw = await prefs.getString(_keyFor(bucket));
-    return _normalize(decodeStoredList(raw, SavedPlace.fromJson) ?? []);
+    final places = _normalize(decodeStoredList(raw, SavedPlace.fromJson) ?? []);
+    AppLog.debug(
+      'SavedPlacesService',
+      '${bucket.name}: ${places.length} place(s)',
+    );
+    return places;
   }
 
   static Future<void> savePlaces({
@@ -37,6 +43,10 @@ class SavedPlacesService {
       normalized.map((place) => place.toJson()).toList(growable: false),
     );
     await prefs.setString(_keyFor(bucket), encoded);
+    AppLog.debug(
+      'SavedPlacesService',
+      '${bucket.name}: saved ${normalized.length} place(s)',
+    );
   }
 
   static List<SavedPlace> applySelection(

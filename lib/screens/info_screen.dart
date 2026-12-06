@@ -12,6 +12,7 @@ import '../widgets/custom_card.dart';
 import '../widgets/section_title.dart';
 import '../widgets/icon_badge.dart';
 import '../theme/app_text.dart';
+import '../utils/log_caught.dart';
 
 class InfoScreen extends StatelessWidget {
   const InfoScreen({super.key});
@@ -116,7 +117,14 @@ class InfoScreen extends StatelessWidget {
         try {
           final uri = Uri.parse(url);
           await launchUrl(uri, mode: LaunchMode.externalApplication);
-        } catch (e) {}
+        } catch (e, stackTrace) {
+          logCaught(
+            e,
+            stackTrace,
+            name: 'InfoScreen',
+            context: 'opening a link',
+          );
+        }
       },
       child: CustomCard(
         margin: const EdgeInsets.only(bottom: 8),

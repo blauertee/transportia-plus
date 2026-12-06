@@ -11,6 +11,7 @@ import 'environment.dart';
 import 'constants/prefs_keys.dart';
 import 'models/my_location.dart';
 import 'models/time_selection.dart';
+import 'navigation/navigation_log.dart';
 import 'navigation/routes.dart';
 import 'providers/backend_provider.dart';
 import 'providers/theme_provider.dart';
@@ -24,6 +25,11 @@ import 'services/transitous_geocode_service.dart';
 import 'theme/system_bars.dart';
 import 'utils/trip_link.dart';
 import 'widgets/offline_banner_shell.dart';
+import 'utils/app_log.dart';
+
+/// One list for the life of the app: the theme rebuilds [WidgetsApp], and
+/// a new observer each time would be detached and attached again.
+final List<NavigatorObserver> _navigatorObservers = [NavigationLog()];
 
 class Transportia extends StatelessWidget {
   const Transportia({super.key, required this.backend});
@@ -59,6 +65,7 @@ class Transportia extends StatelessWidget {
                 DefaultCupertinoLocalizations.delegate,
               ],
               supportedLocales: const [Locale('en', 'US'), Locale('en')],
+              navigatorObservers: _navigatorObservers,
               pageRouteBuilder:
                   <T>(RouteSettings settings, WidgetBuilder builder) =>
                       ScreenRoute<T>(settings: settings, builder: builder),
@@ -110,12 +117,29 @@ class _RootGate extends StatefulWidget {
 
 class _RootGateState extends State<_RootGate> {
   static const _kWelcomeSeenKey = PrefsKeys.welcomeSeen;
+  static const _kLog = 'AppLinks';
   bool? _seen;
   StreamSubscription<Uri>? _appLinkSubscription;
+  late final AppLifecycleListener _lifecycle;
+
+  /// Coming and going at info, the states between them at debug: a log
+  /// should show when the rider left the app and came back.
+  static void _logLifecycle(AppLifecycleState state) {
+    final line = 'App ${state.name}';
+    switch (state) {
+      case AppLifecycleState.resumed ||
+          AppLifecycleState.paused ||
+          AppLifecycleState.detached:
+        AppLog.info('Lifecycle', line);
+      case AppLifecycleState.inactive || AppLifecycleState.hidden:
+        AppLog.debug('Lifecycle', line);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onStateChange: _logLifecycle);
     // After the welcome flag is read: a link that opens the app has to know
     // whether there are tabs to land on.
     unawaited(
@@ -131,6 +155,7 @@ class _RootGateState extends State<_RootGate> {
 
       final initialLink = await appLinks.getInitialLink();
       if (initialLink != null) {
+        AppLog.info(_kLog, 'App opened by a link');
         _handleIncomingDeepLink(initialLink);
       }
 
@@ -139,13 +164,21 @@ class _RootGateState extends State<_RootGate> {
           _handleIncomingDeepLink(uri);
         },
         onError: (Object error, StackTrace stackTrace) {
-          debugPrint('Failed to process incoming app link: $error');
-          debugPrint('$stackTrace');
+          AppLog.error(
+            _kLog,
+            'Failed to process incoming app link',
+            error: error,
+            stackTrace: stackTrace,
+          );
         },
       );
     } catch (error, stackTrace) {
-      debugPrint('Unable to initialize deep link handling: $error');
-      debugPrint('$stackTrace');
+      AppLog.error(
+        _kLog,
+        'Unable to initialize deep link handling',
+        error: error,
+        stackTrace: stackTrace,
+      );
     }
   }
 
@@ -153,6 +186,10 @@ class _RootGateState extends State<_RootGate> {
     final prefs = SharedPreferencesAsync();
     final seen = await prefs.getBool(_kWelcomeSeenKey) ?? false;
     if (!mounted) return;
+    AppLog.info(
+      'Lifecycle',
+      seen ? 'Opening the main screen' : 'Opening the welcome flow',
+    );
     setState(() {
       _seen = seen;
     });
@@ -160,6 +197,7 @@ class _RootGateState extends State<_RootGate> {
 
   void _handleWelcomeFinished() {
     if (!mounted) return;
+    AppLog.info('Lifecycle', 'Welcome finished; opening the main screen');
     setState(() => _seen = true);
   }
 
@@ -169,19 +207,28 @@ class _RootGateState extends State<_RootGate> {
       return;
     }
     final link = TripLink.tryParse(uri);
-    if (link == null) return;
+    if (link == null) {
+      // Scheme and host only: the rest of a link can hold a place.
+      AppLog.warning(
+        _kLog,
+        'Ignoring a link the app cannot read (${uri.scheme}://${uri.host})',
+      );
+      return;
+    }
+    AppLog.info(_kLog, 'Trip link: opening the shared trip');
     context.openScreen(SharedTripScreen(link: link));
   }
 
   void _handleGeoLink(Uri uri) {
     final destination = _parseGeoUri(uri);
+    // Never the link itself: it is a place.
     if (destination == null) {
-      debugPrint('Unable to parse geo link: $uri');
+      AppLog.warning(_kLog, 'Ignoring a geo link without coordinates');
       return;
     }
-    debugPrint('Received geo link: $uri');
 
     if (_seen != true) {
+      AppLog.info(_kLog, 'Geo link: routes from here, without the tabs');
       // No routing screen behind the welcome flow to land on.
       final currentPosition = LocationService.currentPosition();
       context.openScreen(
@@ -195,6 +242,7 @@ class _RootGateState extends State<_RootGate> {
       );
       return;
     }
+    AppLog.info(_kLog, 'Geo link: routes from here, over the routing tab');
     unawaited(
       ItineraryListScreen.openOverRoutingScreen(
         Navigator.of(context),
@@ -245,6 +293,7 @@ class _RootGateState extends State<_RootGate> {
   @override
   void dispose() {
     _appLinkSubscription?.cancel();
+    _lifecycle.dispose();
     super.dispose();
   }
 }

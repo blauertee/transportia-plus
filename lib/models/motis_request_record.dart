@@ -75,6 +75,7 @@ class MotisRequestRecord {
     try {
       return const JsonEncoder.withIndent('  ').convert(jsonDecode(raw));
     } catch (_) {
+      // Left unlogged: a body that is not JSON is shown as it came.
       return raw;
     }
   }

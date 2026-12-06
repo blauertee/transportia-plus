@@ -1,3 +1,5 @@
+import 'request_log_line.dart';
+
 /// Failure from a MOTIS API call.
 ///
 /// MOTIS reports problems as `{"error": "..."}` with a 4xx/5xx status, and
@@ -21,9 +23,12 @@ class TransitousApiException implements Exception {
 
   bool get isTimeout => cause is TransitousTimeoutException;
 
+  /// Ends up in logs, so a coordinate the server quoted back is blanked.
   @override
   String toString() {
-    final buffer = StringBuffer('TransitousApiException: $message');
+    final buffer = StringBuffer(
+      'TransitousApiException: ${loggableServerMessage(message)}',
+    );
     if (statusCode != null) buffer.write(' (HTTP $statusCode)');
     if (uri != null) buffer.write(' [${uri!.path}]');
     return buffer.toString();

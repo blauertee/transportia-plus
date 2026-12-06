@@ -79,6 +79,7 @@ import '../widgets/map/stop_selection_modal.dart';
 import '../theme/app_text.dart';
 import '../services/map_rendering_service.dart';
 import '../utils/log_caught.dart';
+import '../utils/app_log.dart';
 
 part 'map_screen/map_screen_models.dart';
 part 'map_screen/map_screen_controls.dart';
@@ -113,6 +114,8 @@ class MapScreen extends StatefulWidget {
   @override
   State<MapScreen> createState() => _MapScreenState();
 }
+
+const String _kLog = 'MapScreen';
 
 class _MapScreenState extends State<MapScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
@@ -481,6 +484,20 @@ class _MapScreenState extends State<MapScreen>
     }
   }
 
+  /// Map calls that failed, by the method that made them. Each is logged
+  /// the first time only: most run on every camera move or vehicle frame,
+  /// and many fail harmlessly while the style is still loading.
+  final Set<String> _loggedMapFailures = {};
+
+  void _mapCallFailed(String where, Object error) {
+    if (!_loggedMapFailures.add(where)) return;
+    AppLog.debug(
+      _kLog,
+      'Map call failed in $where; further failures there not logged',
+      error: error,
+    );
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -548,7 +565,7 @@ class _MapScreenState extends State<MapScreen>
   }
 
   Future<void> _ensureLocationReady() async {
-    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    final serviceEnabled = await LocationService.isServiceEnabled();
     final granted = await LocationService.ensurePermission();
     if (!mounted) return;
     setState(() => _hasLocationPermission = granted);
@@ -625,6 +642,7 @@ class _MapScreenState extends State<MapScreen>
             _didAutoCenter = true;
             unawaited(_centerToUserKeepZoom());
           }
+          // LocationService logs the failure; the map keeps the last fix.
         }, onError: (_) {});
   }
 
@@ -776,10 +794,14 @@ class _MapScreenState extends State<MapScreen>
     if (controller == null) return;
     try {
       await controller.setSymbolIconAllowOverlap(true);
-    } catch (_) {}
+    } catch (e) {
+      _mapCallFailed('_applySymbolOverlapSettings', e);
+    }
     try {
       await controller.setSymbolTextAllowOverlap(true);
-    } catch (_) {}
+    } catch (e) {
+      _mapCallFailed('_applySymbolOverlapSettings', e);
+    }
   }
 
   void _scheduleTripRefresh() {
@@ -1164,7 +1186,7 @@ class _MapScreenState extends State<MapScreen>
     try {
       bounds = await controller.getVisibleRegion();
     } catch (e, stack) {
-      logCaught(e, stack, name: 'MapScreen', context: 'visible region');
+      logCaught(e, stack, name: _kLog, context: 'visible region');
       return;
     }
     final viewKey = _viewKey(bounds, _lastCam.zoom);
@@ -1181,7 +1203,7 @@ class _MapScreenState extends State<MapScreen>
         endTime: endTime,
       );
     } catch (e, stack) {
-      logCaught(e, stack, name: 'MapScreen', context: 'vehicles on the map');
+      logCaught(e, stack, name: _kLog, context: 'vehicles on the map');
       return;
     }
     if (!mounted || token != _tripRequestId) return;
@@ -1190,6 +1212,12 @@ class _MapScreenState extends State<MapScreen>
   }
 
   void _handleTripRefreshTick() {
+    AppLog.debug(
+      _kLog,
+      _isTripFocus
+          ? 'Refresh tick: focused trip'
+          : 'Refresh tick: vehicles ${_showVehicles ? 'on' : 'off'}',
+    );
     if (_isTripFocus) {
       unawaited(_refreshFocusedTripVehicles(force: true));
       if (mounted) {
@@ -1215,7 +1243,7 @@ class _MapScreenState extends State<MapScreen>
     try {
       bounds = await controller.getVisibleRegion();
     } catch (e, stack) {
-      logCaught(e, stack, name: 'MapScreen', context: 'visible region');
+      logCaught(e, stack, name: _kLog, context: 'visible region');
       return;
     }
     if (!force) {
@@ -1234,7 +1262,7 @@ class _MapScreenState extends State<MapScreen>
         endTime: endTime,
       );
     } catch (e, stack) {
-      logCaught(e, stack, name: 'MapScreen', context: 'vehicles on the map');
+      logCaught(e, stack, name: _kLog, context: 'vehicles on the map');
       return;
     }
     if (!mounted || token != _tripRequestId) return;
@@ -1473,7 +1501,8 @@ class _MapScreenState extends State<MapScreen>
     LatLngBounds bounds;
     try {
       bounds = await controller.getVisibleRegion();
-    } catch (_) {
+    } catch (e) {
+      _mapCallFailed('_refreshStops', e);
       return;
     }
     final viewKey = _viewKey(bounds, _lastCam.zoom);
@@ -1481,7 +1510,8 @@ class _MapScreenState extends State<MapScreen>
     List<MapStop> stops;
     try {
       stops = await TransitousMapService.fetchStops(bounds: bounds);
-    } catch (_) {
+    } catch (e, stack) {
+      logCaught(e, stack, name: _kLog, context: 'stops on the map');
       return;
     }
     if (!mounted || token != _stopRequestId || !_showStops) return;
@@ -1522,7 +1552,9 @@ class _MapScreenState extends State<MapScreen>
         _kStopsSourceId,
         _emptyFeatureCollection(),
       );
-    } catch (_) {}
+    } catch (e) {
+      _mapCallFailed('_clearStopMarkers', e);
+    }
   }
 
   Future<void> _clearVehicleMarkers() async {
@@ -1535,7 +1567,9 @@ class _MapScreenState extends State<MapScreen>
         _kVehiclesSourceId,
         _emptyFeatureCollection(),
       );
-    } catch (_) {}
+    } catch (e) {
+      _mapCallFailed('_clearVehicleMarkers', e);
+    }
   }
 
   _TripSegmentData? _buildTripSegmentData(
@@ -1550,7 +1584,8 @@ class _MapScreenState extends State<MapScreen>
     List<LatLng> points;
     try {
       points = decodePolyline(polyline, 5);
-    } catch (_) {
+    } catch (e) {
+      _mapCallFailed('_buildTripSegmentData', e);
       return null;
     }
     if (points.length < 2) return null;
@@ -2327,7 +2362,9 @@ class _MapScreenState extends State<MapScreen>
     try {
       final fresh = await LocationService.currentPosition();
       return LatLng(fresh.latitude, fresh.longitude);
-    } catch (_) {
+    } catch (e) {
+      // The rider is told; LocationService has logged the stack.
+      AppLog.error(_kLog, 'No position for a search from here', error: e);
       if (mounted) showValidationToast(context, "Couldn't find where you are");
       return null;
     }
@@ -2363,7 +2400,8 @@ class _MapScreenState extends State<MapScreen>
       _setSelection(kind, suggestion, notify: true);
       unawaited(_recordSavedPlace(suggestion));
       return suggestion;
-    } catch (_) {
+    } catch (e, stack) {
+      logCaught(e, stack, name: _kLog, context: 'resolving a typed place');
       return null;
     }
   }
@@ -2756,7 +2794,9 @@ class _MapScreenState extends State<MapScreen>
       if (symbol == null) continue;
       try {
         await controller.removeSymbol(symbol);
-      } catch (_) {}
+      } catch (e) {
+        _mapCallFailed('_removeRouteSymbols', e);
+      }
     }
   }
 
@@ -2774,7 +2814,9 @@ class _MapScreenState extends State<MapScreen>
       if (symbol == null) return;
       try {
         await controller.removeSymbol(symbol);
-      } catch (_) {}
+      } catch (e) {
+        _mapCallFailed('_refreshRouteMarkers', e);
+      }
     }
 
     final prevFrom = _fromSymbol;
@@ -2800,7 +2842,8 @@ class _MapScreenState extends State<MapScreen>
             iconAnchor: 'bottom',
           ),
         );
-      } catch (_) {
+      } catch (e) {
+        _mapCallFailed('_refreshRouteMarkers', e);
         return null;
       }
     }
@@ -2851,7 +2894,8 @@ class _MapScreenState extends State<MapScreen>
       );
       await addMarker(_kToMarkerId, const Color(0xFFD04E37), LucideIcons.flag);
       _didAddMarkerImages = true;
-    } catch (_) {
+    } catch (e) {
+      _mapCallFailed('_ensureMarkerImages', e);
       _didAddMarkerImages = false;
     }
   }
@@ -2875,7 +2919,8 @@ class _MapScreenState extends State<MapScreen>
       _stopMarkerImages.add(imageId);
       _stopMarkerImageId = imageId;
       return imageId;
-    } catch (_) {
+    } catch (e) {
+      _mapCallFailed('_ensureStopMarkerImageForColor', e);
       return null;
     }
   }
@@ -2921,7 +2966,8 @@ class _MapScreenState extends State<MapScreen>
       await controller.addImage(imageId, image);
       _vehicleMarkerImages.add(imageId);
       return imageId;
-    } catch (_) {
+    } catch (e) {
+      _mapCallFailed('_ensureVehicleMarkerImage', e);
       return null;
     }
   }
@@ -3076,7 +3122,8 @@ class _MapScreenState extends State<MapScreen>
       try {
         sourceIds = (await controller.getSourceIds()).cast<String>().toSet();
         layerIds = (await controller.getLayerIds()).cast<String>().toSet();
-      } catch (_) {
+      } catch (e) {
+        _mapCallFailed('_ensureStopsLayer', e);
         return;
       }
       final hasSource = sourceIds.contains(_kStopsSourceId);
@@ -3114,7 +3161,8 @@ class _MapScreenState extends State<MapScreen>
       );
       _didAddStopsLayer = true;
       _applyStopsLayerVisibility();
-    } catch (_) {
+    } catch (e) {
+      _mapCallFailed('_ensureStopsLayer', e);
       _didAddStopsLayer = false;
     } finally {
       _stopsLayerInit = null;
@@ -3136,7 +3184,8 @@ class _MapScreenState extends State<MapScreen>
       try {
         sourceIds = (await controller.getSourceIds()).cast<String>().toSet();
         layerIds = (await controller.getLayerIds()).cast<String>().toSet();
-      } catch (_) {
+      } catch (e) {
+        _mapCallFailed('_ensureVehicleLayer', e);
         return;
       }
       final hasSource = sourceIds.contains(_kVehiclesSourceId);
@@ -3173,7 +3222,8 @@ class _MapScreenState extends State<MapScreen>
       );
       _didAddVehiclesLayer = true;
       _applyVehiclesLayerVisibility();
-    } catch (_) {
+    } catch (e) {
+      _mapCallFailed('_ensureVehicleLayer', e);
       _didAddVehiclesLayer = false;
     } finally {
       _vehicleLayerInit = null;
@@ -3195,7 +3245,8 @@ class _MapScreenState extends State<MapScreen>
       try {
         sourceIds = (await controller.getSourceIds()).cast<String>().toSet();
         layerIds = (await controller.getLayerIds()).cast<String>().toSet();
-      } catch (_) {
+      } catch (e) {
+        _mapCallFailed('_ensureFocusedVehiclesLayer', e);
         return;
       }
       final hasSource = sourceIds.contains(_kFocusedVehiclesSourceId);
@@ -3232,7 +3283,8 @@ class _MapScreenState extends State<MapScreen>
       );
       _didAddFocusedVehiclesLayer = true;
       _applyFocusedVehiclesLayerVisibility();
-    } catch (_) {
+    } catch (e) {
+      _mapCallFailed('_ensureFocusedVehiclesLayer', e);
       _didAddFocusedVehiclesLayer = false;
     } finally {
       _focusedVehiclesLayerInit = null;
@@ -3258,7 +3310,8 @@ class _MapScreenState extends State<MapScreen>
       try {
         sourceIds = (await controller.getSourceIds()).cast<String>().toSet();
         layerIds = (await controller.getLayerIds()).cast<String>().toSet();
-      } catch (_) {
+      } catch (e) {
+        _mapCallFailed('_ensureFocusedStopsLayer', e);
         return;
       }
       final hasSource = sourceIds.contains(_kFocusedStopsSourceId);
@@ -3296,7 +3349,8 @@ class _MapScreenState extends State<MapScreen>
       );
       _didAddFocusedStopsLayer = true;
       _applyFocusedStopsLayerVisibility();
-    } catch (_) {
+    } catch (e) {
+      _mapCallFailed('_ensureFocusedStopsLayer', e);
       _didAddFocusedStopsLayer = false;
     } finally {
       _focusedStopsLayerInit = null;
@@ -3319,7 +3373,8 @@ class _MapScreenState extends State<MapScreen>
       try {
         sourceIds = (await controller.getSourceIds()).cast<String>().toSet();
         layerIds = (await controller.getLayerIds()).cast<String>().toSet();
-      } catch (_) {
+      } catch (e) {
+        _mapCallFailed('_ensureFocusedRouteLayer', e);
         return;
       }
       final hasSource = sourceIds.contains(_kFocusedRouteSourceId);
@@ -3367,7 +3422,8 @@ class _MapScreenState extends State<MapScreen>
       );
       _didAddFocusedRouteLayer = true;
       _applyFocusedRouteVisibility();
-    } catch (_) {
+    } catch (e) {
+      _mapCallFailed('_ensureFocusedRouteLayer', e);
       _didAddFocusedRouteLayer = false;
     } finally {
       _focusedRouteLayerInit = null;
@@ -3431,7 +3487,9 @@ class _MapScreenState extends State<MapScreen>
         'type': 'FeatureCollection',
         'features': features,
       });
-    } catch (_) {}
+    } catch (e) {
+      _mapCallFailed('_setStopsSource', e);
+    }
   }
 
   Future<void> _setFocusedStopsSource(List<MapStop> stops) async {
@@ -3450,7 +3508,9 @@ class _MapScreenState extends State<MapScreen>
         'type': 'FeatureCollection',
         'features': features,
       });
-    } catch (_) {}
+    } catch (e) {
+      _mapCallFailed('_setFocusedStopsSource', e);
+    }
   }
 
   Future<void> _setFocusedRoute(Itinerary itinerary) async {
@@ -3468,7 +3528,8 @@ class _MapScreenState extends State<MapScreen>
       if (geometry != null && geometry.points.isNotEmpty) {
         try {
           points = decodePolyline(geometry.points, geometry.precision);
-        } catch (_) {
+        } catch (e) {
+          _mapCallFailed('_setFocusedRoute', e);
           points = [];
         }
       }
@@ -3501,7 +3562,9 @@ class _MapScreenState extends State<MapScreen>
         'type': 'FeatureCollection',
         'features': features,
       });
-    } catch (_) {}
+    } catch (e) {
+      _mapCallFailed('_setFocusedRoute', e);
+    }
   }
 
   Future<void> _setFocusedStops(Itinerary itinerary) async {
@@ -3556,7 +3619,9 @@ class _MapScreenState extends State<MapScreen>
         try {
           points.addAll(decodePolyline(geometry.points, geometry.precision));
           continue;
-        } catch (_) {}
+        } catch (e) {
+          _mapCallFailed('_fitCameraToFocusedItinerary', e);
+        }
       }
       if (leg.fromLat != 0.0 || leg.fromLon != 0.0) {
         points.add(LatLng(leg.fromLat, leg.fromLon));
@@ -3598,7 +3663,8 @@ class _MapScreenState extends State<MapScreen>
           bottom: 220,
         ),
       );
-    } catch (_) {
+    } catch (e) {
+      _mapCallFailed('_fitCameraToFocusedItinerary', e);
       await controller.animateCamera(
         CameraUpdate.newLatLngZoom(center, _focusedTransferZoomLevel),
       );
@@ -3613,7 +3679,9 @@ class _MapScreenState extends State<MapScreen>
         _kFocusedRouteSourceId,
         _emptyFeatureCollection(),
       );
-    } catch (_) {}
+    } catch (e) {
+      _mapCallFailed('_clearFocusedRoute', e);
+    }
   }
 
   Future<void> _clearFocusedVehicles() async {
@@ -3626,7 +3694,9 @@ class _MapScreenState extends State<MapScreen>
         _kFocusedVehiclesSourceId,
         _emptyFeatureCollection(),
       );
-    } catch (_) {}
+    } catch (e) {
+      _mapCallFailed('_clearFocusedVehicles', e);
+    }
   }
 
   Future<void> _clearFocusedStops() async {
@@ -3639,7 +3709,9 @@ class _MapScreenState extends State<MapScreen>
         _kFocusedStopsSourceId,
         _emptyFeatureCollection(),
       );
-    } catch (_) {}
+    } catch (e) {
+      _mapCallFailed('_clearFocusedStops', e);
+    }
   }
 
   Future<void> _pushVehicleSource(DateTime now) async {
@@ -3651,7 +3723,9 @@ class _MapScreenState extends State<MapScreen>
           _kVehiclesSourceId,
           _emptyFeatureCollection(),
         );
-      } catch (_) {}
+      } catch (e) {
+        _mapCallFailed('_pushVehicleSource', e);
+      }
       return;
     }
 
@@ -3667,7 +3741,9 @@ class _MapScreenState extends State<MapScreen>
         'type': 'FeatureCollection',
         'features': features,
       });
-    } catch (_) {}
+    } catch (e) {
+      _mapCallFailed('_pushVehicleSource', e);
+    }
   }
 
   void _onMapLongClick(math.Point<double> point, LatLng coordinate) {
@@ -3718,7 +3794,8 @@ class _MapScreenState extends State<MapScreen>
     TransitousLocationSuggestion? suggestion;
     try {
       suggestion = await TransitousGeocodeService.reverseGeocode(place: latLng);
-    } catch (_) {
+    } catch (e, stack) {
+      logCaught(e, stack, name: _kLog, context: 'long-press place');
       suggestion = null;
     }
     if (!mounted) return;
@@ -3902,7 +3979,13 @@ class _MapScreenState extends State<MapScreen>
       _applyFocusedStopsLayerVisibility();
       _applyFocusedRouteVisibility();
       unawaited(_fitCameraToFocusedItinerary(itinerary));
-    } catch (e) {
+    } catch (e, stack) {
+      AppLog.error(
+        _kLog,
+        'Focused trip failed to load',
+        error: e,
+        stackTrace: stack,
+      );
       if (!mounted || requestId != _focusedTripRequestId) return;
       setState(() {
         _isTripFocusLoading = false;
@@ -3929,7 +4012,9 @@ class _MapScreenState extends State<MapScreen>
           _kFocusedVehiclesSourceId,
           _emptyFeatureCollection(),
         );
-      } catch (_) {}
+      } catch (e) {
+        _mapCallFailed('_pushFocusedVehicleSource', e);
+      }
       return;
     }
 
@@ -3945,7 +4030,9 @@ class _MapScreenState extends State<MapScreen>
         'type': 'FeatureCollection',
         'features': features,
       });
-    } catch (_) {}
+    } catch (e) {
+      _mapCallFailed('_pushFocusedVehicleSource', e);
+    }
   }
 
   void _dismissStopOverlay({bool animated = true}) {
@@ -4043,7 +4130,8 @@ class _MapScreenState extends State<MapScreen>
         _stopTimesError = null;
         _isStopTimesLoading = false;
       });
-    } catch (_) {
+    } catch (e, stack) {
+      logCaught(e, stack, name: _kLog, context: 'stop times preview');
       if (!mounted || requestId != _stopTimesRequestId) return;
       setState(() {
         _stopTimesPreview = [];

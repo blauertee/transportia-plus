@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
 import '../utils/stored_list.dart';
 
@@ -13,6 +14,10 @@ import '../utils/stored_list.dart';
 /// Writing the changed list would replace what is stored with the little
 /// this build could make of it. Refused instead, the value stays where it
 /// is for a later build to read.
+/// Lists are logged by their key and length, never their entries: those
+/// are the rider's places and trips.
+const String _kLog = 'StoredListStore';
+
 class StoredListUnreadable implements Exception {
   const StoredListUnreadable(this.key);
 
@@ -48,9 +53,15 @@ class StoredListStore<T> {
   Future<List<T>> read() async {
     try {
       final raw = await SharedPreferencesAsync().getString(key);
-      return decodeStoredList(raw, fromJson) ?? <T>[];
+      final entries = decodeStoredList(raw, fromJson);
+      if (entries == null) {
+        AppLog.warning(_kLog, '$key: unreadable, shown as empty');
+        return <T>[];
+      }
+      AppLog.debug(_kLog, '$key: read ${entries.length} entries');
+      return entries;
     } catch (e, stack) {
-      logCaught(e, stack, name: 'StoredListStore', context: 'reading $key');
+      logCaught(e, stack, name: _kLog, context: 'reading $key');
       return <T>[];
     }
   }
@@ -68,12 +79,16 @@ class StoredListStore<T> {
         try {
           raw = await prefs.getString(key);
         } catch (e, stack) {
-          logCaught(e, stack, name: 'StoredListStore', context: 'reading $key');
+          logCaught(e, stack, name: _kLog, context: 'reading $key');
           throw StoredListUnreadable(key);
         }
         final entries = decodeStoredList(raw, fromJson);
-        if (entries == null) throw StoredListUnreadable(key);
+        if (entries == null) {
+          AppLog.warning(_kLog, '$key: unreadable, change refused');
+          throw StoredListUnreadable(key);
+        }
         if (!change(entries)) return null;
+        AppLog.info(_kLog, '$key: ${entries.length} entries after a change');
         await prefs.setString(
           key,
           jsonEncode([for (final entry in entries) toJson(entry)]),
@@ -82,7 +97,10 @@ class StoredListStore<T> {
       });
 
   /// Removes the list, in turn with the changes queued before it.
-  Future<void> clear() => _queued(() => SharedPreferencesAsync().remove(key));
+  Future<void> clear() => _queued(() {
+    AppLog.info(_kLog, '$key: cleared');
+    return SharedPreferencesAsync().remove(key);
+  });
 
   Future<R> _queued<R>(Future<R> Function() action) async {
     final previous = _queues[key];

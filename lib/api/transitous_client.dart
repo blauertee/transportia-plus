@@ -1,14 +1,21 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:developer' as developer;
 
 import 'package:http/http.dart' as http;
 
 import '../environment.dart';
 import '../models/motis_request_record.dart';
+import '../utils/app_log.dart';
 import 'motis_request_log.dart';
+import 'request_log_line.dart';
 import 'transitous_api_exception.dart';
 import 'transitous_endpoint.dart';
+
+const String _kLog = 'TransitousClient';
+
+/// Numbers each request in the log, so a response can be paired with its
+/// request when several are under way at once.
+int _requestCount = 0;
 
 /// Decodes a successful response body into a model.
 typedef ResponseParser<T> = T Function(dynamic json);
@@ -54,6 +61,8 @@ class TransitousClient {
       () => _http.get(uri, headers: headers),
       method: 'GET',
       headers: headers,
+      query: query,
+      otherHost: host != null,
     );
   }
 
@@ -86,14 +95,17 @@ class TransitousClient {
       method: 'POST',
       headers: headers,
       body: encoded,
+      query: query,
     );
   }
 
   /// A host that cannot be put in a URL, reported as any other failed
   /// request rather than thrown at whoever asked: callers handle
   /// [TransitousApiException], and a bad host would otherwise escape them.
-  static TransitousApiException _badHost(FormatException cause) =>
-      TransitousApiException('Not a server address', cause: cause);
+  static TransitousApiException _badHost(FormatException cause) {
+    AppLog.warning(_kLog, 'Not sending: the server is not an address');
+    return TransitousApiException('Not a server address', cause: cause);
+  }
 
   /// Builds the request URI, dropping null parameters so an unset option is
   /// absent rather than sent as an empty string.
@@ -115,6 +127,11 @@ class TransitousClient {
 
   /// Sends the request, recording it in the [MotisRequestLog] while that
   /// is on: as pending at once, then with what came back.
+  ///
+  /// Every request also gets a line in [AppLog], numbered so concurrent
+  /// ones can be told apart: what was asked at debug
+  /// (parameters by [loggableQuery], never the URL, which holds places),
+  /// how it went at info, a failure as a warning.
   Future<T> _send<T>(
     TransitousEndpoint endpoint,
     Uri uri,
@@ -122,8 +139,17 @@ class TransitousClient {
     Future<http.Response> Function() send, {
     required String method,
     required Map<String, String> headers,
+    required Map<String, String?> query,
     String? body,
+    bool otherHost = false,
   }) async {
+    final request = '#${++_requestCount} $method ${endpoint.name}';
+    final params = loggableQuery(query);
+    AppLog.debug(
+      _kLog,
+      '$request${params.isEmpty ? '' : ': $params'}'
+      '${otherHost ? ' (on the sharing server)' : ''}',
+    );
     final pending = MotisRequestRecord(
       endpoint: endpoint,
       method: method,
@@ -136,8 +162,14 @@ class TransitousClient {
     final stopwatch = Stopwatch()..start();
     int? statusCode;
     try {
-      final result = await _exchange(endpoint, uri, parse, send, (status) {
-        statusCode = status;
+      final result = await _exchange(endpoint, uri, parse, send, (response) {
+        statusCode = response.statusCode;
+        AppLog.info(
+          _kLog,
+          '$request -> ${response.statusCode} in '
+          '${stopwatch.elapsedMilliseconds} ms, '
+          '${response.bodyBytes.length} B',
+        );
       });
       if (logged) {
         MotisRequestLog.replace(
@@ -147,6 +179,13 @@ class TransitousClient {
       }
       return result;
     } on TransitousApiException catch (e) {
+      AppLog.warning(
+        _kLog,
+        '$request failed after ${stopwatch.elapsedMilliseconds} ms'
+        '${e.statusCode == null ? '' : ' (HTTP ${e.statusCode})'}: '
+        '${loggableServerMessage(e.message)}',
+        error: e.cause == null ? null : loggableTransportError(e.cause!),
+      );
       if (logged) {
         MotisRequestLog.replace(
           pending,
@@ -166,7 +205,7 @@ class TransitousClient {
     Uri uri,
     ResponseParser<T> parse,
     Future<http.Response> Function() send,
-    void Function(int statusCode) onStatus,
+    void Function(http.Response response) onResponse,
   ) async {
     final http.Response response;
     try {
@@ -180,13 +219,8 @@ class TransitousClient {
         uri: uri,
         cause: e,
       );
-    } catch (e, stackTrace) {
-      developer.log(
-        'Request failed: ${endpoint.name}',
-        name: 'TransitousClient',
-        error: e,
-        stackTrace: stackTrace,
-      );
+    } catch (e) {
+      // Logged once the exception reaches [_send], with the time it took.
       throw TransitousApiException(
         'Could not reach ${uri.authority}',
         uri: uri,
@@ -194,13 +228,9 @@ class TransitousClient {
       );
     }
 
-    onStatus(response.statusCode);
+    onResponse(response);
     if (response.statusCode != 200) {
       final message = _errorMessage(response);
-      developer.log(
-        '${endpoint.name} -> ${response.statusCode}: $message',
-        name: 'TransitousClient',
-      );
       throw TransitousApiException(
         message,
         statusCode: response.statusCode,
@@ -223,9 +253,9 @@ class TransitousClient {
     try {
       return parse(decoded);
     } catch (e, stackTrace) {
-      developer.log(
+      AppLog.error(
+        _kLog,
         'Could not parse ${endpoint.name} response',
-        name: 'TransitousClient',
         error: e,
         stackTrace: stackTrace,
       );

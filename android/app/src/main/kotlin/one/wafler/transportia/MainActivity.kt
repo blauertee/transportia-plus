@@ -16,5 +16,6 @@ class MainActivity : FlutterActivity() {
         GeneratedPluginRegistrant.registerWith(flutterEngine)
         CalendarBridge.register(flutterEngine, this)
         MapRendering.register(flutterEngine, this)
+        LogcatReader.register(flutterEngine)
     }
 }

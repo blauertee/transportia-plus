@@ -21,6 +21,7 @@ import '../widgets/select_card.dart';
 import '../widgets/toggle_card.dart';
 import '../widgets/validation_toast.dart';
 import '../widgets/warning_notice.dart';
+import '../utils/app_log.dart';
 
 /// The side padding [PressableHighlight] puts round its child.
 const double _kHighlightInset = 10;
@@ -135,7 +136,13 @@ class _CalendarSettingsScreenState extends State<CalendarSettingsScreen> {
     try {
       final saved = await SavedTripsService.getSavedTrips();
       calendar = await CalendarSyncService.enable(saved);
-    } catch (_) {
+    } catch (e, stackTrace) {
+      AppLog.error(
+        'CalendarSettings',
+        'Failed: switch on',
+        error: e,
+        stackTrace: stackTrace,
+      );
       await CalendarSyncService.disable(remove: false);
       if (mounted) showValidationToast(context, 'Could not set up a calendar');
       return;
@@ -180,7 +187,13 @@ class _CalendarSettingsScreenState extends State<CalendarSettingsScreen> {
     final List<DeviceCalendar> calendars;
     try {
       calendars = await CalendarSyncService.calendars();
-    } catch (_) {
+    } catch (e, stackTrace) {
+      AppLog.error(
+        'CalendarSettings',
+        'Failed: choose calendar',
+        error: e,
+        stackTrace: stackTrace,
+      );
       if (mounted) showValidationToast(context, 'Could not read calendars');
       return;
     }
@@ -205,7 +218,13 @@ class _CalendarSettingsScreenState extends State<CalendarSettingsScreen> {
     try {
       final saved = await SavedTripsService.getSavedTrips();
       now = await CalendarSyncService.choose(choice, savedTrips: saved);
-    } catch (_) {
+    } catch (e, stackTrace) {
+      AppLog.error(
+        'CalendarSettings',
+        'Failed: switch to',
+        error: e,
+        stackTrace: stackTrace,
+      );
       if (mounted) showValidationToast(context, 'Could not use that calendar');
       return;
     }

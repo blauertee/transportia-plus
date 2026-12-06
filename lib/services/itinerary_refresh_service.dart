@@ -5,6 +5,8 @@ import '../models/routing_options.dart';
 import '../models/transitous/itinerary_id.dart';
 import 'rental_providers_service.dart';
 import 'server_capabilities_service.dart';
+import '../utils/app_log.dart';
+import '../utils/log_caught.dart';
 
 /// How much the app actually knows about an itinerary's current state after
 /// trying to refresh it.
@@ -63,6 +65,8 @@ typedef ItineraryFetcher = Future<Itinerary> Function(Itinerary itinerary);
 /// An itinerary is a snapshot of what the planner returned. Delays, track
 /// changes and cancellations land afterwards, so any screen that shows an
 /// itinerary it did not just fetch needs to re-check it.
+const String _kLog = 'ItineraryRefresh';
+
 class ItineraryRefreshService {
   const ItineraryRefreshService._();
 
@@ -77,6 +81,27 @@ class ItineraryRefreshService {
   /// refreshed; read [ItineraryRefreshResult.freshness] to tell the cases
   /// apart rather than inferring it from the itinerary.
   static Future<ItineraryRefreshResult> refresh(
+    Itinerary itinerary, {
+    TripDetailsFetcher? fetchTripDetails,
+    ItineraryFetcher? fetchItinerary,
+    RoutingOptions? options,
+  }) async {
+    final stopwatch = Stopwatch()..start();
+    final result = await _refresh(
+      itinerary,
+      fetchTripDetails: fetchTripDetails,
+      fetchItinerary: fetchItinerary,
+      options: options,
+    );
+    AppLog.info(
+      _kLog,
+      'Refreshed ${itinerary.legs.length} leg(s): '
+      '${result.freshness.name} in ${stopwatch.elapsedMilliseconds} ms',
+    );
+    return result;
+  }
+
+  static Future<ItineraryRefreshResult> _refresh(
     Itinerary itinerary, {
     TripDetailsFetcher? fetchTripDetails,
     ItineraryFetcher? fetchItinerary,
@@ -100,6 +125,7 @@ class ItineraryRefreshService {
             (i) => _refreshViaApi(i, options ?? RoutingOptions.defaults),
       );
       if (refreshed != null) return refreshed;
+      AppLog.debug(_kLog, 'Falling back to one /trip per ride');
     }
 
     return _refreshPerTrip(itinerary, fetchTripDetails ?? _fetchTripTimes);
@@ -119,10 +145,12 @@ class ItineraryRefreshService {
     final Itinerary fresh;
     try {
       fresh = await fetch(itinerary);
-    } catch (_) {
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: _kLog, context: 'refresh-itinerary');
       return null;
     }
     if (!_isSameJourney(itinerary, fresh)) {
+      AppLog.info(_kLog, 'Server re-planned instead of refreshing');
       // The server re-planned rather than refreshed, so the legs no longer
       // line up with what is on screen. Fall back rather than swap the
       // journey out from under the user — a substituted journey would show
@@ -283,9 +311,11 @@ class ItineraryRefreshService {
             }
           }
         } on TransitousApiException catch (e) {
+          // The client has logged the request.
           if (e.statusCode != null) answered = true;
-        } catch (_) {
-          // Not reached; [answered] stays as it was, which is the report.
+        } catch (e, stackTrace) {
+          // [answered] stays as it was, which is the report.
+          logCaught(e, stackTrace, name: _kLog, context: 'trip $tripId');
         }
       }),
     );

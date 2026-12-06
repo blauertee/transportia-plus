@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:transportia/api/nominatim_client.dart';
 import 'package:transportia/models/place_details.dart';
+import 'package:transportia/utils/app_log.dart';
 
 const _rewe = OsmRef('N', 318349843);
 const _kadewe = OsmRef('W', 60541581);
@@ -168,5 +169,28 @@ void main() {
 
     expect(details, isNull);
     expect(c.requests, isEmpty);
+  });
+
+  group('the log', () {
+    final original = AppLog.sink;
+    tearDown(() => AppLog.sink = original);
+
+    test('gets status, time and size, never which place', () async {
+      final logged = <LogRecord>[];
+      AppLog.sink = (record, {required toPlatform}) => logged.add(record);
+      final c = _client((_) async => _fixture('lookup_rewe.json'));
+
+      await c.client.lookup(_rewe);
+
+      final line = logged.singleWhere((r) => r.level == LogLevel.info);
+      expect(
+        line.message,
+        matches(RegExp(r'^lookup -> 200 in \d+ ms, \d+ B$')),
+      );
+      expect(
+        logged.map((r) => r.format()).join(),
+        isNot(contains('318349843')),
+      );
+    });
   });
 }

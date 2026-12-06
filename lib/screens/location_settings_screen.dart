@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
@@ -17,6 +16,8 @@ import '../widgets/icon_badge.dart';
 import '../widgets/custom_card.dart';
 import '../widgets/toggle_card.dart';
 import '../theme/app_text.dart';
+import '../services/location_service.dart';
+import '../utils/log_caught.dart';
 
 class LocationSettingsScreen extends StatefulWidget {
   const LocationSettingsScreen({super.key});
@@ -40,7 +41,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      final serviceEnabled = await LocationService.isServiceEnabled();
       final permission = await Permission.location.status;
 
       if (mounted) {
@@ -50,7 +51,8 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
           _isLoading = false;
         });
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: 'Location', context: 'location status');
       if (mounted) {
         setState(() => _isLoading = false);
       }

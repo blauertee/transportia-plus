@@ -16,6 +16,7 @@ import '../widgets/app_page_scaffold.dart';
 import '../widgets/custom_card.dart';
 import '../constants/prefs_keys.dart';
 import '../theme/app_text.dart';
+import '../utils/log_caught.dart';
 
 /// The metadata lines under every entry on this screen: coordinates, ids,
 /// timestamps. Local rather than in [AppText] because this screen is the only
@@ -134,7 +135,13 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
         _cachedPreferences = cachedPrefs;
         _isLoading = false;
       });
-    } catch (e) {
+    } catch (e, stackTrace) {
+      logShownFailure(
+        e,
+        stackTrace,
+        name: 'DeveloperInfo',
+        context: 'load data',
+      );
       if (!mounted) return;
       setState(() {
         _errorMessage = e.toString();
