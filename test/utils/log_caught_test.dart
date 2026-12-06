@@ -30,4 +30,14 @@ void main() {
 
     expect(seen, isNull);
   });
+
+  test('a failure the rider was told about is an error', () {
+    final logged = <LogRecord>[];
+    AppLog.sink = (record, {required toPlatform}) => logged.add(record);
+
+    logShownFailure(StateError('x'), null, name: 'T', context: 'loading');
+
+    expect(logged.single.level, LogLevel.error);
+    expect(logged.single.message, 'Failed, and the rider was told: loading');
+  });
 }

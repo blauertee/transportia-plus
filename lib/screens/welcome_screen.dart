@@ -53,7 +53,12 @@ class _WelcomeScreenState extends State<WelcomeScreen>
       final uri = Uri.parse(url);
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (e, stackTrace) {
-      logCaught(e, stackTrace, name: 'WelcomeScreen', context: 'open url');
+      logShownFailure(
+        e,
+        stackTrace,
+        name: 'WelcomeScreen',
+        context: 'open url',
+      );
       if (mounted) {
         showValidationToast(context, "Unable to open link.");
       }

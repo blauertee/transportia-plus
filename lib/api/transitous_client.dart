@@ -13,6 +13,10 @@ import 'transitous_endpoint.dart';
 
 const String _kLog = 'TransitousClient';
 
+/// Numbers each request in the log, so a response can be paired with its
+/// request when several are under way at once.
+int _requestCount = 0;
+
 /// Decodes a successful response body into a model.
 typedef ResponseParser<T> = T Function(dynamic json);
 
@@ -124,7 +128,8 @@ class TransitousClient {
   /// Sends the request, recording it in the [MotisRequestLog] while that
   /// is on: as pending at once, then with what came back.
   ///
-  /// Every request also gets a line in [AppLog]: what was asked at debug
+  /// Every request also gets a line in [AppLog], numbered so concurrent
+  /// ones can be told apart: what was asked at debug
   /// (parameters by [loggableQuery], never the URL, which holds places),
   /// how it went at info, a failure as a warning.
   Future<T> _send<T>(
@@ -138,7 +143,7 @@ class TransitousClient {
     String? body,
     bool otherHost = false,
   }) async {
-    final request = '$method ${endpoint.name}';
+    final request = '#${++_requestCount} $method ${endpoint.name}';
     final params = loggableQuery(query);
     AppLog.debug(
       _kLog,

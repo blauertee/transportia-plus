@@ -314,5 +314,16 @@ void main() {
         'last mile same, wheelchair',
       );
     });
+
+    test('names pace, elevation and carriage only when changed', () {
+      expect(RoutingOptions.defaults.logSummary, isNot(contains('km/h')));
+      final options = RoutingOptions.defaults.copyWith(
+        walkingSpeedKmh: 3.5,
+        bikeCarriageOverride: true,
+      );
+      expect(options.logSummary, contains('walk 3.5 km/h'));
+      expect(options.logSummary, contains('bike carriage true'));
+      expect(options.logSummary, isNot(contains('cycle')));
+    });
   });
 }

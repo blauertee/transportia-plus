@@ -25,6 +25,7 @@ import '../widgets/edit_favorite_overlay.dart';
 import '../widgets/nearby_departures_section.dart';
 import 'map_place_picker/map_place_picker_screen.dart';
 import '../theme/app_text.dart';
+import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
 
 /// Picks a place, full screen.
@@ -398,6 +399,7 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
 
   void _pick(TransitousLocationSuggestion suggestion) {
     Haptics.lightTick();
+    AppLog.info('LocationSearch', 'Picked ${_pickedFrom(suggestion)}');
     // Where you are is not a place you searched for, so it does not belong
     // in the list of places you did.
     if (suggestion.id == myLocationSuggestion.id) {
@@ -413,6 +415,18 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
       suggestion: suggestion,
     );
     widget.onPicked(suggestion);
+  }
+
+  /// Where a pick came from, for the log: by list and position and the
+  /// place's kind, never by name.
+  String _pickedFrom(TransitousLocationSuggestion suggestion) {
+    if (suggestion.id == myLocationSuggestion.id) return 'my location';
+    final index = _suggestions.indexWhere((s) => s.id == suggestion.id);
+    if (index >= 0) {
+      return 'result ${index + 1} of ${_suggestions.length} '
+          '(${suggestion.type})';
+    }
+    return 'a saved, recent or map place (${suggestion.type})';
   }
 
   /// What the map would show: the results listed now, if any.

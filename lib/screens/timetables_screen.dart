@@ -477,7 +477,12 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         _isLoadingMore = false;
       });
     } catch (e, stackTrace) {
-      logCaught(e, stackTrace, name: _kLog, context: 'loading later times');
+      logShownFailure(
+        e,
+        stackTrace,
+        name: _kLog,
+        context: 'loading later times',
+      );
       if (!mounted) return;
 
       setState(() {
@@ -522,7 +527,12 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         _isLoadingPrevious = false;
       });
     } catch (e, stackTrace) {
-      logCaught(e, stackTrace, name: _kLog, context: 'loading earlier times');
+      logShownFailure(
+        e,
+        stackTrace,
+        name: _kLog,
+        context: 'loading earlier times',
+      );
       if (!mounted) return;
 
       setState(() {

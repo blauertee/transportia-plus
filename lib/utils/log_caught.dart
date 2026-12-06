@@ -17,3 +17,18 @@ void logCaught(
   error: error,
   stackTrace: stackTrace,
 );
+
+/// Like [logCaught], for a failure the rider is told about (a toast, an
+/// error on screen): an error, since what the rider saw should be easy to
+/// find in the log.
+void logShownFailure(
+  Object error,
+  StackTrace? stackTrace, {
+  required String name,
+  required String context,
+}) => AppLog.error(
+  name,
+  'Failed, and the rider was told: $context',
+  error: error,
+  stackTrace: stackTrace,
+);

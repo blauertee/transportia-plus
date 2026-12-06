@@ -265,6 +265,14 @@ class RoutingOptions {
           lastMileRentalFormFactors.isNotEmpty)
         'rentals',
       if (wheelchairAccessibleOnly) 'wheelchair',
+      if (walkingSpeedKmh != defaults.walkingSpeedKmh)
+        'walk $walkingSpeedKmh km/h',
+      if (cyclingSpeedKmh != defaults.cyclingSpeedKmh)
+        'cycle $cyclingSpeedKmh km/h',
+      if (elevationCosts != defaults.elevationCosts)
+        'elevation ${elevationCosts.wireName}',
+      if (bikeCarriageOverride != null) 'bike carriage $bikeCarriageOverride',
+      if (carCarriageOverride != null) 'car carriage $carCarriageOverride',
       if (noCompulsoryReservation) 'no reservation',
       if (!useRoutedTransfers) 'feed transfers',
       if (lookFurtherForFasterRoutes) 'look further',

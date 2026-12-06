@@ -783,7 +783,7 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
         Navigator.of(context).pop(true);
       }
     } catch (e, stackTrace) {
-      logCaught(e, stackTrace, name: _kLog, context: 'confirm');
+      logShownFailure(e, stackTrace, name: _kLog, context: 'confirm');
       if (mounted) {
         showValidationToast(context, "Failed to add favourite");
       }
@@ -827,7 +827,7 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
         );
       }
     } catch (e, stackTrace) {
-      logCaught(e, stackTrace, name: _kLog, context: 'search this area');
+      logShownFailure(e, stackTrace, name: _kLog, context: 'search this area');
       if (mounted) showValidationToast(context, 'Search failed, try again');
     } finally {
       if (mounted) setState(() => _isSearchingArea = false);

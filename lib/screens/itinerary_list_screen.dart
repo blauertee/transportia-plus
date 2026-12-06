@@ -491,7 +491,11 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
             const CustomAppBar(title: 'Search Results'),
             ResultsViewTabs(
               selected: _view,
-              onSelect: (view) => setState(() => _view = view),
+              onSelect: (view) {
+                if (view == _view) return;
+                AppLog.info(_kLog, 'Showing the ${view.name}');
+                setState(() => _view = view);
+              },
             ),
             if (_view == ResultsView.list && _locks.isLocked)
               _LockedJourneyHint(

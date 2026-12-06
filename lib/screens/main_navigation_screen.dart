@@ -7,6 +7,7 @@ import 'timetables_screen.dart';
 import 'settings_screen.dart';
 import '../services/plan_request.dart';
 import '../services/transitous_geocode_service.dart';
+import '../utils/app_log.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   const MainNavigationScreen({super.key});
@@ -25,17 +26,36 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     false,
   );
 
-  void _onNavIndexChanged(int index) {
+  /// The tabs' names in the log, in nav bar order. Screens opened over the
+  /// tabs are logged as over `home`, so the log needs these to say which tab
+  /// that was.
+  static const List<String> _kTabNames = [
+    'Routing',
+    'Timetables',
+    'Saved trips',
+    'Settings',
+  ];
+
+  /// Brings the tab at [index] forward, saying in the log why.
+  void _showTab(int index, String why, {VoidCallback? alongside}) {
+    if (index == _currentIndex && alongside == null) return;
     if (index != _currentIndex) {
-      setState(() => _currentIndex = index);
+      AppLog.info('Navigation', 'tab ${_kTabNames[index]} ($why)');
     }
+    setState(() {
+      alongside?.call();
+      _currentIndex = index;
+    });
   }
 
+  void _onNavIndexChanged(int index) => _showTab(index, 'tapped');
+
   void _handleTimetableRequested(TransitousLocationSuggestion stop) {
-    setState(() {
-      _pendingTimetableStop = stop;
-      _currentIndex = _kTimetablesTabIndex;
-    });
+    _showTab(
+      _kTimetablesTabIndex,
+      'a stop\'s timetable was asked for',
+      alongside: () => _pendingTimetableStop = stop,
+    );
   }
 
   /// A screen elsewhere has asked for a journey to be planned, so the routing
@@ -43,7 +63,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   /// taken it.
   void _handlePlanRequested() {
     if (PlanRequests.pending.value == null) return;
-    setState(() => _currentIndex = 0);
+    _showTab(_kMapTabIndex, 'a journey was asked for');
   }
 
   @override
@@ -92,7 +112,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     // Each tab undoes its own steps first; then back returns to routing.
     return BackStep(
       canStepBack: _currentIndex != _kMapTabIndex,
-      onStepBack: () => setState(() => _currentIndex = _kMapTabIndex),
+      onStepBack: () => _showTab(_kMapTabIndex, 'back'),
       child: Stack(
         children: [
           IndexedStack(

@@ -21,7 +21,7 @@ class LegalScreen extends StatelessWidget {
       final uri = Uri.parse(url);
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (e, stackTrace) {
-      logCaught(e, stackTrace, name: 'LegalScreen', context: 'open url');
+      logShownFailure(e, stackTrace, name: 'LegalScreen', context: 'open url');
       if (context.mounted) {
         showValidationToast(context, "Unable to open link.");
       }

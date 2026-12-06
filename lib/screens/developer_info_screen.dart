@@ -136,7 +136,12 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
         _isLoading = false;
       });
     } catch (e, stackTrace) {
-      logCaught(e, stackTrace, name: 'DeveloperInfo', context: 'load data');
+      logShownFailure(
+        e,
+        stackTrace,
+        name: 'DeveloperInfo',
+        context: 'load data',
+      );
       if (!mounted) return;
       setState(() {
         _errorMessage = e.toString();
