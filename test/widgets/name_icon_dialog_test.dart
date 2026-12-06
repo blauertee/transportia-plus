@@ -57,11 +57,11 @@ void main() {
     expect(saved, [('Car share', 'lucide:key-round')]);
   });
 
-  testWidgets('the magnifier opens the full picker, and its pick sticks', (
+  testWidgets('All icons opens the full picker, and its pick sticks', (
     tester,
   ) async {
     final saved = await _pump(tester);
-    await tester.tap(find.bySemanticsLabel('More icons'));
+    await tester.tap(find.text('All icons'));
     await tester.pumpAndSettle();
     expect(find.text('Section icon'), findsOneWidget);
 

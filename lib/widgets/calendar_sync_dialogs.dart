@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../models/device_calendar.dart';
-import '../theme/app_text.dart';
 import 'overlay_dialog.dart';
 
 /// "no trips", "1 trip", "3 trips".
@@ -42,22 +41,18 @@ class RemoveTripsDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return OverlayDialogCard(
-      children: [
-        OverlayDialogHeader(
-          icon: LucideIcons.calendarX,
-          title: title,
-          subtitle: subtitle,
-        ),
-        const SizedBox(height: 16),
-        Text(body, style: AppText.bodyMuted),
-        const SizedBox(height: 24),
-        OverlayDialogActions(
-          cancelLabel: 'Keep',
-          confirmLabel: 'Remove',
-          onCancel: () => onAnswer(false),
-          onConfirm: () => onAnswer(true),
-        ),
-      ],
+      header: OverlayDialogHeader(
+        icon: LucideIcons.calendarX,
+        title: title,
+        subtitle: subtitle,
+      ),
+      body: [OverlayDialogText(body)],
+      actions: OverlayDialogActions.destructive(
+        cancelLabel: 'Keep',
+        confirmLabel: 'Remove',
+        onCancel: () => onAnswer(false),
+        onConfirm: () => onAnswer(true),
+      ),
     );
   }
 }

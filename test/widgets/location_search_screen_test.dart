@@ -9,6 +9,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
+import 'package:transportia/widgets/icon_picker.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -455,12 +456,12 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Edit Hauptbahnhof'));
     await tester.pumpAndSettle();
-    expect(find.text('Edit Favourite'), findsOne);
+    expect(find.text('Edit favourite'), findsOne);
     expect(find.text('Remove favourite'), findsOne);
 
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(find.text('Edit Favourite'), findsNothing);
+    expect(find.text('Edit favourite'), findsNothing);
 
     // A long press lifts it to drag; held still past that, the menu opens.
     final gesture = await _press(
@@ -469,7 +470,7 @@ void main() {
       past: const Duration(milliseconds: 600),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Edit Favourite'), findsOne);
+    expect(find.text('Edit favourite'), findsOne);
     await gesture.up();
   });
 
@@ -489,6 +490,47 @@ void main() {
     expect(stored.label, 'Home');
     expect(stored.name, 'Hauptbahnhof');
     expect(stored.displayName, 'Home');
+  });
+
+  testWidgets('changing only the icon keeps the name the rider gave', (
+    tester,
+  ) async {
+    await _keep([_favourite(id: 'a', name: 'Hauptbahnhof', label: 'Home')]);
+    await _pump(tester);
+
+    await tester.tap(find.bySemanticsLabel('Edit Home'));
+    await tester.pumpAndSettle();
+    // The field holds the alias; the place's own name is what an empty
+    // field falls back to.
+    expect(find.text('Home'), findsWidgets);
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is IconTile && w.semanticLabel == 'lucide:heart',
+      ),
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    final stored = FavoritesService.favoritesListenable.value.single;
+    expect(stored.label, 'Home');
+    expect(stored.iconName, 'lucide:heart');
+  });
+
+  testWidgets('clearing the name falls back to the place\'s own', (
+    tester,
+  ) async {
+    await _keep([_favourite(id: 'a', name: 'Hauptbahnhof', label: 'Home')]);
+    await _pump(tester);
+
+    await tester.tap(find.bySemanticsLabel('Edit Home'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText).last, '');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    final stored = FavoritesService.favoritesListenable.value.single;
+    expect(stored.label, isNull);
+    expect(stored.displayName, 'Hauptbahnhof');
   });
 
   testWidgets('renaming a stop kept with its transport icon keeps the icon', (
@@ -928,7 +970,7 @@ void main() {
         past: const Duration(milliseconds: 600),
       );
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('Edit Favourite'), findsOne);
+      expect(find.text('Edit favourite'), findsOne);
 
       // What the finger does after the menu opens is not a drag.
       await gesture.moveBy(const Offset(0, 120));
@@ -945,7 +987,7 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
 
-      expect(find.text('Edit Favourite'), findsNothing);
+      expect(find.text('Edit favourite'), findsNothing);
       expect(_storedOrder(), ['a', 'b', 'c']);
     });
 
@@ -959,7 +1001,7 @@ void main() {
       await gesture.moveBy(const Offset(0, 30));
       await tester.pump(const Duration(seconds: 1));
 
-      expect(find.text('Edit Favourite'), findsNothing);
+      expect(find.text('Edit favourite'), findsNothing);
       await gesture.up();
       await tester.pumpAndSettle();
     });

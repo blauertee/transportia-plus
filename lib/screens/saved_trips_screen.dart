@@ -55,9 +55,8 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
   }
 
   Future<void> _editTrip(SavedTrip trip) async {
-    await showCupertinoDialog<void>(
-      context: context,
-      barrierDismissible: true,
+    await context.openDialog<void>(
+      label: 'Edit saved trip',
       builder: (_) => EditSavedTripOverlay(
         trip: trip,
         onRename: (label) =>

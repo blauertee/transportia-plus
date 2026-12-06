@@ -215,9 +215,8 @@ class _CalendarSettingsScreenState extends State<CalendarSettingsScreen> {
   /// Shows the dialog [build] makes, and returns its answer; null when it
   /// was dismissed without one.
   Future<bool?> _ask(Widget Function(ValueChanged<bool> answer) build) {
-    return showCupertinoDialog<bool>(
-      context: context,
-      barrierDismissible: true,
+    return context.openDialog<bool>(
+      label: 'Remove trips from the calendar',
       builder: (dialogContext) =>
           build((answer) => Navigator.of(dialogContext).pop(answer)),
     );
