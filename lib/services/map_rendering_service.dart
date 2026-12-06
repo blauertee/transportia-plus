@@ -6,6 +6,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../models/map_render_profile.dart';
 import '../widgets/map/configured_map_platform.dart';
+import '../utils/app_log.dart';
 
 /// How maps are drawn on this phone (`android/.../MapRendering.kt` is the
 /// other end, and decides). Some older GPUs leave the map blank, or crash,
@@ -52,7 +53,7 @@ class MapRenderingService extends ChangeNotifier {
       // automatic again.
       if (_state.overrideOutdatedFor(_dartVersion)) await setOverride(null);
     } on PlatformException catch (e) {
-      debugPrint('Map rendering: keeping the defaults ($e)');
+      AppLog.warning('MapRendering', 'Keeping the defaults', error: e);
     } on MissingPluginException {
       return;
     }

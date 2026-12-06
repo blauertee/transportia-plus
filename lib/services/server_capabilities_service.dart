@@ -1,9 +1,8 @@
-import 'dart:developer' as developer;
-
 import 'package:flutter/foundation.dart';
 
 import '../api/endpoints/map_endpoint.dart';
 import '../models/transitous/server_config.dart';
+import '../utils/app_log.dart';
 
 /// What the connected server supports, fetched once and cached.
 ///
@@ -72,9 +71,9 @@ class ServerCapabilitiesService {
     } catch (e) {
       // Keeping the fallback is better than blocking the settings screen; the
       // server enforces its own limits regardless of what we offer.
-      developer.log(
+      AppLog.warning(
+        'ServerCapabilitiesService',
         'Could not read server capabilities, using defaults',
-        name: 'ServerCapabilitiesService',
         error: e,
       );
     } finally {

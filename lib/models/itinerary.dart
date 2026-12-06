@@ -1,5 +1,3 @@
-import 'dart:developer' as developer;
-
 import 'transitous/alert.dart';
 import 'transitous/enums.dart';
 import 'transitous/json.dart';
@@ -8,6 +6,7 @@ import 'transitous/place.dart';
 import 'transitous/rental.dart';
 import 'transitous/step_instruction.dart';
 import '../utils/duration_formatter.dart';
+import '../utils/app_log.dart';
 
 export 'transitous/alert.dart' show Alert;
 export 'transitous/enums.dart';
@@ -423,9 +422,9 @@ class Itinerary {
         }
         ticketInfo = order.map((key) => mergedByKey[key]!).toList();
       } catch (e, stackTrace) {
-        developer.log(
+        AppLog.error(
+          'Itinerary',
           'Error parsing ticket info',
-          name: 'Itinerary',
           error: e,
           stackTrace: stackTrace,
         );
@@ -962,13 +961,13 @@ class Leg {
         sourceJson: json,
       );
     } catch (e, stackTrace) {
-      developer.log(
+      AppLog.error(
+        'Itinerary',
         'Error parsing Leg',
-        name: 'Itinerary',
         error: e,
         stackTrace: stackTrace,
       );
-      developer.log('Leg JSON: $json', name: 'Itinerary');
+      AppLog.debug('Itinerary', 'Leg JSON: $json');
       rethrow;
     }
   }

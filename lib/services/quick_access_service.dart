@@ -1,11 +1,11 @@
 import 'dart:convert';
-import 'dart:developer' as developer;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants/prefs_keys.dart';
 import '../models/quick_access_layout.dart';
+import '../utils/app_log.dart';
 
 /// How the rider has arranged the search card's sections.
 ///
@@ -35,9 +35,9 @@ class QuickAccessService {
           ? QuickAccessLayout.fromJson(decoded)
           : QuickAccessLayout.defaults;
     } catch (e, stackTrace) {
-      developer.log(
+      AppLog.warning(
+        'QuickAccessService',
         'Could not read the quick access layout, using the defaults',
-        name: 'QuickAccessService',
         error: e,
         stackTrace: stackTrace,
       );

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:developer' as developer;
 
 import 'package:http/http.dart' as http;
 
@@ -9,6 +8,7 @@ import '../models/motis_request_record.dart';
 import 'motis_request_log.dart';
 import 'transitous_api_exception.dart';
 import 'transitous_endpoint.dart';
+import '../utils/app_log.dart';
 
 /// Decodes a successful response body into a model.
 typedef ResponseParser<T> = T Function(dynamic json);
@@ -181,9 +181,9 @@ class TransitousClient {
         cause: e,
       );
     } catch (e, stackTrace) {
-      developer.log(
+      AppLog.warning(
+        'TransitousClient',
         'Request failed: ${endpoint.name}',
-        name: 'TransitousClient',
         error: e,
         stackTrace: stackTrace,
       );
@@ -197,9 +197,9 @@ class TransitousClient {
     onStatus(response.statusCode);
     if (response.statusCode != 200) {
       final message = _errorMessage(response);
-      developer.log(
+      AppLog.warning(
+        'TransitousClient',
         '${endpoint.name} -> ${response.statusCode}: $message',
-        name: 'TransitousClient',
       );
       throw TransitousApiException(
         message,
@@ -223,9 +223,9 @@ class TransitousClient {
     try {
       return parse(decoded);
     } catch (e, stackTrace) {
-      developer.log(
+      AppLog.error(
+        'TransitousClient',
         'Could not parse ${endpoint.name} response',
-        name: 'TransitousClient',
         error: e,
         stackTrace: stackTrace,
       );

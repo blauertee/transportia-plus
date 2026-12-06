@@ -1,11 +1,11 @@
 import 'dart:convert';
-import 'dart:developer' as developer;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants/prefs_keys.dart';
 import '../models/routing_options.dart';
+import '../utils/app_log.dart';
 
 /// Stores the user's routing preferences.
 ///
@@ -37,9 +37,9 @@ class RoutingOptionsService {
           ? _decode(stored)
           : RoutingOptions.defaults;
     } catch (e, stackTrace) {
-      developer.log(
+      AppLog.warning(
+        'RoutingOptionsService',
         'Could not read routing options, using defaults',
-        name: 'RoutingOptionsService',
         error: e,
         stackTrace: stackTrace,
       );

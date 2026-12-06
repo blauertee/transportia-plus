@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:developer' as developer;
 
 import 'package:flutter/foundation.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
@@ -10,6 +9,7 @@ import '../constants/prefs_keys.dart';
 import '../environment.dart';
 import '../models/rental_provider_prefs.dart';
 import '../models/transitous/rentals_response.dart';
+import '../utils/app_log.dart';
 
 /// The rental providers the rider has an account with, and the server's list
 /// of providers to pick them from.
@@ -65,9 +65,9 @@ class RentalProvidersService {
           ? RentalProviderPrefs.fromJson(decoded)
           : RentalProviderPrefs.none;
     } catch (e, stackTrace) {
-      developer.log(
+      AppLog.warning(
+        'RentalProvidersService',
         'Could not read rental providers, using none',
-        name: 'RentalProvidersService',
         error: e,
         stackTrace: stackTrace,
       );
@@ -143,9 +143,9 @@ class RentalProvidersService {
         }),
       );
     } catch (e) {
-      developer.log(
+      AppLog.warning(
+        'RentalProvidersService',
         'Could not fetch rental providers, keeping the stored list',
-        name: 'RentalProvidersService',
         error: e,
       );
     }
@@ -174,9 +174,9 @@ class RentalProvidersService {
         decoded['fetchedAt'] as String? ?? '',
       );
     } catch (e) {
-      developer.log(
+      AppLog.warning(
+        'RentalProvidersService',
         'Could not read the stored provider list',
-        name: 'RentalProvidersService',
         error: e,
       );
     }
@@ -210,9 +210,9 @@ class RentalProvidersService {
           if (group.id.isNotEmpty) group.id,
       };
     } catch (e) {
-      developer.log(
+      AppLog.warning(
+        'RentalProvidersService',
         'Could not find nearby rental providers',
-        name: 'RentalProvidersService',
         error: e,
       );
       return const {};

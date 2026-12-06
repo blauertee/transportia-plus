@@ -1,5 +1,3 @@
-import 'dart:developer' as developer;
-
 import '../api/endpoints/plan_endpoint.dart';
 import '../api/query.dart';
 import '../api/transitous_api_exception.dart';
@@ -9,6 +7,7 @@ import '../models/routing_options.dart';
 import '../models/time_selection.dart';
 import 'rental_providers_service.dart';
 import 'routing_options_service.dart';
+import '../utils/app_log.dart';
 
 class RoutingService {
   static Future<List<Itinerary>> findRoutes({
@@ -71,9 +70,9 @@ class RoutingService {
     try {
       return await PlanEndpoint.plan(params);
     } on TransitousApiException catch (e, stackTrace) {
-      developer.log(
+      AppLog.warning(
+        'RoutingService',
         'Failed to load routes',
-        name: 'RoutingService',
         error: e,
         stackTrace: stackTrace,
       );

@@ -24,6 +24,7 @@ import 'services/transitous_geocode_service.dart';
 import 'theme/system_bars.dart';
 import 'utils/trip_link.dart';
 import 'widgets/offline_banner_shell.dart';
+import 'utils/app_log.dart';
 
 class Transportia extends StatelessWidget {
   const Transportia({super.key, required this.backend});
@@ -139,13 +140,21 @@ class _RootGateState extends State<_RootGate> {
           _handleIncomingDeepLink(uri);
         },
         onError: (Object error, StackTrace stackTrace) {
-          debugPrint('Failed to process incoming app link: $error');
-          debugPrint('$stackTrace');
+          AppLog.error(
+            'AppLinks',
+            'Failed to process incoming app link',
+            error: error,
+            stackTrace: stackTrace,
+          );
         },
       );
     } catch (error, stackTrace) {
-      debugPrint('Unable to initialize deep link handling: $error');
-      debugPrint('$stackTrace');
+      AppLog.error(
+        'AppLinks',
+        'Unable to initialize deep link handling',
+        error: error,
+        stackTrace: stackTrace,
+      );
     }
   }
 
@@ -176,10 +185,10 @@ class _RootGateState extends State<_RootGate> {
   void _handleGeoLink(Uri uri) {
     final destination = _parseGeoUri(uri);
     if (destination == null) {
-      debugPrint('Unable to parse geo link: $uri');
+      AppLog.warning('AppLinks', 'Unable to parse geo link: $uri');
       return;
     }
-    debugPrint('Received geo link: $uri');
+    AppLog.info('AppLinks', 'Received geo link: $uri');
 
     if (_seen != true) {
       // No routing screen behind the welcome flow to land on.

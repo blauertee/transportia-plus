@@ -1,10 +1,9 @@
-import 'dart:developer' as developer;
-
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants/prefs_keys.dart';
 import '../utils/app_version.dart';
 import 'migrate_1_0_3_to_1_0_4.dart';
+import '../utils/app_log.dart';
 
 /// Brings stored preferences up to what the running build expects.
 ///
@@ -19,9 +18,9 @@ class StorageMigrations {
       await _migrate(SharedPreferencesAsync());
     } catch (error, stackTrace) {
       // Stale settings beat a launch that never finishes.
-      developer.log(
+      AppLog.error(
+        'StorageMigrations',
         'Storage migration failed; continuing with storage as found',
-        name: 'StorageMigrations',
         error: error,
         stackTrace: stackTrace,
       );
@@ -42,9 +41,9 @@ class StorageMigrations {
     if (_isNewerThanCurrent(stored, current)) {
       // A downgraded install. Downgrades are not supported, so leave the data
       // as it is and leave the stamp saying which build really wrote it.
-      developer.log(
+      AppLog.info(
+        'StorageMigrations',
         'Storage was written by $stored, newer than $current; leaving it alone',
-        name: 'StorageMigrations',
       );
       return;
     }

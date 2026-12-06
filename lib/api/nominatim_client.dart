@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:developer' as developer;
 
 import 'package:http/http.dart' as http;
 
 import '../environment.dart';
 import '../models/place_details.dart';
+import '../utils/app_log.dart';
 
 /// Looks up what OpenStreetMap knows about a place, through Nominatim.
 ///
@@ -84,9 +84,9 @@ class NominatimClient {
           .get(uri, headers: Environment.transitousHeaders())
           .timeout(timeout);
       if (response.statusCode != 200) {
-        developer.log(
+        AppLog.warning(
+          'NominatimClient',
           'lookup ${ref.lookupId}: HTTP ${response.statusCode}',
-          name: 'NominatimClient',
         );
         return null;
       }
@@ -97,7 +97,7 @@ class NominatimClient {
       );
       return details.isEmpty ? null : details;
     } on Object catch (e) {
-      developer.log('lookup ${ref.lookupId}: $e', name: 'NominatimClient');
+      AppLog.warning('NominatimClient', 'lookup ${ref.lookupId}: $e');
       return null;
     }
   }

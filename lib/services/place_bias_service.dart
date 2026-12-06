@@ -1,10 +1,9 @@
-import 'dart:developer' as developer;
-
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants/prefs_keys.dart';
 import '../utils/place_bias.dart';
+import '../utils/app_log.dart';
 
 /// Stores how strongly place search leans towards the rider's position.
 ///
@@ -35,9 +34,9 @@ class PlaceBiasService {
           ? PlaceBias.defaultValue
           : stored;
     } catch (e, stackTrace) {
-      developer.log(
+      AppLog.warning(
+        'PlaceBiasService',
         'Could not read the place bias, using the default',
-        name: 'PlaceBiasService',
         error: e,
         stackTrace: stackTrace,
       );
