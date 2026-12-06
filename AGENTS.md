@@ -92,6 +92,7 @@
 - No version suffixes in key names; the stamp is `PrefsKeys.storageVersion`.
 - Old key names live in the migration as literals, not in `PrefsKeys`.
 - Bump `pubspec.yaml` and the migration pair together; `AppVersion` reads the package.
+- Adding a key whose absence means its default needs no migration and no version bump; renaming, removing or reshaping stored data does.
 
 ## UI Changes & Screenshots
 - Any change the user can see gets screenshots of your work sent to the user: render them
