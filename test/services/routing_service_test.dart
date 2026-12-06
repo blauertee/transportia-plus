@@ -11,6 +11,7 @@ import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/models/transitous/enums.dart';
 import 'package:transportia/services/routing_options_service.dart';
 import 'package:transportia/services/routing_service.dart';
+import 'package:transportia/utils/app_log.dart';
 
 /// Captures the request RoutingService makes, without a network.
 late Uri lastRequest;
@@ -261,6 +262,68 @@ void main() {
 
       expect(next['maxTransfers'], '1');
       expect(next['pageCursor'], 'later|1');
+    });
+  });
+
+  group('the log', () {
+    final original = AppLog.sink;
+    late List<LogRecord> logged;
+    setUp(() {
+      logged = [];
+      AppLog.sink = (record, {required toPlatform}) {
+        if (record.name == 'RoutingService') logged.add(record);
+      };
+    });
+    tearDown(() => AppLog.sink = original);
+
+    test('gets the search and its result count, never the places', () async {
+      await plan(
+        timeSelection: TimeSelection(
+          dateTime: DateTime.utc(2026, 12, 6, 10),
+          isArriveBy: true,
+        ),
+        pageCursor: 'later|1',
+      );
+
+      expect(logged.map((r) => r.message), [
+        'Route search: arriving by a set time, another page',
+        startsWith('Options: transit all, transfers any, first mile WALK'),
+        matches(
+          RegExp(
+            r'^0 itinerary\(ies\) in \d+ ms; earlier page no, later page no$',
+          ),
+        ),
+      ]);
+      final all = logged.map((r) => r.format()).join();
+      expect(all, isNot(contains('52.5')));
+      expect(all, isNot(contains('13.4')));
+    });
+  });
+
+  group('RoutingOptions.logSummary', () {
+    test('names modes and switches, counts via stops', () {
+      const options = RoutingOptions(
+        transitModes: [TransitMode.bus, TransitMode.tram],
+        maxTransfers: 2,
+        via: [ViaStopOption(stopId: 'x', name: 'Alexanderplatz')],
+        wheelchairAccessibleOnly: true,
+      );
+      expect(
+        options.logSummary,
+        'transit BUS,TRAM, transfers 2, 1 via, first mile WALK 15 min, '
+        'last mile same, wheelchair',
+      );
+    });
+
+    test('names pace, elevation and carriage only when changed', () {
+      expect(RoutingOptions.defaults.logSummary, isNot(contains('km/h')));
+      final options = RoutingOptions.defaults.copyWith(
+        walkingSpeedKmh: 3.5,
+        bikeCarriageOverride: true,
+      );
+      expect(options.logSummary, contains('walk 3.5 km/h'));
+      expect(options.logSummary, contains('bike carriage true'));
+      expect(options.logSummary, isNot(contains('cycle')));
     });
   });
 }

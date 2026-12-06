@@ -5,6 +5,9 @@ import 'package:flutter/foundation.dart';
 import '../models/itinerary.dart';
 import '../services/journey_graph_service.dart';
 import '../utils/journey_graph.dart';
+import '../utils/app_log.dart';
+
+const String _kLog = 'JourneyLocks';
 
 /// What is locked on a results screen, and what the searches those locks
 /// started found. Shared by the screen's list and graph, so both show the
@@ -135,12 +138,17 @@ class JourneyLocksController extends ChangeNotifier {
     }
     _searching = true;
     notifyListeners();
+    AppLog.info(_kLog, 'Searching again with ${_via.length} station(s) kept');
     try {
       final found = await search(
         JourneyGraphSearch(query: query(), via: _via, lock: _lock),
       );
       if (_disposed || generation != _generation) return;
       _searching = false;
+      AppLog.info(
+        _kLog,
+        '${found.itineraries.length} journey(s) keep the locks',
+      );
       if (found.itineraries.isEmpty) {
         _problem = 'Nothing found that keeps these locks.';
       } else {
@@ -148,7 +156,13 @@ class JourneyLocksController extends ChangeNotifier {
         _earlier = found.earlier;
         _later = found.later;
       }
-    } catch (_) {
+    } catch (e, stackTrace) {
+      AppLog.error(
+        _kLog,
+        'Search with locks failed',
+        error: e,
+        stackTrace: stackTrace,
+      );
       if (_disposed || generation != _generation) return;
       _searching = false;
       _problem = 'Could not search again. Check your connection.';
@@ -196,7 +210,13 @@ class JourneyLocksController extends ChangeNotifier {
         _results = [..._results!, ...page.itineraries];
         _later = page.later;
       }
-    } catch (_) {
+    } catch (e, stackTrace) {
+      AppLog.error(
+        _kLog,
+        'Loading a page with locks failed',
+        error: e,
+        stackTrace: stackTrace,
+      );
       if (_disposed || generation != _generation) return;
       _problem = 'Could not load more. Check your connection.';
     }

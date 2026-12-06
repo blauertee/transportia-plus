@@ -6,6 +6,7 @@ import '../api/transitous_endpoint.dart';
 import '../providers/backend_provider.dart';
 import 'rental_providers_service.dart';
 import 'server_capabilities_service.dart';
+import '../utils/app_log.dart';
 
 /// Reloads what the app holds from the routing server when the rider points
 /// it at another one, or asks for another API version.
@@ -48,6 +49,10 @@ class BackendReloadService {
     final signature = signatureOf(backend);
     if (signature == _signature) return;
     _signature = signature;
+    AppLog.info(
+      'BackendReload',
+      'Server changed (${backend.logSummary}); reloading server data',
+    );
     unawaited(ServerCapabilitiesService.refresh());
     RentalProvidersService.forgetServer();
     unawaited(RentalProvidersService.ensureCatalogue());

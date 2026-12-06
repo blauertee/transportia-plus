@@ -11,6 +11,7 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/services/place_bias_service.dart';
 import 'package:transportia/services/transitous_geocode_service.dart';
+import 'package:transportia/utils/app_log.dart';
 
 const _berlin = LatLng(52.52, 13.405);
 
@@ -301,6 +302,37 @@ void main() {
     test('a place is itself', () {
       final a = at('Lidl', 52.5);
       expect(a.isSamePlaceAs(a), isTrue);
+    });
+  });
+
+  group('the log', () {
+    final original = AppLog.sink;
+    tearDown(() => AppLog.sink = original);
+
+    test('counts the results, never says what was searched', () async {
+      final logged = <LogRecord>[];
+      AppLog.sink = (record, {required toPlatform}) => logged.add(record);
+      _serve(
+        json.encode([
+          _match(name: 'Alexanderplatz', lat: 52.5219, lon: 13.4132),
+          _match(name: '', lat: 52.5, lon: 13.4),
+        ]),
+      );
+
+      await TransitousGeocodeService.fetchSuggestions(
+        text: 'Alexanderpl',
+        placeBias: _berlin,
+      );
+
+      final line = logged.singleWhere((r) => r.name == 'GeocodeService');
+      expect(
+        line.message,
+        'Place search: 2 match(es), 1 shown, 1 unreadable; '
+        'type any, biased true',
+      );
+      final all = logged.map((r) => r.format()).join('\n');
+      expect(all, isNot(contains('Alexander')));
+      expect(all, isNot(contains('52.5')));
     });
   });
 }

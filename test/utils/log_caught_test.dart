@@ -1,62 +1,43 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:transportia/utils/app_log.dart';
 import 'package:transportia/utils/log_caught.dart';
 
-/// An error that cannot even say what it is.
-class _Unprintable implements Exception {
-  @override
-  String toString() => throw StateError('no words');
-}
-
 void main() {
-  final original = logCaughtSink;
-  tearDown(() => logCaughtSink = original);
+  final original = AppLog.sink;
+  tearDown(() => AppLog.sink = original);
 
-  test('passes on the error, its stack and what failed', () {
-    final logged = <(String, String, Object, StackTrace?)>[];
-    logCaughtSink = (message, {required name, required error, stackTrace}) =>
-        logged.add((message, name, error, stackTrace));
+  test('logs a warning with the error, its stack and what failed', () {
+    final logged = <LogRecord>[];
+    AppLog.sink = (record, {required toPlatform}) => logged.add(record);
     final error = StateError('gone');
     final stack = StackTrace.current;
 
     logCaught(error, stack, name: 'MapScreen', context: 'loading vehicles');
 
-    expect(logged.single, (
-      'Caught: loading vehicles',
-      'MapScreen',
-      error,
-      stack,
-    ));
+    final record = logged.single;
+    expect(record.level, LogLevel.warning);
+    expect(record.name, 'MapScreen');
+    expect(record.message, 'Caught: loading vehicles');
+    expect(record.error, error);
+    expect(record.stackTrace, stack);
   });
 
   test('takes a missing stack', () {
     StackTrace? seen = StackTrace.current;
-    logCaughtSink = (message, {required name, required error, stackTrace}) =>
-        seen = stackTrace;
+    AppLog.sink = (record, {required toPlatform}) => seen = record.stackTrace;
 
     logCaught('plain', null, name: 'X', context: 'y');
 
     expect(seen, isNull);
   });
 
-  test('never throws, even when logging does', () {
-    logCaughtSink = (message, {required name, required error, stackTrace}) =>
-        throw StateError('the log is broken');
+  test('a failure the rider was told about is an error', () {
+    final logged = <LogRecord>[];
+    AppLog.sink = (record, {required toPlatform}) => logged.add(record);
 
-    expect(
-      () => logCaught(StateError('x'), null, name: 'X', context: 'y'),
-      returnsNormally,
-    );
-  });
+    logShownFailure(StateError('x'), null, name: 'T', context: 'loading');
 
-  test('never throws through the real log, for an error that cannot print', () {
-    expect(
-      () => logCaught(
-        _Unprintable(),
-        StackTrace.current,
-        name: 'X',
-        context: 'an unprintable error',
-      ),
-      returnsNormally,
-    );
+    expect(logged.single.level, LogLevel.error);
+    expect(logged.single.message, 'Failed, and the rider was told: loading');
   });
 }

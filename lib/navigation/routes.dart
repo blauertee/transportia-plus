@@ -26,13 +26,15 @@ const double _kDialogStartScale = 0.96;
 /// [BackStep], not in a route of its own.
 extension OpenOnNavigator on NavigatorState {
   /// Slides [screen] in from the right; back slides it out again.
-  Future<T?> openScreen<T>(Widget screen) =>
-      push<T>(ScreenRoute<T>(builder: (_) => screen));
+  Future<T?> openScreen<T>(Widget screen) => push<T>(
+    ScreenRoute<T>(builder: (_) => screen, settings: _screenSettings(screen)),
+  );
 
   /// Opens [screen] in place of the current one, so back skips what it
   /// replaced: a loading screen, for one, that has nothing left to show.
-  Future<T?> replaceScreen<T>(Widget screen) =>
-      pushReplacement<T, Object?>(ScreenRoute<T>(builder: (_) => screen));
+  Future<T?> replaceScreen<T>(Widget screen) => pushReplacement<T, Object?>(
+    ScreenRoute<T>(builder: (_) => screen, settings: _screenSettings(screen)),
+  );
 
   /// Fades a sheet in over the current screen.
   ///
@@ -43,12 +45,16 @@ extension OpenOnNavigator on NavigatorState {
   ///
   /// [dismissible]: a tap outside the sheet closes it. Off for sheets whose
   /// outside is still meant to be used, or that close themselves.
+  ///
+  /// [label] also names the sheet in the log (see `NavigationLog`), so it
+  /// is a fixed text, never a place or anything else the rider picked.
   Future<T?> openSheet<T>({
     required String label,
     required WidgetBuilder builder,
     bool dismissible = true,
   }) => push<T>(
     RawDialogRoute<T>(
+      settings: RouteSettings(name: 'sheet "$label"'),
       barrierDismissible: dismissible,
       barrierLabel: label,
       barrierColor: _kSheetBarrierColor,
@@ -64,11 +70,14 @@ extension OpenOnNavigator on NavigatorState {
   ///
   /// [builder] is given the dialog's own context, which closes it with
   /// `Navigator.of(dialogContext).pop(result)`.
+  ///
+  /// [label] names the dialog in the log, as [openSheet]'s does.
   Future<T?> openDialog<T>({
     required String label,
     required WidgetBuilder builder,
   }) => push<T>(
     RawDialogRoute<T>(
+      settings: RouteSettings(name: 'dialog "$label"'),
       barrierDismissible: true,
       barrierLabel: label,
       barrierColor: _kDialogBarrierColor,
@@ -93,6 +102,11 @@ extension OpenOnNavigator on NavigatorState {
     ),
   );
 }
+
+/// A screen's route named by its widget's type, which `NavigationLog`
+/// writes: the type says which screen it is without what it shows.
+RouteSettings _screenSettings(Widget screen) =>
+    RouteSettings(name: screen.runtimeType.toString());
 
 /// [OpenOnNavigator] from wherever a context is to hand.
 extension OpenFromContext on BuildContext {

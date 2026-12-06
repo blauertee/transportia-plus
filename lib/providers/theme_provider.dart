@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/motis_request_log.dart';
 import '../constants/prefs_keys.dart';
 import '../theme/dark_accent.dart';
+import '../utils/app_log.dart';
 
 enum AppThemeMode { light, dark, system }
 
@@ -18,6 +19,8 @@ enum SearchOptionsOpening {
   /// Each stage open on every option it has.
   everything,
 }
+
+const String _kLog = 'Settings';
 
 class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   static const String _accentColorKey = PrefsKeys.accentColor;
@@ -183,8 +186,20 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         defaultShowNearbyDepartures;
 
     _isInitialized = true;
+    AppLog.debug(
+      _kLog,
+      'Loaded: theme ${_appThemeMode.name}, map $_mapStyle, '
+      'vibrations $_vibrationsEnabled, search map $_searchMapEnabled, '
+      'nearby departures $_showNearbyDepartures, '
+      'request log $_logMotisRequests',
+    );
     notifyListeners();
   }
+
+  /// A setting as the rider changed it: its key and value, never more.
+  /// Every value here is a switch, a colour or a choice from a list.
+  static void _logSetting(String key, Object value) =>
+      AppLog.info(_kLog, '$key = $value');
 
   Future<void> setAccentColor(Color color) async {
     if (_accentColor == color) return;
@@ -193,6 +208,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     final prefs = SharedPreferencesAsync();
+    _logSetting(_accentColorKey, color.toARGB32());
     await prefs.setInt(_accentColorKey, color.toARGB32());
   }
 
@@ -203,6 +219,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     final prefs = SharedPreferencesAsync();
+    _logSetting(_accentColorKey, 'default');
     await prefs.remove(_accentColorKey);
   }
 
@@ -214,6 +231,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     final prefs = SharedPreferencesAsync();
+    _logSetting(_mapStyleKey, style);
     await prefs.setString(_mapStyleKey, style);
   }
 
@@ -224,6 +242,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     final prefs = SharedPreferencesAsync();
+    _logSetting(_appThemeKey, mode.name);
     await prefs.setString(_appThemeKey, mode.name);
   }
 
@@ -234,6 +253,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     final prefs = SharedPreferencesAsync();
+    _logSetting(_vibrationsEnabledKey, enabled);
     await prefs.setBool(_vibrationsEnabledKey, enabled);
   }
 
@@ -244,6 +264,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     final prefs = SharedPreferencesAsync();
+    _logSetting(_searchMapEnabledKey, enabled);
     await prefs.setBool(_searchMapEnabledKey, enabled);
   }
 
@@ -254,6 +275,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     final prefs = SharedPreferencesAsync();
+    _logSetting(_searchOptionsOpeningKey, opening.name);
     await prefs.setString(_searchOptionsOpeningKey, opening.name);
   }
 
@@ -264,6 +286,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     final prefs = SharedPreferencesAsync();
+    _logSetting(_showCaloriesKey, show);
     await prefs.setBool(_showCaloriesKey, show);
   }
 
@@ -274,6 +297,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     final prefs = SharedPreferencesAsync();
+    _logSetting(_showGtfsFieldsKey, show);
     await prefs.setBool(_showGtfsFieldsKey, show);
   }
 
@@ -284,6 +308,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     final prefs = SharedPreferencesAsync();
+    _logSetting(_showGraphCopyButtonKey, show);
     await prefs.setBool(_showGraphCopyButtonKey, show);
   }
 
@@ -295,6 +320,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     final prefs = SharedPreferencesAsync();
+    _logSetting(_logMotisRequestsKey, log);
     await prefs.setBool(_logMotisRequestsKey, log);
   }
 
@@ -305,6 +331,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     final prefs = SharedPreferencesAsync();
+    _logSetting(_showNearbyDeparturesKey, show);
     await prefs.setBool(_showNearbyDeparturesKey, show);
   }
 

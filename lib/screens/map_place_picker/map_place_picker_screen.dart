@@ -30,6 +30,10 @@ import '../../widgets/validation_toast.dart';
 import 'edge_tabs.dart';
 import 'result_pins.dart';
 import '../../widgets/map/switchable_map.dart';
+import '../../utils/app_log.dart';
+import '../../utils/log_caught.dart';
+
+const String _kLog = 'MapPlacePicker';
 
 /// Points at a place on the map, or picks one of a search's results there.
 ///
@@ -370,7 +374,8 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
         ),
       );
       _pinsReady = true;
-    } catch (_) {
+    } catch (e) {
+      AppLog.debug(_kLog, 'Map call failed: add pins', error: e);
       _pinsReady = false;
     }
   }
@@ -399,7 +404,8 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
         enableInteraction: false,
       );
       _pointLayerReady = true;
-    } catch (_) {
+    } catch (e) {
+      AppLog.debug(_kLog, 'Map call failed: add point layer', error: e);
       _pointLayerReady = false;
     }
   }
@@ -424,7 +430,9 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
     if (controller == null || !_pointLayerReady) return;
     try {
       await controller.setGeoJsonSource(_kPointSourceId, _pointFeatures());
-    } catch (_) {}
+    } catch (e) {
+      AppLog.debug(_kLog, 'Map call failed: refresh point', error: e);
+    }
   }
 
   Future<void> _refreshPins() async {
@@ -435,7 +443,9 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
         _kPinsSourceId,
         resultPinFeatures(_results, selected: _selectedResult),
       );
-    } catch (_) {}
+    } catch (e) {
+      AppLog.debug(_kLog, 'Map call failed: refresh pins', error: e);
+    }
   }
 
   void _onFeatureTapped(
@@ -503,7 +513,9 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
         final rank = properties['rank'];
         if (rank is num) return rank.toInt();
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLog.debug(_kLog, 'Map call failed: result at', error: e);
+    }
     return null;
   }
 
@@ -568,7 +580,8 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
           stopId: stopId,
           n: _kSheetDepartures,
         )).stopTimes;
-      } catch (_) {
+      } catch (e, stackTrace) {
+        logCaught(e, stackTrace, name: _kLog, context: 'load extras');
         departures = const [];
       }
     } else {
@@ -642,7 +655,9 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
         place: coordinates,
       );
       name = suggestion?.name;
-    } catch (_) {}
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: _kLog, context: 'fetch point name');
+    }
     if (!mounted || _point != coordinates) return;
     setState(() {
       _pointName = name ?? _coordinateName(coordinates);
@@ -664,12 +679,25 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
 
     try {
       target = await LocationService.loadLastLatLng();
-    } catch (_) {}
+    } catch (e, stackTrace) {
+      logCaught(
+        e,
+        stackTrace,
+        name: _kLog,
+        context: 'center on user if possible',
+      );
+    }
 
     bool hasPermission = false;
     try {
       hasPermission = await LocationService.ensurePermission();
-    } catch (_) {
+    } catch (e, stackTrace) {
+      logCaught(
+        e,
+        stackTrace,
+        name: _kLog,
+        context: 'center on user if possible',
+      );
       hasPermission = false;
     }
 
@@ -702,7 +730,8 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
       final pos = await LocationService.lastKnownPosition();
       if (pos == null) return null;
       return LatLng(pos.latitude, pos.longitude);
-    } catch (_) {
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: _kLog, context: 'last known lat lng');
       return null;
     }
   }
@@ -711,7 +740,8 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
     try {
       final pos = await LocationService.currentPosition();
       return LatLng(pos.latitude, pos.longitude);
-    } catch (_) {
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: _kLog, context: 'current lat lng');
       return null;
     }
   }
@@ -752,7 +782,8 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
       if (mounted) {
         Navigator.of(context).pop(true);
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      logShownFailure(e, stackTrace, name: _kLog, context: 'confirm');
       if (mounted) {
         showValidationToast(context, "Failed to add favourite");
       }
@@ -795,7 +826,8 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
           'Nothing in this area; the arrows point to the nearest',
         );
       }
-    } catch (_) {
+    } catch (e, stackTrace) {
+      logShownFailure(e, stackTrace, name: _kLog, context: 'search this area');
       if (mounted) showValidationToast(context, 'Search failed, try again');
     } finally {
       if (mounted) setState(() => _isSearchingArea = false);
@@ -823,7 +855,9 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
     if (!_pinsReady) return _addPins(controller, accent);
     try {
       await _ensurePinImages(controller, accent);
-    } catch (_) {}
+    } catch (e) {
+      AppLog.debug(_kLog, 'Map call failed: show new pins', error: e);
+    }
     await _refreshPins();
     await _refreshPoint();
   }

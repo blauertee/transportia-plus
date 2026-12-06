@@ -11,6 +11,7 @@ import '../widgets/custom_card.dart';
 import '../widgets/validation_toast.dart';
 import '../widgets/icon_badge.dart';
 import '../theme/app_text.dart';
+import '../utils/log_caught.dart';
 
 class LegalScreen extends StatelessWidget {
   const LegalScreen({super.key});
@@ -19,7 +20,8 @@ class LegalScreen extends StatelessWidget {
     try {
       final uri = Uri.parse(url);
       await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (e) {
+    } catch (e, stackTrace) {
+      logShownFailure(e, stackTrace, name: 'LegalScreen', context: 'open url');
       if (context.mounted) {
         showValidationToast(context, "Unable to open link.");
       }

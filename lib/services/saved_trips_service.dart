@@ -5,6 +5,7 @@ import '../models/saved_trip.dart';
 import 'calendar_sync_service.dart';
 import 'itinerary_refresh_service.dart';
 import 'stored_list_store.dart';
+import '../utils/app_log.dart';
 
 /// Told when the rider saves, renames or removes a trip, and when the app
 /// clears old ones. Not told about live refreshes: those change times the
@@ -140,7 +141,8 @@ class SavedTripsService {
         return true;
       });
     } on StoredListUnreadable {
-      // Nobody asked for this write; the trip just stays as planned.
+      // Nobody asked for this write; the trip just stays as planned. The
+      // store has logged it.
     }
   }
 
@@ -165,10 +167,12 @@ class SavedTripsService {
         return true;
       });
     } on StoredListUnreadable {
-      // Housekeeping; the screen that asked still has to open.
+      // Housekeeping; the screen that asked still has to open. The store
+      // has logged it.
       return 0;
     }
     if (expired.isEmpty) return 0;
+    AppLog.info('SavedTripsService', 'Pruned ${expired.length} past trip(s)');
     listener.pruned(expired);
     return expired.length;
   }

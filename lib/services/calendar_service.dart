@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../utils/itinerary_calendar_event.dart';
+import '../utils/app_log.dart';
 
 /// `Intent.ACTION_INSERT`.
 const String _kInsertAction = 'android.intent.action.INSERT';
@@ -47,9 +48,14 @@ class CalendarService {
       if (await intent.canResolveActivity() != true) return false;
       await intent.launch();
       return true;
-    } on PlatformException {
+    } on PlatformException catch (e) {
+      AppLog.warning(
+        'CalendarService',
+        'No calendar app took the event: ${e.code}',
+      );
       return false;
     } on MissingPluginException {
+      AppLog.debug('CalendarService', 'No calendar intents on this platform');
       return false;
     }
   }

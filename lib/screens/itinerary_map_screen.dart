@@ -27,6 +27,10 @@ import '../widgets/journey/leg_notice_stack.dart';
 import '../widgets/stop_departures_sheet.dart';
 import '../theme/app_text.dart';
 import '../widgets/map/switchable_map.dart';
+import '../utils/app_log.dart';
+import '../utils/log_caught.dart';
+
+const String _kLog = 'ItineraryMap';
 
 class ItineraryMapScreen extends StatefulWidget {
   final Itinerary itinerary;
@@ -333,7 +337,8 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
           bottom: 220,
         ),
       );
-    } catch (_) {
+    } catch (e) {
+      AppLog.debug(_kLog, 'Map call failed: focus leg', error: e);
       await controller.animateCamera(
         CameraUpdate.newLatLngZoom(geometry.first, _transferZoomLevel),
       );
@@ -408,7 +413,9 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
     for (final line in _lines) {
       try {
         await controller.removeLine(line);
-      } catch (_) {}
+      } catch (e) {
+        AppLog.debug(_kLog, 'Map call failed: draw journey legs', error: e);
+      }
     }
     _lines.clear();
     final displayLegs = _mapLegs;
@@ -427,7 +434,8 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
             leg.legGeometry!.points,
             leg.legGeometry!.precision,
           );
-        } catch (e) {
+        } catch (e, stackTrace) {
+          logCaught(e, stackTrace, name: _kLog, context: 'draw journey legs');
           geometry = [
             LatLng(leg.fromLat, leg.fromLon),
             LatLng(leg.toLat, leg.toLon),
@@ -452,7 +460,9 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
           ),
         );
         _lines.add(line);
-      } catch (e) {}
+      } catch (e) {
+        AppLog.debug(_kLog, 'Map call failed: draw journey legs', error: e);
+      }
     }
     _legGeometries = geometries;
   }
@@ -583,7 +593,9 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
           _kStopsSourceId,
           _emptyFeatureCollection(),
         );
-      } catch (_) {}
+      } catch (e) {
+        AppLog.debug(_kLog, 'Map call failed: draw route stops', error: e);
+      }
       return;
     }
 
@@ -612,7 +624,9 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
         'type': 'FeatureCollection',
         'features': features,
       });
-    } catch (_) {}
+    } catch (e) {
+      AppLog.debug(_kLog, 'Map call failed: draw route stops', error: e);
+    }
   }
 
   String _stopMarkerImageIdForColor(Color color, {bool isTransfer = false}) {
@@ -638,7 +652,12 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
       await controller.addImage(imageId, image);
       _stopMarkerImages.add(imageId);
       return imageId;
-    } catch (_) {
+    } catch (e) {
+      AppLog.debug(
+        _kLog,
+        'Map call failed: ensure stop marker image for color',
+        error: e,
+      );
       return null;
     }
   }
@@ -680,7 +699,8 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
       try {
         sourceIds = (await controller.getSourceIds()).cast<String>().toSet();
         layerIds = (await controller.getLayerIds()).cast<String>().toSet();
-      } catch (_) {
+      } catch (e) {
+        AppLog.debug(_kLog, 'Map call failed: ensure stops layer', error: e);
         return;
       }
       final hasSource = sourceIds.contains(_kStopsSourceId);
@@ -708,7 +728,8 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
         );
       }
       _didAddStopsLayer = true;
-    } catch (_) {
+    } catch (e) {
+      AppLog.debug(_kLog, 'Map call failed: ensure stops layer', error: e);
       _didAddStopsLayer = false;
     } finally {
       _stopsLayerInit = null;
@@ -751,7 +772,8 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
           bottom: 220,
         ),
       );
-    } catch (_) {
+    } catch (e) {
+      AppLog.debug(_kLog, 'Map call failed: fit camera to itinerary', error: e);
       await controller.animateCamera(
         CameraUpdate.newLatLng(LatLng(legs.first.fromLat, legs.first.fromLon)),
       );

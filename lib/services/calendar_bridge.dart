@@ -1,10 +1,13 @@
 import 'package:flutter/services.dart';
 
 import '../models/device_calendar.dart';
+import '../utils/app_log.dart';
 
 /// The error code `CalendarBridge.kt` answers with when Android refuses the
 /// calendar permission.
 const String _kNotPermittedCode = 'not_permitted';
+
+const String _kLog = 'CalendarBridge';
 
 /// Thrown when Android no longer lets the app at the calendars, typically
 /// because the rider revoked the permission in system settings.
@@ -75,13 +78,25 @@ class MethodChannelCalendarBridge implements CalendarBridge {
 
   static const MethodChannel _channel = MethodChannel('transportia/calendar');
 
+  /// Logs each call by its method and how it went: the arguments and
+  /// answers hold event titles and account names.
   Future<T?> _call<T>(String method, [Map<String, Object?>? arguments]) async {
+    final stopwatch = Stopwatch()..start();
     try {
-      return await _channel.invokeMethod<T>(method, arguments);
+      final result = await _channel.invokeMethod<T>(method, arguments);
+      AppLog.debug(
+        _kLog,
+        '$method: ok in ${stopwatch.elapsedMilliseconds} ms'
+        '${result is List ? ', ${result.length} item(s)' : ''}'
+        '${result == null ? ', nothing' : ''}',
+      );
+      return result;
     } on PlatformException catch (e) {
       if (e.code == _kNotPermittedCode) {
+        AppLog.warning(_kLog, '$method: calendar permission missing');
         throw const CalendarNotPermittedException();
       }
+      AppLog.warning(_kLog, '$method: failed with ${e.code}');
       rethrow;
     }
   }

@@ -14,6 +14,7 @@ import '../utils/trip_link.dart';
 import 'bottom_overlay_card.dart';
 import 'pressable_highlight.dart';
 import 'validation_toast.dart';
+import '../utils/app_log.dart';
 
 /// Hands [text] to the system share sheet. A parameter so tests can see what
 /// would have been shared.
@@ -101,12 +102,14 @@ class ShareTripSheet extends StatelessWidget {
     return text.substring(0, text.indexOf('\n'));
   }
 
-  void _send(String text) {
+  void _send(String how, String text) {
+    AppLog.info('ShareTrip', 'Shared as $how');
     onDismiss();
     share(text, subject: _subject);
   }
 
   Future<void> _addToCalendar(AddToCalendar add) async {
+    AppLog.info('ShareTrip', 'Shared to the calendar');
     onDismiss();
     final event = itineraryAsCalendarEvent(
       itinerary,
@@ -114,7 +117,9 @@ class ShareTripSheet extends StatelessWidget {
       toName: toName,
       link: _link?.shareLink,
     );
-    if (!await add(event)) onNoCalendarApp?.call();
+    if (await add(event)) return;
+    AppLog.warning('ShareTrip', 'No calendar app took the event');
+    onNoCalendarApp?.call();
   }
 
   @override
@@ -134,7 +139,9 @@ class ShareTripSheet extends StatelessWidget {
             subtitle: link == null
                 ? unavailable
                 : 'Opens in Transportia+ or another MOTIS app',
-            onTap: link == null ? null : () => _send(link.shareLink.toString()),
+            onTap: link == null
+                ? null
+                : () => _send('app link', link.shareLink.toString()),
           ),
           _ShareOption(
             icon: LucideIcons.globe,
@@ -142,13 +149,16 @@ class ShareTripSheet extends StatelessWidget {
             subtitle: link == null
                 ? unavailable
                 : 'Opens in a browser, on ${link.host}',
-            onTap: link == null ? null : () => _send(link.webLink.toString()),
+            onTap: link == null
+                ? null
+                : () => _send('web link', link.webLink.toString()),
           ),
           _ShareOption(
             icon: LucideIcons.listOrdered,
             title: 'Text',
             subtitle: 'The trip written out, step by step',
             onTap: () => _send(
+              'text',
               itineraryAsText(itinerary, fromName: fromName, toName: toName),
             ),
           ),

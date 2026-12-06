@@ -245,6 +245,40 @@ class RoutingOptions {
   /// nothing; this only decides whether it also runs when they do.
   final bool lookFurtherForFasterRoutes;
 
+  /// The options as a log line: modes, limits and switches, which are
+  /// safe to share. A via stop is counted, never named.
+  String get logSummary {
+    String modes(List<TransitMode> list) =>
+        list.isEmpty ? 'all' : list.map((m) => m.wireName).join(',');
+    return [
+      'transit ${modes(transitModes)}',
+      'transfers ${maxTransfers ?? 'any'}',
+      if (additionalTransferTime > Duration.zero)
+        '+${additionalTransferTime.inMinutes} min per transfer',
+      if (via.isNotEmpty) '${via.length} via',
+      'first mile ${modes(firstMileModes)} ${maxFirstMileTime.inMinutes} min',
+      if (lastMileSameAsFirst)
+        'last mile same'
+      else
+        'last mile ${modes(lastMileModes)} ${maxLastMileTime.inMinutes} min',
+      if (firstMileRentalFormFactors.isNotEmpty ||
+          lastMileRentalFormFactors.isNotEmpty)
+        'rentals',
+      if (wheelchairAccessibleOnly) 'wheelchair',
+      if (walkingSpeedKmh != defaults.walkingSpeedKmh)
+        'walk $walkingSpeedKmh km/h',
+      if (cyclingSpeedKmh != defaults.cyclingSpeedKmh)
+        'cycle $cyclingSpeedKmh km/h',
+      if (elevationCosts != defaults.elevationCosts)
+        'elevation ${elevationCosts.wireName}',
+      if (bikeCarriageOverride != null) 'bike carriage $bikeCarriageOverride',
+      if (carCarriageOverride != null) 'car carriage $carCarriageOverride',
+      if (noCompulsoryReservation) 'no reservation',
+      if (!useRoutedTransfers) 'feed transfers',
+      if (lookFurtherForFasterRoutes) 'look further',
+    ].join(', ');
+  }
+
   /// Slider range for a mile budget. The upper bound matches the server's own
   /// `maxPrePostTransitTimeLimit`; read the live value from
   /// `ServerCapabilitiesService` where one is available.

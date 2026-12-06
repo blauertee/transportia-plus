@@ -6,14 +6,19 @@ import '../models/map_render_profile.dart';
 import '../models/motis_request_record.dart';
 import '../providers/theme_provider.dart';
 import '../api/motis_request_log.dart';
+import '../services/log_level_service.dart';
+import '../services/logcat_service.dart';
 import '../services/map_rendering_service.dart';
+import '../utils/app_log.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../navigation/routes.dart';
 import '../widgets/app_screen.dart';
 import '../widgets/section_title.dart';
 import '../widgets/settings_tile.dart';
+import '../widgets/options/selectable_tick.dart';
 import '../widgets/toggle_card.dart';
+import 'app_logs_screen.dart';
 import 'request_log_screen.dart';
 
 /// Switches for people who read the raw data: off by default, since none of
@@ -59,7 +64,7 @@ class AdvancedSettingsScreen extends StatelessWidget {
             onChanged: theme.setShowGraphCopyButton,
           ),
           const SizedBox(height: 32),
-          const SectionTitle(text: 'Requests'),
+          const SectionTitle(text: 'Request logs'),
           const SizedBox(height: 8),
           Text(
             'What the app asks the server, to compare with other clients',
@@ -77,6 +82,8 @@ class AdvancedSettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           const _RequestLogCard(),
+          const SizedBox(height: 32),
+          const _LogsSection(),
           if (MapRenderingService.instance.isSupported) ...[
             const SizedBox(height: 32),
             const _MapRenderingSection(),
@@ -114,6 +121,94 @@ class _RequestLogCard extends StatelessWidget {
           },
           onPressed: () => context.openScreen(const RequestLogScreen()),
         ),
+      ),
+    );
+  }
+}
+
+/// How much the app writes to the phone's log, and the way to read it back.
+class _LogsSection extends StatelessWidget {
+  const _LogsSection();
+
+  static String _label(LogLevel level) => switch (level) {
+    LogLevel.error => 'Errors',
+    LogLevel.warning => 'Warnings',
+    LogLevel.info => 'Info',
+    LogLevel.debug => 'Debug',
+  };
+
+  static String _explain(LogLevel level) => switch (level) {
+    LogLevel.error => 'Only what went wrong',
+    LogLevel.warning => 'What went wrong, and what the app recovered from',
+    LogLevel.info => 'Also what the app does: searches, screens, requests',
+    LogLevel.debug => 'Everything, for tracking down a problem',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final service = LogLevelService.instance;
+    return ListenableBuilder(
+      listenable: service,
+      builder: (context, _) {
+        final level = service.level;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SectionTitle(text: 'Runtime logs'),
+            const SizedBox(height: 8),
+            Text(
+              'Turn the level up before reporting a problem, so the logs '
+              'show what led to it',
+              style: AppText.bodyFaint,
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final option in LogLevel.values)
+                  SelectableTick.large(
+                    label: _label(option),
+                    selected: option == level,
+                    onPressed: () => service.setLevel(option),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              level == AppLog.defaultLevel
+                  ? '${_explain(level)} (default)'
+                  : _explain(level),
+              style: AppText.bodyMuted,
+            ),
+            if (LogcatService.isSupported) ...[
+              const SizedBox(height: 16),
+              const _LogsCard(),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Opens what the app wrote to logcat, to copy or share it.
+class _LogsCard extends StatelessWidget {
+  const _LogsCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.black.withValues(alpha: 0.02),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.black.withValues(alpha: 0.04)),
+      ),
+      child: SettingsTile(
+        icon: LucideIcons.clipboardList,
+        title: 'Copy logs',
+        subtitle: 'Read and share the last few minutes of logs',
+        onPressed: () => context.openScreen(const AppLogsScreen()),
       ),
     );
   }
