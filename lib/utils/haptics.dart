@@ -1,6 +1,7 @@
 import 'package:vibration/vibration.dart';
 
 import '../providers/theme_provider.dart';
+import 'app_log.dart';
 
 class Haptics {
   static bool get isEnabled =>
@@ -10,7 +11,8 @@ class Haptics {
   static Future<bool> hasVibrator() async {
     try {
       return await Vibration.hasVibrator();
-    } catch (_) {
+    } catch (e) {
+      AppLog.debug('Haptics', 'Ignored: has vibrator', error: e);
       return false;
     }
   }
@@ -18,7 +20,12 @@ class Haptics {
   static Future<bool> hasCustomVibrationsSupport() async {
     try {
       return await Vibration.hasCustomVibrationsSupport();
-    } catch (_) {
+    } catch (e) {
+      AppLog.debug(
+        'Haptics',
+        'Ignored: has custom vibrations support',
+        error: e,
+      );
       return false;
     }
   }
@@ -54,7 +61,9 @@ class Haptics {
       } else {
         await Vibration.vibrate(duration: duration);
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLog.debug('Haptics', 'Ignored: try vibrate', error: e);
+    }
   }
 
   static Future<void> subtlePress() async {

@@ -12,6 +12,7 @@ import '../widgets/validation_toast.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_colors.dart';
 import 'map_screen.dart';
+import '../utils/log_caught.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key, this.onFinished});
@@ -51,7 +52,8 @@ class _WelcomeScreenState extends State<WelcomeScreen>
     try {
       final uri = Uri.parse(url);
       await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: 'WelcomeScreen', context: 'open url');
       if (mounted) {
         showValidationToast(context, "Unable to open link.");
       }

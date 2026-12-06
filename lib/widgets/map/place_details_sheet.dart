@@ -10,6 +10,7 @@ import '../../utils/color_utils.dart';
 import '../../utils/time_utils.dart';
 import '../route_badge_pill.dart';
 import '../skeletons/skeleton_shimmer.dart';
+import '../../utils/log_caught.dart';
 
 /// What the rider tapped on the map, and the button that takes it.
 ///
@@ -140,7 +141,9 @@ class PlaceDetailsSheet extends StatelessWidget {
   static Future<void> _open(Uri uri) async {
     try {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {}
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: 'PlaceDetailsSheet', context: 'open');
+    }
   }
 
   @override

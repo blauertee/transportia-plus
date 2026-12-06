@@ -22,6 +22,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/skeletons/skeleton_card.dart';
 import '../widgets/skeletons/skeleton_shimmer.dart';
 import 'itinerary_detail_screen.dart';
+import '../utils/app_log.dart';
 
 enum _Stage { askServer, loading, failed }
 
@@ -93,7 +94,13 @@ class _SharedTripScreenState extends State<SharedTripScreen> {
       unawaited(
         context.replaceScreen(ItineraryDetailScreen(itinerary: itinerary)),
       );
-    } catch (error) {
+    } catch (error, stackTrace) {
+      AppLog.error(
+        'SharedTrip',
+        'Shared trip could not be opened',
+        error: error,
+        stackTrace: stackTrace,
+      );
       if (!mounted) return;
       final unreadable =
           error is TransitousApiException && error.statusCode == 400;

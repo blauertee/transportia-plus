@@ -10,6 +10,7 @@ import '../services/transitous_map_service.dart';
 import '../utils/geo_utils.dart';
 import '../utils/nearby_stops.dart';
 import '../utils/stop_time_utils.dart';
+import '../utils/log_caught.dart';
 
 /// Draws one stop near the rider: the lines and modes seen calling there,
 /// so the list looks like the rows around it.
@@ -153,7 +154,8 @@ class _NearbyDeparturesSectionState extends State<NearbyDeparturesSection> {
           await widget.fetchStops(nearbyStopsBounds(center)),
           center,
         );
-      } catch (_) {
+      } catch (e, stackTrace) {
+        logCaught(e, stackTrace, name: 'NearbyDepartures', context: 'load');
         stops = const [];
       }
       if (!mounted || requestId != _requestId) return;
@@ -196,7 +198,13 @@ class _NearbyDeparturesSectionState extends State<NearbyDeparturesSection> {
           if (departureKey(entry)?.isAfter(cutoff) ?? false) entry,
       ]..sort((a, b) => departureKey(a)!.compareTo(departureKey(b)!));
       return upcoming;
-    } catch (_) {
+    } catch (e, stackTrace) {
+      logCaught(
+        e,
+        stackTrace,
+        name: 'NearbyDepartures',
+        context: 'departures of',
+      );
       return const [];
     }
   }
