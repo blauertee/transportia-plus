@@ -75,6 +75,35 @@ void main() {
       line.widget as Text,
   ];
 
+  /// Fails if the time a walk takes is written over a station's name.
+  void expectWalkTimesClear(WidgetTester tester) {
+    final onBars = find.byWidgetPredicate(
+      (widget) => widget.runtimeType.toString() == '_RideBar',
+    );
+    final names = [
+      for (final marker
+          in find
+              .byWidgetPredicate(
+                (widget) => widget.runtimeType.toString() == '_StationMarker',
+              )
+              .evaluate())
+        tester.getRect(find.byWidget(marker.widget)),
+    ];
+    expect(names, isNotEmpty);
+    for (final text in find.textContaining(RegExp(r'^\d+(h|m)')).evaluate()) {
+      final finder = find.byWidget(text.widget);
+      if (find.ancestor(of: finder, matching: onBars).evaluate().isNotEmpty) {
+        continue;
+      }
+      final box = tester.getRect(finder);
+      expect(
+        names.where(box.overlaps),
+        isEmpty,
+        reason: '${(text.widget as Text).data} at $box',
+      );
+    }
+  }
+
   /// What the screen shows before anything is locked; set to show a page
   /// more.
   final shown = ValueNotifier<List<Itinerary>>(const []);
@@ -181,6 +210,27 @@ void main() {
     expect(searches, isEmpty);
     await tester.tap(find.textContaining('Open ·'));
     expect(opened, same(viaIngolstadt));
+  });
+
+  testWidgets('writes no walk time over a station name', (tester) async {
+    await pumpPanel(tester);
+    expectWalkTimesClear(tester);
+  });
+
+  testWidgets('a lock badge pushes the name down, and the walk time with it', (
+    tester,
+  ) async {
+    // Its last ride locked, the name under it hangs below the badge, right
+    // where the walk after it would say how long it takes.
+    final journey = results.first;
+    final last = journey.legs.lastWhere((leg) => leg.isRide);
+    await pumpPanel(
+      tester,
+      initialLock: RideLock(journey, last),
+      search: (_) async => JourneyGraphPage([journey]),
+    );
+    expect(find.byType(JourneyGraphView), findsOneWidget);
+    expectWalkTimesClear(tester);
   });
 
   testWidgets('opens on a fixed journey and fills in the search on from it', (
