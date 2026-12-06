@@ -548,7 +548,7 @@ class _MapScreenState extends State<MapScreen>
   }
 
   Future<void> _ensureLocationReady() async {
-    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    final serviceEnabled = await LocationService.isServiceEnabled();
     final granted = await LocationService.ensurePermission();
     if (!mounted) return;
     setState(() => _hasLocationPermission = granted);
@@ -625,6 +625,7 @@ class _MapScreenState extends State<MapScreen>
             _didAutoCenter = true;
             unawaited(_centerToUserKeepZoom());
           }
+          // LocationService logs the failure; the map keeps the last fix.
         }, onError: (_) {});
   }
 

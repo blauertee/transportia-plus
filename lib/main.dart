@@ -5,6 +5,7 @@ import 'app.dart';
 import 'constants/prefs_keys.dart';
 import 'migrations/storage_migrations.dart';
 import 'providers/backend_provider.dart';
+import 'services/location_service.dart';
 import 'services/log_level_service.dart';
 import 'services/map_rendering_service.dart';
 import 'utils/app_log.dart';
@@ -35,6 +36,7 @@ Future<void> main() async {
   AppLog.info(_kLog, 'Backend: ${backend.logSummary}');
   AppLog.debug(_kLog, 'Ready to run in ${startup.elapsedMilliseconds} ms');
   runApp(Transportia(backend: backend));
+  LocationService.logServiceChanges();
 }
 
 /// Errors nothing caught go to the log as errors: a rider's report is
