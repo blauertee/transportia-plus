@@ -506,9 +506,8 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
 
   Future<void> _editFavourite(FavoritePlace favourite) async {
     Haptics.lightTick();
-    await showCupertinoDialog<void>(
-      context: context,
-      barrierDismissible: true,
+    await context.openDialog<void>(
+      label: 'Edit favourite',
       builder: (_) => EditFavoriteOverlay(
         favorite: favourite,
         onSaved: () {},

@@ -1,13 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
-import '../theme/app_colors.dart';
 import '../utils/time_utils.dart';
 import '../utils/trip_plan_summary.dart';
 import 'overlay_dialog.dart';
 import 'plan_letter_tag.dart';
+import 'sheet_option.dart';
 
 /// What the trip sheet can do to one plan of a trip.
 class PlanActions {
@@ -86,276 +88,118 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
     Navigator.of(context).pop();
   }
 
-  /// Runs a plan action and closes the sheet: the card shows the result,
-  /// and the toast offers Undo.
+  /// Runs a plan action and closes the dialog: the card shows the result,
+  /// and the toast offers Undo. A name typed first is kept, not lost.
   void _act(ValueChanged<SavedTrip> action, SavedTrip plan) {
+    final name = _nameController.text.trim();
+    if (name != (widget.trip.label ?? '')) {
+      widget.onRename(name.isEmpty ? null : name);
+    }
     Navigator.of(context).pop();
     action(plan);
+  }
+
+  /// [plan]'s row: tag, times and role. A tap opens its actions, as a
+  /// sheet of their own.
+  OverlayRow _planRow(BuildContext context, TripGroup group, SavedTrip plan) {
+    final role = plan.isMainPlan ? null : summarizePlan(group.main, plan).role;
+    final tag = PlanLetterTag(letter: plan.letter ?? '', size: 22);
+    return OverlayRow.item(
+      leading: tag,
+      title: _times(plan),
+      subtitle: role,
+      semanticLabel:
+          'Plan ${plan.letter}, ${_times(plan)}${role == null ? '' : ', $role'}',
+      onTap: () => _openPlanActions(plan, role, tag),
+    );
+  }
+
+  void _openPlanActions(SavedTrip plan, String? role, Widget tag) {
+    final actions = widget.planActions!;
+    final times = _times(plan);
+    unawaited(
+      showActionSheet(
+        context,
+        title: 'Plan ${plan.letter}',
+        subtitle: role == null ? times : '$times · $role',
+        leading: tag,
+        options: (close) {
+          SheetOption option(
+            IconData icon,
+            String title,
+            ValueChanged<SavedTrip> action,
+          ) => SheetOption(
+            icon: icon,
+            title: title,
+            onTap: () {
+              close();
+              _act(action, plan);
+            },
+          );
+          return [
+            option(LucideIcons.arrowRight, 'Open', actions.onOpen),
+            if (!plan.isMainPlan)
+              option(
+                LucideIcons.arrowUpToLine,
+                'Make it Plan A',
+                actions.onMakeMain,
+              ),
+            option(
+              LucideIcons.circleCheck,
+              'Keep only this plan',
+              actions.onKeepOnly,
+            ),
+            option(LucideIcons.trash2, 'Remove', actions.onRemove),
+          ];
+        },
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final trip = widget.trip;
+    final group = widget.group;
 
     return OverlayDialogCard(
-      children: [
-        OverlayDialogHeader(
-          icon: widget.group == null
-              ? LucideIcons.bookmark
-              : LucideIcons.layers,
-          title: widget.group == null ? 'Saved trip' : trip.toName,
-          subtitle: widget.group == null
-              ? '${trip.fromName} → ${trip.toName}'
-              : 'from ${trip.fromName} · '
-                    '${widget.group!.plans.length} plans',
-        ),
-        if (widget.group case final group?) ...[
-          const SizedBox(height: 16),
-          // In the order the card and the switcher list them.
-          for (final plan in [
-            group.main,
-            for (final other in otherPlans(group)) other.plan,
-          ])
-            _PlanEntry(
-              plan: plan,
-              role: plan.isMainPlan
-                  ? null
-                  : summarizePlan(group.main, plan).role,
-              onAction: (action) => _act(action, plan),
-              actions: widget.planActions!,
-            ),
-        ],
-        const SizedBox(height: 20),
-        const OverlayFieldLabel('Name'),
-        const SizedBox(height: 8),
-        OverlayTextField(
-          controller: _nameController,
-          placeholder: trip.toName,
-          onSubmitted: (_) => _save(),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Leave empty to use the destination.',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-            color: AppColors.black.withValues(alpha: 0.4),
+      header: OverlayDialogHeader(
+        icon: group == null ? LucideIcons.bookmark : LucideIcons.layers,
+        title: 'Edit saved trip',
+        subtitle: '${trip.fromName} → ${trip.toName}',
+      ),
+      body: [
+        if (group != null)
+          OverlayRowGroup(
+            rows: [
+              // In the order the card and the switcher list them.
+              for (final plan in [
+                group.main,
+                for (final other in otherPlans(group)) other.plan,
+              ])
+                _planRow(context, group, plan),
+            ],
           ),
-        ),
-        const SizedBox(height: 24),
-        // The plan actions above take effect at once; this saves the name
-        // alone, and says so.
-        OverlayDialogActions(
-          onCancel: () => Navigator.of(context).pop(),
-          onConfirm: _save,
-          confirmLabel: 'Save name',
-        ),
-        const SizedBox(height: 12),
-        _RemoveTripButton(
-          onTap: _delete,
-          label: widget.group == null
-              ? 'Remove trip'
-              : 'Remove trip and all plans',
+        OverlayField(
+          label: 'Name',
+          hint: 'Leave empty to use the destination.',
+          child: OverlayTextField(
+            controller: _nameController,
+            placeholder: trip.toName,
+            onSubmitted: (_) => _save(),
+          ),
         ),
       ],
-    );
-  }
-}
-
-/// One plan in the trip sheet: tag, times, role, and a ⋯ that unfolds its
-/// actions under it.
-class _PlanEntry extends StatefulWidget {
-  const _PlanEntry({
-    required this.plan,
-    required this.role,
-    required this.actions,
-    required this.onAction,
-  });
-
-  final SavedTrip plan;
-
-  /// What the plan is for; null for Plan A.
-  final String? role;
-  final PlanActions actions;
-  final ValueChanged<ValueChanged<SavedTrip>> onAction;
-
-  @override
-  State<_PlanEntry> createState() => _PlanEntryState();
-}
-
-class _PlanEntryState extends State<_PlanEntry> {
-  bool _open = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final plan = widget.plan;
-    final accent = AppColors.accentOf(context);
-    final times =
-        '${formatTime(plan.departureTime)} – ${formatTime(plan.arrivalTime)}';
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: AppColors.black.withValues(alpha: 0.035),
-        borderRadius: BorderRadius.circular(12),
+      actions: OverlayDialogActions(
+        onCancel: () => Navigator.of(context).pop(),
+        onConfirm: _save,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _open = !_open),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-              child: Row(
-                children: [
-                  PlanLetterTag(letter: plan.letter ?? '', size: 22),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          times,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.black,
-                          ),
-                        ),
-                        if (widget.role case final role?)
-                          Text(
-                            role,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.black.withValues(alpha: 0.55),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Semantics(
-                    button: true,
-                    label: 'Actions for Plan ${plan.letter}',
-                    excludeSemantics: true,
-                    child: Icon(
-                      LucideIcons.ellipsis,
-                      size: 20,
-                      color: AppColors.black.withValues(alpha: 0.5),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (_open)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _ActionChip(
-                    label: 'Open',
-                    color: accent,
-                    onTap: () => widget.onAction(widget.actions.onOpen),
-                  ),
-                  if (!plan.isMainPlan)
-                    _ActionChip(
-                      label: 'Make it Plan A',
-                      color: accent,
-                      onTap: () => widget.onAction(widget.actions.onMakeMain),
-                    ),
-                  _ActionChip(
-                    label: 'Keep only this plan',
-                    color: accent,
-                    onTap: () => widget.onAction(widget.actions.onKeepOnly),
-                  ),
-                  _ActionChip(
-                    label: 'Remove',
-                    color: AppColors.disrupted,
-                    onTap: () => widget.onAction(widget.actions.onRemove),
-                  ),
-                ],
-              ),
-            ),
-        ],
+      destructive: OverlayDestructiveAction(
+        label: group == null ? 'Remove trip' : 'Remove trip and all plans',
+        onTap: _delete,
       ),
     );
   }
 }
 
-class _ActionChip extends StatelessWidget {
-  const _ActionChip({
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: color,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RemoveTripButton extends StatelessWidget {
-  const _RemoveTripButton({required this.onTap, required this.label});
-
-  final VoidCallback onTap;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          color: AppColors.disrupted.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              LucideIcons.trash2,
-              size: 18,
-              color: AppColors.disrupted,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: AppColors.disrupted,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
+String _times(SavedTrip plan) =>
+    '${formatTime(plan.departureTime)} – ${formatTime(plan.arrivalTime)}';

@@ -455,12 +455,12 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Edit Hauptbahnhof'));
     await tester.pumpAndSettle();
-    expect(find.text('Edit Favourite'), findsOne);
+    expect(find.text('Edit favourite'), findsOne);
     expect(find.text('Remove favourite'), findsOne);
 
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(find.text('Edit Favourite'), findsNothing);
+    expect(find.text('Edit favourite'), findsNothing);
 
     // A long press lifts it to drag; held still past that, the menu opens.
     final gesture = await _press(
@@ -469,7 +469,7 @@ void main() {
       past: const Duration(milliseconds: 600),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Edit Favourite'), findsOne);
+    expect(find.text('Edit favourite'), findsOne);
     await gesture.up();
   });
 
@@ -928,7 +928,7 @@ void main() {
         past: const Duration(milliseconds: 600),
       );
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('Edit Favourite'), findsOne);
+      expect(find.text('Edit favourite'), findsOne);
 
       // What the finger does after the menu opens is not a drag.
       await gesture.moveBy(const Offset(0, 120));
@@ -945,7 +945,7 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
 
-      expect(find.text('Edit Favourite'), findsNothing);
+      expect(find.text('Edit favourite'), findsNothing);
       expect(_storedOrder(), ['a', 'b', 'c']);
     });
 
@@ -959,7 +959,7 @@ void main() {
       await gesture.moveBy(const Offset(0, 30));
       await tester.pump(const Duration(seconds: 1));
 
-      expect(find.text('Edit Favourite'), findsNothing);
+      expect(find.text('Edit favourite'), findsNothing);
       await gesture.up();
       await tester.pumpAndSettle();
     });

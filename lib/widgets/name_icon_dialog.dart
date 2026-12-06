@@ -1,7 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../theme/app_colors.dart';
 import '../utils/app_icons.dart';
 import 'icon_picker.dart';
 import 'overlay_dialog.dart';
@@ -98,57 +97,42 @@ class _NameIconDialogState extends State<NameIconDialog> {
   @override
   Widget build(BuildContext context) {
     return OverlayDialogCard(
-      children: [
-        OverlayDialogHeader(icon: LucideIcons.pen, title: widget.title),
-        const SizedBox(height: 24),
-        const OverlayFieldLabel('Name'),
-        const SizedBox(height: 8),
-        OverlayTextField(
-          controller: _name,
-          placeholder: widget.namePlaceholder,
-        ),
-        const SizedBox(height: 24),
-        const OverlayFieldLabel('Icon'),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final name in _tiles)
-              IconTile(
-                icon: AppIcons.resolve(name),
-                selected: name == _icon,
-                semanticLabel: name,
-                onTap: () => setState(() => _icon = name),
-              ),
-            IconTile.more(onTap: _openPicker),
-          ],
-        ),
-        const SizedBox(height: 24),
-        if (widget.deleteLabel case final label?) ...[
-          GestureDetector(
-            onTap: _delete,
-            behavior: HitTestBehavior.opaque,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.disrupted,
-                ),
-              ),
-            ),
+      header: OverlayDialogHeader(icon: LucideIcons.pen, title: widget.title),
+      body: [
+        OverlayField(
+          label: 'Name',
+          child: OverlayTextField(
+            controller: _name,
+            placeholder: widget.namePlaceholder,
+            onSubmitted: (_) => _save(),
           ),
-          const SizedBox(height: 8),
-        ],
-        OverlayDialogActions(
-          onCancel: () => Navigator.of(context).pop(),
-          onConfirm: _save,
+        ),
+        OverlayField(
+          label: 'Icon',
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final name in _tiles)
+                IconTile(
+                  icon: AppIcons.resolve(name),
+                  selected: name == _icon,
+                  semanticLabel: name,
+                  onTap: () => setState(() => _icon = name),
+                ),
+              IconTile.more(onTap: _openPicker),
+            ],
+          ),
         ),
       ],
+      actions: OverlayDialogActions(
+        onCancel: () => Navigator.of(context).pop(),
+        onConfirm: _save,
+      ),
+      destructive: switch (widget.deleteLabel) {
+        final label? => OverlayDestructiveAction(label: label, onTap: _delete),
+        null => null,
+      },
     );
   }
 }

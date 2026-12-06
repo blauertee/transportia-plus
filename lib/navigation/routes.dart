@@ -10,8 +10,16 @@ const Duration _kSheetFadeDuration = Duration(milliseconds: 180);
 /// its own card dims what is behind it where it wants to.
 const Color _kSheetBarrierColor = Color(0x00000000);
 
+/// How far a dialog dims the screen behind it: as far as an action sheet's
+/// card dims it, so the two read as one family.
+const Color _kDialogBarrierColor = Color(0x66000000);
+
+/// How large a dialog starts as it fades in, grown to its size.
+const double _kDialogStartScale = 0.96;
+
 /// The one way to put something on the navigator: [openScreen] for a screen,
-/// [openSheet] for a sheet over the current screen.
+/// [openSheet] for a sheet over the current screen, [openDialog] for a
+/// dialog in the middle of it.
 ///
 /// Every screen opens and pops the same way, so back feels the same
 /// everywhere. What a screen can undo before it is left belongs in a
@@ -50,6 +58,40 @@ extension OpenOnNavigator on NavigatorState {
           FadeTransition(opacity: animation, child: child),
     ),
   );
+
+  /// Fades a dialog in over the dimmed current screen, an
+  /// `OverlayDialogCard`; a tap outside the card closes it.
+  ///
+  /// [builder] is given the dialog's own context, which closes it with
+  /// `Navigator.of(dialogContext).pop(result)`.
+  Future<T?> openDialog<T>({
+    required String label,
+    required WidgetBuilder builder,
+  }) => push<T>(
+    RawDialogRoute<T>(
+      barrierDismissible: true,
+      barrierLabel: label,
+      barrierColor: _kDialogBarrierColor,
+      transitionDuration: _kSheetFadeDuration,
+      pageBuilder: (context, _, _) => builder(context),
+      transitionBuilder: (_, animation, _, child) {
+        final eased = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return FadeTransition(
+          opacity: eased,
+          child: ScaleTransition(
+            scale: Tween<double>(
+              begin: _kDialogStartScale,
+              end: 1,
+            ).animate(eased),
+            child: child,
+          ),
+        );
+      },
+    ),
+  );
 }
 
 /// [OpenOnNavigator] from wherever a context is to hand.
@@ -70,6 +112,12 @@ extension OpenFromContext on BuildContext {
   }) => Navigator.of(
     this,
   ).openSheet<T>(label: label, builder: builder, dismissible: dismissible);
+
+  /// See [OpenOnNavigator.openDialog].
+  Future<T?> openDialog<T>({
+    required String label,
+    required WidgetBuilder builder,
+  }) => Navigator.of(this).openDialog<T>(label: label, builder: builder);
 }
 
 /// A screen sliding in from the right over the one it was opened from,

@@ -124,9 +124,8 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     final trip = group.main;
     void rename(String? label) =>
         unawaited(SavedTripsService.renameTrip(trip.id, label));
-    await showCupertinoDialog<void>(
-      context: context,
-      barrierDismissible: true,
+    await context.openDialog<void>(
+      label: 'Edit saved trip',
       builder: (_) => group.hasPlans
           ? EditSavedTripOverlay.plans(
               group: group,
