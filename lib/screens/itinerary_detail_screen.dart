@@ -2518,7 +2518,7 @@ class TransferLegCard extends StatelessWidget {
 ///
 /// "Backup from here" under a change: a way on if this one fails. It used
 /// to be a 16 px fork stacked over the map icon, and riders kept hitting
-/// the map. "Come from further" under the start and "Go further" under the
+/// the map. "Plan to get here" under the start and "Plan to get further" under the
 /// end: the trip, made longer by a journey to where it starts or on from
 /// where it ends (#95).
 /// Opens every plan of [group] side by side in the Mesh: the whole trip at
@@ -2559,12 +2559,12 @@ class SpineLink extends StatelessWidget {
       semanticLabel = 'Backup from here: other ways on from this change';
 
   const SpineLink.furtherStart({super.key, required this.onTap})
-    : label = 'Come from further',
-      semanticLabel = 'Come from further: add where this trip starts from';
+    : label = 'Plan to get here',
+      semanticLabel = 'Plan to get here: add where this trip starts from';
 
   const SpineLink.furtherDestination({super.key, required this.onTap})
-    : label = 'Go further',
-      semanticLabel = 'Go further: add where this trip goes on to';
+    : label = 'Plan to get further',
+      semanticLabel = 'Plan to get further: add where this trip goes on to';
 
   final VoidCallback onTap;
   final String label;

@@ -15,8 +15,8 @@ import 'package:transportia/utils/journey_graph.dart' show kChangeMargin;
 
 import '../support/journey_fixtures.dart';
 
-const _earlier = 'Come from further: add where this trip starts from';
-const _further = 'Go further: add where this trip goes on to';
+const _earlier = 'Plan to get here: add where this trip starts from';
+const _further = 'Plan to get further: add where this trip goes on to';
 
 final _nine = DateTime.utc(2030, 6, 1, 9);
 
@@ -78,7 +78,7 @@ void main() {
     expect(find.bySemanticsLabel(_further), findsOneWidget);
   });
 
-  testWidgets('Go further asks where to, from where the trip ends', (
+  testWidgets('Plan to get further asks where to, from where the trip ends', (
     tester,
   ) async {
     final trip = _trip();
@@ -97,7 +97,7 @@ void main() {
     expect(request.saveTarget?.extending?.id, trip.id);
   });
 
-  testWidgets('Come from further asks from where, to arrive before it leaves', (
+  testWidgets('Plan to get here asks from where, to arrive before it leaves', (
     tester,
   ) async {
     final trip = _trip();

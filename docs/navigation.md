@@ -57,8 +57,8 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
           as Itinerary list → …
       - Trip Mesh View (the Mesh button, on a trip of several plans): the
         trip's plans in the Mesh, as Itinerary list → …
-      - Routing, with the trip's end (Go further ›) or start (Come from further ›)
-        filled in and the other field's search open — *clears down to
+      - Routing, with the trip's end (Plan to get further ›) or start (Plan
+        to get here ›) filled in and the other field's search open — *clears down to
         Routing first, as find alternatives does; saves from that search join
         on to this journey*
       - Itinerary list, find alternatives — *clears down to Routing first, so
