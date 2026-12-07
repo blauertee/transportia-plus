@@ -32,9 +32,10 @@ enum JoinOutcome {
 /// (#95), and says so with a way back:
 ///
 /// * on from where a trip ends, or to where it starts, with a trip of one
-///   plan: that plan goes on with it, and nobody is asked;
-/// * the same with a trip of several plans: the rider picks every plan, or
-///   one of those it fits, and with every plan sees them side by side;
+///   plan: the rider picks that trip, or a trip of its own;
+/// * the same with a trip of several plans: the rider picks every plan,
+///   one of those it fits, or a trip of its own, and with every plan sees
+///   them side by side;
 /// * off or in at a change of a plan while that plan is under way: it
 ///   collides with that plan's other legs only, and the plan up to there
 ///   with it becomes another plan of the trip;
@@ -82,7 +83,8 @@ Future<JoinOutcome> joinOnSave(
     for (final stitch in extending)
       if (stitch.end == end) stitch,
   ];
-  if (!match.group.hasPlans) {
+  if (!match.group.hasPlans && asked != null) {
+    // The rider asked to take this trip further from its own screen.
     return _extendOne(context, candidate, match.group, fitting.single);
   }
   final choice = await showExtendTripDialog(

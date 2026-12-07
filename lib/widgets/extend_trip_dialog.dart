@@ -37,8 +37,9 @@ class ExtendAsNewTrip extends ExtendTripChoice {
 /// Asks which plans of [group] a journey that goes on from where they end
 /// (or leads to where they start) joins: all of them, or one of
 /// [extending], the plans it fits. [first] is listed first: the plan the
-/// rider asked to extend, when they did. Null when the rider cancels, and
-/// then nothing is saved.
+/// rider asked to extend, when they did. A trip of one plan is only asked
+/// whether it takes the journey or the journey is a trip of its own. Null
+/// when the rider cancels, and then nothing is saved.
 Future<ExtendTripChoice?> showExtendTripDialog(
   BuildContext context, {
   required SavedTrip candidate,
@@ -46,7 +47,7 @@ Future<ExtendTripChoice?> showExtendTripDialog(
   required List<PlanStitch> extending,
   String? first,
 }) => context.openDialog<ExtendTripChoice>(
-  label: 'Add to which plans?',
+  label: group.hasPlans ? 'Add to which plans?' : 'Extend this trip?',
   builder: (_) => _ExtendTripDialog(
     candidate: candidate,
     group: group,
@@ -76,39 +77,60 @@ class _ExtendTripDialog extends StatelessWidget {
     final place = _onward ? candidate.toName : candidate.fromName;
     final trip = group.label ?? group.main.toName;
     final departure = candidate.departureTime.toLocal();
+    final several = group.hasPlans;
+    final String title;
+    final String text;
+    switch ((_onward, several)) {
+      case (true, true):
+        title = 'Extend plans to $place?';
+        text =
+            'It goes on from where your trip to $trip ends. Every plan '
+            'can go on to $place, or just one of them.';
+      case (false, true):
+        title = 'Start plans from $place?';
+        text =
+            'It gets to where your trip to $trip starts. Every plan '
+            'can start from $place, or just one of them.';
+      case (true, false):
+        title = 'Extend trip to $place?';
+        text =
+            'It goes on from where your trip to $trip ends, so it can '
+            'go on to $place.';
+      case (false, false):
+        title = 'Start trip from $place?';
+        text =
+            'It gets to where your trip to $trip starts, so it can '
+            'start from $place.';
+    }
     return OverlayDialogCard(
       header: OverlayDialogHeader(
         icon: _onward ? LucideIcons.mapPinPlus : LucideIcons.flag,
-        title: _onward ? 'Go on to $place?' : 'Start from $place?',
+        title: title,
         subtitle:
             '${formatRelativeDay(departure)} ${formatTime(departure)}'
             ' – ${formatTime(candidate.arrivalTime)}',
       ),
       body: [
-        OverlayDialogText(
-          _onward
-              ? 'It goes on from where your trip to $trip ends. Every plan '
-                    'can go on to $place, or just one of them.'
-              : 'It gets to where your trip to $trip starts. Every plan '
-                    'can start from $place, or just one of them.',
-        ),
+        OverlayDialogText(text),
         OverlayRowGroup(
           rows: [
-            OverlayRow.answer(
-              leading: Icon(LucideIcons.layers, size: 20, color: accent),
-              title: 'All ${group.plans.length} plans',
-              subtitle: _onward
-                  ? 'Each finds its way on, shown side by side'
-                  : 'Each finds its way there, shown side by side',
-              onTap: () => Navigator.of(context).pop(const ExtendAllPlans()),
-            ),
+            if (several)
+              OverlayRow.answer(
+                leading: Icon(LucideIcons.layers, size: 20, color: accent),
+                title: 'All ${group.plans.length} plans',
+                subtitle: _onward
+                    ? 'Each finds its way on, shown side by side'
+                    : 'Each finds its way there, shown side by side',
+                onTap: () => Navigator.of(context).pop(const ExtendAllPlans()),
+              ),
             for (final stitch in extending)
               OverlayRow.answer(
-                leading: PlanLetterTag(
-                  letter: stitch.plan.letter ?? '',
-                  size: 20,
-                ),
-                title: 'Only Plan ${stitch.plan.letter ?? ''}',
+                leading: several
+                    ? PlanLetterTag(letter: stitch.plan.letter ?? '', size: 20)
+                    : Icon(LucideIcons.route, size: 20, color: accent),
+                title: several
+                    ? 'Only Plan ${stitch.plan.letter ?? ''}'
+                    : 'Add to your trip to $trip',
                 subtitle: _planLine(stitch),
                 onTap: () => Navigator.of(context).pop(ExtendOnePlan(stitch)),
               ),

@@ -621,7 +621,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
         child: Column(
           children: [
             CustomAppBar(
-              title: widget.plans == null ? 'Search Results' : 'Trip plans',
+              title: widget.plans == null ? 'Search Results' : 'Trip Mesh View',
             ),
             ResultsViewTabs(
               selected: _view,

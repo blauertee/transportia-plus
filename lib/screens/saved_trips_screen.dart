@@ -131,6 +131,9 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
           ? EditSavedTripOverlay.plans(
               group: group,
               onRename: rename,
+              onViewMesh: () => unawaited(
+                context.openScreen(ItineraryListScreen.plansOf(group)),
+              ),
               onDelete: () => _withUndo(
                 group,
                 'Trip and its ${group.plans.length} plans removed',

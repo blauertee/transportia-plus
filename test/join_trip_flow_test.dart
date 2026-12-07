@@ -81,14 +81,20 @@ void main() {
     SavedTripsService.savedTripsListenable.value = const [];
   });
 
-  testWidgets('a journey on from where a trip ends goes on with it, asking '
-      'nothing', (tester) async {
+  testWidgets('a journey on from where a trip ends asks, then goes on with '
+      'it', (tester) async {
     final trip = _toCafe();
     await SavedTripsService.saveTrip(trip);
     final on = _onToPotsdam(const Duration(hours: 1));
 
     await _pump(tester, SaveTripButton(itinerary: on));
     await tester.tap(find.byType(SaveTripButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Extend trip to Potsdam Hauptbahnhof?'), findsOneWidget);
+    // One plan: nothing to pick between plans.
+    expect(find.textContaining('plans'), findsNothing);
+    expect(find.textContaining('Only Plan'), findsNothing);
+    await tester.tap(find.textContaining('Add to your trip to'));
     await tester.pumpAndSettle();
 
     expect(
@@ -110,6 +116,24 @@ void main() {
     await _letToastExpire(tester);
   });
 
+  testWidgets('a journey on from a trip of one plan can be a trip of its '
+      'own', (tester) async {
+    final trip = _toCafe();
+    await SavedTripsService.saveTrip(trip);
+    final on = _onToPotsdam(const Duration(hours: 1));
+
+    await _pump(tester, SaveTripButton(itinerary: on));
+    await tester.tap(find.byType(SaveTripButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('A new trip'));
+    await tester.pumpAndSettle();
+
+    final stored = await SavedTripsService.getSavedTrips();
+    expect(stored, hasLength(2));
+    expect(stored.map((t) => t.group).toSet(), hasLength(2));
+    await _letToastExpire(tester);
+  });
+
   testWidgets('unsaving a journey joined on removes what it is part of', (
     tester,
   ) async {
@@ -117,6 +141,8 @@ void main() {
     final on = _onToPotsdam(const Duration(hours: 1));
     await _pump(tester, SaveTripButton(itinerary: on));
     await tester.tap(find.byType(SaveTripButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Add to your trip to'));
     await tester.pumpAndSettle();
     await _letToastExpire(tester);
 
@@ -146,7 +172,10 @@ void main() {
       await tester.tap(find.byType(SaveTripButton));
       await tester.pumpAndSettle();
 
-      expect(find.text('Go on to Potsdam Hauptbahnhof?'), findsOneWidget);
+      expect(
+        find.text('Extend plans to Potsdam Hauptbahnhof?'),
+        findsOneWidget,
+      );
       expect(find.text('All 2 plans'), findsOneWidget);
       expect(find.text('Only Plan A'), findsOneWidget);
       expect(find.text('Only Plan B'), findsOneWidget);
@@ -291,7 +320,7 @@ void main() {
 
     await _pump(tester, ItineraryListScreen.plansOf(group));
 
-    expect(find.text('Trip plans'), findsOneWidget);
+    expect(find.text('Trip Mesh View'), findsOneWidget);
     expect(find.text('Mesh'), findsOneWidget);
   });
 }

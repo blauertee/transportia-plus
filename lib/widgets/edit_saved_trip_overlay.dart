@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
+import '../theme/app_colors.dart';
 import '../utils/time_utils.dart';
 import '../utils/trip_plan_summary.dart';
 import 'overlay_dialog.dart';
@@ -38,7 +39,8 @@ class EditSavedTripOverlay extends StatefulWidget {
     required this.onRename,
     required this.onDelete,
   }) : group = null,
-       planActions = null;
+       planActions = null,
+       onViewMesh = null;
 
   /// The sheet of a trip with plans: every plan with its role and actions.
   EditSavedTripOverlay.plans({
@@ -47,6 +49,7 @@ class EditSavedTripOverlay extends StatefulWidget {
     required PlanActions this.planActions,
     required this.onRename,
     required this.onDelete,
+    this.onViewMesh,
   }) : trip = group.main;
 
   final SavedTrip trip;
@@ -57,6 +60,10 @@ class EditSavedTripOverlay extends StatefulWidget {
   final ValueChanged<String?> onRename;
 
   final VoidCallback onDelete;
+
+  /// Opens the trip's plans side by side in the Mesh, once the sheet is
+  /// closed.
+  final VoidCallback? onViewMesh;
 
   @override
   State<EditSavedTripOverlay> createState() => _EditSavedTripOverlayState();
@@ -91,12 +98,17 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
   /// Runs a plan action and closes the dialog: the card shows the result,
   /// and the toast offers Undo. A name typed first is kept, not lost.
   void _act(ValueChanged<SavedTrip> action, SavedTrip plan) {
+    _close();
+    action(plan);
+  }
+
+  /// Closes the dialog, keeping a name typed first.
+  void _close() {
     final name = _nameController.text.trim();
     if (name != (widget.trip.label ?? '')) {
       widget.onRename(name.isEmpty ? null : name);
     }
     Navigator.of(context).pop();
-    action(plan);
   }
 
   /// [plan]'s row: tag, times and role. A tap opens its actions, as a
@@ -178,6 +190,20 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
                 for (final other in otherPlans(group)) other.plan,
               ])
                 _planRow(context, group, plan),
+              if (widget.onViewMesh case final view?)
+                OverlayRow.answer(
+                  leading: Icon(
+                    LucideIcons.route,
+                    size: 20,
+                    color: AppColors.accentOf(context),
+                  ),
+                  title: 'View in Mesh',
+                  subtitle: 'Every plan side by side',
+                  onTap: () {
+                    _close();
+                    view();
+                  },
+                ),
             ],
           ),
         OverlayField(

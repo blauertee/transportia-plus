@@ -101,6 +101,36 @@ void main() {
     });
   });
 
+  group('where a plan comes back on to this one', () {
+    test('is the first station of its way this plan passes too', () {
+      // B leaves later, by the S3; it reaches Berlin Hbf, where A changes.
+      final point = rejoinPoint(b, a)!;
+
+      expect(point.stationName, 'Berlin Hbf');
+      expect(point.onArrival, isTrue);
+      expect(_ride(b.legs[point.legIndex]), 'S3');
+      // The ride A goes on with from there.
+      expect(_ride(point.ride), 'ICE 597');
+    });
+
+    test('is not where both start or where both end', () {
+      // Only the tram from Leipzig Hbf: it starts at A's last change and
+      // ends where A does, with no station between to come back at.
+      final tram = tripPlanSlice(0, a.legs.lastIndexWhere((l) => l.isRide));
+
+      expect(rejoinPoint(a, tram), isNull);
+      expect(rejoinPoint(tram, a), isNull);
+    });
+
+    test('sits under the change where it comes back', () {
+      final display = buildDisplayLegs(b.legs);
+      final slot = branchSlot(display, rejoinPoint(b, a));
+
+      expect(display[slot].isTransfer, isTrue);
+      expect(display[slot].leg.from.name, contains('Berlin Hauptbahnhof'));
+    });
+  });
+
   group('where a branch card goes', () {
     test('a backup boarded at a change sits under that change', () {
       final display = buildDisplayLegs(a.legs);

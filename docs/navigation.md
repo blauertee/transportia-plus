@@ -49,12 +49,15 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
         sideways, so back goes where this plan's detail would have gone*
       - "Add to a saved trip?" dialog (from the bookmark) — back cancels and
         saves nothing
-      - "Go on to …?" / "Start from …?" dialog (from the bookmark, when the
-        journey goes on from where a trip of several plans ends, or leads to
-        where it starts) — back cancels and saves nothing
-        - Trip plans (every plan picked): the trip's plans in the Mesh, as
-          Itinerary list → …
-      - Routing, with the trip's end (Go further ›) or start (Start earlier ›)
+      - "Extend plans to …?" / "Start plans from …?" dialog (from the
+        bookmark, when the journey goes on from where a saved trip ends, or
+        leads to where it starts; "Extend trip to …?" / "Start trip from …?"
+        for a trip of one plan) — back cancels and saves nothing
+        - Trip Mesh View (every plan picked): the trip's plans in the Mesh,
+          as Itinerary list → …
+      - Trip Mesh View (the Mesh button, on a trip of several plans): the
+        trip's plans in the Mesh, as Itinerary list → …
+      - Routing, with the trip's end (Go further ›) or start (Come from further ›)
         filled in and the other field's search open — *clears down to
         Routing first, as find alternatives does; saves from that search join
         on to this journey*
@@ -73,6 +76,8 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
     a plan's row opens that plan
   - Trip sheet (long press or ⋯) — back closes it
     - Itinerary detail of a plan (its Open)
+    - Trip Mesh View (View in Mesh, on a trip of several plans) — *closes
+      the sheet first*
 - **Settings** (tab; back: to Routing)
   - Location
   - Appearance

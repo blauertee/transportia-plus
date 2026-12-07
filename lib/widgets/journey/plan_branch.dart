@@ -190,8 +190,9 @@ class SharedWithPlanLabel extends StatelessWidget {
 }
 
 /// Another plan of the trip, where it leaves the timeline: a card on a grey
-/// dashed branch that curves off the rail into it. Tapping it opens that
-/// plan.
+/// dashed branch that curves off the rail into it. With [rejoins], where it
+/// comes back: the branch curves out of the card into the rail below.
+/// Tapping it opens that plan.
 class PlanBranchCard extends StatelessWidget {
   const PlanBranchCard({
     super.key,
@@ -201,15 +202,20 @@ class PlanBranchCard extends StatelessWidget {
     required this.detail,
     required this.onTap,
     this.lost = false,
+    this.rejoins = false,
   });
 
   final String letter;
+
+  /// The other plan comes back on to this one's way here, rather than
+  /// leaving it.
+  final bool rejoins;
 
   /// The plan no longer works, on the day: drawn faded, [detail] saying
   /// why. It still opens, to see what it was.
   final bool lost;
 
-  /// "Plan C, if you miss this change", "Plan A goes on from here".
+  /// "Plan C, if you miss this change", "Plan B rejoins here".
   final String title;
 
   /// The other plan's ride boarded here.
@@ -223,7 +229,7 @@ class PlanBranchCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
     return CustomPaint(
-      painter: const _BranchPainter(),
+      painter: _BranchPainter(rejoins: rejoins),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           kSpineCentre + _kBranchReach,
@@ -317,10 +323,13 @@ class PlanBranchCard extends StatelessWidget {
 }
 
 /// The walking rail carried on through a branch card's row, with the branch
-/// curving off it into the card. Grey and dashed like any stretch walked:
-/// a backup is a way the rider could go, not a ride.
+/// curving off it into the card, or out of the card into it when the plan
+/// [rejoins]. Grey and dashed like any stretch walked: a backup is a way
+/// the rider could go, not a ride.
 class _BranchPainter extends CustomPainter {
-  const _BranchPainter();
+  const _BranchPainter({this.rejoins = false});
+
+  final bool rejoins;
 
   /// Matches the card's own top and bottom padding, so the curve meets the
   /// card's edge at its middle.
@@ -355,6 +364,24 @@ class _BranchPainter extends CustomPainter {
         ..lineTo(x, size.height),
     );
     final mid = _top + (size.height - _top - _bottom) / 2;
+    if (rejoins) {
+      // Drawn from the rail, so the dash meeting the card touches it.
+      final h = size.height;
+      _dashed(
+        canvas,
+        Path()
+          ..moveTo(x, h)
+          ..cubicTo(
+            x,
+            h - (h - mid) * 0.75,
+            x + 6,
+            mid,
+            x + _kBranchReach,
+            mid,
+          ),
+      );
+      return;
+    }
     _dashed(
       canvas,
       Path()
@@ -364,5 +391,6 @@ class _BranchPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(_BranchPainter oldDelegate) =>
+      oldDelegate.rejoins != rejoins;
 }

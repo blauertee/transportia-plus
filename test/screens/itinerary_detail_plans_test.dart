@@ -77,6 +77,30 @@ void main() {
     expect(find.bySemanticsLabel(_backupLink), findsOneWidget);
   });
 
+  testWidgets('a plan leaving the start at another time shows where the '
+      'other rejoins it, not that it leaves from the start', (tester) async {
+    final plans = await _saveTrip();
+    await _open(tester, plans.firstWhere((p) => p.letter == 'B'));
+
+    expect(find.textContaining('also leaves from here'), findsNothing);
+    // A comes back on to B's way at Berlin Hbf, where it changes; never at
+    // Leipzig, where both end.
+    expect(find.text('Plan A rejoins here'), findsOneWidget);
+  });
+
+  testWidgets('the Mesh button shows the whole trip in the Mesh', (
+    tester,
+  ) async {
+    final plans = await _saveTrip();
+    await _open(tester, plans.firstWhere((p) => p.letter == 'A'));
+
+    await tester.tap(find.bySemanticsLabel('View the whole trip in the Mesh'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text('Trip Mesh View'), findsOneWidget);
+  });
+
   testWidgets('the switcher names every plan, by letter', (tester) async {
     final plans = await _saveTrip();
     await _open(tester, plans.firstWhere((p) => p.letter == 'A'));

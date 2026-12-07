@@ -969,9 +969,24 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
           if (aBackup != bBackup) return aBackup ? -1 : 1;
           return a.plan.departureTime.compareTo(b.plan.departureTime);
         });
+    final firstRide = _itinerary.legs.indexWhere((l) => l.isRide);
     for (final (plan: other, :relation) in others) {
       final letter = other.letter ?? '';
-      final point = relation.branchPoint ?? relation.joiningPoints.firstOrNull;
+      var point = relation.branchPoint ?? relation.joiningPoints.firstOrNull;
+      // A plan leaving from the start another time, or another way, is
+      // no branch there: it is shown where it comes back on to this plan's
+      // way, on a branch joining the rail. Meeting only at the destination,
+      // it rejoins nowhere and sits at the start, saying what it is.
+      final atStart =
+          point == null || (!point.onArrival && point.legIndex == firstRide);
+      final changes =
+          relation.role == PlanRole.missedChange ||
+          relation.role == PlanRole.earlierFromChange;
+      JoiningPoint? rejoin;
+      if (atStart && !changes) {
+        rejoin = rejoinPoint(_itinerary, other.itinerary);
+        point = rejoin;
+      }
       // The card's badge names a line it goes via.
       final via = switch (relation.viaStation) {
         final station? => ', via $station',
@@ -983,6 +998,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
           : switch (relation.role) {
               PlanRole.missedChange => 'Plan $letter, if you miss this change',
               PlanRole.earlierFromChange => 'Plan $letter goes on from here',
+              _ when rejoin != null => 'Plan $letter rejoins here',
               _ when point != null => 'Plan $letter also leaves from here$via',
               _ => 'Plan $letter: ${relation.wording}',
             };
@@ -1003,6 +1019,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
                   ? whyNoLongerWorks(_itinerary, other, now: now)
                   : '$leaves · arr ${formatTime(other.arrivalTime)}',
               lost: lost,
+              rejoins: rejoin != null,
               onTap: () => _openPlan(other),
             ),
           );
@@ -1039,11 +1056,17 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
           children: [
             CustomAppBar(
               title: 'Itinerary Details',
-              trailing: SaveTripButton(
-                saveTarget: widget.saveTarget,
-                itinerary: _itinerary,
-                fromName: widget.fromName ?? widget.savedTrip?.fromName,
-                toName: widget.toName ?? widget.savedTrip?.toName,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (trip != null) TripMeshButton(group: trip.group),
+                  SaveTripButton(
+                    saveTarget: widget.saveTarget,
+                    itinerary: _itinerary,
+                    fromName: widget.fromName ?? widget.savedTrip?.fromName,
+                    toName: widget.toName ?? widget.savedTrip?.toName,
+                  ),
+                ],
               ),
             ),
             if (trip != null)
@@ -1235,7 +1258,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
           withBackupLink && entry.leg.isRide && next != null && next.isRide
           ? () => _openGraphUpTo(entry.leg)
           : null,
-      onAddEarlierStart: entry.originalIndex == 0 && _canExtend
+      onAddFurtherStart: entry.originalIndex == 0 && _canExtend
           ? () => _extendTrip(TripEnd.start)
           : null,
     );
@@ -1819,7 +1842,7 @@ class LegDetailsWidget extends StatefulWidget {
 
   /// Where the trip could start from before this, its first leg: the link
   /// for it, at the card's foot.
-  final VoidCallback? onAddEarlierStart;
+  final VoidCallback? onAddFurtherStart;
 
   const LegDetailsWidget({
     super.key,
@@ -1830,7 +1853,7 @@ class LegDetailsWidget extends StatefulWidget {
     this.previousLeg,
     this.progress = JourneyProgress.never,
     this.onFindOnward,
-    this.onAddEarlierStart,
+    this.onAddFurtherStart,
   });
 
   @override
@@ -2053,11 +2076,11 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
           const SizedBox(height: 8),
           _buildMetadataSection(),
         ],
-        if (widget.onAddEarlierStart case final onAdd?)
-          SpineLink.earlierStart(onTap: onAdd),
+        if (widget.onAddFurtherStart case final onAdd?)
+          SpineLink.furtherStart(onTap: onAdd),
         SizedBox(
           height:
-              widget.onAddEarlierStart != null ||
+              widget.onAddFurtherStart != null ||
                   (widget.onFindOnward != null && !isStreet && !_isExpanded)
               ? 14 - SpineLink.spaceBelow
               : 14,
@@ -2495,17 +2518,49 @@ class TransferLegCard extends StatelessWidget {
 ///
 /// "Backup from here" under a change: a way on if this one fails. It used
 /// to be a 16 px fork stacked over the map icon, and riders kept hitting
-/// the map. "Start earlier" under the start and "Go further" under the
+/// the map. "Come from further" under the start and "Go further" under the
 /// end: the trip, made longer by a journey to where it starts or on from
 /// where it ends (#95).
+/// Opens every plan of [group] side by side in the Mesh: the whole trip at
+/// a glance, for a trip of several plans.
+class TripMeshButton extends StatelessWidget {
+  const TripMeshButton({super.key, required this.group});
+
+  final TripGroup group;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'View the whole trip in the Mesh',
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          AppLog.info(_kLog, 'Trip Mesh View from the detail');
+          unawaited(context.openScreen(ItineraryListScreen.plansOf(group)));
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Icon(
+            LucideIcons.route,
+            size: 20,
+            color: AppColors.accentOf(context),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class SpineLink extends StatelessWidget {
   const SpineLink.backup({super.key, required this.onTap})
     : label = 'Backup from here',
       semanticLabel = 'Backup from here: other ways on from this change';
 
-  const SpineLink.earlierStart({super.key, required this.onTap})
-    : label = 'Start earlier',
-      semanticLabel = 'Start earlier: add where this trip starts from';
+  const SpineLink.furtherStart({super.key, required this.onTap})
+    : label = 'Come from further',
+      semanticLabel = 'Come from further: add where this trip starts from';
 
   const SpineLink.furtherDestination({super.key, required this.onTap})
     : label = 'Go further',
