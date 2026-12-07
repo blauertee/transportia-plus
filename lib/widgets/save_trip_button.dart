@@ -13,6 +13,7 @@ import '../utils/haptics.dart';
 import '../utils/trip_match.dart';
 import '../utils/trip_plan_edits.dart';
 import 'add_to_trip_dialog.dart';
+import 'join_trip_flow.dart';
 import 'plan_letter_tag.dart';
 import 'validation_toast.dart';
 
@@ -155,7 +156,12 @@ class _SaveTripButtonState extends State<SaveTripButton> {
       savedWithBackup = true;
     }
     if (into == null) {
-      final matches = matchingTrips(trip, groups, now: DateTime.now());
+      final joined = await joinOnSave(context, trip, target: widget.saveTarget);
+      if (joined == JoinOutcome.done) return;
+      if (!mounted) return;
+      final matches = joined == JoinOutcome.newTrip
+          ? const <TripGroup>[]
+          : matchingTrips(trip, groups, now: DateTime.now());
       if (matches.isNotEmpty) {
         final choice = await showAddToTripDialog(
           context,
@@ -218,13 +224,15 @@ class _SaveTripButtonState extends State<SaveTripButton> {
   /// it back exactly as it was.
   Future<void> _remove(SavedTrip trip) async {
     final saved = SavedTripsService.savedTripsListenable.value;
-    final stored = saved.where((t) => t.id == trip.id).firstOrNull;
+    // A journey joined on to a saved one is saved as a part of it, and goes
+    // with it.
+    final stored = saved.where((t) => t.covers(trip.id)).firstOrNull;
     if (stored == null) return;
     final before = [
       for (final t in saved)
         if (t.group == stored.group) t,
     ];
-    await SavedTripsService.removeTrip(trip.id);
+    await SavedTripsService.removeTrip(stored.id);
     if (!mounted) return;
     showConfirmationToast(
       context,
@@ -262,14 +270,15 @@ class _SaveTripButtonState extends State<SaveTripButton> {
       ]),
       builder: (context, _) {
         final savedTrips = SavedTripsService.savedTripsListenable.value;
-        final isSaved = savedTrips.any((t) => t.id == trip.id);
+        final saved = savedTrips.where((t) => t.covers(trip.id)).firstOrNull;
+        final isSaved = saved != null;
         final accent = AppColors.accentOf(context);
         if (widget.labelled) {
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => _toggle(isSaved),
             child: _SaveLabel(
-              saved: savedTrips.where((t) => t.id == trip.id).firstOrNull,
+              saved: saved,
               nextLetter: _nextLetter(savedTrips),
             ),
           );

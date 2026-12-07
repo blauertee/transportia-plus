@@ -1,0 +1,117 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:transportia/api/transitous_client.dart';
+import 'package:transportia/models/saved_trip.dart';
+import 'package:transportia/providers/theme_provider.dart';
+import 'package:transportia/screens/itinerary_detail_screen.dart';
+import 'package:transportia/services/plan_request.dart';
+import 'package:transportia/services/saved_trips_service.dart';
+import 'package:transportia/utils/journey_graph.dart' show kChangeMargin;
+
+import '../support/journey_fixtures.dart';
+
+const _earlier = 'Start earlier: add where this trip starts from';
+const _further = 'Go further: add where this trip goes on to';
+
+final _nine = DateTime.utc(2030, 6, 1, 9);
+
+/// Hauptbahnhof → Alexanderplatz, station to station.
+SavedTrip _trip() => savedJourney(
+  journey(
+    departure: _nine,
+    rides: const [FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's1')],
+  ),
+);
+
+Future<void> _open(WidgetTester tester, SavedTrip trip) async {
+  tester.view.physicalSize = const Size(400, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    ChangeNotifierProvider<ThemeProvider>(
+      create: (_) => ThemeProvider(),
+      child: CupertinoApp(
+        home: ItineraryDetailScreen(
+          itinerary: trip.itinerary,
+          savedTrip: trip,
+          now: _nine.subtract(const Duration(hours: 1)),
+        ),
+      ),
+    ),
+  );
+  for (var i = 0; i < 3; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+}
+
+void main() {
+  setUp(() {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    SavedTripsService.savedTripsListenable.value = const [];
+    PlanRequests.pending.value = null;
+    TransitousClient.instance = TransitousClient(
+      httpClient: MockClient(
+        (_) async => throw http.ClientException('offline'),
+      ),
+    );
+  });
+  tearDown(() => TransitousClient.instance = TransitousClient());
+
+  testWidgets('the start and the end each offer to make the trip longer', (
+    tester,
+  ) async {
+    final trip = _trip();
+    await SavedTripsService.saveTrip(trip);
+    await _open(tester, trip);
+
+    expect(find.bySemanticsLabel(_earlier), findsOneWidget);
+    expect(find.bySemanticsLabel(_further), findsOneWidget);
+  });
+
+  testWidgets('Go further asks where to, from where the trip ends', (
+    tester,
+  ) async {
+    final trip = _trip();
+    await SavedTripsService.saveTrip(trip);
+    await _open(tester, trip);
+
+    await tester.tap(find.bySemanticsLabel(_further));
+    await tester.pump();
+
+    final request = PlanRequests.pending.value!;
+    expect(request.from?.name, trip.toName);
+    expect(request.to, isNull);
+    expect(request.time.isArriveBy, isFalse);
+    // It ends on a ride: a change's worth of time to make the next.
+    expect(request.time.dateTime, trip.arrivalTime.add(kChangeMargin));
+    expect(request.saveTarget?.extending?.id, trip.id);
+  });
+
+  testWidgets('Start earlier asks from where, to arrive before it leaves', (
+    tester,
+  ) async {
+    final trip = _trip();
+    await _open(tester, trip);
+
+    await tester.tap(find.bySemanticsLabel(_earlier));
+    await tester.pump();
+
+    final request = PlanRequests.pending.value!;
+    expect(request.from, isNull);
+    expect(request.to?.name, trip.fromName);
+    expect(request.time.isArriveBy, isTrue);
+    expect(request.time.dateTime, trip.departureTime.subtract(kChangeMargin));
+    // Not saved yet: a save from the search keeps the two as one trip.
+    expect(request.saveTarget?.extending?.id, trip.id);
+  });
+}

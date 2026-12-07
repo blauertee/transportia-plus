@@ -186,6 +186,20 @@ void main() {
       );
     });
 
+    test('two walks in a row stop somewhere: neither is a change', () {
+      // A trip with a journey joined on from where it ended: a walk to the
+      // café, and a walk from it later.
+      final legs = [
+        _leg(mode: 'METRO', from: 'Alexanderplatz', to: 'Hbf', tripId: 'a'),
+        _leg(mode: 'WALK', from: 'Hbf', to: 'Café'),
+        _leg(mode: 'WALK', from: 'Café', to: 'Hbf (S)'),
+        _leg(mode: 'REGIONAL_RAIL', from: 'Hbf', to: 'BER', tripId: 'b'),
+      ];
+      final display = buildDisplayLegs(legs);
+
+      expect(display.map((e) => e.isTransfer), [false, false, false, false]);
+    });
+
     test('the legs to and from the station stay your own', () {
       final legs = journey(
         middle: _leg(mode: 'WALK', from: 'Hbf', to: 'Hbf (S)'),

@@ -26,7 +26,7 @@ List<DisplayLegInfo> buildDisplayLegs(List<Leg> legs) {
     final leg = legs[i];
     if (_shouldHideEdgeWalk(leg, i, legs.length)) continue;
 
-    final type = _shouldShowAsTransfer(leg, i, legs.length)
+    final type = _shouldShowAsTransfer(legs, i)
         ? DisplayLegType.transfer
         : DisplayLegType.normal;
 
@@ -65,10 +65,19 @@ bool _shouldHideEdgeWalk(Leg leg, int index, int total) {
 /// Being at an edge is the whole of the distinction: the leg that gets you
 /// *to* the first stop, or home from the last, is your own journey rather
 /// than a change between someone else's services.
-bool _shouldShowAsTransfer(Leg leg, int index, int total) {
+///
+/// Two walks in a row are no change: the first gets somewhere the journey
+/// stops at, the second leaves it again, as a trip with a journey joined on
+/// from where it ended does (see `appendJourney`). Each is a walk of its
+/// own.
+bool _shouldShowAsTransfer(List<Leg> legs, int index) {
+  final leg = legs[index];
   if (!isStreetLeg(leg.mode)) return false;
-  final isEdge = index == 0 || index == total - 1;
-  return !isEdge;
+  final isEdge = index == 0 || index == legs.length - 1;
+  if (isEdge) return false;
+  bool walks(int i) => legs[i].mode == 'WALK';
+  final atStopover = walks(index) && (walks(index - 1) || walks(index + 1));
+  return !atStopover;
 }
 
 /// Names the planner uses for the query's own origin and destination when

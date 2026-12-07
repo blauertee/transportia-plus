@@ -94,10 +94,8 @@ class JourneyGraphService {
   static const int maxVia = 2;
 
   /// Time allowed between getting off the locked ride and boarding the next
-  /// one. A search that starts at a station counts the traveller as already
-  /// standing on the platform, so without it the first results are changes
-  /// nobody could make.
-  static const Duration changeMargin = Duration(minutes: 3);
+  /// one; see [kChangeMargin].
+  static const Duration changeMargin = kChangeMargin;
 
   static Future<JourneyGraphPage> search(JourneyGraphSearch search) async {
     final query = search.query;
@@ -150,18 +148,7 @@ class JourneyGraphService {
       lock.upTo,
       response.itineraries,
     );
-    final rentalGroups = await RentalProvidersService.activeGroupIds();
-    Future<Itinerary> fetch(ItineraryId id) =>
-        TripEndpoint.refreshItineraryById(
-          id: id,
-          options: options.toRefreshParams(
-            serverLimit: ServerCapabilitiesService
-                .capabilities
-                .value
-                .maxPrePostTransitTime,
-            rentalProviderGroups: rentalGroups,
-          ),
-        );
+    final fetch = await joinedFetcher(options);
     final [changing, staying] = await Future.wait([
       planJoined(joined, lock.upTo, fetch: fetch),
       // Only with the first page: the pages after it go on from there.
@@ -189,6 +176,22 @@ class JourneyGraphService {
     return JourneyGraphPage(
       mergeOnward(changing, staying),
       later: response.nextPageCursor,
+    );
+  }
+
+  /// Asks the planner for a joined journey under [options], the way
+  /// [planJoined] needs it.
+  static Future<JoinedJourneyFetcher> joinedFetcher(
+    RoutingOptions options,
+  ) async {
+    final rentalGroups = await RentalProvidersService.activeGroupIds();
+    return (id) => TripEndpoint.refreshItineraryById(
+      id: id,
+      options: options.toRefreshParams(
+        serverLimit:
+            ServerCapabilitiesService.capabilities.value.maxPrePostTransitTime,
+        rentalProviderGroups: rentalGroups,
+      ),
     );
   }
 

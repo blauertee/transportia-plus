@@ -45,10 +45,19 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
         change rows' "Backup from here ›" opens it; saves there go into
         this journey's trip
       - Another plan of the same trip (switcher segment or branch card) —
-        *replaces this screen: switching plans is sideways, so back goes
-        where this plan's detail would have gone*
+        *replaces this screen at once, with no slide: switching plans is
+        sideways, so back goes where this plan's detail would have gone*
       - "Add to a saved trip?" dialog (from the bookmark) — back cancels and
         saves nothing
+      - "Go on to …?" / "Start from …?" dialog (from the bookmark, when the
+        journey goes on from where a trip of several plans ends, or leads to
+        where it starts) — back cancels and saves nothing
+        - Trip plans (every plan picked): the trip's plans in the Mesh, as
+          Itinerary list → …
+      - Routing, with the trip's end (Go further ›) or start (Start earlier ›)
+        filled in and the other field's search open — *clears down to
+        Routing first, as find alternatives does; saves from that search join
+        on to this journey*
       - Itinerary list, find alternatives — *clears down to Routing first, so
         back lands where the search can be changed*
       - Share sheet

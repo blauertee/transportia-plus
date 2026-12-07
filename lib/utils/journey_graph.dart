@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart' show listEquals;
 
 import '../models/itinerary.dart';
 import '../models/transitous/itinerary_id.dart';
+import 'geo_utils.dart';
+import 'itinerary_leg_utils.dart' show isPlaceholderEndpointName;
 
 /// The shortest a ride is drawn, whatever the zoom: room for its line name.
 const double _kMinRideHeight = 20;
@@ -26,6 +28,17 @@ const double _kBoxSlack = 3;
 /// Bounds for the fitted zoom, in pixels per minute.
 const double _kMinPxPerMinute = 0.2;
 const double _kMaxPxPerMinute = 12;
+
+/// Time allowed between getting off one ride and boarding the next where
+/// the app joins two journeys. A search that starts at a station counts the
+/// traveller as already standing on the platform, so without it the first
+/// results are changes nobody could make.
+const Duration kChangeMargin = Duration(minutes: 3);
+
+/// How far the place between two journeys may be from the stations either
+/// side of it and still be the station: further, and the rider goes
+/// somewhere there, which joining at the stations would skip.
+const double kStopoverMeters = 200;
 
 /// A station, as a change sees it: platforms of one station are one place.
 class GraphStation {
@@ -723,6 +736,106 @@ Map<String, dynamic>? _joinedSnapshot(
     'transfers': transfers,
     'legs': legs,
   };
+}
+
+/// [head] up to and including its ride [upTo], then [tail] from its leg
+/// [from] on: two journeys joined at a change, as the graph joins a locked
+/// ride to a search on from where it gets off. Null when either ride is
+/// not on its journey.
+///
+/// The legs of [head] after [upTo] and of [tail] before [from] are left
+/// out; the planner, asked for the whole by [joinedItineraryId], puts in
+/// the walk between.
+Itinerary? joinAt(Itinerary head, Leg upTo, Itinerary tail, Leg from) {
+  final end = _endOf(head, upTo);
+  final start = _endOf(tail, from);
+  if (end < 0 || start < 0) return null;
+  return _join(head, end, _tailOf(tail, start - 1));
+}
+
+/// [first] then [then], as one journey: a saved trip and a journey on from
+/// where it ends. With the ride of [first] the planner joins them after,
+/// for [JourneyGraphService.planJoined]; null when it is not to be asked.
+///
+/// Joined where [first]'s last ride gets off and [then]'s first boards,
+/// by [joinAt], so the planner can plan and refresh the whole as one
+/// journey: it refuses two street legs in a row, as a walk to where
+/// [first] ends and one on from there would be. Where that place is a stop
+/// of its own, beyond [kStopoverMeters] of both stations, joining at them
+/// would skip it, so every leg of both is kept instead, and the whole is
+/// left to the rides' own refreshes. As it is where either rides nothing.
+///
+/// The planner names a place it was given as coordinates "END" in [first]
+/// and "START" in [then]; kept between, it is called [placeName] instead.
+({Itinerary journey, Leg? upTo}) appendJourney(
+  Itinerary first,
+  Itinerary then, {
+  String? placeName,
+}) {
+  final off = first.legs.where((leg) => leg.isRide).lastOrNull;
+  final on = then.legs.where((leg) => leg.isRide).firstOrNull;
+  final place = first.legs.last.to;
+  bool atStation(TransitPlace station) =>
+      coordinateDistanceInMeters(
+        place.lat,
+        place.lon,
+        station.lat,
+        station.lon,
+      ) <=
+      kStopoverMeters;
+  if (off != null && on != null && atStation(off.to) && atStation(on.from)) {
+    if (joinAt(first, off, then, on) case final joined?) {
+      return (journey: joined, upTo: off);
+    }
+  }
+  final whole = _join(first, first.legs.length - 1, then);
+  return (
+    journey: placeName == null
+        ? whole
+        : _namePlace(whole, first.legs.length - 1, placeName),
+    upTo: null,
+  );
+}
+
+/// [journey] with the place between its legs [at] and [at] + 1 called
+/// [name] where the planner gave it a placeholder.
+Itinerary _namePlace(Itinerary journey, int at, String name) {
+  final json = journey.sourceJson;
+  final legs = json?['legs'];
+  if (json == null || legs is! List || legs.length != journey.legs.length) {
+    return journey;
+  }
+  Map<String, dynamic> renamed(Object? leg, String end) {
+    final copy = Map<String, dynamic>.of(leg as Map<String, dynamic>);
+    final place = Map<String, dynamic>.of(copy[end] as Map<String, dynamic>);
+    if (isPlaceholderEndpointName(place['name'] as String?)) {
+      place['name'] = name;
+    }
+    return copy..[end] = place;
+  }
+
+  return Itinerary.fromJson({
+    ...json,
+    'legs': [
+      for (final (i, leg) in legs.indexed)
+        i == at
+            ? renamed(leg, 'to')
+            : i == at + 1
+            ? renamed(leg, 'from')
+            : leg,
+    ],
+  }, isDirect: journey.isDirect);
+}
+
+/// Whether [journey] stops somewhere between two rides, as [appendJourney]
+/// keeps a place of its own: two street legs in a row between them, which
+/// the planner will not refresh as one journey. A change is one walk.
+bool hasStopover(Itinerary journey) {
+  final legs = journey.rideLegs;
+  for (var i = 1; i < legs.length; i++) {
+    if (legs[i - 1].isStreet && legs[i].isStreet) return true;
+  }
+  return false;
 }
 
 /// Spare time at the train beyond the change margin that makes a way to it

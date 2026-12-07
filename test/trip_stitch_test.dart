@@ -1,0 +1,432 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:transportia/models/itinerary.dart';
+import 'package:transportia/models/saved_trip.dart';
+import 'package:transportia/models/transitous/itinerary_id.dart';
+import 'package:transportia/models/trip_group.dart';
+import 'package:transportia/services/journey_graph_service.dart';
+import 'package:transportia/services/trip_stitch_service.dart';
+import 'package:transportia/utils/journey_graph.dart';
+import 'package:transportia/utils/trip_match.dart';
+
+import 'support/journey_fixtures.dart';
+
+final _nine = DateTime.utc(2030, 6, 1, 9);
+
+/// Hauptbahnhof → Alexanderplatz, 09:00–09:20, on the station.
+SavedTrip _toAlex({DateTime? at, FixturePlace? end}) => savedJourney(
+  journey(
+    departure: at ?? _nine,
+    rides: const [FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's1')],
+    end: end,
+  ),
+);
+
+/// Alexanderplatz → Potsdam, leaving [at], 30 minutes.
+SavedTrip _alexToPotsdam(DateTime at, {FixturePlace? start}) => savedJourney(
+  journey(
+    departure: at,
+    rides: const [
+      FixtureRide(
+        alexanderplatz,
+        potsdam,
+        tripId: 's7',
+        length: Duration(minutes: 30),
+      ),
+    ],
+    start: start,
+  ),
+);
+
+List<String> _rides(Itinerary it) => [
+  for (final leg in it.legs)
+    if (leg.isRide) leg.tripId!,
+];
+
+TripGroup _group(List<SavedTrip> plans) => TripGroup.fromTrips([
+  for (final (i, plan) in plans.indexed)
+    plan.asPlan(
+      group: plans.first.id,
+      letter: plans.length == 1 ? null : String.fromCharCode(65 + i),
+    ),
+]).single;
+
+void main() {
+  group('stitchWith', () {
+    test('a journey on from where the trip ends, after it gets in', () {
+      final plan = _toAlex();
+      final on = _alexToPotsdam(_nine.add(const Duration(hours: 1)));
+
+      final stitch = stitchWith(on, plan);
+
+      expect(stitch?.fit, PlanFit.after);
+      expect(stitch?.gap, const Duration(minutes: 40));
+      expect(stitch?.extendsPlan, isTrue);
+      expect(stitch?.end, TripEnd.destination);
+    });
+
+    test('a journey to where the trip starts, before it leaves', () {
+      final plan = _alexToPotsdam(_nine.add(const Duration(hours: 1)));
+      final before = _toAlex();
+
+      final stitch = stitchWith(before, plan);
+
+      expect(stitch?.fit, PlanFit.before);
+      expect(stitch?.end, TripEnd.start);
+    });
+
+    test('a change too short to make does not fit', () {
+      final plan = _toAlex();
+      // Leaves Alexanderplatz the minute the trip gets there.
+      final on = _alexToPotsdam(_nine.add(const Duration(minutes: 21)));
+
+      expect(stitchWith(on, plan), isNull);
+    });
+
+    test('exactly the change margin fits', () {
+      final plan = _toAlex();
+      final on = _alexToPotsdam(
+        _nine.add(const Duration(minutes: 20)).add(kChangeMargin),
+      );
+
+      expect(stitchWith(on, plan)?.fit, PlanFit.after);
+    });
+
+    test('later than the window is a trip of its own', () {
+      final plan = _toAlex();
+      final on = _alexToPotsdam(
+        _nine.add(const Duration(minutes: 21)).add(kContinueWindow),
+      );
+
+      expect(stitchWith(on, plan), isNull);
+    });
+
+    test('a journey from somewhere else does not fit', () {
+      final plan = _toAlex();
+      final elsewhere = savedJourney(
+        journey(
+          departure: _nine.add(const Duration(hours: 1)),
+          rides: const [FixtureRide(zoo, potsdam, tripId: 'x')],
+        ),
+      );
+
+      expect(stitchWith(elsewhere, plan), isNull);
+    });
+
+    test('the way back is not the trip going on, unless asked for', () {
+      final plan = _toAlex();
+      final back = savedJourney(
+        journey(
+          departure: _nine.add(const Duration(hours: 2)),
+          rides: const [FixtureRide(alexanderplatz, hauptbahnhof, tripId: 'b')],
+        ),
+      );
+
+      expect(stitchWith(back, plan), isNull);
+      expect(stitchWith(back, plan, allowReturn: true)?.fit, PlanFit.after);
+    });
+
+    test('leaving a change while the plan is under way branches off', () {
+      // Hauptbahnhof → Alexanderplatz → Ostkreuz, changing at Alexanderplatz.
+      final plan = savedJourney(
+        journey(
+          departure: _nine,
+          rides: const [
+            FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's1'),
+            FixtureRide(alexanderplatz, ostkreuz, tripId: 'u5'),
+          ],
+        ),
+      );
+      // On from Alexanderplatz before the plan gets to Ostkreuz.
+      final on = _alexToPotsdam(_nine.add(const Duration(minutes: 25)));
+
+      final stitch = stitchWith(on, plan);
+
+      expect(stitch?.fit, PlanFit.branchesOff);
+      expect(stitch?.ride?.tripId, 's1');
+      expect(stitch?.extendsPlan, isFalse);
+    });
+
+    test('getting to a change after the plan has left joins in', () {
+      final plan = savedJourney(
+        journey(
+          departure: _nine,
+          rides: const [
+            FixtureRide(zoo, alexanderplatz, tripId: 's1'),
+            FixtureRide(alexanderplatz, ostkreuz, tripId: 'u5'),
+          ],
+        ),
+      );
+      // Hauptbahnhof → Alexanderplatz 09:01–09:21, in time for the U5 at
+      // 09:26.
+      final before = _toAlex(at: _nine.add(const Duration(minutes: 1)));
+
+      final stitch = stitchWith(before, plan);
+
+      expect(stitch?.fit, PlanFit.joinsIn);
+      expect(stitch?.ride?.tripId, 'u5');
+    });
+  });
+
+  group('stitchableTrips', () {
+    test('the closest trip first, and past trips not at all', () {
+      final soon = _toAlex();
+      final later = _toAlex(at: _nine.add(const Duration(hours: 2)));
+      final on = _alexToPotsdam(_nine.add(const Duration(hours: 3)));
+
+      final found = stitchableTrips(on, [
+        _group([soon]),
+        _group([later]),
+      ], now: _nine.subtract(const Duration(hours: 1)));
+
+      expect(found.map((t) => t.group.id), [later.id, soon.id]);
+      expect(
+        stitchableTrips(on, [
+          _group([soon]),
+        ], now: _nine.add(const Duration(hours: 1))),
+        isEmpty,
+      );
+    });
+
+    test('a journey already part of a trip is not offered to it again', () {
+      final on = _alexToPotsdam(_nine.add(const Duration(hours: 1)));
+      final plan = _toAlex();
+      final joined = SavedTrip.fromItinerary(
+        itinerary: plan.itinerary,
+        parts: [on.id],
+      );
+
+      expect(
+        stitchableTrips(on, [
+          _group([joined]),
+        ], now: _nine),
+        isEmpty,
+      );
+    });
+  });
+
+  group('appendJourney', () {
+    test('joins at the stations when the trip ends at one', () {
+      final plan = _toAlex();
+      final on = _alexToPotsdam(_nine.add(const Duration(hours: 1)));
+
+      final (:journey, :upTo) = appendJourney(plan.itinerary, on.itinerary);
+
+      expect(_rides(journey), ['s1', 's7']);
+      expect(upTo?.tripId, 's1');
+      expect(hasStopover(journey), isFalse);
+      expect(journey.sourceJson?['legs'], hasLength(2));
+    });
+
+    test('keeps a place of its own between, with every leg', () {
+      final cafe = alexanderplatz.north(600, 'Café');
+      final plan = _toAlex(end: cafe);
+      final on = _alexToPotsdam(
+        _nine.add(const Duration(hours: 1)),
+        start: cafe,
+      );
+
+      final (:journey, :upTo) = appendJourney(plan.itinerary, on.itinerary);
+
+      expect(upTo, isNull);
+      expect(journey.legs.map((l) => l.mode), [
+        'REGIONAL_RAIL',
+        'WALK',
+        'WALK',
+        'REGIONAL_RAIL',
+      ]);
+      expect(hasStopover(journey), isTrue);
+      expect(journey.sourceJson?['legs'], hasLength(4));
+    });
+
+    test('names the place kept between where the planner did not', () {
+      final cafe = alexanderplatz.north(600, 'Café');
+      final plan = _toAlex(end: cafe);
+      final on = _alexToPotsdam(
+        _nine.add(const Duration(hours: 1)),
+        start: cafe,
+      );
+
+      final (:journey, upTo: _) = appendJourney(
+        plan.itinerary,
+        on.itinerary,
+        placeName: 'Café',
+      );
+
+      expect(journey.legs[1].to.name, 'Café');
+      expect(journey.legs[2].from.name, 'Café');
+      // The journey's own ends keep theirs.
+      expect(journey.legs.first.from.name, hauptbahnhof.name);
+    });
+
+    test('a walk to the station itself is still the station', () {
+      final door = alexanderplatz.north(80, 'Door');
+      final plan = _toAlex(end: door);
+      final on = _alexToPotsdam(
+        _nine.add(const Duration(hours: 1)),
+        start: door,
+      );
+
+      final (:journey, :upTo) = appendJourney(plan.itinerary, on.itinerary);
+
+      expect(upTo?.tripId, 's1');
+      expect(journey.legs.map((l) => l.mode), [
+        'REGIONAL_RAIL',
+        'REGIONAL_RAIL',
+      ]);
+    });
+  });
+
+  group('TripStitchService.join', () {
+    Future<Itinerary> echo(ItineraryId id) async => throw StateError('offline');
+
+    test('a plan going on keeps its start and takes the new end', () async {
+      final plan = _toAlex();
+      final on = _alexToPotsdam(_nine.add(const Duration(hours: 1)));
+      final stitch = stitchWith(on, plan)!;
+
+      final joined = await TripStitchService.join(on, stitch, fetch: echo);
+
+      expect(joined, isNotNull);
+      expect(joined!.fromName, plan.fromName);
+      expect(joined.toName, on.toName);
+      expect(joined.departureTime, plan.departureTime);
+      expect(joined.arrivalTime, on.arrivalTime);
+      expect(joined.covers(on.id), isTrue);
+      expect(_rides(joined.itinerary), ['s1', 's7']);
+    });
+
+    test(
+      'takes the planner\'s whole journey when it is the same rides',
+      () async {
+        final plan = _toAlex();
+        final on = _alexToPotsdam(_nine.add(const Duration(hours: 1)));
+        final stitch = stitchWith(on, plan)!;
+        ItineraryId? asked;
+        final planned = appendJourney(plan.itinerary, on.itinerary).journey;
+        final withId = Itinerary.fromJson({
+          ...planned.sourceJson!,
+          'id': 'whole',
+        });
+
+        final joined = await TripStitchService.join(
+          on,
+          stitch,
+          fetch: (id) async {
+            asked = id;
+            return withId;
+          },
+        );
+
+        // The walk between the two rides is put in for the planner.
+        expect(asked?.legs.map((l) => l.mode), [
+          'REGIONAL_RAIL',
+          'WALK',
+          'REGIONAL_RAIL',
+        ]);
+        expect(joined?.itinerary.id, 'whole');
+      },
+    );
+
+    test('branching off keeps the plan up to the change', () async {
+      final plan = savedJourney(
+        journey(
+          departure: _nine,
+          rides: const [
+            FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's1'),
+            FixtureRide(alexanderplatz, ostkreuz, tripId: 'u5'),
+          ],
+        ),
+      );
+      final on = _alexToPotsdam(_nine.add(const Duration(minutes: 25)));
+      final stitch = stitchWith(on, plan)!;
+
+      final joined = await TripStitchService.join(on, stitch, fetch: echo);
+
+      expect(_rides(joined!.itinerary), ['s1', 's7']);
+      expect(joined.toName, on.toName);
+    });
+
+    test('joining in keeps the plan from the change', () async {
+      final plan = savedJourney(
+        journey(
+          departure: _nine,
+          rides: const [
+            FixtureRide(zoo, alexanderplatz, tripId: 's1'),
+            FixtureRide(alexanderplatz, ostkreuz, tripId: 'u5'),
+          ],
+        ),
+      );
+      final before = _toAlex(at: _nine.add(const Duration(minutes: 1)));
+      final stitch = stitchWith(before, plan)!;
+
+      final joined = await TripStitchService.join(before, stitch, fetch: echo);
+
+      expect(_rides(joined!.itinerary), ['s1', 'u5']);
+      expect(joined.itinerary.legs.first.from.name, hauptbahnhof.name);
+      expect(joined.toName, plan.toName);
+    });
+  });
+
+  group('TripStitchService.extend', () {
+    test('a plan it does not fit searches on from its last ride', () async {
+      // Gets to Alexanderplatz 11:20, after the journey on has left.
+      final plan = _toAlex(at: _nine.add(const Duration(hours: 2)));
+      final on = _alexToPotsdam(_nine.add(const Duration(hours: 1)));
+      JourneyGraphSearch? asked;
+      final found = appendJourney(
+        plan.itinerary,
+        _alexToPotsdam(_nine.add(const Duration(hours: 3))).itinerary,
+      ).journey;
+      final slower = appendJourney(
+        plan.itinerary,
+        _alexToPotsdam(_nine.add(const Duration(hours: 4))).itinerary,
+      ).journey;
+
+      final extended = await TripStitchService.extend(
+        plan,
+        on,
+        TripEnd.destination,
+        search: (search) async {
+          asked = search;
+          return JourneyGraphPage([slower, found]);
+        },
+      );
+
+      expect(asked?.lock?.upTo.tripId, 's1');
+      expect(asked?.query.toLat, on.toLat);
+      // The one that gets in first.
+      expect(extended?.arrivalTime, found.endTime);
+      expect(extended?.toName, on.toName);
+      expect(extended?.covers(on.id), isFalse);
+    });
+
+    test('a plan it fits is joined with it, without a search', () async {
+      final plan = _toAlex();
+      final on = _alexToPotsdam(_nine.add(const Duration(hours: 1)));
+
+      final extended = await TripStitchService.extend(
+        plan,
+        on,
+        TripEnd.destination,
+        search: (_) => throw StateError('no search'),
+        fetch: (_) => throw StateError('offline'),
+      );
+
+      expect(extended?.covers(on.id), isTrue);
+    });
+
+    test('nothing found leaves the plan as it is', () async {
+      final plan = _toAlex(at: _nine.add(const Duration(hours: 2)));
+      final on = _alexToPotsdam(_nine.add(const Duration(hours: 1)));
+
+      final extended = await TripStitchService.extend(
+        plan,
+        on,
+        TripEnd.destination,
+        search: (_) async => const JourneyGraphPage([]),
+      );
+
+      expect(extended, isNull);
+    });
+  });
+}

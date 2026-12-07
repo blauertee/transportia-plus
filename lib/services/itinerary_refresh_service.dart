@@ -3,6 +3,7 @@ import '../api/transitous_api_exception.dart';
 import '../models/itinerary.dart';
 import '../models/routing_options.dart';
 import '../models/transitous/itinerary_id.dart';
+import '../utils/journey_graph.dart' show hasStopover;
 import 'rental_providers_service.dart';
 import 'server_capabilities_service.dart';
 import '../utils/app_log.dart';
@@ -118,7 +119,13 @@ class ItineraryRefreshService {
     // per-trip fetcher, which is how the older tests drive this — pinning
     // both says "try the whole refresh, then fall back", which is what
     // production does and so the only way to test the fall-back.
-    if (fetchTripDetails == null || fetchItinerary != null) {
+    //
+    // A journey that stops somewhere between two rides (a saved trip with a
+    // journey on from where it ended) is no journey the planner will take
+    // whole: it refuses two street legs in a row. Its rides refresh one by
+    // one.
+    if ((fetchTripDetails == null || fetchItinerary != null) &&
+        !hasStopover(itinerary)) {
       final refreshed = await _refreshWhole(
         itinerary,
         fetchItinerary ??

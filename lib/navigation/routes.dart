@@ -36,6 +36,17 @@ extension OpenOnNavigator on NavigatorState {
     ScreenRoute<T>(builder: (_) => screen, settings: _screenSettings(screen)),
   );
 
+  /// Shows [screen] in place of the current one at once, with no slide:
+  /// the same screen showing something else, as switching between a trip's
+  /// plans is. Back slides it out as it would the screen it replaced.
+  Future<T?> swapScreen<T>(Widget screen) => pushReplacement<T, Object?>(
+    ScreenRoute<T>(
+      builder: (_) => screen,
+      settings: _screenSettings(screen),
+      slidesIn: false,
+    ),
+  );
+
   /// Fades a sheet in over the current screen.
   ///
   /// [builder] is given the sheet's own context, which closes it with
@@ -118,6 +129,10 @@ extension OpenFromContext on BuildContext {
   Future<T?> replaceScreen<T>(Widget screen) =>
       Navigator.of(this).replaceScreen<T>(screen);
 
+  /// See [OpenOnNavigator.swapScreen].
+  Future<T?> swapScreen<T>(Widget screen) =>
+      Navigator.of(this).swapScreen<T>(screen);
+
   /// See [OpenOnNavigator.openSheet].
   Future<T?> openSheet<T>({
     required String label,
@@ -140,9 +155,13 @@ extension OpenFromContext on BuildContext {
 /// Opened through [OpenOnNavigator.openScreen]; public only so the app's
 /// first route can be one too.
 class ScreenRoute<T> extends PageRoute<T> {
-  ScreenRoute({required this.builder, super.settings});
+  ScreenRoute({required this.builder, super.settings, this.slidesIn = true});
 
   final WidgetBuilder builder;
+
+  /// False for a screen swapped in for another ([OpenOnNavigator.swapScreen]):
+  /// it is there at once, and only slides out on back.
+  final bool slidesIn;
 
   static final Animatable<Offset> _slideIn = Tween<Offset>(
     begin: const Offset(1, 0),
@@ -150,7 +169,11 @@ class ScreenRoute<T> extends PageRoute<T> {
   ).chain(CurveTween(curve: Curves.ease));
 
   @override
-  Duration get transitionDuration => _kScreenSlideDuration;
+  Duration get transitionDuration =>
+      slidesIn ? _kScreenSlideDuration : Duration.zero;
+
+  @override
+  Duration get reverseTransitionDuration => _kScreenSlideDuration;
 
   @override
   Color? get barrierColor => null;

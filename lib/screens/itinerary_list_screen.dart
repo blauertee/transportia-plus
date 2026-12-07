@@ -95,7 +95,45 @@ class ItineraryListScreen extends StatefulWidget {
     this.initialView = ResultsView.list,
     this.lockedUpTo,
     this.saveTarget,
-  });
+  }) : plans = null,
+       plansGroup = null;
+
+  /// The plans of the saved trip [group] side by side in the Mesh, as they
+  /// are saved, rather than a search: how a trip whose every plan was just
+  /// joined on to a further destination or an earlier start is shown.
+  ItineraryListScreen.plansOf(TripGroup group, {super.key})
+    : fromLat = group.main.fromLat,
+      fromLon = group.main.fromLon,
+      toLat = group.main.toLat,
+      toLon = group.main.toLon,
+      timeSelection = group.main.timeSelection,
+      options = null,
+      fromSelection = TransitousLocationSuggestion(
+        id: 'saved-from-${group.main.id}',
+        name: group.main.fromName,
+        lat: group.main.fromLat,
+        lon: group.main.fromLon,
+        type: 'PLACE',
+      ),
+      toSelection = TransitousLocationSuggestion(
+        id: 'saved-to-${group.main.id}',
+        name: group.main.toName,
+        lat: group.main.toLat,
+        lon: group.main.toLon,
+        type: 'PLACE',
+      ),
+      initialView = ResultsView.graph,
+      lockedUpTo = null,
+      saveTarget = null,
+      plans = [for (final plan in group.plans) plan.itinerary],
+      plansGroup = group.id;
+
+  /// Shown instead of a search's results: a saved trip's plans. Null for a
+  /// search.
+  final List<Itinerary>? plans;
+
+  /// The trip [plans] are of, which saves from here go to.
+  final String? plansGroup;
 
   /// The way out when a plan of [group] breaks, as a link's words and
   /// action: before the trip is near, the trip searched again at its time;
@@ -210,6 +248,9 @@ class _Pages {
       next = response.nextPageCursor,
       previous = response.previousPageCursor;
 
+  /// [items] with nothing before or after them.
+  _Pages.fixed(List<Itinerary> items) : items = [...items];
+
   final List<Itinerary> items;
 
   /// Where the first page starts inside [items]: earlier pages go above it.
@@ -269,7 +310,8 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
 
   /// Where saves from these results go, shared with the detail screens they
   /// open.
-  late final SaveTarget _saveTarget = widget.saveTarget ?? SaveTarget();
+  late final SaveTarget _saveTarget =
+      widget.saveTarget ?? SaveTarget(widget.plansGroup);
 
   /// What is locked, shared by the list and the graph.
   late final JourneyLocksController _locks = JourneyLocksController(
@@ -362,6 +404,15 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       _fromLon = await Future<double>.value(widget.fromLon);
       final options = widget.options ?? await RoutingOptionsService.load();
       _options = options;
+      if (widget.plans case final plans?) {
+        if (!mounted) return;
+        setState(() {
+          _own = _Pages.fixed(plans);
+          _isLoading = false;
+          _refreshShown();
+        });
+        return;
+      }
       final canWiden = _limits.canWiden;
       // Started at once, beside the rider's own, when they asked for it.
       final alongside = canWiden && options.lookFurtherForFasterRoutes
@@ -569,7 +620,9 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       child: SafeArea(
         child: Column(
           children: [
-            const CustomAppBar(title: 'Search Results'),
+            CustomAppBar(
+              title: widget.plans == null ? 'Search Results' : 'Trip plans',
+            ),
             ResultsViewTabs(
               selected: _view,
               onSelect: (view) {
