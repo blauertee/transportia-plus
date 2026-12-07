@@ -1,4 +1,4 @@
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:oktoast/oktoast.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -17,6 +17,12 @@ const Duration _kActionToastShown = Duration(seconds: 5);
 /// the rider has to find the action by swiping to it, which takes far
 /// longer than seeing it.
 const Duration _kAccessibleActionToastShown = Duration(seconds: 30);
+
+/// How far up from the bottom of the screen a toast reaches, and the room
+/// kept between it and what it moves up from: a caller lower than this
+/// would be covered by it.
+const double _kToastReach = 110;
+const double _kToastGap = 10;
 
 /// The amber of a warning toast's icon.
 const Color _kWarningColor = Color.fromARGB(255, 228, 164, 0);
@@ -76,6 +82,7 @@ void _showToast(
     );
   }
 
+  final position = _positionClearOf(context);
   final toastKey = GlobalKey<_DismissableToastState>();
   showToastWidget(
     _DismissableToast(
@@ -96,7 +103,7 @@ void _showToast(
         _globalToastOpen = false;
       },
     ),
-    position: ToastPosition.bottom,
+    position: position,
     handleTouch: true,
     duration: const Duration(days: 1),
   );
@@ -109,6 +116,23 @@ void _showToast(
   Future.delayed(shown, () {
     toastKey.currentState?.close();
   });
+}
+
+/// At the foot of the screen, unless what showed it is down there: then
+/// just above it. A save button in a bar beside Open would otherwise have
+/// its own toast over Open while the rider reaches for it.
+ToastPosition _positionClearOf(BuildContext context) {
+  final box = context.findRenderObject();
+  final screen = MediaQuery.maybeSizeOf(context);
+  if (screen == null || box is! RenderBox || !box.hasSize || !box.attached) {
+    return ToastPosition.bottom;
+  }
+  final top = box.localToGlobal(Offset.zero).dy;
+  if (top < screen.height - _kToastReach) return ToastPosition.bottom;
+  return ToastPosition(
+    align: Alignment.bottomCenter,
+    offset: -(screen.height - top + _kToastGap),
+  );
 }
 
 class _DismissableToast extends StatefulWidget {
@@ -146,15 +170,15 @@ class _DismissableToastState extends State<_DismissableToast> {
   Widget build(BuildContext context) {
     // Like a snack bar: its own node, read out as it appears, and dismissible
     // from the screen reader's actions.
+    //
+    // Only its action takes a tap: the rest lets taps through to what is
+    // under it, so a toast never stands between the rider and a button for
+    // the seconds it is up. It closes by itself.
     return Semantics(
       container: true,
       liveRegion: true,
       onDismiss: close,
-      child: GestureDetector(
-        onTap: close,
-        behavior: HitTestBehavior.opaque,
-        // Screen readers close it by the dismiss action above.
-        excludeFromSemantics: true,
+      child: _PassThrough(
         child: AnimatedSlide(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
@@ -287,5 +311,29 @@ class _ToastCard extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Hit only where something in [child] listens for the pointer (the
+/// action): everywhere else taps go through to what is under the toast.
+class _PassThrough extends SingleChildRenderObjectWidget {
+  const _PassThrough({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderPassThrough();
+}
+
+class _RenderPassThrough extends RenderProxyBox {
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    // The card's decoration and text take a hit as much as the action does,
+    // so the test is run on the side, and only kept where it reached a
+    // listener.
+    final probe = BoxHitTestResult();
+    if (!super.hitTest(probe, position: position)) return false;
+    final listens = probe.path.any(
+      (entry) => entry.target is RenderPointerListener,
+    );
+    return listens && super.hitTest(result, position: position);
   }
 }

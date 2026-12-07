@@ -159,4 +159,89 @@ void main() {
       await _letToastExpire(tester);
     });
   });
+
+  group('stays out of the way', () {
+    testWidgets('taps on the toast go through to what is under it', (
+      tester,
+    ) async {
+      var opened = 0;
+      late BuildContext context;
+      await tester.pumpWidget(
+        OKToast(
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Builder(
+              builder: (c) {
+                context = c;
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => opened++,
+                  child: const SizedBox.expand(),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      var undone = 0;
+      showConfirmationToast(
+        context,
+        'Plan B removed',
+        actionLabel: 'Undo',
+        onAction: () => undone++,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Plan B removed'), warnIfMissed: false);
+      expect(opened, 1);
+      expect(undone, 0);
+
+      await tester.tap(find.text('Undo'));
+      expect(undone, 1);
+      expect(opened, 1);
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('shown from the foot of the screen, it sits above what '
+        'showed it', (tester) async {
+      late BuildContext button;
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(size: Size(800, 600)),
+          child: OKToast(
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Builder(
+                  builder: (c) {
+                    button = c;
+                    return const SizedBox(height: 48, width: 200);
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      showConfirmationToast(button, 'Trip saved');
+      await tester.pumpAndSettle();
+
+      final toast = tester.getRect(find.text('Trip saved'));
+      expect(toast.bottom, lessThanOrEqualTo(600 - 48));
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('shown from higher up, it stays at the foot', (tester) async {
+      final context = await _pumpHost(
+        tester,
+        media: const MediaQueryData(size: Size(800, 600)),
+      );
+      showConfirmationToast(context, 'Trip saved');
+      await tester.pumpAndSettle();
+
+      expect(tester.getRect(find.text('Trip saved')).bottom, greaterThan(500));
+      await _letToastExpire(tester);
+    });
+  });
 }
