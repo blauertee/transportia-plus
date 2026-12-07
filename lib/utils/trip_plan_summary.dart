@@ -1,33 +1,18 @@
-import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import 'duration_formatter.dart';
 import 'geo_utils.dart';
-import 'time_utils.dart';
 import 'trip_plan_relations.dart';
 
 /// Two plans starting further apart than this start somewhere else.
 const double kSameStartMeters = 1000;
 
 /// One plan of a trip as its row says it, against the trip's Plan A: what it
-/// is for, the rides worth showing, and when it goes and gets in.
+/// is for, and what choosing it costs.
 class PlanSummary {
-  const PlanSummary({
-    required this.relation,
-    required this.rides,
-    required this.times,
-    required this.cost,
-  });
+  const PlanSummary({required this.relation, required this.cost});
 
   final PlanRelation relation;
-
-  /// The plan's own rides from where it parts from Plan A: what a rider
-  /// switching to it would take.
-  final List<Leg> rides;
-
-  /// "Berlin Hbf 09:55 – 11:26" for a plan that parts at a change, else
-  /// "10:29 – 12:27".
-  final String times;
 
   /// What choosing it costs against Plan A: "+30 min", "+1h 31m", or
   /// "12 min earlier"; null when they arrive together.
@@ -51,24 +36,8 @@ PlanSummary summarizePlan(SavedTrip main, SavedTrip plan) {
     plan.itinerary,
     startsElsewhere: startsElsewhere,
   );
-  final legs = plan.itinerary.legs;
-  final parts = switch (relation.role) {
-    PlanRole.missedChange || PlanRole.earlierFromChange => true,
-    _ => false,
-  };
-  final from = parts ? relation.branchPoint : null;
-  final rides = [
-    for (var i = from?.rideIndex ?? 0; i < legs.length; i++)
-      if (legs[i].isRide) legs[i],
-  ];
-  final end = formatTime(plan.arrivalTime);
-  final times = from == null
-      ? '${formatTime(plan.departureTime)} – $end'
-      : '${from.stationName} ${formatTime(from.ride.startTime)} – $end';
   return PlanSummary(
     relation: relation,
-    rides: rides,
-    times: times,
     cost: arrivalCost(main.arrivalTime, plan.arrivalTime),
   );
 }
