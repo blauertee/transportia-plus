@@ -228,6 +228,15 @@ class PlanBranchCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
+    final tag = Opacity(
+      opacity: lost ? 0.5 : 1,
+      child: PlanLetterTag(letter: letter, size: 22),
+    );
+    Widget chevron(IconData icon) => Icon(
+      icon,
+      size: 18,
+      color: lost ? AppColors.black.withValues(alpha: 0.3) : accent,
+    );
     return CustomPaint(
       painter: _BranchPainter(rejoins: rejoins),
       child: Padding(
@@ -245,32 +254,32 @@ class PlanBranchCard extends StatelessWidget {
             label: '$title, $detail',
             excludeSemantics: true,
             child: Container(
-              padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+              padding: rejoins
+                  ? const EdgeInsets.fromLTRB(8, 8, 10, 8)
+                  : const EdgeInsets.fromLTRB(10, 8, 8, 8),
               decoration: BoxDecoration(
                 color: AppColors.black.withValues(alpha: 0.035),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: AppColors.hairline),
               ),
               child: Row(
-                children: [
-                  Opacity(
-                    opacity: lost ? 0.5 : 1,
-                    child: PlanLetterTag(letter: letter, size: 22),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(child: _text(context)),
-                  Icon(
-                    // Towards the card's text when the plan comes back:
-                    // the way its branch runs.
-                    rejoins
-                        ? LucideIcons.chevronLeft
-                        : LucideIcons.chevronRight,
-                    size: 18,
-                    color: lost
-                        ? AppColors.black.withValues(alpha: 0.3)
-                        : accent,
-                  ),
-                ],
+                // A plan coming back reads the other way, as its branch
+                // runs: the chevron first, pointing at the text, and the
+                // plan's letter at the far end.
+                children: rejoins
+                    ? [
+                        chevron(LucideIcons.chevronLeft),
+                        const SizedBox(width: 6),
+                        Expanded(child: _text(context)),
+                        const SizedBox(width: 10),
+                        tag,
+                      ]
+                    : [
+                        tag,
+                        const SizedBox(width: 10),
+                        Expanded(child: _text(context)),
+                        chevron(LucideIcons.chevronRight),
+                      ],
               ),
             ),
           ),
