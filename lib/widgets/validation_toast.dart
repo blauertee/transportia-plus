@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:oktoast/oktoast.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/app_colors.dart';
+import 'floating_nav_bar.dart';
 
 bool _globalToastOpen = false;
 
@@ -18,10 +19,9 @@ const Duration _kActionToastShown = Duration(seconds: 5);
 /// longer than seeing it.
 const Duration _kAccessibleActionToastShown = Duration(seconds: 30);
 
-/// How far up from the bottom of the screen a toast reaches, and the room
-/// kept between it and what it moves up from: a caller lower than this
-/// would be covered by it.
-const double _kToastReach = 110;
+/// How tall a toast of one or two lines is, about, and the room kept
+/// between it and what it stands clear of.
+const double _kToastHeight = 64;
 const double _kToastGap = 10;
 
 /// The amber of a warning toast's icon.
@@ -118,20 +118,32 @@ void _showToast(
   });
 }
 
-/// At the foot of the screen, unless what showed it is down there: then
-/// just above it. A save button in a bar beside Open would otherwise have
-/// its own toast over Open while the rider reaches for it.
+/// Just above the floating nav bar, on a tab and off one alike, so it
+/// never covers the bar; and above what showed it, when that is lower down
+/// still. A save button in a bar beside Open would otherwise have its own
+/// toast over Open while the rider reaches for it.
 ToastPosition _positionClearOf(BuildContext context) {
+  final clearOfNav =
+      FloatingNavBar.reservedHeight +
+      (MediaQuery.maybeViewPaddingOf(context)?.bottom ?? 0) +
+      _kToastGap;
+  final base = ToastPosition(
+    align: Alignment.bottomCenter,
+    offset: -clearOfNav,
+  );
   final box = context.findRenderObject();
   final screen = MediaQuery.maybeSizeOf(context);
   if (screen == null || box is! RenderBox || !box.hasSize || !box.attached) {
-    return ToastPosition.bottom;
+    return base;
   }
   final top = box.localToGlobal(Offset.zero).dy;
-  if (top < screen.height - _kToastReach) return ToastPosition.bottom;
+  // Only something low enough for the toast to land on is stood clear of:
+  // what showed it may fill the screen.
+  if (top < screen.height - clearOfNav - _kToastHeight) return base;
+  final aboveCaller = screen.height - top + _kToastGap;
   return ToastPosition(
     align: Alignment.bottomCenter,
-    offset: -(screen.height - top + _kToastGap),
+    offset: -(aboveCaller > clearOfNav ? aboveCaller : clearOfNav),
   );
 }
 

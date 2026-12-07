@@ -1059,7 +1059,12 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (trip != null) TripMeshButton(group: trip.group),
+                  if (trip != null) ...[
+                    TripMeshButton(group: trip.group),
+                    // Apart enough that a thumb aimed at one never takes the
+                    // other.
+                    const SizedBox(width: 16),
+                  ],
                   SaveTripButton(
                     saveTarget: widget.saveTarget,
                     itinerary: _itinerary,

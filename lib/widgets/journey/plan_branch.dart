@@ -260,7 +260,11 @@ class PlanBranchCard extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(child: _text(context)),
                   Icon(
-                    LucideIcons.chevronRight,
+                    // Towards the card's text when the plan comes back:
+                    // the way its branch runs.
+                    rejoins
+                        ? LucideIcons.chevronLeft
+                        : LucideIcons.chevronRight,
                     size: 18,
                     color: lost
                         ? AppColors.black.withValues(alpha: 0.3)
@@ -365,7 +369,9 @@ class _BranchPainter extends CustomPainter {
     );
     final mid = _top + (size.height - _top - _bottom) / 2;
     if (rejoins) {
-      // Drawn from the rail, so the dash meeting the card touches it.
+      // Drawn from the rail, so the dash meeting the card touches it. It
+      // turns off the rail soon after leaving it: running up beside the
+      // rail's own dashes, the two read as one thick line.
       final h = size.height;
       _dashed(
         canvas,
@@ -373,8 +379,8 @@ class _BranchPainter extends CustomPainter {
           ..moveTo(x, h)
           ..cubicTo(
             x,
-            h - (h - mid) * 0.75,
-            x + 6,
+            h - (h - mid) * 0.3,
+            x + _kBranchReach * 0.3,
             mid,
             x + _kBranchReach,
             mid,

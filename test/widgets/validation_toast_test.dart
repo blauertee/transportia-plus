@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:oktoast/oktoast.dart';
+import 'package:transportia/widgets/floating_nav_bar.dart';
 import 'package:transportia/widgets/validation_toast.dart';
 
 /// Pumps a host for toasts and returns a context to show them from.
@@ -232,15 +233,23 @@ void main() {
       await _letToastExpire(tester);
     });
 
-    testWidgets('shown from higher up, it stays at the foot', (tester) async {
+    testWidgets('shown from higher up, it sits just above the nav bar', (
+      tester,
+    ) async {
       final context = await _pumpHost(
         tester,
-        media: const MediaQueryData(size: Size(800, 600)),
+        media: const MediaQueryData(
+          size: Size(800, 600),
+          viewPadding: EdgeInsets.only(bottom: 20),
+        ),
       );
       showConfirmationToast(context, 'Trip saved');
       await tester.pumpAndSettle();
 
-      expect(tester.getRect(find.text('Trip saved')).bottom, greaterThan(500));
+      final navTop = 600 - 20 - FloatingNavBar.reservedHeight;
+      final toast = tester.getRect(find.text('Trip saved'));
+      expect(toast.bottom, lessThan(navTop));
+      expect(toast.bottom, greaterThan(navTop - 60));
       await _letToastExpire(tester);
     });
   });
