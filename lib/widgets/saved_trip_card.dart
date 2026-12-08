@@ -170,8 +170,9 @@ class _SavedTripCardState extends State<SavedTripCard> {
                   isCancelled: _isCancelled,
                   dayTint: group == null ? null : _dayTint(group),
                 ),
-                if (group != null && widget.onLongPress != null)
-                  _MoreButton(onTap: widget.onLongPress!),
+                // On every card: a long press alone is found by nobody.
+                if (widget.onLongPress case final onMore?)
+                  _MoreButton(onTap: onMore),
               ],
             ),
             const SizedBox(height: 12),
@@ -343,12 +344,19 @@ class _SavedTripCardState extends State<SavedTripCard> {
         ? 'Departing now'
         : 'in ${formatDuration(secondsUntil)}';
 
+    // Beside a broken Plan A, the accent would read as all is well.
+    final broken = switch (widget.group) {
+      final group? => PlanBreak.of(group.main.itinerary) != null,
+      null => false,
+    };
     return Text(
       text,
       style: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w700,
-        color: AppColors.accentOf(context),
+        color: broken
+            ? AppColors.black.withValues(alpha: 0.6)
+            : AppColors.accentOf(context),
       ),
     );
   }
@@ -521,7 +529,7 @@ class _Plans extends StatelessWidget {
         for (final plan in others)
           if (!workingIds.contains(plan.id)) _lostLine(plan),
       ],
-      warning: _Warning(text: breakMessage(broken), atRisk: false),
+      warning: _Warning(text: breakMessage(broken, now: now), atRisk: false),
       label: working.isEmpty ? 'NO OTHER PLAN STILL WORKS' : 'STILL WORKS',
       footer: recovery == null
           ? null

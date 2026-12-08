@@ -400,8 +400,26 @@ void main() {
         tester,
         TransferLegCard(leg: _change(), openStopSheet: _noop),
       );
-      expect(find.textContaining('Change'), findsOneWidget);
-      expect(find.textContaining('5m'), findsOneWidget);
+      // Without the rides either side, the walk is all there is to go by.
+      expect(find.text('Change · 5m'), findsOneWidget);
+      expect(find.text('5m walk · 0.26 km'), findsOneWidget);
+    });
+
+    testWidgets('the time it gives is to the next ride, not the walk', (
+      tester,
+    ) async {
+      // In at :01, the S46 leaves at :30: a 5 min walk with time to spare.
+      await _pump(
+        tester,
+        TransferLegCard(
+          leg: _change(),
+          openStopSheet: _noop,
+          changeover: _made(),
+        ),
+      );
+
+      expect(find.text('Change · 29m'), findsOneWidget);
+      expect(find.text('5m walk · 0.26 km'), findsOneWidget);
     });
 
     testWidgets('it names the place and both platforms', (tester) async {
@@ -431,7 +449,7 @@ void main() {
         tester,
         TransferLegCard(leg: _change(), openStopSheet: _noop),
       );
-      expect(find.textContaining('0.26 km walk'), findsOneWidget);
+      expect(find.textContaining('0.26 km'), findsOneWidget);
     });
 
     testWidgets('its backup link asks for other ways on, not the map', (
@@ -755,7 +773,7 @@ void main() {
 
       expect(find.textContaining('Change'), findsOneWidget);
       expect(find.text('Track 2 to Track 7'), findsOneWidget);
-      expect(find.textContaining('0.26 km walk'), findsOneWidget);
+      expect(find.text('5m walk · 0.26 km'), findsOneWidget);
     });
   });
 

@@ -129,7 +129,9 @@ class SavedTrip {
   Itinerary get itinerary =>
       _itinerary ??= Itinerary.fromJson(itineraryJson, isDirect: isDirect);
 
-  bool get isPast => arrivalTime.isBefore(DateTime.now());
+  /// Whether this connection has got in by [now]. A plan of a trip is only
+  /// done once every plan is: see [TripGroup.isPastAt].
+  bool isPastAt(DateTime now) => arrivalTime.isBefore(now);
 
   String get displayLabel =>
       label?.trim().isNotEmpty == true ? label!.trim() : defaultLabel;

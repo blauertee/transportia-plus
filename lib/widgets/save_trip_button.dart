@@ -39,6 +39,7 @@ class SaveTripButton extends StatefulWidget {
     this.fromName,
     this.toName,
     this.saveTarget,
+    this.now,
     this.size = 20,
     this.padding = const EdgeInsets.all(6),
   }) : labelled = false;
@@ -52,6 +53,7 @@ class SaveTripButton extends StatefulWidget {
     this.fromName,
     this.toName,
     this.saveTarget,
+    this.now,
   }) : labelled = true,
        size = 18,
        padding = EdgeInsets.zero;
@@ -67,6 +69,9 @@ class SaveTripButton extends StatefulWidget {
   /// these the trip is named after the stops it boards and leaves from.
   final String? fromName;
   final String? toName;
+
+  /// The clock, for tests and drafts; the real one otherwise.
+  final DateTime? now;
 
   final double size;
   final EdgeInsetsGeometry padding;
@@ -161,7 +166,7 @@ class _SaveTripButtonState extends State<SaveTripButton> {
       if (!mounted) return;
       final matches = joined == JoinOutcome.newTrip
           ? const <TripGroup>[]
-          : matchingTrips(trip, groups, now: DateTime.now());
+          : matchingTrips(trip, groups, now: widget.now ?? DateTime.now());
       if (matches.isNotEmpty) {
         final choice = await showAddToTripDialog(
           context,

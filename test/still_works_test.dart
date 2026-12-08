@@ -45,6 +45,17 @@ void main() {
       'Berlin Hbf',
       'Alexanderplatz',
     ]);
+    // The first leads; the rest go on a quieter line, with their times.
+    final s3 = working.single.places[1].ride;
+    expect(
+      alsoBoardedText(working.single),
+      'or from Alexanderplatz ${formatTime(s3.from.departure ?? s3.startTime)}',
+    );
+  });
+
+  test('a plan boarded in one place says nothing more', () {
+    final working = plansThatStillWork(broken.itinerary, [c], now: now);
+    expect(alsoBoardedText(working.single), isNull);
   });
 
   test('a place whose ride has left is no place to board', () {
@@ -87,12 +98,23 @@ void main() {
 
   test('the break says what is late and what is lost', () {
     expect(
-      breakMessage(PlanBreak.of(broken.itinerary)!),
+      breakMessage(PlanBreak.of(broken.itinerary)!, now: now),
       'S5 is 6 min late: you’ll likely miss ICE 597 at Berlin Hbf.',
     );
     expect(
-      breakMessage(PlanBreak.of(tripPlanBCancelled())!),
+      breakMessage(PlanBreak.of(tripPlanBCancelled())!, now: now),
       'ICE 373 is cancelled.',
+    );
+  });
+
+  test('once the train has left, it is missed', () {
+    final ice597 = tripPlanA().legs[3];
+    expect(
+      breakMessage(
+        PlanBreak.of(broken.itinerary)!,
+        now: ice597.startTime.add(const Duration(minutes: 1)),
+      ),
+      'S5 is 6 min late: you missed ICE 597 at Berlin Hbf.',
     );
   });
 

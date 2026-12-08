@@ -10,6 +10,7 @@ import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/itinerary_detail_screen.dart';
 import 'package:transportia/services/saved_trips_service.dart';
+import 'package:transportia/utils/duration_formatter.dart';
 import 'package:transportia/utils/time_utils.dart';
 
 import '../support/trip_plans_fixture.dart';
@@ -29,7 +30,7 @@ Future<List<SavedTrip>> _saveTrip() async {
   return SavedTripsService.getSavedTrips();
 }
 
-Future<void> _open(WidgetTester tester, SavedTrip plan) async {
+Future<void> _open(WidgetTester tester, SavedTrip plan, {DateTime? now}) async {
   tester.view.physicalSize = const Size(400, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -38,7 +39,11 @@ Future<void> _open(WidgetTester tester, SavedTrip plan) async {
     ChangeNotifierProvider<ThemeProvider>(
       create: (_) => ThemeProvider(),
       child: CupertinoApp(
-        home: ItineraryDetailScreen(itinerary: plan.itinerary, savedTrip: plan),
+        home: ItineraryDetailScreen(
+          itinerary: plan.itinerary,
+          savedTrip: plan,
+          now: now,
+        ),
       ),
     ),
   );
@@ -170,6 +175,34 @@ void main() {
       ),
       findsOneWidget,
     );
+    // So is how long it takes, with how long Plan C's way takes.
+    final c = plans.firstWhere((p) => p.letter == 'C');
+    expect(
+      find.bySemanticsLabel(
+        'Plan C takes '
+        '${formatDuration(c.arrivalTime.difference(late.startTime).inSeconds)}',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a trip is not over while a later plan still travels', (
+    tester,
+  ) async {
+    final plans = await _saveTrip();
+    final a = plans.firstWhere((p) => p.letter == 'A');
+    final b = plans.firstWhere((p) => p.letter == 'B');
+    await _open(
+      tester,
+      a,
+      // Plan A is in, but a rider who took Plan B is still on the way.
+      now: a.arrivalTime.add(const Duration(minutes: 10)),
+    );
+    expect(b.arrivalTime.isAfter(a.arrivalTime), isTrue);
+    expect(find.text('This trip has already happened.'), findsNothing);
+
+    await _open(tester, a, now: b.arrivalTime.add(const Duration(minutes: 1)));
+    expect(find.text('This trip has already happened.'), findsOneWidget);
   });
 
   testWidgets('a plan whose train has gone says so where it branches off', (

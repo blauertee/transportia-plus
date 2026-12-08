@@ -782,11 +782,13 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
 
   /// The one thing worth saying about a saved trip's current state, or null
   /// when it is simply live and on time.
-  Widget? _savedTripNotice() {
+  Widget? _savedTripNotice(TripGroup? group) {
     final trip = widget.savedTrip;
     if (trip == null) return null;
 
-    if (trip.isPast) {
+    // Over once every plan is: a rider who switched to a later plan is
+    // still travelling after this one gets in.
+    if (group?.isPastAt(_now) ?? trip.isPastAt(_now)) {
       return _JourneyNotice(
         icon: LucideIcons.history,
         message: 'This trip has already happened.',
@@ -867,7 +869,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         '${working.length} of ${others.length} other plan(s) still work',
       );
       return TripDayNotice.broken(
-        message: breakMessage(broken),
+        message: breakMessage(broken, now: _now),
         working: working,
         onOpenPlan: _openPlan,
         recovery: _recovery(trip.group, now),
@@ -1031,12 +1033,12 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   Widget _buildScreen(BuildContext context, List<SavedTrip> saved) {
     final displayLegs = buildDisplayLegs(_itinerary.legs);
     final changeovers = changeoversOf(displayLegs);
-    final savedTripNotice = _savedTripNotice();
     // Read once per build so every row on screen agrees about where the
     // traveller is. `_agoTicker` already rebuilds twice a minute, which is
     // what makes the fade advance without any machinery of its own.
     final progress = JourneyProgress(_now);
     final trip = _tripOf(saved);
+    final savedTripNotice = _savedTripNotice(trip?.group);
     final branches = trip == null
         ? const <int, List<Widget>>{}
         : _branches(trip, displayLegs);
@@ -1071,6 +1073,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
                     itinerary: _itinerary,
                     fromName: widget.fromName ?? widget.savedTrip?.fromName,
                     toName: widget.toName ?? widget.savedTrip?.toName,
+                    now: widget.now,
                   ),
                 ],
               ),
@@ -1467,6 +1470,36 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
     );
   }
 
+  /// How long the journey takes; when its arrival is lost to a plan that
+  /// still works, struck like the arrival, with how long that one takes.
+  List<Widget> _duration() {
+    final planned = formatDuration(itinerary.duration);
+    final instead = widget.arrivalInstead;
+    if (!widget.arrivalLost || instead == null) {
+      return [Text(planned, style: AppText.bodyStrong)];
+    }
+    final takes = formatDuration(
+      instead.time.difference(itinerary.startTime).inSeconds,
+    );
+    final struck = AppColors.black.withValues(alpha: 0.45);
+    return [
+      Text(
+        planned,
+        semanticsLabel: '$planned, likely not',
+        style: AppText.caption.copyWith(
+          color: struck,
+          decoration: TextDecoration.lineThrough,
+          decorationColor: struck,
+        ),
+      ),
+      Text(
+        takes,
+        semanticsLabel: 'Plan ${instead.letter} takes $takes',
+        style: AppText.bodyStrong,
+      ),
+    ];
+  }
+
   Itinerary get itinerary => widget.itinerary;
   List<Changeover> get changeovers => widget.changeovers;
   VoidCallback? get onFindAlternatives => widget.onFindAlternatives;
@@ -1493,6 +1526,9 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            // The labels stay level when a struck arrival makes its column
+            // taller.
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: Column(
@@ -1516,10 +1552,7 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
                   children: [
                     const Icon(LucideIcons.clock, size: 20),
                     const SizedBox(height: 4),
-                    Text(
-                      formatDuration(itinerary.duration),
-                      style: AppText.bodyStrong,
-                    ),
+                    ..._duration(),
                   ],
                 ),
               ),
@@ -2394,11 +2427,17 @@ class TransferLegCard extends StatelessWidget {
     // ten minutes down came out looking punctual. It is the same source the
     // intermediate stops read, which is why they were right and this was not.
     final node = leg.from;
+    final arrives = node.arrival ?? previousLeg?.endTime;
+    final walkStarts = node.departure ?? leg.startTime;
     final point = SpinePoint(
-      arrival: node.arrival ?? previousLeg?.endTime,
+      arrival: arrives,
       scheduledArrival: node.scheduledArrival ?? previousLeg?.scheduledEndTime,
       arrivalIsLive: previousLeg?.realTime ?? false,
-      departure: node.departure ?? leg.startTime,
+      // The walk can't start before the train gets in: a late arrival
+      // moves it, or the row's times would run backwards.
+      departure: arrives != null && walkStarts.isBefore(arrives)
+          ? arrives
+          : walkStarts,
       scheduledDeparture: node.scheduledDeparture ?? leg.scheduledStartTime,
       departureIsLive: leg.realTime,
     );
@@ -2442,13 +2481,19 @@ class TransferLegCard extends StatelessWidget {
       time: SpineTimes(point: point),
       meta: _actions(context),
       onTap: onShowOnMap,
+      // The link comes last: what is known about the change reads first.
       footer: Padding(
         padding: EdgeInsets.only(
-          bottom: onFindOnward != null && notices.isEmpty
-              ? 14 - SpineLink.spaceBelow
-              : 14,
+          bottom: onFindOnward != null ? 14 - SpineLink.spaceBelow : 14,
         ),
-        child: LegNoticeStack(notices),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            LegNoticeStack(notices),
+            if (onFindOnward case final onFindOnward?)
+              SpineLink.backup(onTap: onFindOnward),
+          ],
+        ),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2470,7 +2515,11 @@ class TransferLegCard extends StatelessWidget {
           if (buildSpineDelay(point) case final delay?) delay,
           const SizedBox(height: 6),
           Text(
-            'Change · ${formatDuration(leg.duration)}',
+            switch (_timeToChange) {
+              final time? => 'Change · ${formatDuration(time.inSeconds)}',
+              // Missed: no time to give, and the notice says so.
+              null => 'Change',
+            },
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
@@ -2481,15 +2530,8 @@ class TransferLegCard extends StatelessWidget {
             const SizedBox(height: 3),
             Text(platforms, style: AppText.footnote),
           ],
-          if (leg.distance != null && leg.distance! > 0) ...[
-            const SizedBox(height: 3),
-            Text(
-              'Approx. ${formatDistanceKm(leg.distance!)} walk',
-              style: AppText.footnote,
-            ),
-          ],
-          if (onFindOnward case final onFindOnward?)
-            SpineLink.backup(onTap: onFindOnward),
+          const SizedBox(height: 3),
+          Text(_walk(), style: AppText.footnote),
         ],
       ),
     );
@@ -2510,6 +2552,25 @@ class TransferLegCard extends StatelessWidget {
         color: AppColors.accentOf(context),
       ),
     );
+  }
+
+  /// What the rider has to make the change: from getting in to the next
+  /// ride leaving, live where known; null when it leaves first. Without a
+  /// next ride, the walk.
+  Duration? get _timeToChange {
+    final gap = changeover?.gap;
+    if (gap == null || changeover?.departing == null) {
+      return Duration(seconds: leg.duration);
+    }
+    return gap.isNegative ? null : gap;
+  }
+
+  /// The walk itself: how long, and how far when the planner says.
+  String _walk() {
+    final minutes = formatDuration(leg.duration);
+    final metres = leg.distance;
+    if (metres == null || metres <= 0) return '$minutes walk';
+    return '$minutes walk · ${formatDistanceKm(metres)}';
   }
 
   /// Which platform to leave and which to end up on — the one thing a change

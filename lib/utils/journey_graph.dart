@@ -621,13 +621,21 @@ class GraphScale {
 /// which is why a lock reaches back to the start, and why only one ride is
 /// locked at a time; see [RideLock].
 class JourneyLocks {
-  const JourneyLocks({this.stationKeys = const {}, this.rideKeys = const {}});
+  const JourneyLocks({
+    this.stationKeys = const {},
+    this.rideKeys = const {},
+    this.keepsAfter = false,
+  });
 
   /// [GraphStation.key]s.
   final Set<String> stationKeys;
 
   /// [GraphRide.key]s.
   final Set<String> rideKeys;
+
+  /// Whether a locked ride keeps what comes after it, as catching a ride
+  /// does, rather than what comes before it, as a backup from it does.
+  final bool keepsAfter;
 
   bool get isEmpty => stationKeys.isEmpty && rideKeys.isEmpty;
 
@@ -636,6 +644,7 @@ class JourneyLocks {
         ? ({...stationKeys}..remove(key))
         : {...stationKeys, key},
     rideKeys: rideKeys,
+    keepsAfter: keepsAfter,
   );
 }
 

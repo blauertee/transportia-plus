@@ -157,6 +157,21 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
     _selected = kept >= 0 ? kept : (opening < 0 ? 0 : opening);
   }
 
+  /// What to say when a lock's search found no other way: without it, the
+  /// same single journey comes back and the rider can't tell whether it
+  /// searched at all.
+  static String? _nothingNew(JourneyLocksController controller) {
+    if (controller.searching || controller.problem != null) return null;
+    if (controller.results?.length != 1) return null;
+    if (controller.catching case final target?) {
+      return 'No other way to ${target.upTo.displayName ?? 'this ride'} found';
+    }
+    if (controller.lock case final lock?) {
+      return 'Only one way on from ${shortStationName(lock.upTo.to.name)}';
+    }
+    return null;
+  }
+
   /// A ride's actions, in a sheet: a tap no longer starts a search by
   /// itself, so focusing a journey and acting on it are two separate taps.
   void _tapRide(GraphRide ride) {
@@ -348,6 +363,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             ],
             searching: controller.searching,
             problem: controller.problem,
+            note: _nothingNew(controller),
           ),
         Expanded(
           child: ValueListenableBuilder<List<SavedTrip>>(
@@ -482,11 +498,15 @@ class _LockRow extends StatelessWidget {
     required this.chips,
     required this.searching,
     required this.problem,
+    this.note,
   });
 
   final List<Widget> chips;
   final bool searching;
   final String? problem;
+
+  /// A quiet word on what the search found, when there is one to say.
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -506,7 +526,9 @@ class _LockRow extends StatelessWidget {
             Text(
               problem,
               style: TextStyle(fontSize: 12, color: AppColors.disrupted),
-            ),
+            )
+          else if (note case final note?)
+            Text(note, style: TextStyle(fontSize: 12, color: muted)),
         ],
       ),
     );

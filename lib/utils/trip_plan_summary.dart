@@ -56,6 +56,13 @@ String? arrivalCost(DateTime base, DateTime other) {
 String _span(Duration d) =>
     d.inMinutes < 60 ? '${d.inMinutes} min' : formatDuration(d.inSeconds);
 
+/// [group]'s plans in the order every screen lists them: Plan A, then
+/// [otherPlans].
+List<SavedTrip> plansInOrder(TripGroup group) => [
+  group.main,
+  for (final other in otherPlans(group)) other.plan,
+];
+
 /// [group]'s plans besides A, as its card lists them: backups for Plan A's
 /// changes first (they are what the rider looks for when a change goes
 /// wrong), then the rest by departure.
