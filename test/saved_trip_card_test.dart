@@ -259,6 +259,15 @@ void main() {
       findsOneWidget,
     );
     expect(find.bySemanticsLabel(RegExp('^Plan B, From')), findsOneWidget);
+    // B still works, so C goes under a heading of its own, not under B's.
+    expect(find.text('STILL WORKS'), findsOneWidget);
+    expect(find.text('NO LONGER WORKS'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('NO LONGER WORKS')).dy,
+      greaterThan(tester.getTopLeft(find.text('S3')).dy),
+    );
+    // B's other place to board it, worded as the detail words it.
+    expect(find.textContaining(', or from Alexanderplatz '), findsOneWidget);
     // Its row drawn faint, all of it.
     expect(_isFaint(tester, find.text('ICE 91')), isTrue);
     expect(_isFaint(tester, find.text('C')), isTrue);
@@ -292,7 +301,8 @@ void main() {
           group: _plans([tripPlanA(), tripPlanB(), tripPlanC()]),
           now: _dayBefore,
         ),
-        width: 400,
+        // Wide enough for every train name whole in the test font.
+        width: 560,
       );
 
       // Rows A, then C (the backup for A's change), then B.
@@ -360,7 +370,7 @@ void main() {
 
       // What each is for, and what it costs.
       expect(find.text('If you miss the change at Berlin Hbf'), findsOneWidget);
-      expect(find.text('+30 min'), findsOneWidget);
+      expect(find.text('+30m'), findsOneWidget);
       expect(find.text('Later, via Halle Hbf'), findsOneWidget);
       expect(find.text('+1h 31m'), findsOneWidget);
     });
@@ -421,7 +431,7 @@ void main() {
           onTap: () => card++,
           onOpenPlan: (plan) => opened.add(plan.letter),
         ),
-        width: 400,
+        width: 560,
       );
 
       await tester.tap(find.text('ICE 91'));
@@ -453,7 +463,7 @@ void main() {
         find.bySemanticsLabel(
           'Plan B, If you miss the change at Berlin Hbf, '
           'leaves ${formatTime(c.startTime)}, '
-          'arrives ${formatTime(c.endTime)}, +30 min, rides S5, ICE 91, 4',
+          'arrives ${formatTime(c.endTime)}, +30m, rides S5, ICE 91, 4',
         ),
         findsOneWidget,
       );
@@ -487,6 +497,32 @@ void main() {
           );
         }
       }
+    });
+
+    testWidgets('a train cut short keeps its number', (tester) async {
+      tester.view.physicalSize = const Size(800, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _pump(
+        tester,
+        SavedTripCard.plans(
+          group: _plans([tripPlanA(), tripPlanB(), tripPlanC()]),
+          now: _dayBefore,
+        ),
+        width: 300,
+        textScale: 1.5,
+      );
+
+      final labels = [
+        for (final badge in tester.widgetList<RouteBadgePill>(
+          find.byType(RouteBadgePill),
+        ))
+          badge.label,
+      ];
+      expect(labels, contains('597'));
+      expect(labels, isNot(contains('ICE 597')));
+      // Short lines fit whole.
+      expect(labels, contains('S5'));
     });
   });
 }

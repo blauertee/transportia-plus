@@ -305,6 +305,24 @@ void main() {
       expect(notices.single.severity, NoticeSeverity.problem);
     });
 
+    test('once the ride on has left, the change was missed', () {
+      final c = change(reDeparts: 2, arrivalTrack: '3');
+      expect(
+        _titles(
+          legNotices(
+            c.transfer,
+            changeover: c,
+            now: _t0.add(const Duration(minutes: 3)),
+          ),
+        ),
+        [kMissedChangeGoneMessage],
+      );
+      // Before it leaves, it is only likely.
+      expect(_titles(legNotices(c.transfer, changeover: c, now: _t0)), [
+        kMissedChangeMessage,
+      ]);
+    });
+
     test('an unknown platform is a caution', () {
       final c = change(reDeparts: 10);
       final notices = legNotices(c.transfer, changeover: c);

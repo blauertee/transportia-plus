@@ -23,7 +23,7 @@ const double _kBranchReach = 28;
 
 /// The plans of a trip, one segment each, under the detail's title: which
 /// plan this is, and the others a tap away. Segments go by letter, Plan A
-/// first, as the trip's card and sheet list them.
+/// first, so each plan keeps its place whichever is open.
 class PlanSwitcher extends StatelessWidget {
   const PlanSwitcher({
     super.key,

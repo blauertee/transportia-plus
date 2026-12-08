@@ -2,9 +2,11 @@ import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import 'duration_formatter.dart';
 import 'geo_utils.dart';
+import 'station_names.dart';
 import 'trip_plan_relations.dart';
 
-/// Two plans starting further apart than this start somewhere else.
+/// Two plans starting, or ending, further apart than this start, or end,
+/// somewhere else.
 const double kSameStartMeters = 1000;
 
 /// One plan of a trip as its row says it, against the trip's Plan A: what it
@@ -14,8 +16,9 @@ class PlanSummary {
 
   final PlanRelation relation;
 
-  /// What choosing it costs against Plan A: "+30 min", "+1h 31m", or
-  /// "12 min earlier"; null when they arrive together.
+  /// What choosing it costs against Plan A: "+30m", "+1h 31m", or
+  /// "12m earlier"; null when they arrive together. For a plan ending
+  /// somewhere else, where it ends instead: "to Potsdam Hbf".
   final String? cost;
 
   String get role => relation.wording;
@@ -38,12 +41,21 @@ PlanSummary summarizePlan(SavedTrip main, SavedTrip plan) {
   );
   return PlanSummary(
     relation: relation,
-    cost: arrivalCost(main.arrivalTime, plan.arrivalTime),
+    // Its arrival is somewhere else, so it costs nothing against A's.
+    cost: endsElsewhere(main, plan)
+        ? 'to ${shortStationName(plan.toName)}'
+        : arrivalCost(main.arrivalTime, plan.arrivalTime),
   );
 }
 
-/// [other]'s arrival against [base]'s, in words: "+30 min", "+1h 31m",
-/// "12 min earlier", or null within a minute.
+/// Whether [plan] ends at another place than [main], as a plan joined on
+/// to only one of a trip's plans does.
+bool endsElsewhere(SavedTrip main, SavedTrip plan) =>
+    coordinateDistanceInMeters(main.toLat, main.toLon, plan.toLat, plan.toLon) >
+    kSameStartMeters;
+
+/// [other]'s arrival against [base]'s, in words: "+30m", "+1h 31m",
+/// "12m earlier", or null within a minute.
 String? arrivalCost(DateTime base, DateTime other) {
   final difference = other.difference(base);
   if (difference.inMinutes.abs() < 1) return null;
@@ -53,8 +65,7 @@ String? arrivalCost(DateTime base, DateTime other) {
   return '+${_span(difference)}';
 }
 
-String _span(Duration d) =>
-    d.inMinutes < 60 ? '${d.inMinutes} min' : formatDuration(d.inSeconds);
+String _span(Duration d) => formatDuration(d.inSeconds);
 
 /// [group]'s plans in the order every screen lists them: Plan A, then
 /// [otherPlans].

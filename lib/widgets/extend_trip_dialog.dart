@@ -84,23 +84,23 @@ class _ExtendTripDialog extends StatelessWidget {
       case (true, true):
         title = 'Extend plans to $place?';
         text =
-            'It goes on from where your trip to $trip ends. Every plan '
-            'can go on to $place, or just one of them.';
+            'It leaves from where your trip to $trip ends. Every plan '
+            'can go on to $place, or just one of them.${_notOffered()}';
       case (false, true):
         title = 'Start plans from $place?';
         text =
             'It gets to where your trip to $trip starts. Every plan '
-            'can start from $place, or just one of them.';
+            'can start from $place, or just one of them.${_notOffered()}';
       case (true, false):
         title = 'Extend trip to $place?';
         text =
-            'It goes on from where your trip to $trip ends, so it can '
-            'go on to $place.';
+            'It leaves from where your trip to $trip ends. Added, your '
+            'trip goes on to $place.';
       case (false, false):
         title = 'Start trip from $place?';
         text =
-            'It gets to where your trip to $trip starts, so it can '
-            'start from $place.';
+            'It gets to where your trip to $trip starts. Added, your '
+            'trip starts from $place.';
     }
     return OverlayDialogCard(
       header: OverlayDialogHeader(
@@ -117,17 +117,17 @@ class _ExtendTripDialog extends StatelessWidget {
             if (several)
               OverlayRow.answer(
                 leading: Icon(LucideIcons.layers, size: 20, color: accent),
-                title: 'All ${group.plans.length} plans',
-                subtitle: _onward
-                    ? 'Each finds its way on, shown side by side'
-                    : 'Each finds its way there, shown side by side',
+                title: group.plans.length == 2
+                    ? 'Both plans'
+                    : 'All ${group.plans.length} plans',
+                subtitle: _allPlansLine(),
                 onTap: () => Navigator.of(context).pop(const ExtendAllPlans()),
               ),
             for (final stitch in extending)
               OverlayRow.answer(
                 leading: several
                     ? PlanLetterTag(letter: stitch.plan.letter ?? '', size: 20)
-                    : Icon(LucideIcons.route, size: 20, color: accent),
+                    : Icon(LucideIcons.circlePlus, size: 20, color: accent),
                 title: several
                     ? 'Only Plan ${stitch.plan.letter ?? ''}'
                     : 'Add to your trip to $trip',
@@ -148,6 +148,51 @@ class _ExtendTripDialog extends StatelessWidget {
         onCancel: () => Navigator.of(context).pop(),
       ),
     );
+  }
+
+  /// The plans [extending] leaves out: the ones the journey doesn't fit.
+  List<SavedTrip> get _unfit => [
+    for (final plan in group.plans)
+      if (!extending.any((s) => s.plan.id == plan.id)) plan,
+  ];
+
+  /// What "every plan" does: each takes the journey where it fits, and the
+  /// rest find their own way.
+  String _allPlansLine() {
+    final unfit = _unfit;
+    if (unfit.isEmpty) {
+      return _onward
+          ? 'Each goes on with this journey, shown side by side'
+          : 'Each starts with this journey, shown side by side';
+    }
+    final names = _letters(unfit);
+    final verb = unfit.length == 1 ? 'finds its' : 'find their';
+    return _onward
+        ? '$names $verb own way on, shown side by side'
+        : '$names $verb own way there, shown side by side';
+  }
+
+  /// Why a plan isn't offered on its own: it gets in after this leaves, or
+  /// leaves before this gets there. Empty when every plan is offered.
+  String _notOffered() {
+    final reasons = [
+      for (final plan in _unfit)
+        if (_onward && candidate.departureTime.isBefore(plan.arrivalTime))
+          ' Plan ${plan.letter ?? ''} gets in at '
+              '${formatTime(plan.arrivalTime)}, after this leaves.'
+        else if (!_onward && plan.departureTime.isBefore(candidate.arrivalTime))
+          ' Plan ${plan.letter ?? ''} leaves at '
+              '${formatTime(plan.departureTime)}, before this gets there.',
+    ];
+    return reasons.join();
+  }
+
+  /// "Plan B", "Plans B and C", "Plans B, C and D".
+  static String _letters(List<SavedTrip> plans) {
+    final letters = [for (final plan in plans) plan.letter ?? ''];
+    if (letters.length == 1) return 'Plan ${letters.single}';
+    final head = letters.sublist(0, letters.length - 1).join(', ');
+    return 'Plans $head and ${letters.last}';
   }
 
   /// When the plan gets in and this leaves, or this gets in and the plan

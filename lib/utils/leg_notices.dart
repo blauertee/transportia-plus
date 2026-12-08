@@ -6,6 +6,9 @@ import 'itinerary_leg_utils.dart';
 /// journey, so the banner and the row it points at read as one statement.
 const String kMissedChangeMessage = 'You’ll likely miss this change.';
 
+/// [kMissedChangeMessage] once the ride on from the change has left.
+const String kMissedChangeGoneMessage = 'You missed this change.';
+
 /// Said on a change that got tight: how long is left of it.
 String atRiskChangeMessage(Duration gap) =>
     'Only ${gap.inMinutes < 0 ? 0 : gap.inMinutes} min left to change.';
@@ -41,10 +44,19 @@ class LegNotice {
 /// A ride, a walk and a change all go through here: the notices come from
 /// what the leg carries (cancellations, the operator's alerts on it and on
 /// its stops) and from the change it belongs to, not from its mode.
-List<LegNotice> legNotices(Leg leg, {Changeover? changeover}) {
+///
+/// With [now], a missed change whose ride on has already left says so, not
+/// that it will likely be missed.
+List<LegNotice> legNotices(Leg leg, {Changeover? changeover, DateTime? now}) {
   final missed = changeover?.isMissed ?? false;
+  final gone =
+      missed && now != null && (changeover?.departsAt?.isBefore(now) ?? false);
   final notices = <LegNotice>[
-    if (missed) const LegNotice(NoticeSeverity.problem, kMissedChangeMessage),
+    if (missed)
+      LegNotice(
+        NoticeSeverity.problem,
+        gone ? kMissedChangeGoneMessage : kMissedChangeMessage,
+      ),
     if (changeover != null && changeover.isAtRisk)
       LegNotice(NoticeSeverity.caution, atRiskChangeMessage(changeover.gap!)),
     if (leg.cancelled) LegNotice(NoticeSeverity.problem, _cancelledTitle(leg)),

@@ -28,7 +28,11 @@ SavedTrip _trip() => savedJourney(
   ),
 );
 
-Future<void> _open(WidgetTester tester, SavedTrip trip) async {
+Future<void> _open(
+  WidgetTester tester,
+  SavedTrip trip, {
+  Duration sinceNine = const Duration(hours: -1),
+}) async {
   tester.view.physicalSize = const Size(400, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -40,7 +44,7 @@ Future<void> _open(WidgetTester tester, SavedTrip trip) async {
         home: ItineraryDetailScreen(
           itinerary: trip.itinerary,
           savedTrip: trip,
-          now: _nine.subtract(const Duration(hours: 1)),
+          now: _nine.add(sinceNine),
         ),
       ),
     ),
@@ -76,6 +80,21 @@ void main() {
 
     expect(find.bySemanticsLabel(_earlier), findsOneWidget);
     expect(find.bySemanticsLabel(_further), findsOneWidget);
+  });
+
+  testWidgets('under way, only going further is left; once in, neither', (
+    tester,
+  ) async {
+    final trip = _trip();
+    await SavedTripsService.saveTrip(trip);
+
+    await _open(tester, trip, sinceNine: const Duration(minutes: 1));
+    expect(find.bySemanticsLabel(_earlier), findsNothing);
+    expect(find.bySemanticsLabel(_further), findsOneWidget);
+
+    await _open(tester, trip, sinceNine: const Duration(hours: 3));
+    expect(find.bySemanticsLabel(_earlier), findsNothing);
+    expect(find.bySemanticsLabel(_further), findsNothing);
   });
 
   testWidgets('Plan to get further asks where to, from where the trip ends', (

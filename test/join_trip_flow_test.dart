@@ -12,6 +12,7 @@ import 'package:transportia/providers/save_target.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/saved_trips_service.dart';
+import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/widgets/save_trip_button.dart';
 
 import 'support/journey_fixtures.dart';
@@ -150,6 +151,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(await SavedTripsService.getSavedTrips(), isEmpty);
+    // The whole trip went, not just this stretch, and the toast says so.
+    expect(
+      find.text('Whole trip to Potsdam Hauptbahnhof removed'),
+      findsOneWidget,
+    );
     expect(find.text('Undo'), findsOneWidget);
     await _letToastExpire(tester);
   });
@@ -176,7 +182,12 @@ void main() {
         find.text('Extend plans to Potsdam Hauptbahnhof?'),
         findsOneWidget,
       );
-      expect(find.text('All 2 plans'), findsOneWidget);
+      expect(find.text('Both plans'), findsOneWidget);
+      // It fits both, so neither has to find a way of its own.
+      expect(
+        find.text('Each goes on with this journey, shown side by side'),
+        findsOneWidget,
+      );
       expect(find.text('Only Plan A'), findsOneWidget);
       expect(find.text('Only Plan B'), findsOneWidget);
       expect(find.text('A new trip'), findsOneWidget);
@@ -211,7 +222,7 @@ void main() {
     });
 
     testWidgets('a plan it fits only is not asked about', (tester) async {
-      final (a, _) = await savePlans();
+      final (a, b) = await savePlans();
       // 09:40: after Plan A gets in, while Plan B is still under way.
       final on = _onToPotsdam(const Duration(minutes: 40));
 
@@ -221,6 +232,18 @@ void main() {
 
       expect(find.text('Only Plan A'), findsOneWidget);
       expect(find.text('Only Plan B'), findsNothing);
+      // Why B isn't offered, and what "both" does for it.
+      expect(
+        find.textContaining(
+          'Plan B gets in at ${formatTime(b.arrivalTime)}, '
+          'after this leaves.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Plan B finds its own way on, shown side by side'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('A new trip'));
       await tester.pumpAndSettle();
 

@@ -44,8 +44,8 @@ class SaveTripButton extends StatefulWidget {
     this.padding = const EdgeInsets.all(6),
   }) : labelled = false;
 
-  /// A button that says where the save goes: "Save", "Save as Plan B", and
-  /// once saved "Plan B ✓". For the Mesh view's bar, where the bookmark
+  /// A button that says where the save goes: "Save", "Save as Plan B",
+  /// "Add to trip" when it joins on, and once saved "Plan B ✓". For the Mesh view's bar, where the bookmark
   /// alone would not say which journey or which trip.
   const SaveTripButton.labelled({
     super.key,
@@ -239,9 +239,18 @@ class _SaveTripButtonState extends State<SaveTripButton> {
     ];
     await SavedTripsService.removeTrip(stored.id);
     if (!mounted) return;
+    // Joined on, this journey is only a part of what goes: the toast says
+    // the whole of it, so nobody thinks just this stretch was dropped.
+    final part = stored.id != trip.id;
+    final what = switch (stored.letter) {
+      null when part => 'Whole trip to ${stored.toName}',
+      null => 'Trip',
+      final letter when part => 'Plan $letter to ${stored.toName}',
+      final letter => 'Plan $letter',
+    };
     showConfirmationToast(
       context,
-      stored.letter == null ? 'Trip removed' : 'Plan ${stored.letter} removed',
+      '$what removed',
       actionLabel: 'Undo',
       onAction: () {
         AppLog.info(_kLog, 'Undo: removal');
@@ -285,6 +294,7 @@ class _SaveTripButtonState extends State<SaveTripButton> {
             child: _SaveLabel(
               saved: saved,
               nextLetter: _nextLetter(savedTrips),
+              joinsOn: widget.saveTarget?.extending != null,
             ),
           );
         }
@@ -309,10 +319,17 @@ class _SaveTripButtonState extends State<SaveTripButton> {
 /// The labelled save button's face: what a tap does, and once saved, under
 /// which letter.
 class _SaveLabel extends StatelessWidget {
-  const _SaveLabel({required this.saved, required this.nextLetter});
+  const _SaveLabel({
+    required this.saved,
+    required this.nextLetter,
+    this.joinsOn = false,
+  });
 
   final SavedTrip? saved;
   final String? nextLetter;
+
+  /// A save joins on to the journey these results were searched from.
+  final bool joinsOn;
 
   @override
   Widget build(BuildContext context) {
@@ -321,6 +338,8 @@ class _SaveLabel extends StatelessWidget {
     final letter = saved?.letter;
     final label = saved != null
         ? (letter == null ? 'Saved' : 'Plan $letter')
+        : joinsOn
+        ? 'Add to trip'
         : nextLetter == null
         ? 'Save'
         : 'Save as Plan $nextLetter';

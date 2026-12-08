@@ -146,4 +146,19 @@ void main() {
       expect(fit.widths, isEmpty);
     });
   });
+
+  group('lineNumberOf', () {
+    test('keeps the number of a train', () {
+      expect(lineNumberOf('ICE 597'), '597');
+      expect(lineNumberOf('IC 2235'), '2235');
+      expect(lineNumberOf('RE  1'), '1');
+    });
+
+    test('has nothing to keep of a one-word name or one without a number', () {
+      expect(lineNumberOf('S5'), isNull);
+      expect(lineNumberOf('4'), isNull);
+      expect(lineNumberOf(''), isNull);
+      expect(lineNumberOf('Bus Express'), isNull);
+    });
+  });
 }

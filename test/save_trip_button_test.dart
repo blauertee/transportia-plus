@@ -245,4 +245,21 @@ void main() {
       await _letToastExpire(tester);
     });
   });
+  testWidgets('searched to go further, the bar says a save joins on', (
+    tester,
+  ) async {
+    final journey = SavedTrip.fromItinerary(itinerary: itinerary());
+    await _pump(
+      tester,
+      SaveTripButton.labelled(
+        itinerary: itinerary(),
+        saveTarget: SaveTarget.extending(journey),
+        now: now,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add to trip'), findsOneWidget);
+    expect(find.text('Save'), findsNothing);
+  });
 }

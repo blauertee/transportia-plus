@@ -91,6 +91,12 @@ void main() {
     // A comes back on to B's way at Berlin Hbf, where it changes; never at
     // Leipzig, where both end.
     expect(find.text('Plan A rejoins here'), findsOneWidget);
+    // A's ICE 597 left Berlin Hbf long before B gets there: the card says
+    // so, not as a switch still to make.
+    expect(
+      find.textContaining(RegExp(r'· arr .* · .* earlier$')),
+      findsWidgets,
+    );
   });
 
   testWidgets('the Mesh button shows the whole trip in the Mesh', (

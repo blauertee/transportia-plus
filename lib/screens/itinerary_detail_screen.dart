@@ -700,6 +700,13 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// Whether the trip can be made longer: it is one that can be saved.
   bool get _canExtend => _savedId != null && _itinerary.legs.isNotEmpty;
 
+  /// Somewhere to come from is planned only before the trip leaves, and
+  /// somewhere to go on to only before it gets in: a save joins on only to
+  /// a trip not yet over.
+  bool get _canExtendStart => _canExtend && _now.isBefore(_itinerary.startTime);
+  bool get _canExtendDestination =>
+      _canExtend && _now.isBefore(_itinerary.endTime);
+
   /// Hands the routing screen this trip's end ([TripEnd.destination]) or
   /// start, with the other field left for the rider to fill in, and saves
   /// from that search joined on to this journey (#95). Like
@@ -909,6 +916,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     ];
     final soonest = soonestArriving(
       plansThatStillWork(_itinerary, others, now: _now),
+      base: trip.plan,
     );
     if (soonest == null) return null;
     return (letter: soonest.plan.letter ?? '', time: soonest.plan.arrivalTime);
@@ -1011,6 +1019,12 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       final leaves = ride == null
           ? formatTime(other.departureTime)
           : formatTime(ride.startTime);
+      // Rejoining is where, not when: a plan through here before this one
+      // gets here says so, or the card reads as a switch still to make.
+      final earlier = switch (rejoin) {
+        final at? => _earlierBy(at),
+        null => null,
+      };
       slots
           .putIfAbsent(branchSlot(displayLegs, point), () => [])
           .add(
@@ -1020,7 +1034,8 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
               ride: lost ? null : ride,
               detail: lost
                   ? whyNoLongerWorks(_itinerary, other, now: now)
-                  : '$leaves · arr ${formatTime(other.arrivalTime)}',
+                  : '$leaves · arr ${formatTime(other.arrivalTime)}'
+                        '${earlier == null ? '' : ' · $earlier earlier'}',
               lost: lost,
               rejoins: rejoin != null,
               onTap: () => _openPlan(other),
@@ -1028,6 +1043,16 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
           );
     }
     return slots;
+  }
+
+  /// How long before this plan is at [at] the other plan's ride leaves
+  /// there, as "1h 12m"; null when it leaves after, a ride still to catch.
+  String? _earlierBy(JoiningPoint at) {
+    final leg = _itinerary.legs[at.legIndex];
+    final here = at.onArrival ? leg.endTime : leg.startTime;
+    final gap = here.difference(at.ride.startTime);
+    if (gap.inMinutes < 1) return null;
+    return formatDuration(gap.inSeconds);
   }
 
   Widget _buildScreen(BuildContext context, List<SavedTrip> saved) {
@@ -1161,7 +1186,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
           totalDuration: _itinerary.duration,
           openStopSheet: _openStopSheet,
           progress: progress,
-          onAddFurther: _canExtend
+          onAddFurther: _canExtendDestination
               ? () => _extendTrip(TripEnd.destination)
               : null,
         ),
@@ -1243,6 +1268,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         openStopSheet: _openStopSheet,
         onShowOnMap: () => _showLegOnMap(legIndex),
         progress: progress,
+        now: _now,
       );
     }
     final next = legIndex + 1 < displayLegs.length
@@ -1267,7 +1293,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
           withBackupLink && entry.leg.isRide && next != null && next.isRide
           ? () => _openGraphUpTo(entry.leg)
           : null,
-      onAddFurtherStart: entry.originalIndex == 0 && _canExtend
+      onAddFurtherStart: entry.originalIndex == 0 && _canExtendStart
           ? () => _extendTrip(TripEnd.start)
           : null,
     );
@@ -2407,6 +2433,10 @@ class TransferLegCard extends StatelessWidget {
   /// See [LegDetailsWidget.progress].
   final JourneyProgress progress;
 
+  /// The clock a missed change is told against: once the ride on has left,
+  /// it was missed, not likely to be.
+  final DateTime? now;
+
   const TransferLegCard({
     super.key,
     required this.leg,
@@ -2416,6 +2446,7 @@ class TransferLegCard extends StatelessWidget {
     this.previousLeg,
     this.changeover,
     this.progress = JourneyProgress.never,
+    this.now,
   });
 
   @override
@@ -2441,7 +2472,7 @@ class TransferLegCard extends StatelessWidget {
       scheduledDeparture: node.scheduledDeparture ?? leg.scheduledStartTime,
       departureIsLive: leg.realTime,
     );
-    final notices = legNotices(leg, changeover: changeover);
+    final notices = legNotices(leg, changeover: changeover, now: now);
 
     final missed = changeover?.isMissed ?? false;
     // A change you cannot make is told by its notice alone. Painting the

@@ -523,12 +523,19 @@ class _Plans extends StatelessWidget {
     return _table(
       context,
       [
-        _mainLine(broken: broken, instead: soonestArriving(working)),
+        _mainLine(
+          broken: broken,
+          instead: soonestArriving(working, base: group.main),
+        ),
         for (final option in working) _workingLine(option, withCost: false),
-        // A plan the rider counted on doesn't just vanish: it says why.
+      ],
+      // A plan the rider counted on doesn't just vanish: it says why, under
+      // a heading of its own once others still work.
+      lost: [
         for (final plan in others)
           if (!workingIds.contains(plan.id)) _lostLine(plan),
       ],
+      lostLabel: working.isEmpty ? null : 'NO LONGER WORKS',
       warning: _Warning(text: breakMessage(broken, now: now), atRisk: false),
       label: working.isEmpty ? 'NO OTHER PLAN STILL WORKS' : 'STILL WORKS',
       footer: recovery == null
@@ -604,10 +611,9 @@ class _Plans extends StatelessWidget {
     final place = places.first;
     final when = boardingTime(place).replaceAll(' ', '\u00A0');
     final first = 'From ${place.stationName} $when';
-    final caption = places.length == 1
-        ? first
-        : '$first, or '
-              '${[for (final p in places.skip(1)) p.stationName].join(', ')}';
+    // Worded as the detail's banner words it.
+    final also = alsoBoardedText(option);
+    final caption = also == null ? first : '$first, $also';
     final plan = option.plan;
     final rides = _ridesOf(plan);
     final boards = rides.indexOf(place.ride);
@@ -634,36 +640,49 @@ class _Plans extends StatelessWidget {
     onTap: _opener(plan),
   );
 
+  /// A hairline, then [label] over the rows under it.
+  static Widget _heading(String label) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: 12),
+      Container(height: 1, color: AppColors.black.withValues(alpha: 0.08)),
+      const SizedBox(height: 8),
+      Text(label, style: _faint.copyWith(fontSize: 10, letterSpacing: 0.6)),
+      const SizedBox(height: 2),
+    ],
+  );
+
   VoidCallback? _opener(SavedTrip plan) {
     final open = onOpenPlan;
     return open == null ? null : () => open(plan);
   }
 
   /// Plan A's row first, then [warning] about it, then the other rows
-  /// under [label]: every row on the same columns.
+  /// under [label], then [lost] under [lostLabel]: every row on the same
+  /// columns.
   Widget _table(
     BuildContext context,
     List<_Line> lines, {
     _Warning? warning,
     String? label,
+    List<_Line> lost = const [],
+    String? lostLabel,
     int hidden = 0,
     Widget? footer,
   }) {
-    final grid = _Grid.of(context, lines);
+    final all = [...lines, ...lost];
+    final grid = _Grid.of(context, all);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _PlanRow(line: lines.first, grid: grid, row: 0),
+        _PlanRow(line: all.first, grid: grid, row: 0),
         ?warning,
-        if (label != null) ...[
-          const SizedBox(height: 12),
-          Container(height: 1, color: AppColors.black.withValues(alpha: 0.08)),
-          const SizedBox(height: 8),
-          Text(label, style: _faint.copyWith(fontSize: 10, letterSpacing: 0.6)),
-          const SizedBox(height: 2),
-        ],
+        if (label != null) _heading(label),
         for (var row = 1; row < lines.length; row++)
-          _PlanRow(line: lines[row], grid: grid, row: row),
+          _PlanRow(line: all[row], grid: grid, row: row),
+        if (lost.isNotEmpty && lostLabel != null) _heading(lostLabel),
+        for (var row = lines.length; row < all.length; row++)
+          _PlanRow(line: all[row], grid: grid, row: row),
         if (hidden > 0)
           Padding(
             padding: EdgeInsets.only(left: grid.ridesStart, top: 2),
@@ -748,7 +767,8 @@ class _Line {
   /// What the plan is for, or where it can still be boarded.
   final String? caption;
 
-  /// What choosing it costs against Plan A: "+30 min".
+  /// What choosing it costs against Plan A, "+30m", or where it ends
+  /// instead.
   final String? cost;
 
   /// No longer works, on the day: the row faint, [caption] saying why.
@@ -1097,7 +1117,7 @@ class _RideBadge extends StatelessWidget {
         child: Icon(getLegIcon(ride.mode), size: 14, color: foreground),
       );
     }
-    return RouteBadgePill(
+    Widget pill(String label) => RouteBadgePill(
       label: label,
       background: background,
       foreground: foreground,
@@ -1105,6 +1125,25 @@ class _RideBadge extends StatelessWidget {
       fontSize: textStyle.fontSize!,
       fontWeight: textStyle.fontWeight!,
       minWidth: width,
+    );
+    final number = lineNumberOf(label);
+    if (number == null) return pill(label);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: DefaultTextStyle.of(context).style.merge(textStyle),
+          ),
+          textDirection: TextDirection.ltr,
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        final fits =
+            painter.width + padding.horizontal <= constraints.maxWidth + 0.5;
+        painter.dispose();
+        return pill(fits ? label : number);
+      },
     );
   }
 }

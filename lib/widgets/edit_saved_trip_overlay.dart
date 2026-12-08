@@ -184,10 +184,17 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
         if (group != null)
           OverlayRowGroup(
             rows: [
-              // In the order the card and the switcher list them.
+              // In the order the card lists them: backups for Plan A's
+              // changes first.
               for (final plan in plansInOrder(group))
                 _planRow(context, group, plan),
-              if (widget.onViewMesh case final view?)
+            ],
+          ),
+        // Apart from the plans, so it doesn't read as one more.
+        if (group != null)
+          if (widget.onViewMesh case final view?)
+            OverlayRowGroup(
+              rows: [
                 OverlayRow.answer(
                   leading: Icon(
                     LucideIcons.route,
@@ -201,8 +208,8 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
                     view();
                   },
                 ),
-            ],
-          ),
+              ],
+            ),
         OverlayField(
           label: 'Name',
           hint: 'Leave empty to use the destination.',

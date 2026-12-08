@@ -139,7 +139,8 @@ class _PlanOption extends StatelessWidget {
     final text =
         '${boardingText(places.first)} · '
         'arr ${formatTime(option.plan.arrivalTime)}';
-    // As the card says it: other places to board it on a quieter line.
+    // Other places to board it on a quieter line, worded as the card words
+    // them.
     final also = alsoBoardedText(option);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,

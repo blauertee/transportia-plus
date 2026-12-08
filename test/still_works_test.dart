@@ -34,8 +34,28 @@ void main() {
   test('the arrival still made is the working plan that gets in first', () {
     final working = plansThatStillWork(broken.itinerary, [b, c], now: now);
 
-    expect(soonestArriving(working.reversed.toList())?.plan.id, c.id);
-    expect(soonestArriving(const []), isNull);
+    expect(
+      soonestArriving(working.reversed.toList(), base: broken)?.plan.id,
+      c.id,
+    );
+    expect(soonestArriving(const [], base: broken), isNull);
+  });
+
+  test('a plan ending somewhere else makes no arrival instead', () {
+    // Plan C, joined on to Potsdam: still boardable, but it gets in there.
+    final toPotsdam = SavedTrip.fromItinerary(
+      itinerary: tripPlanC(),
+      toName: 'Potsdam Hauptbahnhof',
+      toLat: 52.3916,
+      toLon: 13.0667,
+    );
+    final working = plansThatStillWork(broken.itinerary, [
+      b,
+      toPotsdam,
+    ], now: now);
+
+    expect(working.map((w) => w.plan.id), contains(toPotsdam.id));
+    expect(soonestArriving(working, base: broken)?.plan.id, b.id);
   });
 
   test('each with every place it can still be boarded, latest first', () {

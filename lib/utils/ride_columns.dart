@@ -169,3 +169,13 @@ class RideColumns {
   }
   return (widths: [for (final width in scaled) math.min(width, cap)], gap: gap);
 }
+
+/// The number in a line's name, "597" of "ICE 597": what a badge too narrow
+/// for the whole name keeps, since tickets and departure boards go by it.
+/// Null for a name of one word, or one not ending in a number.
+String? lineNumberOf(String name) {
+  final parts = name.trim().split(RegExp(r'\s+'));
+  if (parts.length < 2) return null;
+  final last = parts.last;
+  return RegExp(r'\d').hasMatch(last) ? last : null;
+}

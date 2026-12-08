@@ -5,6 +5,7 @@ import 'itinerary_leg_utils.dart';
 import 'station_names.dart';
 import 'time_utils.dart';
 import 'trip_plan_relations.dart';
+import 'trip_plan_summary.dart';
 
 /// Where a plan breaks: the first change likely missed, or the first ride
 /// cancelled, whichever comes first. Worked out from live data alone.
@@ -85,11 +86,19 @@ List<WorkingPlan> plansThatStillWork(
   return working;
 }
 
-/// Of [working], the plan that gets in first: the arrival a rider on a
-/// broken plan can still make. Null when nothing still works.
-WorkingPlan? soonestArriving(List<WorkingPlan> working) {
-  if (working.isEmpty) return null;
-  return working.reduce(
+/// Of [working], the plan that gets in first where [base] does: the
+/// arrival a rider on a broken [base] can still make. A plan ending
+/// somewhere else makes no arrival there. Null when nothing still works.
+WorkingPlan? soonestArriving(
+  List<WorkingPlan> working, {
+  required SavedTrip base,
+}) {
+  final arriving = [
+    for (final option in working)
+      if (!endsElsewhere(base, option.plan)) option,
+  ];
+  if (arriving.isEmpty) return null;
+  return arriving.reduce(
     (a, b) => b.plan.arrivalTime.isBefore(a.plan.arrivalTime) ? b : a,
   );
 }
