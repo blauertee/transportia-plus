@@ -30,7 +30,7 @@ Itinerary _withId(Itinerary journey, String id) =>
     Itinerary.fromJson({...journey.sourceJson!, 'id': id});
 
 void main() {
-  group('stationJoinedItineraryId', () {
+  group('plannerItineraryId', () {
     test('makes the walks to the place and back one walk between the '
         'stations', () {
       final journey = _viaCafe();
@@ -41,7 +41,7 @@ void main() {
         'REGIONAL_RAIL',
       ]);
 
-      final id = stationJoinedItineraryId(journey)!;
+      final id = plannerItineraryId(journey)!;
 
       expect(id.legs.map((l) => l.mode), [
         'REGIONAL_RAIL',
@@ -57,12 +57,22 @@ void main() {
       expect(walk.scheduledEnd, on.scheduledStart);
     });
 
-    test('is null for a journey with no stopover', () {
-      final plain = journey(
+    test('a change straight from one ride to another gets a walk', () {
+      final changes = journey(
         departure: _nine,
-        rides: const [FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's1')],
+        rides: const [
+          FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's1'),
+          FixtureRide(alexanderplatz, potsdam, tripId: 's7'),
+        ],
       );
-      expect(stationJoinedItineraryId(plain), isNull);
+      final modes = plannerItineraryId(changes)!.legs.map((l) => l.mode);
+      // Never two rides in a row (read as staying seated), nor two walks.
+      final list = modes.toList();
+      for (var i = 1; i < list.length; i++) {
+        expect(list[i - 1] == 'WALK' && list[i] == 'WALK', isFalse);
+        expect(list[i - 1] != 'WALK' && list[i] != 'WALK', isFalse);
+      }
+      expect(list.where((m) => m != 'WALK'), hasLength(2));
     });
   });
 

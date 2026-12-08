@@ -229,7 +229,14 @@ class JourneyGraphService {
       'Ways to catch: ${waysTo.itineraries.length} found, '
       '${caught.length} shown',
     );
-    return JourneyGraphPage(caught);
+    // Each asked of the planner whole, so a way saved from here (a Plan B,
+    // say) has an id to share and refresh it by, as a search's own have.
+    final fetch = await joinedFetcher(options);
+    return JourneyGraphPage(
+      await Future.wait([
+        for (final journey in caught) planWhole(journey, fetch: fetch),
+      ]),
+    );
   }
 
   /// [lock]'s journey staying on the locked ride one stop further, and on
@@ -313,34 +320,47 @@ class JourneyGraphService {
     return vehicles.join(' ');
   }
 
-  /// The planner's id to share [journey] by. Its own when it has one.
-  /// Otherwise (a journey stitched together while the planner couldn't be
-  /// reached, say) the planner is asked for it by the journey's legs; for
-  /// a journey with a stopover, which the planner cannot take as it is, by
-  /// the same rides joined at the stations ([stationJoinedItineraryId]).
-  /// Null when the planner can't be reached or plans other rides.
+  /// The planner's id to share [journey] by. Its own when it has one;
+  /// otherwise, for a journey put together in the app (stitched, caught,
+  /// joined, or saved while the planner was out of reach), the planner is
+  /// asked for the whole by its legs ([plannerItineraryId]). Null when the
+  /// planner can't be reached or plans other rides.
   static Future<String?> shareableId(
     Itinerary journey, {
     JoinedJourneyFetcher? fetch,
   }) async {
     final own = journey.id;
     if (own != null && own.isNotEmpty) return own;
-    if (!journey.legs.any((leg) => leg.isRide)) return null;
-    final id =
-        stationJoinedItineraryId(journey) ??
-        ItineraryId(legs: [for (final leg in journey.legs) LegId.fromLeg(leg)]);
+    final planned = await planWhole(journey, fetch: fetch);
+    final id = planned.id;
+    return id == null || id.isEmpty ? null : id;
+  }
+
+  /// [journey] as the planner plans it whole, with an id to share and
+  /// refresh it by; [journey] itself when it has one already, or when the
+  /// planner can't be reached or comes back with other rides.
+  static Future<Itinerary> planWhole(
+    Itinerary journey, {
+    JoinedJourneyFetcher? fetch,
+  }) async {
+    final own = journey.id;
+    if (own != null && own.isNotEmpty) return journey;
+    final id = plannerItineraryId(journey);
+    if (id == null) return journey;
     try {
       final fetcher =
           fetch ?? await joinedFetcher(await RoutingOptionsService.load());
       final planned = await fetcher(id);
       final plannedId = planned.id;
-      if (plannedId == null || plannedId.isEmpty) return null;
-      if (!isSameJoinedJourney(journey, planned)) return null;
-      AppLog.info(_kLog, 'Asked the planner for an id to share by');
-      return plannedId;
+      if (plannedId == null || plannedId.isEmpty) return journey;
+      if (!isSameJoinedJourney(journey, planned)) {
+        AppLog.info(_kLog, 'Planned whole, it came back as other rides');
+        return journey;
+      }
+      return planned;
     } catch (e, stackTrace) {
-      logCaught(e, stackTrace, name: _kLog, context: 'an id to share by');
-      return null;
+      logCaught(e, stackTrace, name: _kLog, context: 'planning it whole');
+      return journey;
     }
   }
 

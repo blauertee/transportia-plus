@@ -1029,55 +1029,69 @@ ItineraryId? joinedItineraryId(Itinerary joined, Leg upTo) {
   return ItineraryId(legs: legs);
 }
 
-/// [journey]'s legs for the planner with each stopover (two street legs in
-/// a row between rides, see [hasStopover]) made one walk between the
-/// stations: the planner refuses two street legs in a row, in a shared
-/// link as anywhere. The rides and their times stay; only the place
-/// between is left out. Null when [journey] has no stopover.
-ItineraryId? stationJoinedItineraryId(Itinerary journey) {
-  if (!hasStopover(journey)) return null;
+/// [journey]'s legs as the planner takes them, to ask it for the whole
+/// journey (and so an id to share and refresh it by) when it was put
+/// together in the app: stitched, caught or joined.
+///
+/// The planner refuses two street legs in a row, so each stopover (see
+/// [hasStopover]) becomes one walk between the stations: the rides and
+/// their times stay, only the place between is left out. Two rides back to
+/// back read to it as staying seated, so a change between two trips gets a
+/// walk put in, as [joinedItineraryId] does. Null when [journey] rides
+/// nothing.
+ItineraryId? plannerItineraryId(Itinerary journey) {
   final legs = journey.legs;
+  if (!legs.any((leg) => leg.isRide)) return null;
+  LegId walk(Leg from, Leg to) {
+    final off = LegId.fromLeg(from);
+    final on = LegId.fromLeg(to);
+    return LegId(
+      displayName: '',
+      tripId: '',
+      fromId: off.toId,
+      fromLat: off.toLat,
+      fromLon: off.toLon,
+      fromLevel: off.toLevel,
+      toId: on.fromId,
+      toLat: on.fromLat,
+      toLon: on.fromLon,
+      toLevel: on.fromLevel,
+      scheduledStart: off.scheduledEnd,
+      scheduledEnd: on.scheduledStart,
+      mode: 'WALK',
+      scheduled: true,
+    );
+  }
+
   final ids = <LegId>[];
   var i = 0;
   while (i < legs.length) {
     final leg = legs[i];
+    final before = i > 0 ? legs[i - 1] : null;
+    if (!leg.isStreet) {
+      if (before != null &&
+          !before.isStreet &&
+          (before.tripId == null || before.tripId != leg.tripId)) {
+        ids.add(walk(before, leg));
+      }
+      ids.add(LegId.fromLeg(leg));
+      i++;
+      continue;
+    }
     var run = i;
     while (run < legs.length && legs[run].isStreet) {
       run++;
     }
-    final before = i > 0 ? legs[i - 1] : null;
     final after = run < legs.length ? legs[run] : null;
     // Only between two rides: walks at either end stay as they are.
-    if (run - i >= 2 &&
-        before != null &&
-        !before.isStreet &&
-        after != null &&
-        !after.isStreet) {
-      final off = LegId.fromLeg(before);
-      final on = LegId.fromLeg(after);
-      ids.add(
-        LegId(
-          displayName: '',
-          tripId: '',
-          fromId: off.toId,
-          fromLat: off.toLat,
-          fromLon: off.toLon,
-          fromLevel: off.toLevel,
-          toId: on.fromId,
-          toLat: on.fromLat,
-          toLon: on.fromLon,
-          toLevel: on.fromLevel,
-          scheduledStart: off.scheduledEnd,
-          scheduledEnd: on.scheduledStart,
-          mode: 'WALK',
-          scheduled: true,
-        ),
-      );
-      i = run;
-      continue;
+    if (run - i >= 2 && before != null && after != null) {
+      ids.add(walk(before, after));
+    } else {
+      ids.addAll([
+        for (final street in legs.sublist(i, run)) LegId.fromLeg(street),
+      ]);
     }
-    ids.add(LegId.fromLeg(leg));
-    i++;
+    i = run;
   }
   return ItineraryId(legs: ids);
 }
