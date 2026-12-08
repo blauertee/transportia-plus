@@ -13,6 +13,7 @@ import '../models/saved_trip.dart';
 import '../models/time_selection.dart';
 import '../providers/theme_provider.dart';
 import '../providers/save_target.dart';
+import '../services/journey_graph_service.dart';
 import '../services/itinerary_refresh_service.dart';
 import '../services/plan_request.dart';
 import '../services/saved_trips_service.dart';
@@ -1269,11 +1270,22 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     );
   }
 
-  void _shareItinerary() {
+  Future<void> _shareItinerary() async {
     if (_itinerary.legs.isEmpty) return;
+    final journey = _itinerary;
+    // A journey stitched together without the planner has no id of its
+    // own to link by: it is asked for one now, for a stopover by the same
+    // rides joined at the stations.
+    final linkId = (journey.id?.isEmpty ?? true)
+        ? await JourneyGraphService.shareableId(
+            journey,
+          ).timeout(const Duration(seconds: 5), onTimeout: () => null)
+        : null;
+    if (!mounted) return;
     showShareTripSheet(
       context,
-      itinerary: _itinerary,
+      itinerary: journey,
+      linkId: linkId,
       fromName: widget.fromName ?? widget.savedTrip?.fromName,
       toName: widget.toName ?? widget.savedTrip?.toName,
       planLetter: widget.savedTrip?.letter,

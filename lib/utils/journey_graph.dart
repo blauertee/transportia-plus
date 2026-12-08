@@ -1029,6 +1029,59 @@ ItineraryId? joinedItineraryId(Itinerary joined, Leg upTo) {
   return ItineraryId(legs: legs);
 }
 
+/// [journey]'s legs for the planner with each stopover (two street legs in
+/// a row between rides, see [hasStopover]) made one walk between the
+/// stations: the planner refuses two street legs in a row, in a shared
+/// link as anywhere. The rides and their times stay; only the place
+/// between is left out. Null when [journey] has no stopover.
+ItineraryId? stationJoinedItineraryId(Itinerary journey) {
+  if (!hasStopover(journey)) return null;
+  final legs = journey.legs;
+  final ids = <LegId>[];
+  var i = 0;
+  while (i < legs.length) {
+    final leg = legs[i];
+    var run = i;
+    while (run < legs.length && legs[run].isStreet) {
+      run++;
+    }
+    final before = i > 0 ? legs[i - 1] : null;
+    final after = run < legs.length ? legs[run] : null;
+    // Only between two rides: walks at either end stay as they are.
+    if (run - i >= 2 &&
+        before != null &&
+        !before.isStreet &&
+        after != null &&
+        !after.isStreet) {
+      final off = LegId.fromLeg(before);
+      final on = LegId.fromLeg(after);
+      ids.add(
+        LegId(
+          displayName: '',
+          tripId: '',
+          fromId: off.toId,
+          fromLat: off.toLat,
+          fromLon: off.toLon,
+          fromLevel: off.toLevel,
+          toId: on.fromId,
+          toLat: on.fromLat,
+          toLon: on.fromLon,
+          toLevel: on.fromLevel,
+          scheduledStart: off.scheduledEnd,
+          scheduledEnd: on.scheduledStart,
+          mode: 'WALK',
+          scheduled: true,
+        ),
+      );
+      i = run;
+      continue;
+    }
+    ids.add(LegId.fromLeg(leg));
+    i++;
+  }
+  return ItineraryId(legs: ids);
+}
+
 /// Whether [planned] is [joined] as the planner sees it: the same rides,
 /// between the same stops, in the same order. The planner may route the
 /// walks differently; that is what it was asked for.

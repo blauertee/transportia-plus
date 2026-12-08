@@ -313,6 +313,37 @@ class JourneyGraphService {
     return vehicles.join(' ');
   }
 
+  /// The planner's id to share [journey] by. Its own when it has one.
+  /// Otherwise (a journey stitched together while the planner couldn't be
+  /// reached, say) the planner is asked for it by the journey's legs; for
+  /// a journey with a stopover, which the planner cannot take as it is, by
+  /// the same rides joined at the stations ([stationJoinedItineraryId]).
+  /// Null when the planner can't be reached or plans other rides.
+  static Future<String?> shareableId(
+    Itinerary journey, {
+    JoinedJourneyFetcher? fetch,
+  }) async {
+    final own = journey.id;
+    if (own != null && own.isNotEmpty) return own;
+    if (!journey.legs.any((leg) => leg.isRide)) return null;
+    final id =
+        stationJoinedItineraryId(journey) ??
+        ItineraryId(legs: [for (final leg in journey.legs) LegId.fromLeg(leg)]);
+    try {
+      final fetcher =
+          fetch ?? await joinedFetcher(await RoutingOptionsService.load());
+      final planned = await fetcher(id);
+      final plannedId = planned.id;
+      if (plannedId == null || plannedId.isEmpty) return null;
+      if (!isSameJoinedJourney(journey, planned)) return null;
+      AppLog.info(_kLog, 'Asked the planner for an id to share by');
+      return plannedId;
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: _kLog, context: 'an id to share by');
+      return null;
+    }
+  }
+
   /// [joined], each asked of the planner as one journey, so it comes back
   /// with an id to share it by and with the walk from the locked ride to
   /// the next. One that cannot be planned so, or comes back as other
