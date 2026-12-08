@@ -122,6 +122,10 @@ void main() {
 
     expect(tapped, 1);
     expect(longPressed, 1);
+
+    // A trip of one plan has ⋯ too: a long press alone is hard to find.
+    await tester.tap(find.bySemanticsLabel('Manage this trip'));
+    expect(longPressed, 2);
   });
 
   testWidgets('a past trip with plans is one plain line, and not faded', (

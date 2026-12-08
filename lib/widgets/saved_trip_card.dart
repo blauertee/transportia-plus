@@ -166,8 +166,9 @@ class _SavedTripCardState extends State<SavedTripCard> {
                   isCancelled: _isCancelled,
                   dayTint: group == null ? null : _dayTint(group),
                 ),
-                if (group != null && widget.onLongPress != null)
-                  _MoreButton(onTap: widget.onLongPress!),
+                // On every card: a long press alone is found by nobody.
+                if (widget.onLongPress case final onMore?)
+                  _MoreButton(onTap: onMore),
               ],
             ),
             const SizedBox(height: 12),
@@ -353,12 +354,19 @@ class _SavedTripCardState extends State<SavedTripCard> {
         ? 'Departing now'
         : 'in ${formatDuration(secondsUntil)}';
 
+    // Beside a broken Plan A, the accent would read as all is well.
+    final broken = switch (widget.group) {
+      final group? => PlanBreak.of(group.main.itinerary) != null,
+      null => false,
+    };
     return Text(
       text,
       style: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w700,
-        color: AppColors.accentOf(context),
+        color: broken
+            ? AppColors.black.withValues(alpha: 0.6)
+            : AppColors.accentOf(context),
       ),
     );
   }
@@ -514,7 +522,7 @@ class _OtherPlans extends StatelessWidget {
     final workingIds = {for (final option in working) option.plan.id};
     final recovery = this.recovery;
     return _section(
-      warning: _Warning(text: breakMessage(broken), atRisk: false),
+      warning: _Warning(text: breakMessage(broken, now: now), atRisk: false),
       label: working.isEmpty ? 'NO OTHER PLAN STILL WORKS' : 'STILL WORKS',
       rows: [
         for (final option in working) _workingRow(option),
@@ -554,20 +562,19 @@ class _OtherPlans extends StatelessWidget {
 
   /// A plan that still works: every place it can be boarded, latest first,
   /// then when it gets in.
+  /// A plan that still works, as the detail's banner says it too: where
+  /// and when it is boarded first, then any other place to board it.
   Widget _workingRow(WorkingPlan option) {
-    final places = option.places;
-    final where = places.length == 1
-        ? 'From ${places.first.stationName}'
-        : 'From ${places.first.stationName}, or '
-              '${[for (final p in places.skip(1)) p.stationName].join(', ')}';
+    final first = option.places.first;
     return _PlanRow(
       plan: option.plan,
-      role: where,
-      rides: [places.first.ride],
+      role: 'From ${first.stationName}',
+      rides: [first.ride],
       // The role line names the station, so this one doesn't again.
       times:
-          '${boardingTime(places.first)} · arr '
+          '${boardingTime(first)} · arr '
           '${formatTime(option.plan.arrivalTime)}',
+      note: alsoBoardedText(option),
       onTap: onOpenPlan == null ? null : () => onOpenPlan!(option.plan),
     );
   }
@@ -648,6 +655,7 @@ class _PlanRow extends StatelessWidget {
     required this.role,
     required this.rides,
     required this.times,
+    this.note,
     this.onTap,
   });
 
@@ -655,6 +663,9 @@ class _PlanRow extends StatelessWidget {
   final String role;
   final List<Leg> rides;
   final String times;
+
+  /// A quieter line under the rest, such as other places to board it.
+  final String? note;
   final VoidCallback? onTap;
 
   @override
@@ -693,6 +704,10 @@ class _PlanRow extends StatelessWidget {
                       Text(times, style: _OtherPlans._faint),
                     ],
                   ),
+                  if (note case final note?) ...[
+                    const SizedBox(height: 3),
+                    Text(note, style: _OtherPlans._faint),
+                  ],
                 ],
               ),
             ),

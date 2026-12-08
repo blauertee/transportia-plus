@@ -163,17 +163,20 @@ String _sentence(String text) =>
     text.isEmpty ? text : '${text[0].toUpperCase()}${text.substring(1)}';
 
 /// What broke, in one sentence: "S5 is 6 min late: you'll likely miss
-/// ICE 597 at Berlin Hbf." or "ICE 373 is cancelled."
-String breakMessage(PlanBreak broken) {
+/// ICE 597 at Berlin Hbf." or "ICE 373 is cancelled." Once the onward
+/// ride has left by [now], it is missed rather than likely missed.
+String breakMessage(PlanBreak broken, {required DateTime now}) {
   if (broken.cancelled case final ride?) {
     return '${_rideName(ride)} is cancelled.';
   }
   final change = broken.change!;
   final onward = change.departing;
   final station = shortStationName(change.placeName);
-  final miss = onward == null
-      ? 'you’ll likely miss the change at $station.'
-      : 'you’ll likely miss ${_rideName(onward)} at $station.';
+  final gone = change.departsAt?.isBefore(now) ?? false;
+  final what = onward == null
+      ? 'the change at $station'
+      : '${_rideName(onward)} at $station';
+  final miss = gone ? 'you missed $what.' : 'you’ll likely miss $what.';
   final arriving = change.arriving;
   final late = arriving == null ? 0 : _minutesLate(arriving);
   if (late == 0) return _sentence(miss);
@@ -199,6 +202,19 @@ String atRiskMessage(Changeover change) {
 /// Where and when a plan can be boarded: "Berlin Hbf 09:55 · Track 3".
 String boardingText(JoiningPoint place) =>
     '${place.stationName} ${boardingTime(place)}';
+
+/// The other places [option] can be boarded, for a quieter line under its
+/// first: "or from Alexanderplatz 10:33". Null when there is only one.
+String? alsoBoardedText(WorkingPlan option) {
+  final rest = option.places.skip(1);
+  if (rest.isEmpty) return null;
+  final places = [
+    for (final place in rest)
+      '${place.stationName} '
+          '${formatTime(place.ride.from.departure ?? place.ride.startTime)}',
+  ];
+  return 'or from ${places.join(', ')}';
+}
 
 /// When and from which track a plan can be boarded, for a line that
 /// already names the station: "09:55 · Track 3".

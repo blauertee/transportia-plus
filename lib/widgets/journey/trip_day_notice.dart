@@ -136,19 +136,18 @@ class _PlanOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final places = option.places;
     final ride = places.first.ride;
-    final where = [
-      boardingText(places.first),
-      for (final place in places.skip(1))
-        'or ${place.stationName} '
-            '${formatTime(place.ride.from.departure ?? place.ride.startTime)}',
-    ].join(' · ');
-    final text = '$where · arr ${formatTime(option.plan.arrivalTime)}';
+    final text =
+        '${boardingText(places.first)} · '
+        'arr ${formatTime(option.plan.arrivalTime)}';
+    // As the card says it: other places to board it on a quieter line.
+    final also = alsoBoardedText(option);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Semantics(
         button: true,
-        label: 'Plan ${option.plan.letter}: $text',
+        label:
+            'Plan ${option.plan.letter}: $text${also == null ? '' : ', $also'}',
         excludeSemantics: true,
         child: Container(
           padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
@@ -176,13 +175,26 @@ class _PlanOption extends StatelessWidget {
                 const SizedBox(width: 6),
               ],
               Expanded(
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.black.withValues(alpha: 0.8),
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      text,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.black.withValues(alpha: 0.8),
+                      ),
+                    ),
+                    if (also != null)
+                      Text(
+                        also,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.black.withValues(alpha: 0.55),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ],

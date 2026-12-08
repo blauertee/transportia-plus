@@ -22,8 +22,8 @@ const double kSpineCentre =
 const double _kBranchReach = 28;
 
 /// The plans of a trip, one segment each, under the detail's title: which
-/// plan this is, and the others a tap away. Segments go by letter, Plan A
-/// first, as the trip's card and sheet list them.
+/// plan this is, and the others a tap away. Segments go in [plans]' order:
+/// the one the trip's card and sheet list them in (see `plansInOrder`).
 class PlanSwitcher extends StatelessWidget {
   const PlanSwitcher({
     super.key,

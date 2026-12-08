@@ -173,10 +173,7 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
           OverlayRowGroup(
             rows: [
               // In the order the card and the switcher list them.
-              for (final plan in [
-                group.main,
-                for (final other in otherPlans(group)) other.plan,
-              ])
+              for (final plan in plansInOrder(group))
                 _planRow(context, group, plan),
             ],
           ),

@@ -101,7 +101,7 @@ void main() {
 
     // isPast wins over freshness in the notice, so "Search again" is the
     // offer rather than a delay readout.
-    expect(trip.isPast, isTrue);
+    expect(trip.isPastAt(DateTime.now()), isTrue);
   });
 
   test('re-planning a past trip targets the next occurrence', () {
