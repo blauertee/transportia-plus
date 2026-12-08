@@ -37,16 +37,20 @@ enum JoinOutcome {
 ///   one of those it fits, or a trip of its own, and with every plan sees
 ///   them side by side;
 /// * off or in at a change of a plan while that plan is under way: it
-///   collides with that plan's other legs only, and the plan up to there
-///   with it becomes another plan of the trip;
+///   collides with that plan's other legs only, and once the rider says
+///   so, the plan up to there with it becomes another plan of the trip;
 /// * fitting no trip, it is not joined.
 ///
 /// [target] says which journey the rider asked to add to, if they did.
+/// [onJoined] is given the saved plan it is now part of, for a screen
+/// showing [candidate] alone to show the whole of it instead; not called
+/// when every plan took it, which opens them side by side.
 Future<JoinOutcome> joinOnSave(
   BuildContext context,
   SavedTrip candidate, {
   SaveTarget? target,
   DateTime? now,
+  ValueChanged<SavedTrip>? onJoined,
 }) async {
   final saved = SavedTripsService.savedTripsListenable.value;
   final groups = TripGroup.fromTrips(saved);
@@ -55,7 +59,7 @@ Future<JoinOutcome> joinOnSave(
   if (asked != null) {
     final stored = saved.where((t) => t.covers(asked.id)).firstOrNull;
     if (stored == null) {
-      return _joinUnsaved(context, candidate, asked);
+      return _joinUnsaved(context, candidate, asked, onJoined);
     }
     final group = groups.firstWhere((g) => g.id == stored.group);
     final stitches = stitchesInto(candidate, group, allowReturn: true);
@@ -74,7 +78,26 @@ Future<JoinOutcome> joinOnSave(
     final branch =
         match.stitches.where((s) => s.plan.id == asked?.id).firstOrNull ??
         match.stitches.first;
-    return _branch(context, candidate, match.group, branch);
+    // Off or in at a change: it may go somewhere else entirely, so ask.
+    final choice = await showBranchTripDialog(
+      context,
+      candidate: candidate,
+      group: match.group,
+      stitch: branch,
+    );
+    AppLog.info(_kLog, 'At a change: ${choice?.name ?? 'not saved'}');
+    if (!context.mounted) return JoinOutcome.done;
+    return switch (choice) {
+      null => JoinOutcome.done,
+      BranchTripChoice.newTrip => JoinOutcome.newTrip,
+      BranchTripChoice.addAsPlan => _branch(
+        context,
+        candidate,
+        match.group,
+        branch,
+        onJoined,
+      ),
+    };
   }
   // Every plan joined the same way: on from where they end, or to where
   // they start.
@@ -85,7 +108,13 @@ Future<JoinOutcome> joinOnSave(
   ];
   if (!match.group.hasPlans && asked != null) {
     // The rider asked to take this trip further from its own screen.
-    return _extendOne(context, candidate, match.group, fitting.single);
+    return _extendOne(
+      context,
+      candidate,
+      match.group,
+      fitting.single,
+      onJoined,
+    );
   }
   final choice = await showExtendTripDialog(
     context,
@@ -113,6 +142,7 @@ Future<JoinOutcome> joinOnSave(
       candidate,
       match.group,
       stitch,
+      onJoined,
     ),
     ExtendAllPlans() => _extendAll(context, candidate, match.group, end),
   };
@@ -140,11 +170,13 @@ Future<JoinOutcome> _extendOne(
   SavedTrip candidate,
   TripGroup group,
   PlanStitch stitch,
+  ValueChanged<SavedTrip>? onJoined,
 ) async {
   final joined = await TripStitchService.join(candidate, stitch);
   if (joined == null) return JoinOutcome.notJoined;
   final before = _plansOf(group.id);
   await SavedTripsService.replacePlans({stitch.plan.id: joined});
+  final stored = _stored(joined);
   AppLog.info(_kLog, 'Joined on to a plan (${stitch.fit.name})');
   if (!context.mounted) return JoinOutcome.done;
   final letter = stitch.plan.letter;
@@ -158,22 +190,29 @@ Future<JoinOutcome> _extendOne(
       unawaited(SavedTripsService.restoreGroup(group.id, before));
     },
   );
+  if (stored != null) onJoined?.call(stored);
   return JoinOutcome.done;
 }
+
+/// [joined] as it was stored, with its letter and group.
+SavedTrip? _stored(SavedTrip joined) => SavedTripsService
+    .savedTripsListenable
+    .value
+    .where((t) => t.id == joined.id)
+    .firstOrNull;
 
 Future<JoinOutcome> _branch(
   BuildContext context,
   SavedTrip candidate,
   TripGroup group,
   PlanStitch stitch,
+  ValueChanged<SavedTrip>? onJoined,
 ) async {
   final joined = await TripStitchService.join(candidate, stitch);
   if (joined == null) return JoinOutcome.notJoined;
   final before = _plansOf(group.id);
   await SavedTripsService.saveTrip(joined, into: group.id);
-  final stored = SavedTripsService.savedTripsListenable.value
-      .where((t) => t.id == joined.id)
-      .firstOrNull;
+  final stored = _stored(joined);
   AppLog.info(_kLog, 'Joined at a change as another plan');
   if (!context.mounted) return JoinOutcome.done;
   final place = stitch.fit == PlanFit.branchesOff
@@ -183,17 +222,14 @@ Future<JoinOutcome> _branch(
     context,
     'Added as Plan ${stored?.letter ?? ''}, '
     'with Plan ${stitch.plan.letter ?? 'A'} up to ${place ?? 'the change'}',
-    actionLabel: 'Not this trip',
+    // The rider was asked, so Undo takes it back; it saves nothing else.
+    actionLabel: 'Undo',
     onAction: () {
-      AppLog.info(_kLog, 'Not this trip: saved on its own instead');
-      unawaited(
-        SavedTripsService.restoreGroup(
-          group.id,
-          before,
-        ).then((_) => SavedTripsService.saveTrip(candidate)),
-      );
+      AppLog.info(_kLog, 'Undo: another plan at a change');
+      unawaited(SavedTripsService.restoreGroup(group.id, before));
     },
   );
+  if (stored != null) onJoined?.call(stored);
   return JoinOutcome.done;
 }
 
@@ -259,6 +295,7 @@ Future<JoinOutcome> _joinUnsaved(
   BuildContext context,
   SavedTrip candidate,
   SavedTrip journey,
+  ValueChanged<SavedTrip>? onJoined,
 ) async {
   final stitch = stitchWith(candidate, journey, allowReturn: true);
   if (stitch == null || !stitch.extendsPlan) return JoinOutcome.notJoined;
@@ -279,5 +316,6 @@ Future<JoinOutcome> _joinUnsaved(
       unawaited(SavedTripsService.removeGroup(stored.group));
     },
   );
+  onJoined?.call(stored);
   return JoinOutcome.done;
 }

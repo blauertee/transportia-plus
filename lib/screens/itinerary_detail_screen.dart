@@ -946,6 +946,20 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     );
   }
 
+  /// Once this journey is saved joined on to a trip, that trip's plan in
+  /// its place: the rider sees what they now have, not the stretch alone.
+  void _openJoined(SavedTrip plan) {
+    AppLog.info(_kLog, 'Opened the trip it was joined on to');
+    context.swapScreen(
+      ItineraryDetailScreen(
+        itinerary: plan.itinerary,
+        savedTrip: plan,
+        saveTarget: widget.saveTarget,
+        now: widget.now,
+      ),
+    );
+  }
+
   /// Every other plan of [trip], as a branch card at its place in this
   /// plan's timeline: after the returned display index, -1 before all.
   Map<int, List<Widget>> _branches(
@@ -1099,6 +1113,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
                     fromName: widget.fromName ?? widget.savedTrip?.fromName,
                     toName: widget.toName ?? widget.savedTrip?.toName,
                     now: widget.now,
+                    onJoined: _openJoined,
                   ),
                 ],
               ),

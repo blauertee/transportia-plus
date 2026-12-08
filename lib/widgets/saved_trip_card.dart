@@ -1068,10 +1068,14 @@ class _PlanRow extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: width / _kMinBadgeScale),
-        child: _RideBadge(ride: line.rides[i], width: natural),
+        child: _RideBadge(
+          ride: line.rides[i],
+          width: natural,
+          struck: line.missed == i,
+        ),
       ),
     );
-    if (line.missed == i) return _Struck(child: badge);
+    if (line.missed == i) return badge;
     if (line.faint.contains(i)) {
       badge = Opacity(opacity: _kFaintOpacity, child: badge);
     }
@@ -1081,10 +1085,17 @@ class _PlanRow extends StatelessWidget {
 
 /// A ride's line name in its colours, at [width].
 class _RideBadge extends StatelessWidget {
-  const _RideBadge({required this.ride, required this.width});
+  const _RideBadge({
+    required this.ride,
+    required this.width,
+    this.struck = false,
+  });
 
   final Leg ride;
   final double width;
+
+  /// The ride the plan breaks at: see [RouteBadgePill.struck].
+  final bool struck;
 
   static const TextStyle textStyle = TextStyle(
     fontSize: 12,
@@ -1109,23 +1120,39 @@ class _RideBadge extends StatelessWidget {
     if (label == null) {
       return Container(
         width: width,
-        padding: padding,
+        padding: struck ? padding.subtract(const EdgeInsets.all(1)) : padding,
         decoration: BoxDecoration(
-          color: background,
+          color: struck ? background.withValues(alpha: 0.06) : background,
           borderRadius: BorderRadius.circular(RouteBadgePill.cornerRadius),
+          border: struck
+              ? Border.all(color: background.withValues(alpha: 0.5))
+              : null,
         ),
-        child: Icon(getLegIcon(ride.mode), size: 14, color: foreground),
+        child: Icon(
+          getLegIcon(ride.mode),
+          size: 14,
+          color: struck ? background : foreground,
+        ),
       );
     }
-    Widget pill(String label) => RouteBadgePill(
-      label: label,
-      background: background,
-      foreground: foreground,
-      padding: padding,
-      fontSize: textStyle.fontSize!,
-      fontWeight: textStyle.fontWeight!,
-      minWidth: width,
-    );
+    Widget pill(String label) => struck
+        ? RouteBadgePill.struck(
+            label: label,
+            background: background,
+            padding: padding,
+            fontSize: textStyle.fontSize!,
+            fontWeight: textStyle.fontWeight!,
+            minWidth: width,
+          )
+        : RouteBadgePill(
+            label: label,
+            background: background,
+            foreground: foreground,
+            padding: padding,
+            fontSize: textStyle.fontSize!,
+            fontWeight: textStyle.fontWeight!,
+            minWidth: width,
+          );
     final number = lineNumberOf(label);
     if (number == null) return pill(label);
     return LayoutBuilder(
@@ -1144,29 +1171,6 @@ class _RideBadge extends StatelessWidget {
         painter.dispose();
         return pill(fits ? label : number);
       },
-    );
-  }
-}
-
-/// The ride a plan breaks at: faint, and struck through in the red of a
-/// missed change.
-class _Struck extends StatelessWidget {
-  const _Struck({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Opacity(opacity: _kFaintOpacity, child: child),
-        Positioned(
-          left: 0,
-          right: 0,
-          child: Container(height: 1.5, color: kMissedChangeColor),
-        ),
-      ],
     );
   }
 }

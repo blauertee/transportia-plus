@@ -7,6 +7,7 @@ import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
 import '../utils/duration_formatter.dart';
 import '../utils/time_utils.dart';
+import '../utils/trip_plan_edits.dart';
 import '../utils/trip_match.dart';
 import 'overlay_dialog.dart';
 import 'plan_letter_tag.dart';
@@ -203,5 +204,101 @@ class _ExtendTripDialog extends StatelessWidget {
     return _onward
         ? 'Arrives ${formatTime(plan.arrivalTime)} · $wait to wait'
         : 'Leaves ${formatTime(plan.departureTime)} · $wait to wait';
+  }
+}
+
+/// What the rider picked in [showBranchTripDialog].
+enum BranchTripChoice {
+  /// Another plan of the trip: the plan up to the change, then this.
+  addAsPlan,
+
+  /// A trip of its own.
+  newTrip,
+}
+
+/// Asks whether a journey leaving a change of [stitch]'s plan while it is
+/// under way (or getting to one after it left) becomes another plan of
+/// [group]: that plan up to the change, then the journey. Asked, not
+/// assumed: the journey may go somewhere else entirely. Null when the
+/// rider cancels, and then nothing is saved.
+Future<BranchTripChoice?> showBranchTripDialog(
+  BuildContext context, {
+  required SavedTrip candidate,
+  required TripGroup group,
+  required PlanStitch stitch,
+}) => context.openDialog<BranchTripChoice>(
+  label: 'Add as another plan?',
+  builder: (_) =>
+      _BranchTripDialog(candidate: candidate, group: group, stitch: stitch),
+);
+
+class _BranchTripDialog extends StatelessWidget {
+  const _BranchTripDialog({
+    required this.candidate,
+    required this.group,
+    required this.stitch,
+  });
+
+  final SavedTrip candidate;
+  final TripGroup group;
+  final PlanStitch stitch;
+
+  /// The letter the new plan gets.
+  String get _letter => group.plans.length == 1
+      ? 'B'
+      : TripPlanEdits.nextLetter({for (final p in group.plans) ?p.letter});
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
+    final plan = 'Plan ${stitch.plan.letter ?? 'A'}';
+    final trip = group.label ?? group.main.toName;
+    final departure = candidate.departureTime.toLocal();
+    final off = stitch.fit == PlanFit.branchesOff;
+    final place =
+        (off ? stitch.ride?.to.name : stitch.ride?.from.name) ?? 'the change';
+    final letter = _letter;
+    final text = off
+        ? 'It leaves $place while $plan of your trip to $trip is still '
+              'under way there. As Plan $letter, it takes $plan up to '
+              '$place, then goes on to ${candidate.toName}.'
+        : 'It gets to $place after $plan of your trip to $trip has left. '
+              'As Plan $letter, it comes from ${candidate.fromName}, then '
+              'takes $plan on from $place.';
+    return OverlayDialogCard(
+      header: OverlayDialogHeader(
+        icon: LucideIcons.gitBranch,
+        title: 'Add as Plan $letter?',
+        subtitle:
+            '${formatRelativeDay(departure)} ${formatTime(departure)}'
+            ' – ${formatTime(candidate.arrivalTime)}',
+      ),
+      body: [
+        OverlayDialogText(text),
+        OverlayRowGroup(
+          rows: [
+            OverlayRow.answer(
+              leading: PlanLetterTag(letter: letter, size: 20),
+              title: 'Add as Plan $letter',
+              subtitle: off
+                  ? 'With $plan up to $place'
+                  : 'Then $plan on from $place',
+              onTap: () =>
+                  Navigator.of(context).pop(BranchTripChoice.addAsPlan),
+            ),
+            OverlayRow.answer(
+              leading: Icon(LucideIcons.bookmarkPlus, size: 20, color: accent),
+              title: 'A new trip',
+              subtitle: 'Keep your trip as it is',
+              onTap: () => Navigator.of(context).pop(BranchTripChoice.newTrip),
+            ),
+          ],
+        ),
+      ],
+      actions: OverlayDialogActions.cancelOnly(
+        cancelLabel: 'Cancel, save nothing',
+        onCancel: () => Navigator.of(context).pop(),
+      ),
+    );
   }
 }

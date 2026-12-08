@@ -214,9 +214,22 @@ void main() {
     );
     expect(find.text('STILL WORKS'), findsOneWidget);
     expect(find.text('OTHER PLANS'), findsNothing);
-    // On A's row, ICE 597 is where it breaks, and the tram after it is
-    // no longer taken; B is boarded at Berlin Hbf, so its S3 is not either.
-    expect(_isFaint(tester, find.text('ICE 597')), isTrue);
+    // On A's row, ICE 597 is where it breaks, struck out, and the tram
+    // after it is no longer taken; B is boarded at Berlin Hbf, so its S3
+    // is not either.
+    final ice597 = tester.widget<RouteBadgePill>(
+      find.ancestor(
+        of: find.text('ICE 597'),
+        matching: find.byType(RouteBadgePill),
+      ),
+    );
+    expect(ice597.struck, isTrue);
+    expect(
+      tester
+          .widgetList<RouteBadgePill>(find.byType(RouteBadgePill))
+          .where((b) => b.struck),
+      hasLength(1),
+    );
     expect(_isFaint(tester, find.text('4')), isTrue);
     expect(_isFaint(tester, find.text('S5')), isFalse);
     expect(_isFaint(tester, find.text('S3')), isTrue);

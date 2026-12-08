@@ -254,40 +254,86 @@ void main() {
     });
   });
 
-  testWidgets('leaving a change while the trip is under way becomes '
-      'another plan', (tester) async {
-    final trip = savedJourney(
-      journey(
-        departure: _nine,
-        rides: const [
-          FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's1'),
-          FixtureRide(alexanderplatz, ostkreuz, tripId: 'u5'),
-        ],
-      ),
-    );
-    await SavedTripsService.saveTrip(trip);
+  group('leaving a change while the trip is under way', () {
+    Future<SavedTrip> saveTrip() async {
+      final trip = savedJourney(
+        journey(
+          departure: _nine,
+          rides: const [
+            FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's1'),
+            FixtureRide(alexanderplatz, ostkreuz, tripId: 'u5'),
+          ],
+        ),
+      );
+      await SavedTripsService.saveTrip(trip);
+      return trip;
+    }
+
     final on = journey(
       departure: _nine.add(const Duration(minutes: 25)),
       rides: const [FixtureRide(alexanderplatz, potsdam, tripId: 's7')],
     );
 
-    await _pump(tester, SaveTripButton(itinerary: on));
-    await tester.runAsync(() async {
+    testWidgets('asks, then becomes another plan', (tester) async {
+      await saveTrip();
+      await _pump(tester, SaveTripButton(itinerary: on));
       await tester.tap(find.byType(SaveTripButton));
-      // The joined journey is asked of the planner, which isn't there.
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+
+      // It goes somewhere else, so it is asked, not assumed.
+      expect(find.text('Add as Plan B?'), findsOneWidget);
+      expect(find.text('With Plan A up to Alexanderplatz'), findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Add as Plan B'));
+        // The joined journey is asked of the planner, which isn't there.
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+
+      final stored = TripGroup.fromTrips(
+        await SavedTripsService.getSavedTrips(),
+      ).single;
+      expect(stored.plans.map((p) => p.letter), ['A', 'B']);
+      expect(stored.plans.last.toName, potsdam.name);
+      expect(
+        find.text('Added as Plan B, with Plan A up to Alexanderplatz'),
+        findsOneWidget,
+      );
+      await _letToastExpire(tester);
     });
+
+    testWidgets('or is a trip of its own', (tester) async {
+      final trip = await saveTrip();
+      await _pump(tester, SaveTripButton(itinerary: on));
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('A new trip'));
+      await tester.pumpAndSettle();
+
+      final stored = await SavedTripsService.getSavedTrips();
+      expect(stored, hasLength(2));
+      expect(stored.where((t) => t.group == trip.group), hasLength(1));
+      await _letToastExpire(tester);
+    });
+  });
+
+  testWidgets('joined from its own screen, the whole trip opens', (
+    tester,
+  ) async {
+    final trip = _toCafe();
+    await SavedTripsService.saveTrip(trip);
+    final on = _onToPotsdam(const Duration(hours: 1));
+    final opened = <SavedTrip>[];
+
+    await _pump(tester, SaveTripButton(itinerary: on, onJoined: opened.add));
+    await tester.tap(find.byType(SaveTripButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Add to your trip to'));
     await tester.pumpAndSettle();
 
-    final stored = TripGroup.fromTrips(
-      await SavedTripsService.getSavedTrips(),
-    ).single;
-    expect(stored.plans.map((p) => p.letter), ['A', 'B']);
-    expect(stored.plans.last.toName, potsdam.name);
-    expect(
-      find.text('Added as Plan B, with Plan A up to Alexanderplatz'),
-      findsOneWidget,
-    );
+    expect(opened, hasLength(1));
+    expect(opened.single.group, trip.group);
+    expect(opened.single.toName, potsdam.name);
     await _letToastExpire(tester);
   });
 
@@ -345,5 +391,10 @@ void main() {
 
     expect(find.text('Trip Mesh View'), findsOneWidget);
     expect(find.text('Mesh'), findsOneWidget);
+    // The bar names the plan; a tap there removes nothing.
+    expect(find.text('Plan A'), findsWidgets);
+    await tester.tap(find.byType(SaveTripButton));
+    await tester.pumpAndSettle();
+    expect(await SavedTripsService.getSavedTrips(), hasLength(2));
   });
 }

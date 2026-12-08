@@ -46,6 +46,7 @@ class JourneyGraphPanel extends StatefulWidget {
     this.showCopyData = false,
     this.overlay,
     this.saveTarget,
+    this.savedPlans = false,
     this.fromName,
     this.toName,
     this.onRideDetails,
@@ -55,6 +56,10 @@ class JourneyGraphPanel extends StatefulWidget {
 
   /// Where the Save button's saves go; see [SaveTarget].
   final SaveTarget? saveTarget;
+
+  /// The journeys are a saved trip's own plans: the bar names the chosen
+  /// one's letter rather than offering to save or remove it.
+  final bool savedPlans;
 
   /// The places searched for, to name saved trips by.
   final String? fromName;
@@ -400,14 +405,20 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
                 // between "Save", "Save as Plan D" and "Plan D ✓".
                 SizedBox(
                   width: 176,
-                  child: SaveTripButton.labelled(
-                    // One per journey, so a save in flight stays with it.
-                    key: ValueKey(chosen),
-                    itinerary: chosen,
-                    fromName: widget.fromName,
-                    toName: widget.toName,
-                    saveTarget: widget.saveTarget,
-                  ),
+                  child: widget.savedPlans
+                      ? SaveTripButton.planLabel(
+                          key: ValueKey(chosen),
+                          itinerary: chosen,
+                        )
+                      : SaveTripButton.labelled(
+                          // One per journey, so a save in flight stays
+                          // with it.
+                          key: ValueKey(chosen),
+                          itinerary: chosen,
+                          fromName: widget.fromName,
+                          toName: widget.toName,
+                          saveTarget: widget.saveTarget,
+                        ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(

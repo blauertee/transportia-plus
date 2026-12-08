@@ -704,6 +704,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       results: _shown,
       onOpen: _openItinerary,
       saveTarget: _saveTarget,
+      savedPlans: widget.plans != null,
       fromName: widget.fromSelection?.name,
       toName: widget.toSelection?.name,
       onRideDetails: (leg) {

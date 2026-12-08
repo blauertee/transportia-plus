@@ -55,6 +55,13 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
         for a trip of one plan) — back cancels and saves nothing
         - Trip Mesh View (every plan picked): the trip's plans in the Mesh,
           as Itinerary list → …
+        - The joined trip's plan (one plan picked) — *replaces this screen
+          at once, as switching plans does: the stretch alone is no longer
+          what was saved*
+      - "Add as Plan B?" dialog (from the bookmark, when the journey leaves
+        a change of a saved plan while it is under way, or gets to one after
+        it left) — back cancels and saves nothing
+        - The new plan (Add as Plan B) — *replaces this screen at once*
       - Trip Mesh View (the Mesh button, on a trip of several plans): the
         trip's plans in the Mesh, as Itinerary list → …
       - Routing, with the trip's end (Plan to get further ›) or start (Plan
