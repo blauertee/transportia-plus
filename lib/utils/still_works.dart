@@ -2,6 +2,7 @@ import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import 'changeover.dart';
 import 'itinerary_leg_utils.dart';
+import 'leg_notices.dart';
 import 'station_names.dart';
 import 'time_utils.dart';
 import 'trip_plan_relations.dart';
@@ -173,7 +174,10 @@ String _sentence(String text) =>
 
 /// What broke, in one sentence: "S5 is 6 min late: you'll likely miss
 /// ICE 597 at Berlin Hbf." or "ICE 373 is cancelled." Once the onward
-/// ride has left by [now], it is missed rather than likely missed.
+/// ride has left by [now], when each came and went ("ICE 597 left Berlin
+/// Hbf at 10:02, S5 got in at 10:05."), since whether the rider made it
+/// anyway is beyond the app; with a ride name too long for that, "You most
+/// likely missed the change at Berlin Hbf."
 String breakMessage(PlanBreak broken, {required DateTime now}) {
   if (broken.cancelled case final ride?) {
     return '${_rideName(ride)} is cancelled.';
@@ -181,11 +185,14 @@ String breakMessage(PlanBreak broken, {required DateTime now}) {
   final change = broken.change!;
   final onward = change.departing;
   final station = shortStationName(change.placeName);
-  final gone = change.departsAt?.isBefore(now) ?? false;
+  if (change.departsAt?.isBefore(now) ?? false) {
+    return changeGoneMessage(change, now: now, station: station) ??
+        'You most likely missed the change at $station.';
+  }
   final what = onward == null
       ? 'the change at $station'
       : '${_rideName(onward)} at $station';
-  final miss = gone ? 'you missed $what.' : 'you’ll likely miss $what.';
+  final miss = 'you’ll likely miss $what.';
   final arriving = change.arriving;
   final late = arriving == null ? 0 : _minutesLate(arriving);
   if (late == 0) return _sentence(miss);

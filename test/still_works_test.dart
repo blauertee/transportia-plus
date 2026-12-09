@@ -127,14 +127,28 @@ void main() {
     );
   });
 
-  test('once the train has left, it is missed', () {
-    final ice597 = tripPlanA().legs[3];
+  test('once the train has left, it gives both times', () {
+    final change = PlanBreak.of(broken.itinerary)!.change!;
+    // Six minutes late, the S5 gets in after the ICE has left.
+    final s5In = change.arrivesAt!;
+    final iceLeft = change.departsAt!;
+    expect(iceLeft.isBefore(s5In), isTrue);
     expect(
       breakMessage(
         PlanBreak.of(broken.itinerary)!,
-        now: ice597.startTime.add(const Duration(minutes: 1)),
+        now: s5In.add(const Duration(minutes: 1)),
       ),
-      'S5 is 6 min late: you missed ICE 597 at Berlin Hbf.',
+      'ICE 597 left Berlin Hbf at ${formatTime(iceLeft)}, '
+      'S5 got in at ${formatTime(s5In)}.',
+    );
+    // Before the S5 is in, it is still on its way.
+    expect(
+      breakMessage(
+        PlanBreak.of(broken.itinerary)!,
+        now: iceLeft.add(const Duration(seconds: 30)),
+      ),
+      'ICE 597 left Berlin Hbf at ${formatTime(iceLeft)}, '
+      'S5 gets in at ${formatTime(s5In)}.',
     );
   });
 

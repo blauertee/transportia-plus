@@ -3,6 +3,7 @@ import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/utils/changeover.dart';
 import 'package:transportia/utils/itinerary_leg_utils.dart';
 import 'package:transportia/utils/leg_notices.dart';
+import 'package:transportia/utils/time_utils.dart';
 
 final DateTime _t0 = DateTime(2026, 6, 1, 10, 0);
 
@@ -266,37 +267,43 @@ void main() {
   });
 
   group('on a change', () {
-    Changeover change({required int reDeparts, String? arrivalTrack}) =>
-        changeoversOf(
-          buildDisplayLegs([
-            Leg.fromJson({
-              'mode': 'HIGHSPEED_RAIL',
-              'startTime': _at(-40),
-              'endTime': _at(0),
-              'duration': 2400,
-              'realTime': true,
-              'from': _place('S', track: '8'),
-              'to': {..._place('M', track: arrivalTrack), 'arrival': _at(0)},
-            }),
-            Leg.fromJson({
-              'mode': 'WALK',
-              'startTime': _at(0),
-              'endTime': _at(5),
-              'duration': 300,
-              'from': {..._place('M'), 'arrival': _at(0)},
-              'to': _place('M'),
-            }),
-            Leg.fromJson({
-              'mode': 'REGIONAL_RAIL',
-              'startTime': _at(reDeparts),
-              'endTime': _at(reDeparts + 20),
-              'duration': 1200,
-              'realTime': true,
-              'from': {..._place('M', track: '4'), 'departure': _at(reDeparts)},
-              'to': _place('H', track: '2'),
-            }),
-          ]),
-        ).single;
+    Changeover change({
+      required int reDeparts,
+      String? arrivalTrack,
+      String? arrivingName,
+      String? departingName,
+    }) => changeoversOf(
+      buildDisplayLegs([
+        Leg.fromJson({
+          'mode': 'HIGHSPEED_RAIL',
+          'routeShortName': ?arrivingName,
+          'startTime': _at(-40),
+          'endTime': _at(0),
+          'duration': 2400,
+          'realTime': true,
+          'from': _place('S', track: '8'),
+          'to': {..._place('M', track: arrivalTrack), 'arrival': _at(0)},
+        }),
+        Leg.fromJson({
+          'mode': 'WALK',
+          'startTime': _at(0),
+          'endTime': _at(5),
+          'duration': 300,
+          'from': {..._place('M'), 'arrival': _at(0)},
+          'to': _place('M'),
+        }),
+        Leg.fromJson({
+          'mode': 'REGIONAL_RAIL',
+          'routeShortName': ?departingName,
+          'startTime': _at(reDeparts),
+          'endTime': _at(reDeparts + 20),
+          'duration': 1200,
+          'realTime': true,
+          'from': {..._place('M', track: '4'), 'departure': _at(reDeparts)},
+          'to': _place('H', track: '2'),
+        }),
+      ]),
+    ).single;
 
     test('a missed change is a problem', () {
       final c = change(reDeparts: 2, arrivalTrack: '3');
@@ -305,7 +312,68 @@ void main() {
       expect(notices.single.severity, NoticeSeverity.problem);
     });
 
-    test('once the ride on has left, the change was missed', () {
+    test('once the ride on has left, it gives the times', () {
+      final c = change(
+        reDeparts: 2,
+        arrivalTrack: '3',
+        arrivingName: 'ICE 597',
+        departingName: 'RE 3',
+      );
+      final title = _titles(
+        legNotices(
+          c.transfer,
+          changeover: c,
+          now: _t0.add(const Duration(minutes: 3)),
+        ),
+      ).single;
+      expect(
+        title,
+        'ICE 597 got in at ${formatTime(_t0)}, RE 3 left at '
+        '${formatTime(_t0.add(const Duration(minutes: 2)))}.',
+      );
+    });
+
+    test('one that left before the other got in comes first', () {
+      final c = change(
+        reDeparts: -1,
+        arrivingName: 'ICE 597',
+        departingName: 'RE 3',
+      );
+      expect(
+        changeGoneMessage(
+          c,
+          now: _t0.subtract(const Duration(seconds: 30)),
+          station: 'Berlin Hbf',
+        ),
+        'RE 3 left Berlin Hbf at '
+        '${formatTime(_t0.subtract(const Duration(minutes: 1)))}, '
+        'ICE 597 gets in at ${formatTime(_t0)}.',
+      );
+    });
+
+    test('a name too long for the times says most likely missed', () {
+      final c = change(
+        reDeparts: 2,
+        arrivingName: 'ICE 597',
+        departingName: 'Bus 100 Zoo',
+      );
+      expect(
+        changeGoneMessage(c, now: _t0.add(const Duration(minutes: 3))),
+        isNull,
+      );
+      expect(
+        _titles(
+          legNotices(
+            c.transfer,
+            changeover: c,
+            now: _t0.add(const Duration(minutes: 3)),
+          ),
+        ),
+        [kMissedChangeGoneMessage],
+      );
+    });
+
+    test('with no names, the change was most likely missed', () {
       final c = change(reDeparts: 2, arrivalTrack: '3');
       expect(
         _titles(
