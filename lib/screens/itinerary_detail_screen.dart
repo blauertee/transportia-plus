@@ -702,10 +702,17 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
 
   /// Somewhere to come from is planned only before the trip leaves, and
   /// somewhere to go on to only before it gets in: a save joins on only to
-  /// a trip not yet over.
-  bool get _canExtendStart => _canExtend && _now.isBefore(_itinerary.startTime);
+  /// a trip not yet over. And only from a station: a trip ending at a place
+  /// of its own can't go on as one journey MOTIS takes yet (see
+  /// [meetsAtStation]).
+  bool get _canExtendStart =>
+      _canExtend &&
+      _now.isBefore(_itinerary.startTime) &&
+      startsAtStation(_itinerary);
   bool get _canExtendDestination =>
-      _canExtend && _now.isBefore(_itinerary.endTime);
+      _canExtend &&
+      _now.isBefore(_itinerary.endTime) &&
+      endsAtStation(_itinerary);
 
   /// Hands the routing screen this trip's end ([TripEnd.destination]) or
   /// start, with the other field left for the rider to fill in, and saves

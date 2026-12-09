@@ -112,6 +112,30 @@ void main() {
       expect(stitchWith(elsewhere, plan), isNull);
     });
 
+    test('a trip ending at a place of its own is not gone on from, yet', () {
+      // Two walks in a row (to the café and on from it) are no journey
+      // MOTIS takes until Transitous updates (awaiting-transitous-update).
+      final cafe = alexanderplatz.north(600, 'Café');
+      final plan = _toAlex(end: cafe);
+      final on = _alexToPotsdam(
+        _nine.add(const Duration(hours: 1)),
+        start: cafe,
+      );
+
+      expect(stitchWith(on, plan), isNull);
+    });
+
+    test('a trip starting at a place of its own is not got to, yet', () {
+      final cafe = alexanderplatz.north(600, 'Café');
+      final before = _toAlex(end: cafe);
+      final plan = _alexToPotsdam(
+        _nine.add(const Duration(hours: 1)),
+        start: cafe,
+      );
+
+      expect(stitchWith(before, plan), isNull);
+    });
+
     test('the way back is not the trip going on, unless asked for', () {
       final plan = _toAlex();
       final back = savedJourney(

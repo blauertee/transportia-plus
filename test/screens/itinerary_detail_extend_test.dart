@@ -71,6 +71,27 @@ void main() {
   });
   tearDown(() => TransitousClient.instance = TransitousClient());
 
+  testWidgets('a trip from and to places of their own offers neither', (
+    tester,
+  ) async {
+    // Going on from a place that is no station needs two walks in a row,
+    // which MOTIS refuses until Transitous updates
+    // (awaiting-transitous-update).
+    final trip = savedJourney(
+      journey(
+        departure: _nine,
+        rides: const [FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's1')],
+        start: hauptbahnhof.north(600, 'Office'),
+        end: alexanderplatz.north(600, 'Café'),
+      ),
+    );
+    await SavedTripsService.saveTrip(trip);
+    await _open(tester, trip);
+
+    expect(find.bySemanticsLabel(_earlier), findsNothing);
+    expect(find.bySemanticsLabel(_further), findsNothing);
+  });
+
   testWidgets('the start and the end each offer to make the trip longer', (
     tester,
   ) async {

@@ -26,7 +26,9 @@ final _nine = () {
 
 /// Somewhere near Alexanderplatz, but not the station: the trips here stop
 /// there, so joining them asks the planner nothing.
-final _cafe = alexanderplatz.north(600, 'Café');
+/// A café by the station: close enough that a journey on from it goes from
+/// the station.
+final _cafe = alexanderplatz.north(100, 'Café');
 
 /// Hauptbahnhof → the café, by [tripId] at [at].
 SavedTrip _toCafe({Duration after = Duration.zero, String tripId = 's1'}) =>

@@ -836,6 +836,58 @@ Itinerary _namePlace(Itinerary journey, int at, String name) {
   }, isDirect: journey.isDirect);
 }
 
+/// Whether [then] goes on from the station [first] gets off its last ride
+/// at: where the two can be one journey MOTIS takes. Ending at a place of
+/// its own (beyond [kStopoverMeters] of the station), [first] could only go
+/// on with a walk there and one back, which MOTIS refuses until Transitous
+/// runs a release with motis-project/motis#1671 (the
+/// awaiting-transitous-update label, #122).
+bool meetsAtStation(Itinerary first, Itinerary then) {
+  final off = first.legs.where((leg) => leg.isRide).lastOrNull;
+  final on = then.legs.where((leg) => leg.isRide).firstOrNull;
+  if (off == null || on == null || first.legs.isEmpty) return false;
+  final place = first.legs.last.to;
+  bool near(TransitPlace station) =>
+      coordinateDistanceInMeters(
+        place.lat,
+        place.lon,
+        station.lat,
+        station.lon,
+      ) <=
+      kStopoverMeters;
+  return near(off.to) && near(on.from);
+}
+
+/// Whether [journey] ends at the station its last ride gets in at, and so
+/// can go on from there (see [meetsAtStation]).
+bool endsAtStation(Itinerary journey) {
+  final off = journey.legs.where((leg) => leg.isRide).lastOrNull;
+  if (off == null) return false;
+  final place = journey.legs.last.to;
+  return coordinateDistanceInMeters(
+        place.lat,
+        place.lon,
+        off.to.lat,
+        off.to.lon,
+      ) <=
+      kStopoverMeters;
+}
+
+/// Whether [journey] starts at the station its first ride leaves from, and
+/// so can be got to from elsewhere (see [meetsAtStation]).
+bool startsAtStation(Itinerary journey) {
+  final on = journey.legs.where((leg) => leg.isRide).firstOrNull;
+  if (on == null) return false;
+  final place = journey.legs.first.from;
+  return coordinateDistanceInMeters(
+        place.lat,
+        place.lon,
+        on.from.lat,
+        on.from.lon,
+      ) <=
+      kStopoverMeters;
+}
+
 /// Whether [journey] stops somewhere between two rides, as [appendJourney]
 /// keeps a place of its own: two street legs in a row between them, which
 /// the planner will not refresh as one journey. A change is one walk.

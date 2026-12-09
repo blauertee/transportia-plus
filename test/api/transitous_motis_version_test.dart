@@ -18,7 +18,10 @@ import 'package:transportia/api/endpoints/map_endpoint.dart';
 /// - check the app is still compatible: removed or renamed fields, changed
 ///   defaults or limits, endpoints moving API version (`transitous_endpoint.dart`,
 ///   `ServerConfig.fallback`), and run `test/live/transitous_api_live.dart`;
-/// - note new features the app might want to support.
+/// - note new features the app might want to support;
+/// - go through the issues labelled `awaiting-transitous-update`
+///   (https://github.com/blauertee/transportia-plus/labels/awaiting-transitous-update):
+///   each waits on a MOTIS change reaching Transitous, and may be unblocked.
 const _kLastKnownMotisVersion = 'v2.11.4';
 
 void main() {
@@ -31,7 +34,10 @@ void main() {
       _kLastKnownMotisVersion,
       reason:
           'Transitous upgraded MOTIS. Check the changelog, app compatibility '
-          'and new features, then bump _kLastKnownMotisVersion.',
+          'and new features, and the issues labelled '
+          'awaiting-transitous-update (https://github.com/blauertee/'
+          'transportia-plus/labels/awaiting-transitous-update), which may be '
+          'unblocked now; then bump _kLastKnownMotisVersion.',
     );
   });
 }

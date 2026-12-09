@@ -2,7 +2,7 @@ import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import 'geo_utils.dart';
-import 'journey_graph.dart' show kChangeMargin;
+import 'journey_graph.dart' show kChangeMargin, meetsAtStation;
 
 /// Ends of two journeys this close count as the same place.
 const double kSameEndMeters = 1000;
@@ -233,7 +233,10 @@ PlanStitch? stitchWith(
         ownRides.isEmpty ||
         planRides.isEmpty ||
         !ownRides.first.startTime.isBefore(planRides.last.endTime.add(margin));
-    if (!gap.isNegative && gap <= kContinueWindow && changes) {
+    if (!gap.isNegative &&
+        gap <= kContinueWindow &&
+        changes &&
+        meetsAtStation(planned, journey)) {
       return PlanStitch(plan: plan, fit: PlanFit.after, ride: null, gap: gap);
     }
   }
@@ -246,7 +249,10 @@ PlanStitch? stitchWith(
         ownRides.isEmpty ||
         planRides.isEmpty ||
         !planRides.first.startTime.isBefore(ownRides.last.endTime.add(margin));
-    if (!gap.isNegative && gap <= kContinueWindow && changes) {
+    if (!gap.isNegative &&
+        gap <= kContinueWindow &&
+        changes &&
+        meetsAtStation(journey, planned)) {
       return PlanStitch(plan: plan, fit: PlanFit.before, ride: null, gap: gap);
     }
   }
