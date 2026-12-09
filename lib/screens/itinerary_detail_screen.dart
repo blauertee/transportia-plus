@@ -885,7 +885,6 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       return TripDayNotice.broken(
         message: breakMessage(broken, now: _now),
         working: working,
-        onOpenPlan: _openPlan,
         recovery: _recovery(trip.group, now),
       );
     }
@@ -908,7 +907,6 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     return TripDayNotice.atRisk(
       message: atRiskMessage(risky),
       ifMissed: ifMissed,
-      onOpenPlan: _openPlan,
     );
   }
 

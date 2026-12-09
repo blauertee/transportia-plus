@@ -172,6 +172,16 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('no longer works'), findsNothing);
+    // The other plans in a sentence, not as cards: their branch cards in
+    // the timeline say where and when.
+    expect(
+      find.textContaining(
+        RegExp(
+          r'(Plan [A-Z] still works|Plans [A-Z, ]+ and [A-Z] still work)\.$',
+        ),
+      ),
+      findsOneWidget,
+    );
     // The generic banner doesn't say it a second time.
     expect(find.textContaining('likely miss the change at'), findsNothing);
     // And the arrival it was going to make is struck through.
