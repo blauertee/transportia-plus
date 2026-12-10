@@ -259,12 +259,12 @@ class _BranchTripDialog extends StatelessWidget {
         (off ? stitch.ride?.to.name : stitch.ride?.from.name) ?? 'the change';
     final letter = _letter;
     final text = off
-        ? 'It leaves $place while $plan of your trip to $trip is still '
-              'under way there. As Plan $letter, it takes $plan up to '
-              '$place, then goes on to ${candidate.toName}.'
-        : 'It gets to $place after $plan of your trip to $trip has left. '
+        ? 'It leaves from $place, where $plan of your trip to $trip '
+              'changes. As Plan $letter, it takes $plan up to there, then '
+              'goes on to ${candidate.toName}.'
+        : 'It gets to $place in time for $plan of your trip to $trip. '
               'As Plan $letter, it comes from ${candidate.fromName}, then '
-              'takes $plan on from $place.';
+              'takes $plan on from there.';
     return OverlayDialogCard(
       header: OverlayDialogHeader(
         icon: LucideIcons.gitBranch,

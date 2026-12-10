@@ -63,6 +63,9 @@ class Changeover {
   DateTime? get departsAt =>
       departing?.from.departure ?? departing?.startTime ?? transfer.endTime;
 
+  /// Whether the onward service has left by [now].
+  bool hasLeftBy(DateTime now) => departsAt?.isBefore(now) ?? false;
+
   /// What you have between getting here and it leaving.
   Duration? get gap {
     final from = arrivesAt;

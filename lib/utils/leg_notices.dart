@@ -144,7 +144,7 @@ List<LegNotice> journeyNotices(List<Leg> legs) {
 }
 
 String _missedTitle(Changeover change, DateTime? now) {
-  final gone = now != null && (change.departsAt?.isBefore(now) ?? false);
+  final gone = now != null && change.hasLeftBy(now);
   if (!gone) return kMissedChangeMessage;
   return changeGoneMessage(change, now: now) ?? kMissedChangeGoneMessage;
 }

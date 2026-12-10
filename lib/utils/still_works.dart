@@ -185,7 +185,7 @@ String breakMessage(PlanBreak broken, {required DateTime now}) {
   final change = broken.change!;
   final onward = change.departing;
   final station = shortStationName(change.placeName);
-  if (change.departsAt?.isBefore(now) ?? false) {
+  if (change.hasLeftBy(now)) {
     return changeGoneMessage(change, now: now, station: station) ??
         'You most likely missed the change at $station.';
   }

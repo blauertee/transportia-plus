@@ -733,6 +733,10 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     final TransitousLocationSuggestion place = onward
         ? _suggestionFor(legs.last.to, 'extend-from', name: trip.toName)
         : _suggestionFor(legs.first.from, 'extend-to', name: trip.fromName);
+    // Back to the tabs first: the routing screen answers the request at once,
+    // by opening the empty field's search over itself, and clearing down
+    // after that would close the search too.
+    Navigator.of(context).popUntil((route) => route.isFirst);
     PlanRequests.ask(
       PlanRequest(
         from: onward ? place : null,
@@ -749,8 +753,6 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         saveTarget: SaveTarget.extending(trip),
       ),
     );
-    // Back to the tabs, where the routing screen is waiting with it.
-    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   /// A place from the itinerary, in the shape the route fields take.
@@ -2509,7 +2511,11 @@ class TransferLegCard extends StatelessWidget {
                 alpha: kStreetLegColor.a * kTravelledOpacity,
               )
             : kStreetLegColor,
-        semanticLabel: missed ? 'Change you’ll likely miss' : 'Change',
+        semanticLabel: !missed
+            ? 'Change'
+            : now != null && changeover!.hasLeftBy(now!)
+            ? 'Change you most likely missed'
+            : 'Change you’ll likely miss',
       ),
       railColor: kStreetLegColor,
       railDashed: true,

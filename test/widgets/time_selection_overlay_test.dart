@@ -65,6 +65,20 @@ void main() {
     expect(confirmed.single.isNow, isFalse);
   });
 
+  testWidgets('a time in UTC opens, and confirms, on the rider’s clock', (
+    tester,
+  ) async {
+    final local = DateTime(2026, 9, 24, 18, 40);
+    final confirmed = await _pumpOverlay(
+      tester,
+      selection: TimeSelection(dateTime: local.toUtc(), isArriveBy: false),
+    );
+
+    await _tap(tester, 'Confirm');
+
+    expect(confirmed.single.dateTime, local);
+  });
+
   testWidgets('offers the next four days by name, then the calendar', (
     tester,
   ) async {

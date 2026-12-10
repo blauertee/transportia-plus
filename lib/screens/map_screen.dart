@@ -2323,6 +2323,10 @@ class _MapScreenState extends State<MapScreen>
     final from = resolvedFrom.isMyLocation ? here! : resolvedFrom.latLng;
     final to = resolvedTo.isMyLocation ? here! : resolvedTo.latLng;
 
+    // Taken before the results open, not cleared once they close: a trip
+    // made longer from inside them sets the next one while they close.
+    final saveTarget = _requestSaveTarget;
+    _requestSaveTarget = null;
     await context.openScreen(
       ItineraryListScreen(
         fromLat: from.latitude,
@@ -2335,10 +2339,9 @@ class _MapScreenState extends State<MapScreen>
         // from somewhere else, where it would name the wrong place.
         fromSelection: resolvedFrom.isMyLocation ? null : resolvedFrom,
         toSelection: resolvedTo.isMyLocation ? null : resolvedTo,
-        saveTarget: _requestSaveTarget,
+        saveTarget: saveTarget,
       ),
     );
-    _requestSaveTarget = null;
     // The map may have gone while the results were open.
     if (!mounted) return;
     _unfocusInputs();

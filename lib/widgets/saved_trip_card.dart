@@ -1109,10 +1109,17 @@ class _RideBadge extends StatelessWidget {
   /// A ride its feed names nothing: its mode's icon, in a badge.
   static const double iconWidth = 26;
 
+  /// How far a struck ride's colour stands out from the card. It is text
+  /// there, not a fill: a dark red line's name vanished on the dark theme.
+  static const double _kStruckContrast = 4.5;
+
   @override
   Widget build(BuildContext context) {
     final routeColor = lineColor(ride.routeColor);
-    final background = routeColor ?? AppColors.accentOf(context);
+    final fill = routeColor ?? AppColors.accentOf(context);
+    final background = struck
+        ? ensureContrast(fill, AppColors.white, minRatio: _kStruckContrast)
+        : fill;
     final foreground = routeColor == null
         ? AppColors.solidWhite
         : onLineColor(routeColor, ride.routeTextColor);

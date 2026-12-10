@@ -1,10 +1,15 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/models/trip_group.dart';
+import 'package:transportia/providers/theme_provider.dart';
+import 'package:transportia/theme/app_colors.dart';
+import 'package:transportia/utils/color_utils.dart';
 import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/services/itinerary_refresh_service.dart';
 import 'package:transportia/widgets/route_badge_pill.dart';
@@ -244,6 +249,41 @@ void main() {
         ),
       ),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('the ride a plan breaks at reads on the dark theme too', (
+    tester,
+  ) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    final theme = ThemeProvider();
+    addTearDown(theme.dispose);
+    await tester.runAsync(() async {
+      while (!theme.isInitialized) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      await theme.setAppThemeMode(AppThemeMode.dark);
+    });
+    // A dark red line, as a regional train's is.
+    final late = tripPlanALate(6).sourceJson!;
+    (late['legs'] as List)[3]['routeColor'] = 'B50D1A';
+    final group = _plans([Itinerary.fromJson(late), tripPlanB()]);
+
+    await _pump(
+      tester,
+      SavedTripCard.plans(
+        group: group,
+        now: tripPlanA().startTime.add(const Duration(minutes: 8)),
+      ),
+    );
+
+    final struck = tester
+        .widgetList<RouteBadgePill>(find.byType(RouteBadgePill))
+        .singleWhere((badge) => badge.struck);
+    expect(
+      contrastRatio(struck.background, AppColors.white),
+      greaterThanOrEqualTo(4.5),
     );
   });
 

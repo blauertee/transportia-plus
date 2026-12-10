@@ -335,15 +335,21 @@ class _SaveTripButtonState extends State<SaveTripButton> {
           );
         }
 
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _toggle(isSaved),
-          child: Padding(
-            padding: widget.padding,
-            child: Icon(
-              isSaved ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
-              size: widget.size,
-              color: isSaved ? accent : AppColors.black.withValues(alpha: 0.45),
+        return Semantics(
+          button: true,
+          label: isSaved ? 'Saved, tap to remove' : 'Save this trip',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _toggle(isSaved),
+            child: Padding(
+              padding: widget.padding,
+              child: Icon(
+                isSaved ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
+                size: widget.size,
+                color: isSaved
+                    ? accent
+                    : AppColors.black.withValues(alpha: 0.45),
+              ),
             ),
           ),
         );

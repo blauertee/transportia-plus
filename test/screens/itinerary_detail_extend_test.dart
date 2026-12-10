@@ -57,6 +57,46 @@ Future<void> _open(
   }
 }
 
+/// The detail over a home that, as the routing screen does, opens the empty
+/// field's search the moment it is asked for a journey.
+Future<void> _openOverRouting(WidgetTester tester, SavedTrip trip) async {
+  tester.view.physicalSize = const Size(400, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final navigator = GlobalKey<NavigatorState>();
+  void answer() {
+    if (PlanRequests.take() == null) return;
+    navigator.currentState!.push(
+      CupertinoPageRoute<void>(builder: (_) => const Text('Where to?')),
+    );
+  }
+
+  PlanRequests.pending.addListener(answer);
+  addTearDown(() => PlanRequests.pending.removeListener(answer));
+  await tester.pumpWidget(
+    ChangeNotifierProvider<ThemeProvider>(
+      create: (_) => ThemeProvider(),
+      child: CupertinoApp(navigatorKey: navigator, home: const SizedBox()),
+    ),
+  );
+  navigator.currentState!.push(
+    CupertinoPageRoute<void>(
+      builder: (_) => ItineraryDetailScreen(
+        itinerary: trip.itinerary,
+        savedTrip: trip,
+        now: _nine.subtract(const Duration(hours: 1)),
+      ),
+    ),
+  );
+  for (var i = 0; i < 5; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+}
+
 void main() {
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
@@ -153,5 +193,20 @@ void main() {
     expect(request.time.dateTime, trip.departureTime.subtract(kChangeMargin));
     // Not saved yet: a save from the search keeps the two as one trip.
     expect(request.saveTarget?.extending?.id, trip.id);
+  });
+
+  testWidgets('the search the routing screen opens for it stays open', (
+    tester,
+  ) async {
+    final trip = _trip();
+    await SavedTripsService.saveTrip(trip);
+    await _openOverRouting(tester, trip);
+    expect(find.byType(ItineraryDetailScreen), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel(_further));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ItineraryDetailScreen), findsNothing);
+    expect(find.text('Where to?'), findsOneWidget);
   });
 }
