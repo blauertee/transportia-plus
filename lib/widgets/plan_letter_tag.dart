@@ -31,6 +31,8 @@ class PlanLetterTag extends StatelessWidget {
         ),
         child: Text(
           letter,
+          // Part of the box, which stays [size] at any text size.
+          textScaler: TextScaler.noScaling,
           style: TextStyle(
             fontSize: size * 0.62,
             height: 1,

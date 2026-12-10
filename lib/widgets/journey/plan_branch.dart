@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -7,6 +9,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/journey_metrics.dart';
 import '../../utils/color_utils.dart';
 import '../../utils/journey_colors.dart';
+import '../../utils/plan_segments.dart';
 import '../../utils/time_utils.dart';
 import '../plan_letter_tag.dart';
 import '../route_badge_pill.dart';
@@ -23,7 +26,8 @@ const double _kBranchReach = 28;
 
 /// The plans of a trip, one segment each, under the detail's title: which
 /// plan this is, and the others a tap away. Segments go by letter, Plan A
-/// first, so each plan keeps its place whichever is open.
+/// first, so each plan keeps its place whichever is open. Where not all fit
+/// with their times, the last ones show only their letter.
 class PlanSwitcher extends StatelessWidget {
   const PlanSwitcher({
     super.key,
@@ -46,40 +50,107 @@ class PlanSwitcher extends StatelessWidget {
         color: AppColors.black.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Row(
-        children: [
-          for (final plan in plans)
-            Expanded(
-              child: _Segment(
-                plan: plan,
-                selected: plan.id == selectedId,
-                accent: accent,
-                onTap: () => onSelect(plan),
-              ),
-            ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final fullWidth = _Segment.fullWidth(context, plans);
+          final withTimes = plansWithTimes(
+            count: plans.length,
+            selected: plans.indexWhere((plan) => plan.id == selectedId),
+            width: width,
+            fullWidth: fullWidth,
+            letterWidth: _Segment.letterWidth,
+          );
+          // With more letters than fit beside the open plan, they narrow
+          // rather than run off the edge.
+          final letterWidth = math.min(
+            _Segment.letterWidth,
+            math.max(0.0, width - fullWidth) / math.max(1, plans.length - 1),
+          );
+          return Row(
+            children: [
+              for (final (i, plan) in plans.indexed)
+                if (withTimes[i])
+                  Expanded(child: _segment(plan, accent, showTimes: true))
+                else
+                  SizedBox(
+                    width: letterWidth,
+                    child: _segment(plan, accent, showTimes: false),
+                  ),
+            ],
+          );
+        },
       ),
     );
   }
+
+  Widget _segment(SavedTrip plan, Color accent, {required bool showTimes}) =>
+      _Segment(
+        plan: plan,
+        selected: plan.id == selectedId,
+        showTimes: showTimes,
+        accent: accent,
+        onTap: () => onSelect(plan),
+      );
 }
 
 class _Segment extends StatelessWidget {
   const _Segment({
     required this.plan,
     required this.selected,
+    required this.showTimes,
     required this.accent,
     required this.onTap,
   });
 
   final SavedTrip plan;
   final bool selected;
+
+  /// Off where there is no room for them: only the letter shows.
+  final bool showTimes;
   final Color accent;
   final VoidCallback onTap;
 
+  /// A segment showing only its letter: a thumb's width.
+  static const double letterWidth = 44;
+
+  static const double _tagSize = 18;
+  static const double _tagGap = 6;
+
+  /// Kept clear between one segment's content and the next one's.
+  static const double _clearance = 4;
+
+  static const TextStyle _selectedStyle = TextStyle(
+    fontSize: 13,
+    fontWeight: FontWeight.w700,
+  );
+
+  static String _times(SavedTrip plan) =>
+      '${formatTime(plan.departureTime)}–${formatTime(plan.arrivalTime)}';
+
+  /// What any of [plans] needs to show its times at the reader's text size.
+  /// Measured as if selected, the widest it gets, so opening another plan
+  /// doesn't change what fits.
+  static double fullWidth(BuildContext context, List<SavedTrip> plans) {
+    final style = DefaultTextStyle.of(context).style.merge(_selectedStyle);
+    final scaler = MediaQuery.textScalerOf(context);
+    var widest = 0.0;
+    for (final plan in plans) {
+      final painter = TextPainter(
+        text: TextSpan(text: _times(plan), style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      widest = math.max(widest, painter.width);
+      painter.dispose();
+    }
+    return (_tagSize + _tagGap + widest + _clearance).ceilToDouble();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final times =
-        '${formatTime(plan.departureTime)}–${formatTime(plan.arrivalTime)}';
+    final times = _times(plan);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: selected ? null : onTap,
@@ -101,18 +172,19 @@ class _Segment extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                PlanLetterTag(letter: plan.letter ?? '', size: 18),
-                const SizedBox(width: 6),
-                Text(
-                  times,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: AppColors.black.withValues(
-                      alpha: selected ? 1 : 0.6,
+                PlanLetterTag(letter: plan.letter ?? '', size: _tagSize),
+                if (showTimes) ...[
+                  const SizedBox(width: _tagGap),
+                  Text(
+                    times,
+                    style: _selectedStyle.copyWith(
+                      fontWeight: selected ? null : FontWeight.w500,
+                      color: AppColors.black.withValues(
+                        alpha: selected ? 1 : 0.6,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
           ),

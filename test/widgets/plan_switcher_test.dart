@@ -1,0 +1,139 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:transportia/models/saved_trip.dart';
+import 'package:transportia/providers/theme_provider.dart';
+import 'package:transportia/utils/time_utils.dart';
+import 'package:transportia/widgets/journey/plan_branch.dart';
+
+import '../support/trip_plans_fixture.dart';
+
+final _itineraries = [tripPlanA(), tripPlanB(), tripPlanC(), tripPlanU5()];
+
+/// [count] plans of one trip, lettered from A, each with its letter as id.
+List<SavedTrip> _plans(int count) => [
+  for (var i = 0; i < count; i++)
+    SavedTrip.fromJson({
+      ...SavedTrip.fromItinerary(
+        itinerary: _itineraries[i % _itineraries.length],
+      ).toJson(),
+      'id': _letter(i),
+      'group': 'trip',
+      'letter': _letter(i),
+    }),
+];
+
+String _letter(int i) => String.fromCharCode('A'.codeUnitAt(0) + i);
+
+String _times(SavedTrip plan) =>
+    '${formatTime(plan.departureTime)}–${formatTime(plan.arrivalTime)}';
+
+Future<void> _pump(
+  WidgetTester tester,
+  List<SavedTrip> plans, {
+  required double width,
+  String open = 'A',
+  double textScale = 1,
+  ValueChanged<SavedTrip>? onSelect,
+}) => tester.pumpWidget(
+  ChangeNotifierProvider<ThemeProvider>(
+    create: (_) => ThemeProvider(),
+    child: Directionality(
+      textDirection: TextDirection.ltr,
+      child: MediaQuery(
+        data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: width,
+            child: PlanSwitcher(
+              plans: plans,
+              selectedId: open,
+              onSelect: onSelect ?? (_) {},
+            ),
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+/// The letters of the segments showing their times.
+String _withTimes(WidgetTester tester, List<SavedTrip> plans) => [
+  for (final plan in plans)
+    if (find
+        .descendant(of: _segment(plan), matching: find.text(_times(plan)))
+        .evaluate()
+        .isNotEmpty)
+      plan.letter!,
+].join();
+
+Finder _segment(SavedTrip plan) =>
+    find.bySemanticsLabel('Plan ${plan.letter}, ${_times(plan)}');
+
+void main() {
+  setUp(() {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+  });
+
+  testWidgets('with room, every plan shows its times', (tester) async {
+    final plans = _plans(4);
+    await _pump(tester, plans, width: 800);
+    expect(_withTimes(tester, plans), 'ABCD');
+  });
+
+  testWidgets('short of room, the last plans show only their letter', (
+    tester,
+  ) async {
+    final plans = _plans(4);
+    await _pump(tester, plans, width: 560);
+    expect(_withTimes(tester, plans), 'AB');
+
+    // Still said in full to a screen reader, and a thumb wide.
+    for (final plan in plans) {
+      expect(_segment(plan), findsOneWidget);
+    }
+    expect(tester.getSize(_segment(plans.last)).width, 44);
+  });
+
+  testWidgets('a letter opens its plan, which then shows its times', (
+    tester,
+  ) async {
+    final plans = _plans(4);
+    final opened = <String>[];
+    await _pump(
+      tester,
+      plans,
+      width: 560,
+      onSelect: (plan) => opened.add(plan.letter!),
+    );
+    await tester.tap(_segment(plans.last));
+    expect(opened, ['D']);
+
+    await _pump(tester, plans, width: 560, open: 'D');
+    expect(_withTimes(tester, plans), 'AD');
+  });
+
+  testWidgets('larger text leaves room for fewer times', (tester) async {
+    final plans = _plans(3);
+    await _pump(tester, plans, width: 600);
+    expect(_withTimes(tester, plans), 'ABC');
+    final letter = tester.getSize(find.text('C'));
+    await _pump(tester, plans, width: 600, textScale: 1.3);
+    expect(_withTimes(tester, plans), 'AB');
+    // The letter stays inside its box.
+    expect(tester.getSize(find.text('C')), letter);
+  });
+
+  testWidgets('more letters than fit narrow instead of overflowing', (
+    tester,
+  ) async {
+    final plans = _plans(12);
+    await _pump(tester, plans, width: 360, open: 'B', textScale: 2);
+    expect(tester.takeException(), isNull);
+    expect(_withTimes(tester, plans), 'B');
+  });
+}
