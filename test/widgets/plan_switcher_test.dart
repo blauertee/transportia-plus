@@ -114,6 +114,22 @@ void main() {
     );
   });
 
+  testWidgets('no letter is filled, so the open plan stands out', (
+    tester,
+  ) async {
+    final plans = _plans(4);
+    await _pump(tester, plans, width: 360, open: 'D');
+    expect(_withTimes(tester, plans), 'D');
+    for (final plan in plans.take(3)) {
+      final box = tester.widget<Container>(
+        find.descendant(of: _segment(plan), matching: find.byType(Container)),
+      );
+      final decoration = box.decoration! as BoxDecoration;
+      expect(decoration.color, isNull, reason: plan.letter);
+      expect(decoration.border, isNotNull, reason: plan.letter);
+    }
+  });
+
   testWidgets('a letter opens its plan, which then shows its times', (
     tester,
   ) async {
