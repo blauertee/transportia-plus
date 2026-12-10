@@ -27,7 +27,8 @@ const double _kBranchReach = 28;
 /// The plans of a trip, one segment each, under the detail's title: which
 /// plan this is, and the others a tap away. Segments go by letter, Plan A
 /// first, so each plan keeps its place whichever is open. Where not all fit
-/// with their times, the last ones show only their letter.
+/// with their times, the last ones show only their letter; where not even
+/// the letters fit, the row swipes sideways, like a browser's tabs.
 class PlanSwitcher extends StatelessWidget {
   const PlanSwitcher({
     super.key,
@@ -61,12 +62,25 @@ class PlanSwitcher extends StatelessWidget {
             fullWidth: fullWidth,
             letterWidth: _Segment.letterWidth,
           );
-          // With more letters than fit beside the open plan, they narrow
-          // rather than run off the edge.
-          final letterWidth = math.min(
-            _Segment.letterWidth,
-            math.max(0.0, width - fullWidth) / math.max(1, plans.length - 1),
+          final openWidth = scrollingOpenWidth(
+            count: plans.length,
+            width: width,
+            fullWidth: fullWidth,
+            letterWidth: _Segment.letterWidth,
           );
+          if (openWidth != null) {
+            return _ScrollingPlans(
+              // Opens with the open plan in view, whichever that becomes.
+              key: ValueKey(selectedId),
+              width: width,
+              openWidth: openWidth,
+              open: withTimes.indexOf(true),
+              children: [
+                for (final (i, plan) in plans.indexed)
+                  _segment(plan, accent, showTimes: withTimes[i]),
+              ],
+            );
+          }
           return Row(
             children: [
               for (final (i, plan) in plans.indexed)
@@ -74,7 +88,7 @@ class PlanSwitcher extends StatelessWidget {
                   Expanded(child: _segment(plan, accent, showTimes: true))
                 else
                   SizedBox(
-                    width: letterWidth,
+                    width: _Segment.letterWidth,
                     child: _segment(plan, accent, showTimes: false),
                   ),
             ],
@@ -94,6 +108,92 @@ class PlanSwitcher extends StatelessWidget {
       );
 }
 
+/// The switcher's plans in a row wider than it: the [open] one
+/// [openWidth] wide, the others only letters. It starts with the open plan
+/// in view, and fades out at each edge there is more beyond.
+class _ScrollingPlans extends StatefulWidget {
+  const _ScrollingPlans({
+    super.key,
+    required this.width,
+    required this.openWidth,
+    required this.open,
+    required this.children,
+  });
+
+  final double width;
+  final double openWidth;
+  final int open;
+  final List<Widget> children;
+
+  @override
+  State<_ScrollingPlans> createState() => _ScrollingPlansState();
+}
+
+class _ScrollingPlansState extends State<_ScrollingPlans> {
+  /// How far in from an edge the fade reaches, once scrolled that far.
+  static const double _fade = 20;
+
+  late final _controller = ScrollController(initialScrollOffset: _centred);
+
+  double get _hidden =>
+      widget.openWidth +
+      (widget.children.length - 1) * _Segment.letterWidth -
+      widget.width;
+
+  /// The offset with the open plan in the middle, or as near as the ends
+  /// of the row let it be.
+  double get _centred {
+    final before = widget.open * _Segment.letterWidth;
+    final centred = before - (widget.width - widget.openWidth) / 2;
+    return centred.clamp(0.0, math.max(0.0, _hidden));
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Shader _fadeEdges(Rect bounds) {
+    final offset = _controller.hasClients ? _controller.offset : _centred;
+    double reach(double beyond) =>
+        beyond.clamp(0.0, _fade) / math.max(1, bounds.width);
+    const shown = AppColors.solidBlack;
+    final gone = shown.withValues(alpha: 0);
+    return LinearGradient(
+      colors: [gone, shown, shown, gone],
+      stops: [0, reach(offset), 1 - reach(_hidden - offset), 1],
+    ).createShader(bounds);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, child) => ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: _fadeEdges,
+        child: child,
+      ),
+      child: SingleChildScrollView(
+        controller: _controller,
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final (i, child) in widget.children.indexed)
+              SizedBox(
+                width: i == widget.open
+                    ? widget.openWidth
+                    : _Segment.letterWidth,
+                child: child,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _Segment extends StatelessWidget {
   const _Segment({
     required this.plan,
@@ -111,7 +211,7 @@ class _Segment extends StatelessWidget {
   final Color accent;
   final VoidCallback onTap;
 
-  /// A segment showing only its letter: a thumb's width.
+  /// A segment showing only its letter: the tile, and a gap to the next.
   static const double letterWidth = 44;
 
   static const double _tagSize = 18;
@@ -159,39 +259,41 @@ class _Segment extends StatelessWidget {
         selected: selected,
         label: 'Plan ${plan.letter}, $times',
         excludeSemantics: true,
-        child: Container(
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? AppColors.white : null,
-            borderRadius: BorderRadius.circular(10),
-            border: selected ? Border.all(color: accent, width: 1.5) : null,
-          ),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                PlanLetterTag(letter: plan.letter ?? '', size: _tagSize),
-                if (showTimes) ...[
-                  const SizedBox(width: _tagGap),
-                  Text(
-                    times,
-                    style: _selectedStyle.copyWith(
-                      fontWeight: selected ? null : FontWeight.w500,
-                      color: AppColors.black.withValues(
-                        alpha: selected ? 1 : 0.6,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
+        child: SizedBox(
+          height: PlanLetterTag.tileSize,
+          child: showTimes
+              ? _writtenOut(times)
+              : Center(child: PlanLetterTag.tile(letter: plan.letter ?? '')),
         ),
       ),
     );
   }
+
+  Widget _writtenOut(String times) => Container(
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: selected ? AppColors.white : null,
+      borderRadius: BorderRadius.circular(PlanLetterTag.tileRadius),
+      border: selected ? Border.all(color: accent, width: 1.5) : null,
+    ),
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PlanLetterTag(letter: plan.letter ?? '', size: _tagSize),
+          const SizedBox(width: _tagGap),
+          Text(
+            times,
+            style: _selectedStyle.copyWith(
+              fontWeight: selected ? null : FontWeight.w500,
+              color: AppColors.black.withValues(alpha: selected ? 1 : 0.6),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// What the plan on screen is for, said once under the switcher.

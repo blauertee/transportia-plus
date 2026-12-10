@@ -7,6 +7,7 @@ import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/widgets/journey/plan_branch.dart';
+import 'package:transportia/widgets/plan_letter_tag.dart';
 
 import '../support/trip_plans_fixture.dart';
 
@@ -92,11 +93,25 @@ void main() {
     await _pump(tester, plans, width: 560);
     expect(_withTimes(tester, plans), 'AB');
 
-    // Still said in full to a screen reader, and a thumb wide.
+    // Still said in full to a screen reader.
     for (final plan in plans) {
       expect(_segment(plan), findsOneWidget);
     }
-    expect(tester.getSize(_segment(plans.last)).width, 44);
+  });
+
+  testWidgets('a plan\'s letter stands as tall as a plan written out', (
+    tester,
+  ) async {
+    final plans = _plans(4);
+    await _pump(tester, plans, width: 560);
+    final tile = find.descendant(
+      of: _segment(plans.last),
+      matching: find.byType(PlanLetterTag),
+    );
+    expect(
+      tester.getSize(tile).height,
+      tester.getSize(_segment(plans.first)).height,
+    );
   });
 
   testWidgets('a letter opens its plan, which then shows its times', (
@@ -121,18 +136,53 @@ void main() {
     final plans = _plans(3);
     await _pump(tester, plans, width: 600);
     expect(_withTimes(tester, plans), 'ABC');
-    final letter = tester.getSize(find.text('C'));
+    final letter = tester.getSize(find.text('A'));
     await _pump(tester, plans, width: 600, textScale: 1.3);
     expect(_withTimes(tester, plans), 'AB');
     // The letter stays inside its box.
-    expect(tester.getSize(find.text('C')), letter);
+    expect(tester.getSize(find.text('A')), letter);
   });
 
-  testWidgets('more letters than fit narrow instead of overflowing', (
+  testWidgets('more letters than fit are reached by swiping', (tester) async {
+    final plans = _plans(12);
+    final opened = <String>[];
+    await _pump(
+      tester,
+      plans,
+      width: 360,
+      onSelect: (plan) => opened.add(plan.letter!),
+    );
+    expect(_withTimes(tester, plans), 'A');
+    expect(
+      tester.getTopLeft(_segment(plans.first)).dx,
+      greaterThanOrEqualTo(0),
+    );
+    expect(tester.getTopLeft(_segment(plans.last)).dx, greaterThan(360));
+
+    await tester.drag(find.byType(PlanSwitcher), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getTopRight(_segment(plans.last)).dx, lessThan(360));
+    await tester.tap(_segment(plans.last));
+    expect(opened, ['L']);
+  });
+
+  testWidgets('a row that swipes starts with the open plan in view', (
     tester,
   ) async {
     final plans = _plans(12);
-    await _pump(tester, plans, width: 360, open: 'B', textScale: 2);
+    for (final open in ['A', 'F', 'L']) {
+      await _pump(tester, plans, width: 360, open: open);
+      final plan = plans.firstWhere((p) => p.letter == open);
+      final box = tester.getRect(_segment(plan));
+      expect(box.left, greaterThanOrEqualTo(0), reason: open);
+      expect(box.right, lessThanOrEqualTo(360), reason: open);
+      expect(_withTimes(tester, plans), open);
+    }
+  });
+
+  testWidgets('the largest text overflows nothing', (tester) async {
+    final plans = _plans(12);
+    await _pump(tester, plans, width: 360, open: 'B', textScale: 3);
     expect(tester.takeException(), isNull);
     expect(_withTimes(tester, plans), 'B');
   });

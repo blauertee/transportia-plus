@@ -38,4 +38,31 @@ void main() {
   test('with no room at all the open plan is the one left', () {
     expect(_full(6, width: 50, selected: 1), 'B');
   });
+
+  group('the open plan in a row that scrolls', () {
+    double? open(int count, double width) => scrollingOpenWidth(
+      count: count,
+      width: width,
+      fullWidth: 100,
+      letterWidth: 40,
+    );
+
+    test('only once the letters beside it no longer fit', () {
+      expect(open(4, 220), isNull);
+      expect(open(4, 219), isNotNull);
+      expect(open(1, 100), isNull);
+    });
+
+    test('leaves the last letter in view cut in half', () {
+      // 2.5 letters beside it, then 1.5 where 2.5 would squeeze it.
+      expect(open(9, 200), 100);
+      expect(open(9, 199), 139);
+      expect(open(4, 219), 119);
+    });
+
+    test('gives way to half a letter where there is no room', () {
+      expect(open(9, 100), 80);
+      expect(open(2, 110), 90);
+    });
+  });
 }

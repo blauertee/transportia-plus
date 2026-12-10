@@ -6,10 +6,24 @@ import '../theme/app_colors.dart';
 /// The letter of one plan of a saved trip, in a small rounded square:
 /// filled for Plan A, outlined for the others.
 class PlanLetterTag extends StatelessWidget {
-  const PlanLetterTag({super.key, required this.letter, this.size = 20});
+  const PlanLetterTag({super.key, required this.letter, this.size = 20})
+    : _letterSize = size * 0.62,
+      _radius = size * 0.3;
+
+  /// Standing for the whole plan in the plan switcher: as tall as a plan
+  /// written out there, with the same corners.
+  const PlanLetterTag.tile({super.key, required this.letter})
+    : size = tileSize,
+      _letterSize = 15,
+      _radius = tileRadius;
+
+  static const double tileSize = 40;
+  static const double tileRadius = 10;
 
   final String letter;
   final double size;
+  final double _letterSize;
+  final double _radius;
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +38,7 @@ class PlanLetterTag extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: main ? accent : AppColors.accentWash(accent),
-          borderRadius: BorderRadius.circular(size * 0.3),
+          borderRadius: BorderRadius.circular(_radius),
           border: main
               ? null
               : Border.all(color: accent.withValues(alpha: 0.5)),
@@ -34,7 +48,7 @@ class PlanLetterTag extends StatelessWidget {
           // Part of the box, which stays [size] at any text size.
           textScaler: TextScaler.noScaling,
           style: TextStyle(
-            fontSize: size * 0.62,
+            fontSize: _letterSize,
             height: 1,
             fontWeight: FontWeight.w800,
             color: main ? AppColors.solidWhite : accent,
