@@ -9,7 +9,7 @@ import 'spine_rail.dart';
 ///
 /// Four columns, the same on every row of both screens:
 ///
-/// | 1 | [JourneyMetrics.timeColumn], right-aligned | times and delays |
+/// | 1 | [JourneyMetrics.timeColumnOf], right-aligned | times and delays |
 /// | 2 | [JourneyMetrics.gutter] | the rail and its node |
 /// | 3 | flexible | names, badges, notes |
 /// | 4 | intrinsic, right-aligned | the platform |
@@ -41,7 +41,7 @@ class SpineRow extends StatelessWidget {
     this.padding = const EdgeInsets.symmetric(
       horizontal: JourneyMetrics.screenPadding,
     ),
-    this.timeColumn = JourneyMetrics.timeColumn,
+    this.timeColumn,
     this.onTap,
   });
 
@@ -102,9 +102,10 @@ class SpineRow extends StatelessWidget {
 
   final EdgeInsets padding;
 
-  /// Width of the times column. Zero on the search screen, which plans a
-  /// journey rather than reporting one and so has no times to align.
-  final double timeColumn;
+  /// Width of the times column; null takes what times need at the reader's
+  /// text size. Zero on the search screen, which plans a journey rather than
+  /// reporting one and so has no times to align.
+  final double? timeColumn;
 
   final VoidCallback? onTap;
 
@@ -112,6 +113,7 @@ class SpineRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTop = math.max(0.0, nodeCenter - firstLineHeight / 2);
     final railColor = this.railColor;
+    final timeColumn = this.timeColumn ?? JourneyMetrics.timeColumnOf(context);
 
     final row = Stack(
       children: [
@@ -154,10 +156,16 @@ class SpineRow extends StatelessWidget {
                 SizedBox(
                   width: timeColumn,
                   child: Padding(
-                    padding: EdgeInsets.only(top: textTop, right: 10),
+                    padding: EdgeInsets.only(
+                      top: textTop,
+                      right: JourneyMetrics.timeGap,
+                    ),
                     child: Align(
                       alignment: Alignment.topRight,
-                      child: time ?? const SizedBox.shrink(),
+                      child: MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: JourneyMetrics.timeMaxScale,
+                        child: time ?? const SizedBox.shrink(),
+                      ),
                     ),
                   ),
                 ),

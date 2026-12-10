@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:transportia/widgets/load_more_button.dart';
 import 'package:transportia/widgets/share_trip_sheet.dart';
@@ -2087,6 +2088,8 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
   }
 
   Widget _buildBody({required SpinePoint point}) {
+    const subtitleGap = 8.0;
+    final subtitle = _buildSubtitle();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2106,23 +2109,31 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
         ),
         if (buildSpineDelay(point) case final delay?) delay,
         const SizedBox(height: 6),
-        Row(
-          children: [
-            // The badge keeps its own width; the end station takes what is
-            // left, so it sits a fixed margin after the line number.
-            Flexible(child: _buildTitleWidget()),
-            if (_buildSubtitle() case final subtitle?) ...[
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  subtitle,
-                  style: AppText.bodyStrong,
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1,
+        LayoutBuilder(
+          builder: (context, constraints) => Row(
+            children: [
+              // The badge keeps its own width; the end station takes what is
+              // left, so it sits a fixed margin after the line number. Not a
+              // Flexible, which would hold the badge to half the row.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: math.max(0, constraints.maxWidth - subtitleGap),
                 ),
+                child: _buildTitleWidget(),
               ),
+              if (subtitle != null) ...[
+                const SizedBox(width: subtitleGap),
+                Expanded(
+                  child: Text(
+                    subtitle,
+                    style: AppText.bodyStrong,
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
         const SizedBox(height: 4),
         Text(

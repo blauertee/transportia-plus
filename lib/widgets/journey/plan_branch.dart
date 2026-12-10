@@ -16,9 +16,9 @@ import '../route_badge_pill.dart';
 
 /// The rail's centre, from the row's left edge: where every spine row draws
 /// it, and where a branch leaves it.
-const double kSpineCentre =
+double spineCentreOf(BuildContext context) =>
     JourneyMetrics.screenPadding +
-    JourneyMetrics.timeColumn +
+    JourneyMetrics.timeColumnOf(context) +
     JourneyMetrics.gutter / 2;
 
 /// How far right of the rail a branch card starts; the curve spans it.
@@ -402,6 +402,7 @@ class PlanBranchCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
+    final spineCentre = spineCentreOf(context);
     final tag = Opacity(
       opacity: lost ? 0.5 : 1,
       child: PlanLetterTag(letter: letter, size: 22),
@@ -412,10 +413,10 @@ class PlanBranchCard extends StatelessWidget {
       color: lost ? AppColors.black.withValues(alpha: 0.3) : accent,
     );
     return CustomPaint(
-      painter: _BranchPainter(rejoins: rejoins),
+      painter: _BranchPainter(spineCentre: spineCentre, rejoins: rejoins),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          kSpineCentre + _kBranchReach,
+        padding: EdgeInsets.fromLTRB(
+          spineCentre + _kBranchReach,
           2,
           JourneyMetrics.screenPadding,
           8,
@@ -514,8 +515,10 @@ class PlanBranchCard extends StatelessWidget {
 /// [rejoins]. Grey and dashed like any stretch walked: a backup is a way
 /// the rider could go, not a ride.
 class _BranchPainter extends CustomPainter {
-  const _BranchPainter({this.rejoins = false});
+  const _BranchPainter({required this.spineCentre, this.rejoins = false});
 
+  /// See [spineCentreOf].
+  final double spineCentre;
   final bool rejoins;
 
   /// Matches the card's own top and bottom padding, so the curve meets the
@@ -543,7 +546,7 @@ class _BranchPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const x = kSpineCentre;
+    final x = spineCentre;
     _dashed(
       canvas,
       Path()
@@ -581,5 +584,5 @@ class _BranchPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BranchPainter oldDelegate) =>
-      oldDelegate.rejoins != rejoins;
+      oldDelegate.spineCentre != spineCentre || oldDelegate.rejoins != rejoins;
 }

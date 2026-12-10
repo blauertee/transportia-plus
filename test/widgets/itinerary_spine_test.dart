@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -874,6 +875,18 @@ void main() {
   });
 
   group('the row reads in the right order', () {
+    testWidgets('a line number is whole, if it takes more than half the row', (
+      tester,
+    ) async {
+      await _pumpRide(tester);
+      final badge = tester.renderObject<RenderParagraph>(find.text('ICE 599'));
+      expect(badge.size.width, badge.getMaxIntrinsicWidth(double.infinity));
+      expect(
+        badge.size.width,
+        greaterThan(tester.getSize(find.text('Flughafen BER').first).width),
+      );
+    });
+
     testWidgets('the end station follows its own line number', (tester) async {
       // An Align in the badge used to fill half the row, so every leg put its
       // end station at the same x whatever the line was called.
