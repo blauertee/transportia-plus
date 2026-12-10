@@ -64,6 +64,11 @@
 - Comment why code is as it is; delete comments describing what it used to be.
 - Keep comments on constraints still live, even when they read as history.
 
+## Trips & MOTIS Compatibility
+- Every journey the app shows or keeps as one trip (a search result, a saved trip, a plan, one stitched, caught or joined in the app) must be one the MOTIS backend accepts as an itinerary: every itinerary view has a working share link, which other MOTIS apps open through `/refresh-itinerary`.
+- MOTIS refuses two street legs in a row (`invalid leg structure`), and reads two rides back to back as staying seated. A journey put together in the app is asked of the planner whole by `plannerItineraryId` / `JourneyGraphService.planWhole`, which joins stopovers at the stations and puts a walk between two rides; one with no id gets one at share time (`shareableId`).
+- A new way to build or change a trip ships with a test that it gets an id, and is checked against Transitous before it is called done.
+
 ## Navigation
 - Open screens with `context.openScreen`, sheets with `context.openSheet`.
 - Catch back only with `BackStep`; back buttons call `maybePop`.

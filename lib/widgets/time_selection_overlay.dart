@@ -96,7 +96,7 @@ class _TimeSelectionOverlayState extends State<TimeSelectionOverlay> {
     // past; the wheels should open on the clock as it reads today.
     final initial = widget.currentSelection.isNow
         ? _now()
-        : widget.currentSelection.dateTime;
+        : widget.currentSelection.localDateTime;
     _selectedDate = DateTime(initial.year, initial.month, initial.day);
     _selectedHour = initial.hour;
     _selectedMinute = initial.minute;

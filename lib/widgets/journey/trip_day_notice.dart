@@ -1,20 +1,16 @@
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../models/itinerary.dart';
-import '../../models/saved_trip.dart';
 import '../../theme/app_colors.dart';
-import '../../utils/color_utils.dart';
 import '../../utils/journey_colors.dart';
 import '../../utils/still_works.dart';
-import '../../utils/time_utils.dart';
-import '../plan_letter_tag.dart';
-import '../route_badge_pill.dart';
 
-/// On the day, what a trip's plans mean for the one on screen: when it
-/// breaks, which others still work and where each can be boarded; when a
-/// change is at risk, the plan that takes over if it is missed. Facts from
-/// live data only: the rider knows where they are, the app doesn't guess.
+/// On the day, what a trip's plans mean for the one on screen, in a
+/// sentence: when it breaks, which others still work ("Plans B and C still
+/// work."); when a change is at risk, the plan that takes over if it is
+/// missed. Where and when each is boarded is on its branch card in the
+/// timeline, and the switcher above opens it. Facts from live data only:
+/// the rider knows where they are, the app doesn't guess.
 class TripDayNotice extends StatelessWidget {
   /// The plan breaks: [working] lists the plans that still work, and
   /// [recovery] is the way out when none does or the rider wants another.
@@ -22,7 +18,6 @@ class TripDayNotice extends StatelessWidget {
     super.key,
     required this.message,
     required List<WorkingPlan> this.working,
-    required this.onOpenPlan,
     required this.recovery,
   }) : atRisk = false,
        ifMissed = null;
@@ -32,7 +27,6 @@ class TripDayNotice extends StatelessWidget {
     super.key,
     required this.message,
     required this.ifMissed,
-    required this.onOpenPlan,
   }) : atRisk = true,
        working = null,
        recovery = null;
@@ -41,16 +35,31 @@ class TripDayNotice extends StatelessWidget {
   final bool atRisk;
   final List<WorkingPlan>? working;
   final WorkingPlan? ifMissed;
-  final ValueChanged<SavedTrip> onOpenPlan;
 
-  /// The link under a broken plan's list: its words and what it does.
+  /// The link under a broken plan's notice: its words and what it does.
   final ({String label, VoidCallback onTap})? recovery;
+
+  /// What the other plans do about it, after [message].
+  String get _sentence {
+    final working = this.working;
+    final ifMissed = this.ifMissed;
+    if (ifMissed != null) {
+      return '$message If you miss it, Plan ${ifMissed.plan.letter ?? ''} '
+          'takes over.';
+    }
+    if (working == null) return message;
+    if (working.isEmpty) return '$message None of the other plans still works.';
+    final letters = [for (final option in working) option.plan.letter ?? '']
+      ..sort();
+    if (letters.length == 1)
+      return '$message Plan ${letters.single} still works.';
+    final last = letters.removeLast();
+    return '$message Plans ${letters.join(', ')} and $last still work.';
+  }
 
   @override
   Widget build(BuildContext context) {
     final tint = atRisk ? AppColors.alertIcon : kMissedChangeColor;
-    final working = this.working;
-    final ifMissed = this.ifMissed;
     final recovery = this.recovery;
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
@@ -73,13 +82,7 @@ class TripDayNotice extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  working == null
-                      ? message
-                      : working.isEmpty
-                      ? '$message None of the other plans still works.'
-                      : working.length == 1
-                      ? '$message This still works:'
-                      : '$message These still work:',
+                  _sentence,
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -89,18 +92,6 @@ class TripDayNotice extends StatelessWidget {
               ),
             ],
           ),
-          if (ifMissed != null) ...[
-            const SizedBox(height: 8),
-            _PlanOption(
-              option: ifMissed,
-              lead: 'If you miss it',
-              onTap: () => onOpenPlan(ifMissed.plan),
-            ),
-          ],
-          for (final option in working ?? const <WorkingPlan>[]) ...[
-            const SizedBox(height: 8),
-            _PlanOption(option: option, onTap: () => onOpenPlan(option.plan)),
-          ],
           if (recovery != null)
             GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -119,87 +110,6 @@ class TripDayNotice extends StatelessWidget {
             ),
         ],
       ),
-    );
-  }
-}
-
-/// One plan that still works: its letter, the ride boarded, and every place
-/// it can be boarded, then when it gets in.
-class _PlanOption extends StatelessWidget {
-  const _PlanOption({required this.option, required this.onTap, this.lead});
-
-  final WorkingPlan option;
-  final VoidCallback onTap;
-  final String? lead;
-
-  @override
-  Widget build(BuildContext context) {
-    final places = option.places;
-    final ride = places.first.ride;
-    final where = [
-      boardingText(places.first),
-      for (final place in places.skip(1))
-        'or ${place.stationName} '
-            '${formatTime(place.ride.from.departure ?? place.ride.startTime)}',
-    ].join(' · ');
-    final text = '$where · arr ${formatTime(option.plan.arrivalTime)}';
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Semantics(
-        button: true,
-        label: 'Plan ${option.plan.letter}: $text',
-        excludeSemantics: true,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-          decoration: BoxDecoration(
-            color: AppColors.white,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Row(
-            children: [
-              PlanLetterTag(letter: option.plan.letter ?? '', size: 20),
-              const SizedBox(width: 8),
-              if (lead != null) ...[
-                Text(
-                  lead!,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.black.withValues(alpha: 0.75),
-                  ),
-                ),
-                const SizedBox(width: 6),
-              ],
-              if (ride.displayName?.isNotEmpty ?? false) ...[
-                _badge(context, ride),
-                const SizedBox(width: 6),
-              ],
-              Expanded(
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.black.withValues(alpha: 0.8),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  static Widget _badge(BuildContext context, Leg leg) {
-    final routeColor = lineColor(leg.routeColor);
-    return RouteBadgePill(
-      label: leg.displayName!,
-      background: routeColor ?? AppColors.accentOf(context),
-      foreground: routeColor == null
-          ? AppColors.solidWhite
-          : onLineColor(routeColor, leg.routeTextColor),
     );
   }
 }

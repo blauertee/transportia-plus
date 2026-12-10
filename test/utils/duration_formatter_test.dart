@@ -36,5 +36,18 @@ void main() {
     test('a negative duration is refused rather than shown as a time', () {
       expect(formatDuration(-1), 'N/A');
     });
+
+    test('past a day, days and hours', () {
+      expect(formatDuration(const Duration(hours: 24).inSeconds), '1d 0h');
+      expect(
+        formatDuration(const Duration(hours: 29, minutes: 40).inSeconds),
+        '1d 5h',
+      );
+    });
+
+    test('from two days on, whole days only', () {
+      expect(formatDuration(const Duration(hours: 48).inSeconds), '2d');
+      expect(formatDuration(const Duration(hours: 300).inSeconds), '12d');
+    });
   });
 }

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:transportia/theme/journey_metrics.dart';
+import 'package:transportia/widgets/journey/plan_branch.dart';
 import 'package:transportia/widgets/journey/spine_node.dart';
 import 'package:transportia/widgets/journey/spine_row.dart';
 
@@ -139,5 +140,55 @@ void main() {
     final dot = tester.getRect(find.byType(SpineDot));
     final node = tester.getRect(find.byType(SpineNode).first);
     expect(dot.center.dx, closeTo(node.center.dx, 0.5));
+  });
+
+  testWidgets('larger text widens the times column, so a time stays whole', (
+    tester,
+  ) async {
+    // As wide as the column has room for at the normal size: the test font
+    // gives each of the three a full em of 14.
+    const time = Text(
+      '111',
+      key: Key('time'),
+      maxLines: 1,
+      softWrap: false,
+      style: TextStyle(fontSize: 14),
+    );
+    // Past the largest the column grows to, the time stops growing with it.
+    for (final (scale, width) in [
+      (0.8, 33.6),
+      (1.0, 42.0),
+      (1.3, 54.6),
+      (2.0, 63.0),
+    ]) {
+      late double spineCentre;
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Builder(
+                builder: (context) {
+                  spineCentre = spineCentreOf(context);
+                  return const SpineRow(
+                    node: SpineDot(color: _c),
+                    time: time,
+                    body: SizedBox(),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      final box = tester.getRect(find.byKey(const Key('time')));
+      expect(box.width, closeTo(width, 0.1), reason: '$scale');
+      // The branches to other plans leave the rail where it now runs.
+      final dot = tester.getRect(find.byType(SpineDot));
+      expect(dot.center.dx, closeTo(spineCentre, 0.1), reason: '$scale');
+      expect(box.right, lessThan(dot.left), reason: '$scale');
+    }
   });
 }

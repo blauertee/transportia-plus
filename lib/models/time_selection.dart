@@ -19,12 +19,19 @@ class TimeSelection {
 
   bool get isNow => _isDefaultNow;
 
+  /// [dateTime] on the rider's clock. A selection made from a journey's
+  /// times carries them in UTC, as the planner sends them, so everything
+  /// shown or picked reads this one.
+  DateTime get localDateTime => dateTime.toLocal();
+
   String toApiDateFormat() {
-    return '${dateTime.year}${dateTime.month.toString().padLeft(2, '0')}${dateTime.day.toString().padLeft(2, '0')}';
+    final local = localDateTime;
+    return '${local.year}${local.month.toString().padLeft(2, '0')}${local.day.toString().padLeft(2, '0')}';
   }
 
   String toApiTimeFormat() {
-    return '${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}:${dateTime.second.toString().padLeft(2, '0')}';
+    final local = localDateTime;
+    return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}:${local.second.toString().padLeft(2, '0')}';
   }
 
   String toDisplayString({DateTime? now}) {
@@ -32,7 +39,8 @@ class TimeSelection {
 
     now ??= DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final selectedDay = DateTime(dateTime.year, dateTime.month, dateTime.day);
+    final local = localDateTime;
+    final selectedDay = DateTime(local.year, local.month, local.day);
 
     String dateStr;
     if (selectedDay == today) {
@@ -40,11 +48,10 @@ class TimeSelection {
     } else if (selectedDay == today.add(const Duration(days: 1))) {
       dateStr = 'Tomorrow';
     } else {
-      dateStr = '${dateTime.day}/${dateTime.month}';
+      dateStr = '${local.day}/${local.month}';
     }
 
-    final timeStr =
-        '${dateTime.hour}:${dateTime.minute.toString().padLeft(2, '0')}';
+    final timeStr = '${local.hour}:${local.minute.toString().padLeft(2, '0')}';
     return '$dateStr $timeStr';
   }
 

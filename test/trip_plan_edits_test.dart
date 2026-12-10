@@ -331,4 +331,72 @@ void main() {
       );
     });
   });
+
+  group('replacing', () {
+    test('a plan joined on to keeps its trip, letter and name', () {
+      final a = _plan('a', label: 'Holiday');
+      final b = _plan('b', minutes: 20);
+      final trips = <SavedTrip>[];
+      TripPlanEdits.apply(trips, (l) {
+        TripPlanEdits.add(l, a);
+        TripPlanEdits.add(l, b, into: a.id);
+      });
+      final longer = _plan('b-longer', minutes: 20);
+
+      final change = TripPlanEdits.apply(
+        trips,
+        (l) => TripPlanEdits.replace(l, {b.id: longer}),
+      );
+
+      final replaced = trips.firstWhere((t) => t.id == longer.id);
+      expect(trips, hasLength(2));
+      expect(replaced.group, a.id);
+      expect(replaced.letter, 'B');
+      expect(replaced.label, 'Holiday');
+      expect(change.mainChanged, isEmpty);
+    });
+
+    test('replacing Plan A tells the calendar', () {
+      final a = _plan('a');
+      final trips = <SavedTrip>[];
+      TripPlanEdits.apply(trips, (l) => TripPlanEdits.add(l, a));
+
+      final change = TripPlanEdits.apply(
+        trips,
+        (l) => TripPlanEdits.replace(l, {a.id: _plan('a-longer')}),
+      );
+
+      expect(trips.single.group, a.id);
+      expect(change.mainChanged, {a.id});
+    });
+
+    test('a plan no longer saved is left out', () {
+      final a = _plan('a');
+      final trips = <SavedTrip>[];
+      TripPlanEdits.apply(trips, (l) => TripPlanEdits.add(l, a));
+
+      TripPlanEdits.apply(
+        trips,
+        (l) => TripPlanEdits.replace(l, {'gone': _plan('x')}),
+      );
+
+      expect(trips.single.id, a.id);
+    });
+
+    test('a replacement saved elsewhere moves here, once', () {
+      final a = _plan('a');
+      final x = _plan('x', minutes: 90);
+      final trips = <SavedTrip>[];
+      TripPlanEdits.apply(trips, (l) {
+        TripPlanEdits.add(l, a);
+        TripPlanEdits.add(l, x);
+      });
+
+      TripPlanEdits.apply(trips, (l) => TripPlanEdits.replace(l, {a.id: x}));
+
+      expect(trips, hasLength(1));
+      expect(trips.single.id, x.id);
+      expect(trips.single.group, a.id);
+    });
+  });
 }

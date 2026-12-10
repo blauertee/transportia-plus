@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -7,15 +9,16 @@ import '../../theme/app_colors.dart';
 import '../../theme/journey_metrics.dart';
 import '../../utils/color_utils.dart';
 import '../../utils/journey_colors.dart';
+import '../../utils/plan_segments.dart';
 import '../../utils/time_utils.dart';
 import '../plan_letter_tag.dart';
 import '../route_badge_pill.dart';
 
 /// The rail's centre, from the row's left edge: where every spine row draws
 /// it, and where a branch leaves it.
-const double kSpineCentre =
+double spineCentreOf(BuildContext context) =>
     JourneyMetrics.screenPadding +
-    JourneyMetrics.timeColumn +
+    JourneyMetrics.timeColumnOf(context) +
     JourneyMetrics.gutter / 2;
 
 /// How far right of the rail a branch card starts; the curve spans it.
@@ -23,7 +26,9 @@ const double _kBranchReach = 28;
 
 /// The plans of a trip, one segment each, under the detail's title: which
 /// plan this is, and the others a tap away. Segments go by letter, Plan A
-/// first, as the trip's card and sheet list them.
+/// first, so each plan keeps its place whichever is open. Where not all fit
+/// with their times, the last ones show only their letter; where not even
+/// the letters fit, the row swipes sideways, like a browser's tabs.
 class PlanSwitcher extends StatelessWidget {
   const PlanSwitcher({
     super.key,
@@ -46,18 +51,144 @@ class PlanSwitcher extends StatelessWidget {
         color: AppColors.black.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Row(
-        children: [
-          for (final plan in plans)
-            Expanded(
-              child: _Segment(
-                plan: plan,
-                selected: plan.id == selectedId,
-                accent: accent,
-                onTap: () => onSelect(plan),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final fullWidth = _Segment.fullWidth(context, plans);
+          final withTimes = plansWithTimes(
+            count: plans.length,
+            selected: plans.indexWhere((plan) => plan.id == selectedId),
+            width: width,
+            fullWidth: fullWidth,
+            letterWidth: _Segment.letterWidth,
+          );
+          final openWidth = scrollingOpenWidth(
+            count: plans.length,
+            width: width,
+            fullWidth: fullWidth,
+            letterWidth: _Segment.letterWidth,
+          );
+          if (openWidth != null) {
+            return _ScrollingPlans(
+              // Opens with the open plan in view, whichever that becomes.
+              key: ValueKey(selectedId),
+              width: width,
+              openWidth: openWidth,
+              open: withTimes.indexOf(true),
+              children: [
+                for (final (i, plan) in plans.indexed)
+                  _segment(plan, accent, showTimes: withTimes[i]),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              for (final (i, plan) in plans.indexed)
+                if (withTimes[i])
+                  Expanded(child: _segment(plan, accent, showTimes: true))
+                else
+                  SizedBox(
+                    width: _Segment.letterWidth,
+                    child: _segment(plan, accent, showTimes: false),
+                  ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _segment(SavedTrip plan, Color accent, {required bool showTimes}) =>
+      _Segment(
+        plan: plan,
+        selected: plan.id == selectedId,
+        showTimes: showTimes,
+        accent: accent,
+        onTap: () => onSelect(plan),
+      );
+}
+
+/// The switcher's plans in a row wider than it: the [open] one
+/// [openWidth] wide, the others only letters. It starts with the open plan
+/// in view, and fades out at each edge there is more beyond.
+class _ScrollingPlans extends StatefulWidget {
+  const _ScrollingPlans({
+    super.key,
+    required this.width,
+    required this.openWidth,
+    required this.open,
+    required this.children,
+  });
+
+  final double width;
+  final double openWidth;
+  final int open;
+  final List<Widget> children;
+
+  @override
+  State<_ScrollingPlans> createState() => _ScrollingPlansState();
+}
+
+class _ScrollingPlansState extends State<_ScrollingPlans> {
+  /// How far in from an edge the fade reaches, once scrolled that far.
+  static const double _fade = 20;
+
+  late final _controller = ScrollController(initialScrollOffset: _centred);
+
+  double get _hidden =>
+      widget.openWidth +
+      (widget.children.length - 1) * _Segment.letterWidth -
+      widget.width;
+
+  /// The offset with the open plan in the middle, or as near as the ends
+  /// of the row let it be.
+  double get _centred {
+    final before = widget.open * _Segment.letterWidth;
+    final centred = before - (widget.width - widget.openWidth) / 2;
+    return centred.clamp(0.0, math.max(0.0, _hidden));
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Shader _fadeEdges(Rect bounds) {
+    final offset = _controller.hasClients ? _controller.offset : _centred;
+    double reach(double beyond) =>
+        beyond.clamp(0.0, _fade) / math.max(1, bounds.width);
+    const shown = AppColors.solidBlack;
+    final gone = shown.withValues(alpha: 0);
+    return LinearGradient(
+      colors: [gone, shown, shown, gone],
+      stops: [0, reach(offset), 1 - reach(_hidden - offset), 1],
+    ).createShader(bounds);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, child) => ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: _fadeEdges,
+        child: child,
+      ),
+      child: SingleChildScrollView(
+        controller: _controller,
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final (i, child) in widget.children.indexed)
+              SizedBox(
+                width: i == widget.open
+                    ? widget.openWidth
+                    : _Segment.letterWidth,
+                child: child,
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -67,19 +198,59 @@ class _Segment extends StatelessWidget {
   const _Segment({
     required this.plan,
     required this.selected,
+    required this.showTimes,
     required this.accent,
     required this.onTap,
   });
 
   final SavedTrip plan;
   final bool selected;
+
+  /// Off where there is no room for them: only the letter shows.
+  final bool showTimes;
   final Color accent;
   final VoidCallback onTap;
 
+  /// A segment showing only its letter: the tile, and a gap to the next.
+  static const double letterWidth = 44;
+
+  static const double _tagSize = 18;
+  static const double _tagGap = 6;
+
+  /// Kept clear between one segment's content and the next one's.
+  static const double _clearance = 4;
+
+  static const TextStyle _selectedStyle = TextStyle(
+    fontSize: 13,
+    fontWeight: FontWeight.w700,
+  );
+
+  static String _times(SavedTrip plan) =>
+      '${formatTime(plan.departureTime)}–${formatTime(plan.arrivalTime)}';
+
+  /// What any of [plans] needs to show its times at the reader's text size.
+  /// Measured as if selected, the widest it gets, so opening another plan
+  /// doesn't change what fits.
+  static double fullWidth(BuildContext context, List<SavedTrip> plans) {
+    final style = DefaultTextStyle.of(context).style.merge(_selectedStyle);
+    final scaler = MediaQuery.textScalerOf(context);
+    var widest = 0.0;
+    for (final plan in plans) {
+      final painter = TextPainter(
+        text: TextSpan(text: _times(plan), style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      widest = math.max(widest, painter.width);
+      painter.dispose();
+    }
+    return (_tagSize + _tagGap + widest + _clearance).ceilToDouble();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final times =
-        '${formatTime(plan.departureTime)}–${formatTime(plan.arrivalTime)}';
+    final times = _times(plan);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: selected ? null : onTap,
@@ -88,38 +259,41 @@ class _Segment extends StatelessWidget {
         selected: selected,
         label: 'Plan ${plan.letter}, $times',
         excludeSemantics: true,
-        child: Container(
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? AppColors.white : null,
-            borderRadius: BorderRadius.circular(10),
-            border: selected ? Border.all(color: accent, width: 1.5) : null,
-          ),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                PlanLetterTag(letter: plan.letter ?? '', size: 18),
-                const SizedBox(width: 6),
-                Text(
-                  times,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: AppColors.black.withValues(
-                      alpha: selected ? 1 : 0.6,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+        child: SizedBox(
+          height: PlanLetterTag.tileSize,
+          child: showTimes
+              ? _writtenOut(times)
+              : Center(child: PlanLetterTag.tile(letter: plan.letter ?? '')),
         ),
       ),
     );
   }
+
+  Widget _writtenOut(String times) => Container(
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: selected ? AppColors.white : null,
+      borderRadius: BorderRadius.circular(PlanLetterTag.tileRadius),
+      border: selected ? Border.all(color: accent, width: 1.5) : null,
+    ),
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PlanLetterTag(letter: plan.letter ?? '', size: _tagSize),
+          const SizedBox(width: _tagGap),
+          Text(
+            times,
+            style: _selectedStyle.copyWith(
+              fontWeight: selected ? null : FontWeight.w500,
+              color: AppColors.black.withValues(alpha: selected ? 1 : 0.6),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// What the plan on screen is for, said once under the switcher.
@@ -190,8 +364,9 @@ class SharedWithPlanLabel extends StatelessWidget {
 }
 
 /// Another plan of the trip, where it leaves the timeline: a card on a grey
-/// dashed branch that curves off the rail into it. Tapping it opens that
-/// plan.
+/// dashed branch that curves off the rail into it. With [rejoins], where it
+/// comes back: the branch curves out of the card into the rail below.
+/// Tapping it opens that plan.
 class PlanBranchCard extends StatelessWidget {
   const PlanBranchCard({
     super.key,
@@ -201,15 +376,20 @@ class PlanBranchCard extends StatelessWidget {
     required this.detail,
     required this.onTap,
     this.lost = false,
+    this.rejoins = false,
   });
 
   final String letter;
+
+  /// The other plan comes back on to this one's way here, rather than
+  /// leaving it.
+  final bool rejoins;
 
   /// The plan no longer works, on the day: drawn faded, [detail] saying
   /// why. It still opens, to see what it was.
   final bool lost;
 
-  /// "Plan C, if you miss this change", "Plan A goes on from here".
+  /// "Plan C, if you miss this change", "Plan B rejoins here".
   final String title;
 
   /// The other plan's ride boarded here.
@@ -222,11 +402,21 @@ class PlanBranchCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
+    final spineCentre = spineCentreOf(context);
+    final tag = Opacity(
+      opacity: lost ? 0.5 : 1,
+      child: PlanLetterTag(letter: letter, size: 22),
+    );
+    Widget chevron(IconData icon) => Icon(
+      icon,
+      size: 18,
+      color: lost ? AppColors.black.withValues(alpha: 0.3) : accent,
+    );
     return CustomPaint(
-      painter: const _BranchPainter(),
+      painter: _BranchPainter(spineCentre: spineCentre, rejoins: rejoins),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          kSpineCentre + _kBranchReach,
+        padding: EdgeInsets.fromLTRB(
+          spineCentre + _kBranchReach,
           2,
           JourneyMetrics.screenPadding,
           8,
@@ -239,28 +429,32 @@ class PlanBranchCard extends StatelessWidget {
             label: '$title, $detail',
             excludeSemantics: true,
             child: Container(
-              padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+              padding: rejoins
+                  ? const EdgeInsets.fromLTRB(8, 8, 10, 8)
+                  : const EdgeInsets.fromLTRB(10, 8, 8, 8),
               decoration: BoxDecoration(
                 color: AppColors.black.withValues(alpha: 0.035),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: AppColors.hairline),
               ),
               child: Row(
-                children: [
-                  Opacity(
-                    opacity: lost ? 0.5 : 1,
-                    child: PlanLetterTag(letter: letter, size: 22),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(child: _text(context)),
-                  Icon(
-                    LucideIcons.chevronRight,
-                    size: 18,
-                    color: lost
-                        ? AppColors.black.withValues(alpha: 0.3)
-                        : accent,
-                  ),
-                ],
+                // A plan coming back reads the other way, as its branch
+                // runs: the chevron first, pointing at the text, and the
+                // plan's letter at the far end.
+                children: rejoins
+                    ? [
+                        chevron(LucideIcons.chevronLeft),
+                        const SizedBox(width: 6),
+                        Expanded(child: _text(context)),
+                        const SizedBox(width: 10),
+                        tag,
+                      ]
+                    : [
+                        tag,
+                        const SizedBox(width: 10),
+                        Expanded(child: _text(context)),
+                        chevron(LucideIcons.chevronRight),
+                      ],
               ),
             ),
           ),
@@ -317,10 +511,15 @@ class PlanBranchCard extends StatelessWidget {
 }
 
 /// The walking rail carried on through a branch card's row, with the branch
-/// curving off it into the card. Grey and dashed like any stretch walked:
-/// a backup is a way the rider could go, not a ride.
+/// curving off it into the card, or out of the card into it when the plan
+/// [rejoins]. Grey and dashed like any stretch walked: a backup is a way
+/// the rider could go, not a ride.
 class _BranchPainter extends CustomPainter {
-  const _BranchPainter();
+  const _BranchPainter({required this.spineCentre, this.rejoins = false});
+
+  /// See [spineCentreOf].
+  final double spineCentre;
+  final bool rejoins;
 
   /// Matches the card's own top and bottom padding, so the curve meets the
   /// card's edge at its middle.
@@ -347,7 +546,7 @@ class _BranchPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const x = kSpineCentre;
+    final x = spineCentre;
     _dashed(
       canvas,
       Path()
@@ -355,6 +554,26 @@ class _BranchPainter extends CustomPainter {
         ..lineTo(x, size.height),
     );
     final mid = _top + (size.height - _top - _bottom) / 2;
+    if (rejoins) {
+      // Drawn from the rail, so the dash meeting the card touches it. It
+      // turns off the rail soon after leaving it: running up beside the
+      // rail's own dashes, the two read as one thick line.
+      final h = size.height;
+      _dashed(
+        canvas,
+        Path()
+          ..moveTo(x, h)
+          ..cubicTo(
+            x,
+            h - (h - mid) * 0.3,
+            x + _kBranchReach * 0.3,
+            mid,
+            x + _kBranchReach,
+            mid,
+          ),
+      );
+      return;
+    }
     _dashed(
       canvas,
       Path()
@@ -364,5 +583,6 @@ class _BranchPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(_BranchPainter oldDelegate) =>
+      oldDelegate.spineCentre != spineCentre || oldDelegate.rejoins != rejoins;
 }

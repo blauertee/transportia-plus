@@ -37,6 +37,24 @@ void main() {
       expect(later.toSearchLabel(now: _now), 'Arrive 3/10 9:00');
     });
 
+    test('a journey’s time, in UTC, reads on the rider’s clock', () {
+      final local = DateTime(2026, 9, 27, 14, 5);
+      final selection = TimeSelection(
+        dateTime: local.toUtc(),
+        isArriveBy: false,
+      );
+
+      expect(selection.toSearchLabel(now: _now), 'Leave 14:05');
+      expect(selection.toApiTimeFormat(), '14:05:00');
+      expect(selection.toApiDateFormat(), '20260927');
+      // Late in the evening, the UTC day can be another one.
+      final lateEvening = TimeSelection(
+        dateTime: DateTime(2026, 9, 28, 0, 30).toUtc(),
+        isArriveBy: false,
+      );
+      expect(lateEvening.toSearchLabel(now: _now), 'Leave Tomorrow 0:30');
+    });
+
     test('just before midnight, tomorrow is still named', () {
       final lateNight = DateTime(2026, 9, 27, 23, 59);
       final justAfter = TimeSelection(

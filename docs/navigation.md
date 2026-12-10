@@ -45,10 +45,29 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
         change rows' "Backup from here ›" opens it; saves there go into
         this journey's trip
       - Another plan of the same trip (switcher segment or branch card) —
-        *replaces this screen: switching plans is sideways, so back goes
-        where this plan's detail would have gone*
+        *replaces this screen at once, with no slide: switching plans is
+        sideways, so back goes where this plan's detail would have gone*
       - "Add to a saved trip?" dialog (from the bookmark) — back cancels and
         saves nothing
+      - "Extend plans to …?" / "Start plans from …?" dialog (from the
+        bookmark, when the journey goes on from where a saved trip ends, or
+        leads to where it starts; "Extend trip to …?" / "Start trip from …?"
+        for a trip of one plan) — back cancels and saves nothing
+        - Trip Mesh View (every plan picked): the trip's plans in the Mesh,
+          as Itinerary list → …
+        - The joined trip's plan (one plan picked) — *replaces this screen
+          at once, as switching plans does: the stretch alone is no longer
+          what was saved*
+      - "Add as Plan B?" dialog (from the bookmark, when the journey leaves
+        a change of a saved plan while it is under way, or gets to one after
+        it left) — back cancels and saves nothing
+        - The new plan (Add as Plan B) — *replaces this screen at once*
+      - Trip Mesh View (the Mesh button, on a trip of several plans): the
+        trip's plans in the Mesh, as Itinerary list → …
+      - Routing, with the trip's end (Plan to get further ›) or start (Plan
+        to get here ›) filled in and the other field's search open — *clears down to
+        Routing first, as find alternatives does; saves from that search join
+        on to this journey*
       - Itinerary list, find alternatives — *clears down to Routing first, so
         back lands where the search can be changed*
       - Share sheet
@@ -64,6 +83,8 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
     a plan's row opens that plan
   - Trip sheet (long press or ⋯) — back closes it
     - Itinerary detail of a plan (its Open)
+    - Trip Mesh View (View in Mesh, on a trip of several plans) — *closes
+      the sheet first*
 - **Settings** (tab; back: to Routing)
   - Location
   - Appearance

@@ -107,6 +107,7 @@ class JourneyLocksController extends ChangeNotifier {
     _locks = JourneyLocks(
       stationKeys: _locks.stationKeys,
       rideKeys: {_catching!.key},
+      keepsAfter: true,
     );
     unawaited(_search());
   }

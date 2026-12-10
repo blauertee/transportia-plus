@@ -44,6 +44,7 @@ Future<_Shared> _pump(
   Itinerary itinerary, {
   bool withCalendar = true,
   bool calendarTakes = true,
+  String? linkId,
 }) async {
   final shared = _Shared()..calendarTakes = calendarTakes;
   await tester.pumpWidget(
@@ -57,6 +58,7 @@ Future<_Shared> _pump(
         ],
         builder: (_, _) => ShareTripSheet(
           itinerary: itinerary,
+          linkId: linkId,
           onDismiss: () => shared.dismissed++,
           share: shared.share,
           addToCalendar: withCalendar ? shared.addToCalendar : null,
@@ -159,6 +161,18 @@ void main() {
 
     await _tap(tester, 'Text');
     expect(shared.texts, hasLength(1));
+  });
+
+  testWidgets('a trip without an id links by the id it was given', (
+    tester,
+  ) async {
+    final shared = await _pump(tester, _trip(), linkId: 'joined');
+    await _tap(tester, 'App link');
+
+    expect(
+      Uri.parse(shared.texts.single).queryParameters['itineraryId'],
+      'joined',
+    );
   });
 
   testWidgets('add to calendar hands over the whole trip, linked', (

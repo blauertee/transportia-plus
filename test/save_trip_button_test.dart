@@ -65,9 +65,11 @@ Future<void> _letToastExpire(WidgetTester tester) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  // One fixed departure, so every itinerary built here is the *same*
-  // connection and therefore resolves to the same saved-trip id.
-  final departure = DateTime.now().add(const Duration(hours: 3));
+  // One fixed clock and departure, so every itinerary built here is the
+  // *same* connection and therefore resolves to the same saved-trip id,
+  // and the later one is on the same day whatever the time the test runs.
+  final now = DateTime(2030, 6, 3, 8);
+  final departure = now.add(const Duration(hours: 3));
   Itinerary itinerary() => _parsedItinerary(departure);
 
   setUp(() {
@@ -77,7 +79,7 @@ void main() {
   });
 
   testWidgets('saves and unsaves a connection', (tester) async {
-    await _pump(tester, SaveTripButton(itinerary: itinerary()));
+    await _pump(tester, SaveTripButton(itinerary: itinerary(), now: now));
     await tester.pumpAndSettle();
 
     expect(find.byIcon(LucideIcons.bookmark), findsOneWidget);
@@ -102,7 +104,7 @@ void main() {
       SavedTrip.fromItinerary(itinerary: itinerary()),
     );
 
-    await _pump(tester, SaveTripButton(itinerary: itinerary()));
+    await _pump(tester, SaveTripButton(itinerary: itinerary(), now: now));
     await tester.pumpAndSettle();
 
     expect(find.byIcon(LucideIcons.bookmarkCheck), findsOneWidget);
@@ -113,8 +115,8 @@ void main() {
   ) async {
     final unsaveable = Itinerary(
       duration: 60,
-      startTime: DateTime.now(),
-      endTime: DateTime.now().add(const Duration(minutes: 1)),
+      startTime: now,
+      endTime: now.add(const Duration(minutes: 1)),
       transfers: 0,
       legs: const [],
     );
@@ -148,7 +150,7 @@ void main() {
 
       await pumpApp(
         tester,
-        SaveTripButton(itinerary: other(), saveTarget: target),
+        SaveTripButton(itinerary: other(), saveTarget: target, now: now),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byType(SaveTripButton));
@@ -170,7 +172,7 @@ void main() {
         SavedTrip.fromItinerary(itinerary: itinerary()),
       );
 
-      await pumpApp(tester, SaveTripButton(itinerary: other()));
+      await pumpApp(tester, SaveTripButton(itinerary: other(), now: now));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(SaveTripButton));
       await tester.pumpAndSettle();
@@ -190,7 +192,7 @@ void main() {
         SavedTrip.fromItinerary(itinerary: itinerary()),
       );
 
-      await pumpApp(tester, SaveTripButton(itinerary: other()));
+      await pumpApp(tester, SaveTripButton(itinerary: other(), now: now));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(SaveTripButton));
       await tester.pumpAndSettle();
@@ -206,7 +208,7 @@ void main() {
       await SavedTripsService.saveTrip(a);
       await SavedTripsService.saveTrip(b, into: a.group);
 
-      await pumpApp(tester, SaveTripButton(itinerary: other()));
+      await pumpApp(tester, SaveTripButton(itinerary: other(), now: now));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(SaveTripButton));
       await tester.pumpAndSettle();
@@ -228,6 +230,7 @@ void main() {
         SaveTripButton(
           itinerary: other(),
           saveTarget: SaveTarget.backupFor(journey),
+          now: now,
         ),
       );
       await tester.pumpAndSettle();
@@ -241,5 +244,22 @@ void main() {
       );
       await _letToastExpire(tester);
     });
+  });
+  testWidgets('searched to go further, the bar says a save joins on', (
+    tester,
+  ) async {
+    final journey = SavedTrip.fromItinerary(itinerary: itinerary());
+    await _pump(
+      tester,
+      SaveTripButton.labelled(
+        itinerary: itinerary(),
+        saveTarget: SaveTarget.extending(journey),
+        now: now,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add to trip'), findsOneWidget);
+    expect(find.text('Save'), findsNothing);
   });
 }

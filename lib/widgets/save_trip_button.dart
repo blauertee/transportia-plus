@@ -13,6 +13,7 @@ import '../utils/haptics.dart';
 import '../utils/trip_match.dart';
 import '../utils/trip_plan_edits.dart';
 import 'add_to_trip_dialog.dart';
+import 'join_trip_flow.dart';
 import 'plan_letter_tag.dart';
 import 'validation_toast.dart';
 
@@ -38,24 +39,49 @@ class SaveTripButton extends StatefulWidget {
     this.fromName,
     this.toName,
     this.saveTarget,
+    this.now,
+    this.onJoined,
     this.size = 20,
     this.padding = const EdgeInsets.all(6),
-  }) : labelled = false;
+  }) : labelled = false,
+       readOnly = false;
 
-  /// A button that says where the save goes: "Save", "Save as Plan B", and
-  /// once saved "Plan B ✓". For the Mesh view's bar, where the bookmark
-  /// alone would not say which journey or which trip.
+  /// A button that says where the save goes: "Save", "Save as Plan B",
+  /// "Add to trip" when it joins on, and once saved "Plan B ✓". For the
+  /// Mesh view's bar, where the bookmark alone would not say which journey
+  /// or which trip.
   const SaveTripButton.labelled({
     super.key,
     required this.itinerary,
     this.fromName,
     this.toName,
     this.saveTarget,
+    this.now,
   }) : labelled = true,
+       readOnly = false,
+       onJoined = null,
        size = 18,
        padding = EdgeInsets.zero;
 
+  /// Not a button: which plan of its trip [itinerary] is, "Plan B", as
+  /// [SaveTripButton.labelled] looks. For a screen showing a trip's own
+  /// plans, where a tap removing one would be a surprise; plans are
+  /// removed from the trip sheet.
+  const SaveTripButton.planLabel({super.key, required this.itinerary})
+    : labelled = true,
+      readOnly = true,
+      fromName = null,
+      toName = null,
+      saveTarget = null,
+      now = null,
+      onJoined = null,
+      size = 18,
+      padding = EdgeInsets.zero;
+
   final bool labelled;
+
+  /// See [SaveTripButton.planLabel].
+  final bool readOnly;
 
   final Itinerary itinerary;
 
@@ -66,6 +92,13 @@ class SaveTripButton extends StatefulWidget {
   /// these the trip is named after the stops it boards and leaves from.
   final String? fromName;
   final String? toName;
+
+  /// The clock, for tests and drafts; the real one otherwise.
+  final DateTime? now;
+
+  /// Given the saved plan a save was joined on to, for a screen showing
+  /// this journey alone to show the whole trip instead.
+  final ValueChanged<SavedTrip>? onJoined;
 
   final double size;
   final EdgeInsetsGeometry padding;
@@ -155,7 +188,18 @@ class _SaveTripButtonState extends State<SaveTripButton> {
       savedWithBackup = true;
     }
     if (into == null) {
-      final matches = matchingTrips(trip, groups, now: DateTime.now());
+      final joined = await joinOnSave(
+        context,
+        trip,
+        target: widget.saveTarget,
+        now: widget.now,
+        onJoined: widget.onJoined,
+      );
+      if (joined == JoinOutcome.done) return;
+      if (!mounted) return;
+      final matches = joined == JoinOutcome.newTrip
+          ? const <TripGroup>[]
+          : matchingTrips(trip, groups, now: widget.now ?? DateTime.now());
       if (matches.isNotEmpty) {
         final choice = await showAddToTripDialog(
           context,
@@ -218,17 +262,28 @@ class _SaveTripButtonState extends State<SaveTripButton> {
   /// it back exactly as it was.
   Future<void> _remove(SavedTrip trip) async {
     final saved = SavedTripsService.savedTripsListenable.value;
-    final stored = saved.where((t) => t.id == trip.id).firstOrNull;
+    // A journey joined on to a saved one is saved as a part of it, and goes
+    // with it.
+    final stored = saved.where((t) => t.covers(trip.id)).firstOrNull;
     if (stored == null) return;
     final before = [
       for (final t in saved)
         if (t.group == stored.group) t,
     ];
-    await SavedTripsService.removeTrip(trip.id);
+    await SavedTripsService.removeTrip(stored.id);
     if (!mounted) return;
+    // Joined on, this journey is only a part of what goes: the toast says
+    // the whole of it, so nobody thinks just this stretch was dropped.
+    final part = stored.id != trip.id;
+    final what = switch (stored.letter) {
+      null when part => 'Whole trip to ${stored.toName}',
+      null => 'Trip',
+      final letter when part => 'Plan $letter to ${stored.toName}',
+      final letter => 'Plan $letter',
+    };
     showConfirmationToast(
       context,
-      stored.letter == null ? 'Trip removed' : 'Plan ${stored.letter} removed',
+      '$what removed',
       actionLabel: 'Undo',
       onAction: () {
         AppLog.info(_kLog, 'Undo: removal');
@@ -262,28 +317,39 @@ class _SaveTripButtonState extends State<SaveTripButton> {
       ]),
       builder: (context, _) {
         final savedTrips = SavedTripsService.savedTripsListenable.value;
-        final isSaved = savedTrips.any((t) => t.id == trip.id);
+        final saved = savedTrips.where((t) => t.covers(trip.id)).firstOrNull;
+        final isSaved = saved != null;
         final accent = AppColors.accentOf(context);
+        if (widget.readOnly) {
+          return _SaveLabel(saved: saved, nextLetter: null, readOnly: true);
+        }
         if (widget.labelled) {
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => _toggle(isSaved),
             child: _SaveLabel(
-              saved: savedTrips.where((t) => t.id == trip.id).firstOrNull,
+              saved: saved,
               nextLetter: _nextLetter(savedTrips),
+              joinsOn: widget.saveTarget?.extending != null,
             ),
           );
         }
 
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _toggle(isSaved),
-          child: Padding(
-            padding: widget.padding,
-            child: Icon(
-              isSaved ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
-              size: widget.size,
-              color: isSaved ? accent : AppColors.black.withValues(alpha: 0.45),
+        return Semantics(
+          button: true,
+          label: isSaved ? 'Saved, tap to remove' : 'Save this trip',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _toggle(isSaved),
+            child: Padding(
+              padding: widget.padding,
+              child: Icon(
+                isSaved ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
+                size: widget.size,
+                color: isSaved
+                    ? accent
+                    : AppColors.black.withValues(alpha: 0.45),
+              ),
             ),
           ),
         );
@@ -295,10 +361,22 @@ class _SaveTripButtonState extends State<SaveTripButton> {
 /// The labelled save button's face: what a tap does, and once saved, under
 /// which letter.
 class _SaveLabel extends StatelessWidget {
-  const _SaveLabel({required this.saved, required this.nextLetter});
+  const _SaveLabel({
+    required this.saved,
+    required this.nextLetter,
+    this.joinsOn = false,
+    this.readOnly = false,
+  });
 
   final SavedTrip? saved;
   final String? nextLetter;
+
+  /// Says which plan, with nothing a tap would do: no check mark, and
+  /// "Not saved" for a plan removed meanwhile.
+  final bool readOnly;
+
+  /// A save joins on to the journey these results were searched from.
+  final bool joinsOn;
 
   @override
   Widget build(BuildContext context) {
@@ -307,6 +385,10 @@ class _SaveLabel extends StatelessWidget {
     final letter = saved?.letter;
     final label = saved != null
         ? (letter == null ? 'Saved' : 'Plan $letter')
+        : readOnly
+        ? 'Not saved'
+        : joinsOn
+        ? 'Add to trip'
         : nextLetter == null
         ? 'Save'
         : 'Save as Plan $nextLetter';
@@ -350,7 +432,7 @@ class _SaveLabel extends StatelessWidget {
               ),
             ),
           ),
-          if (saved != null) ...[
+          if (saved != null && !readOnly) ...[
             const SizedBox(width: 3),
             Icon(LucideIcons.check, size: 16, color: accent),
           ],

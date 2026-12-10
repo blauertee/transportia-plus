@@ -46,6 +46,7 @@ class JourneyGraphPanel extends StatefulWidget {
     this.showCopyData = false,
     this.overlay,
     this.saveTarget,
+    this.savedPlans = false,
     this.fromName,
     this.toName,
     this.onRideDetails,
@@ -55,6 +56,10 @@ class JourneyGraphPanel extends StatefulWidget {
 
   /// Where the Save button's saves go; see [SaveTarget].
   final SaveTarget? saveTarget;
+
+  /// The journeys are a saved trip's own plans: the bar names the chosen
+  /// one's letter rather than offering to save or remove it.
+  final bool savedPlans;
 
   /// The places searched for, to name saved trips by.
   final String? fromName;
@@ -155,6 +160,21 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
         ? _graph.itineraries.indexOf(shown.first)
         : 0;
     _selected = kept >= 0 ? kept : (opening < 0 ? 0 : opening);
+  }
+
+  /// What to say when a lock's search found no other way: without it, the
+  /// same single journey comes back and the rider can't tell whether it
+  /// searched at all.
+  static String? _nothingNew(JourneyLocksController controller) {
+    if (controller.searching || controller.problem != null) return null;
+    if (controller.results?.length != 1) return null;
+    if (controller.catching case final target?) {
+      return 'No other way to ${target.upTo.displayName ?? 'this ride'} found';
+    }
+    if (controller.lock case final lock?) {
+      return 'Only one way on from ${shortStationName(lock.upTo.to.name)}';
+    }
+    return null;
   }
 
   /// A ride's actions, in a sheet: a tap no longer starts a search by
@@ -348,6 +368,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             ],
             searching: controller.searching,
             problem: controller.problem,
+            note: _nothingNew(controller),
           ),
         Expanded(
           child: ValueListenableBuilder<List<SavedTrip>>(
@@ -384,14 +405,20 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
                 // between "Save", "Save as Plan D" and "Plan D ✓".
                 SizedBox(
                   width: 176,
-                  child: SaveTripButton.labelled(
-                    // One per journey, so a save in flight stays with it.
-                    key: ValueKey(chosen),
-                    itinerary: chosen,
-                    fromName: widget.fromName,
-                    toName: widget.toName,
-                    saveTarget: widget.saveTarget,
-                  ),
+                  child: widget.savedPlans
+                      ? SaveTripButton.planLabel(
+                          key: ValueKey(chosen),
+                          itinerary: chosen,
+                        )
+                      : SaveTripButton.labelled(
+                          // One per journey, so a save in flight stays
+                          // with it.
+                          key: ValueKey(chosen),
+                          itinerary: chosen,
+                          fromName: widget.fromName,
+                          toName: widget.toName,
+                          saveTarget: widget.saveTarget,
+                        ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -482,11 +509,15 @@ class _LockRow extends StatelessWidget {
     required this.chips,
     required this.searching,
     required this.problem,
+    this.note,
   });
 
   final List<Widget> chips;
   final bool searching;
   final String? problem;
+
+  /// A quiet word on what the search found, when there is one to say.
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -506,7 +537,9 @@ class _LockRow extends StatelessWidget {
             Text(
               problem,
               style: TextStyle(fontSize: 12, color: AppColors.disrupted),
-            ),
+            )
+          else if (note case final note?)
+            Text(note, style: TextStyle(fontSize: 12, color: muted)),
         ],
       ),
     );

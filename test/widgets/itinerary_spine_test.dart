@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -400,8 +401,26 @@ void main() {
         tester,
         TransferLegCard(leg: _change(), openStopSheet: _noop),
       );
-      expect(find.textContaining('Change'), findsOneWidget);
-      expect(find.textContaining('5m'), findsOneWidget);
+      // Without the rides either side, the walk is all there is to go by.
+      expect(find.text('Change · 5m'), findsOneWidget);
+      expect(find.text('5m walk · 0.26 km'), findsOneWidget);
+    });
+
+    testWidgets('the time it gives is to the next ride, not the walk', (
+      tester,
+    ) async {
+      // In at :01, the S46 leaves at :30: a 5 min walk with time to spare.
+      await _pump(
+        tester,
+        TransferLegCard(
+          leg: _change(),
+          openStopSheet: _noop,
+          changeover: _made(),
+        ),
+      );
+
+      expect(find.text('Change · 29m'), findsOneWidget);
+      expect(find.text('5m walk · 0.26 km'), findsOneWidget);
     });
 
     testWidgets('it names the place and both platforms', (tester) async {
@@ -431,7 +450,7 @@ void main() {
         tester,
         TransferLegCard(leg: _change(), openStopSheet: _noop),
       );
-      expect(find.textContaining('0.26 km walk'), findsOneWidget);
+      expect(find.textContaining('0.26 km'), findsOneWidget);
     });
 
     testWidgets('its backup link asks for other ways on, not the map', (
@@ -755,7 +774,7 @@ void main() {
 
       expect(find.textContaining('Change'), findsOneWidget);
       expect(find.text('Track 2 to Track 7'), findsOneWidget);
-      expect(find.textContaining('0.26 km walk'), findsOneWidget);
+      expect(find.text('5m walk · 0.26 km'), findsOneWidget);
     });
   });
 
@@ -856,6 +875,18 @@ void main() {
   });
 
   group('the row reads in the right order', () {
+    testWidgets('a line number is whole, if it takes more than half the row', (
+      tester,
+    ) async {
+      await _pumpRide(tester);
+      final badge = tester.renderObject<RenderParagraph>(find.text('ICE 599'));
+      expect(badge.size.width, badge.getMaxIntrinsicWidth(double.infinity));
+      expect(
+        badge.size.width,
+        greaterThan(tester.getSize(find.text('Flughafen BER').first).width),
+      );
+    });
+
     testWidgets('the end station follows its own line number', (tester) async {
       // An Align in the badge used to fill half the row, so every leg put its
       // end station at the same x whatever the line was called.

@@ -142,8 +142,13 @@ void main() {
     await _pump(tester);
 
     expect(find.byType(SavedTripCard), findsOneWidget);
-    expect(find.text('OTHER PLANS'), findsOneWidget);
-    expect(find.textContaining('Later'), findsOneWidget);
+    // A row each, Plan A's first.
+    expect(find.text('A'), findsOneWidget);
     expect(find.text('B'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('B')).dy,
+      greaterThan(tester.getTopLeft(find.text('A')).dy),
+    );
+    expect(find.textContaining('Later'), findsOneWidget);
   });
 }

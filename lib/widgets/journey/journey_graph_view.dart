@@ -384,7 +384,13 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
                   ),
                 ),
               ),
-              for (final ride in graph.rides) _rideBar(geometry, ride, accent),
+              for (final ride in graph.rides)
+                _rideBar(
+                  geometry,
+                  ride,
+                  accent,
+                  badged: badges.keys.contains(ride.key),
+                ),
               ..._stationMarkers(geometry, accent, badges.keys),
               for (final ride in graph.rides)
                 if (_lockOf(ride, implicit) case final lock?)
@@ -866,16 +872,22 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     );
   }
 
-  /// Rides fixed because a later ride on the same results is locked: the
-  /// journey is locked up to that point, so everything before it is too.
+  /// Rides fixed along with a locked one on the same results: a backup
+  /// keeps the journey up to the locked ride, so everything before it;
+  /// catching a ride keeps everything after it.
   Set<String> get _implicitlyLocked {
     final implicit = <String>{};
     for (final locked in graph.rides) {
       if (!locks.rideKeys.contains(locked.key)) continue;
       for (final ride in graph.rides) {
+        // The side the lock keeps: after the ride when catching it, else
+        // up to it.
+        final otherSide = locks.keepsAfter
+            ? ride.leg.startTime.isBefore(locked.leg.endTime)
+            : ride.leg.endTime.isAfter(locked.leg.startTime);
         if (ride.key == locked.key ||
             locks.rideKeys.contains(ride.key) ||
-            ride.leg.endTime.isAfter(locked.leg.startTime)) {
+            otherSide) {
           continue;
         }
         if (locked.itineraries.every(ride.itineraries.contains)) {
@@ -1027,7 +1039,12 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     );
   }
 
-  Widget _rideBar(_Geometry g, GraphRide ride, Color accent) {
+  Widget _rideBar(
+    _Geometry g,
+    GraphRide ride,
+    Color accent, {
+    required bool badged,
+  }) {
     final top = g.y(ride.leg.startTime);
     final height = g.y(ride.leg.endTime) - top;
     final color = legSpineColor(
@@ -1052,6 +1069,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
             name: _names[ride.key]!,
             color: color,
             height: height,
+            badged: badged,
           ),
         ),
       ),
@@ -1387,9 +1405,14 @@ class _RideBar extends StatelessWidget {
     required this.name,
     required this.color,
     required this.height,
+    this.badged = false,
   });
 
   final GraphRide ride;
+
+  /// Whether a lock badge sits on its bottom corner, which the time must
+  /// stay clear of.
+  final bool badged;
 
   /// Its name, broken into lines that fit.
   final _Name name;
@@ -1404,7 +1427,9 @@ class _RideBar extends StatelessWidget {
     final scaler = MediaQuery.textScalerOf(context);
     final timed =
         height >=
-        heightFor(name, scaler) + name.time.length * scaler.scale(10) * 1.15;
+        heightFor(name, scaler) +
+            name.time.length * scaler.scale(10) * 1.15 +
+            (badged ? _LockBadge.inside : 0);
     return Container(
       decoration: BoxDecoration(
         color: color,

@@ -10,6 +10,7 @@ import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/itinerary_detail_screen.dart';
 import 'package:transportia/services/saved_trips_service.dart';
+import 'package:transportia/utils/duration_formatter.dart';
 import 'package:transportia/utils/time_utils.dart';
 
 import '../support/trip_plans_fixture.dart';
@@ -29,7 +30,7 @@ Future<List<SavedTrip>> _saveTrip() async {
   return SavedTripsService.getSavedTrips();
 }
 
-Future<void> _open(WidgetTester tester, SavedTrip plan) async {
+Future<void> _open(WidgetTester tester, SavedTrip plan, {DateTime? now}) async {
   tester.view.physicalSize = const Size(400, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -38,7 +39,11 @@ Future<void> _open(WidgetTester tester, SavedTrip plan) async {
     ChangeNotifierProvider<ThemeProvider>(
       create: (_) => ThemeProvider(),
       child: CupertinoApp(
-        home: ItineraryDetailScreen(itinerary: plan.itinerary, savedTrip: plan),
+        home: ItineraryDetailScreen(
+          itinerary: plan.itinerary,
+          savedTrip: plan,
+          now: now,
+        ),
       ),
     ),
   );
@@ -75,6 +80,36 @@ void main() {
     // Both part at Berlin Hbf, so that change has no link of its own; the
     // change at Leipzig keeps its.
     expect(find.bySemanticsLabel(_backupLink), findsOneWidget);
+  });
+
+  testWidgets('a plan leaving the start at another time shows where the '
+      'other rejoins it, not that it leaves from the start', (tester) async {
+    final plans = await _saveTrip();
+    await _open(tester, plans.firstWhere((p) => p.letter == 'B'));
+
+    expect(find.textContaining('also leaves from here'), findsNothing);
+    // A comes back on to B's way at Berlin Hbf, where it changes; never at
+    // Leipzig, where both end.
+    expect(find.text('Plan A rejoins here'), findsOneWidget);
+    // A's ICE 597 left Berlin Hbf long before B gets there: the card says
+    // so, not as a switch still to make.
+    expect(
+      find.textContaining(RegExp(r'· arr .* · .* earlier$')),
+      findsWidgets,
+    );
+  });
+
+  testWidgets('the Mesh button shows the whole trip in the Mesh', (
+    tester,
+  ) async {
+    final plans = await _saveTrip();
+    await _open(tester, plans.firstWhere((p) => p.letter == 'A'));
+
+    await tester.tap(find.bySemanticsLabel('View the whole trip in the Mesh'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text('Trip Mesh View'), findsOneWidget);
   });
 
   testWidgets('the switcher names every plan, by letter', (tester) async {
@@ -137,6 +172,16 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('no longer works'), findsNothing);
+    // The other plans in a sentence, not as cards: their branch cards in
+    // the timeline say where and when.
+    expect(
+      find.textContaining(
+        RegExp(
+          r'(Plan [A-Z] still works|Plans [A-Z, ]+ and [A-Z] still work)\.$',
+        ),
+      ),
+      findsOneWidget,
+    );
     // The generic banner doesn't say it a second time.
     expect(find.textContaining('likely miss the change at'), findsNothing);
     // And the arrival it was going to make is struck through.
@@ -146,6 +191,34 @@ void main() {
       ),
       findsOneWidget,
     );
+    // So is how long it takes, with how long Plan C's way takes.
+    final c = plans.firstWhere((p) => p.letter == 'C');
+    expect(
+      find.bySemanticsLabel(
+        'Plan C takes '
+        '${formatDuration(c.arrivalTime.difference(late.startTime).inSeconds)}',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a trip is not over while a later plan still travels', (
+    tester,
+  ) async {
+    final plans = await _saveTrip();
+    final a = plans.firstWhere((p) => p.letter == 'A');
+    final b = plans.firstWhere((p) => p.letter == 'B');
+    await _open(
+      tester,
+      a,
+      // Plan A is in, but a rider who took Plan B is still on the way.
+      now: a.arrivalTime.add(const Duration(minutes: 10)),
+    );
+    expect(b.arrivalTime.isAfter(a.arrivalTime), isTrue);
+    expect(find.text('This trip has already happened.'), findsNothing);
+
+    await _open(tester, a, now: b.arrivalTime.add(const Duration(minutes: 1)));
+    expect(find.text('This trip has already happened.'), findsOneWidget);
   });
 
   testWidgets('a plan whose train has gone says so where it branches off', (

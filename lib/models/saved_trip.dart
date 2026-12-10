@@ -57,6 +57,7 @@ class SavedTrip {
     this.isDirect = false,
     String? group,
     this.letter,
+    this.parts = const [],
   }) : group = group ?? id;
 
   final String id;
@@ -71,6 +72,15 @@ class SavedTrip {
   /// the group's only plan. Letters stay put while plans come and go, so
   /// "Plan C" keeps meaning the same connection; see `TripPlanEdits`.
   final String? letter;
+
+  /// The ids of journeys saved into this one by joining them on to it: a
+  /// journey on from where it ended, or to where it started. Each is saved
+  /// as far as the rider can tell, as a part of this one.
+  final List<String> parts;
+
+  /// Whether the journey [id] is saved as this connection, or as a part of
+  /// it.
+  bool covers(String id) => id == this.id || parts.contains(id);
 
   /// Plan A, or a trip with no other plans: the one the card shows first
   /// and the calendar holds.
@@ -119,7 +129,9 @@ class SavedTrip {
   Itinerary get itinerary =>
       _itinerary ??= Itinerary.fromJson(itineraryJson, isDirect: isDirect);
 
-  bool get isPast => arrivalTime.isBefore(DateTime.now());
+  /// Whether this connection has got in by [now]. A plan of a trip is only
+  /// done once every plan is: see [TripGroup.isPastAt].
+  bool isPastAt(DateTime now) => arrivalTime.isBefore(now);
 
   String get displayLabel =>
       label?.trim().isNotEmpty == true ? label!.trim() : defaultLabel;
@@ -208,6 +220,7 @@ class SavedTrip {
     TimeSelection? timeSelection,
     String? label,
     DateTime? savedAt,
+    List<String> parts = const [],
   }) {
     final json = itinerary.sourceJson;
     if (json == null) {
@@ -266,6 +279,7 @@ class SavedTrip {
       savedAt: savedAt ?? DateTime.now(),
       isDirect: itinerary.isDirect,
       itineraryJson: json,
+      parts: parts,
     );
   }
 
@@ -296,6 +310,7 @@ class SavedTrip {
       liveUpdatedAt: liveUpdatedAt,
       group: group,
       letter: letter,
+      parts: parts,
     );
   }
 
@@ -322,6 +337,7 @@ class SavedTrip {
       liveUpdatedAt: liveUpdatedAt,
       group: group,
       letter: letter,
+      parts: parts,
     );
   }
 
@@ -358,6 +374,7 @@ class SavedTrip {
       liveUpdatedAt: at,
       group: group,
       letter: letter,
+      parts: parts,
     );
   }
 
@@ -382,6 +399,7 @@ class SavedTrip {
     'itinerary': itineraryJson,
     if (liveUpdatedAt != null)
       'liveUpdatedAt': liveUpdatedAt!.toIso8601String(),
+    if (parts.isNotEmpty) 'parts': parts,
   };
 
   factory SavedTrip.fromJson(Map<String, dynamic> json) {
@@ -447,6 +465,11 @@ class SavedTrip {
       liveUpdatedAt: switch (json['liveUpdatedAt']) {
         final String at => DateTime.tryParse(at),
         _ => null,
+      },
+      // Absent before journeys could be joined on to a saved one: none.
+      parts: switch (json['parts']) {
+        final List<dynamic> ids => [...ids.whereType<String>()],
+        _ => const [],
       },
     );
   }

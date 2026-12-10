@@ -185,4 +185,36 @@ void main() {
 
     expect(find.text('Sheet'), findsNothing);
   });
+
+  testWidgets('a swapped-in screen is there at once, with no slide', (
+    tester,
+  ) async {
+    final navigator = await _pumpHome(tester);
+    navigator.openScreen<void>(const _Screen('Plan A'));
+    await tester.pumpAndSettle();
+    final restingLeft = _left(tester, 'Plan A');
+
+    navigator.swapScreen<void>(const _Screen('Plan B'));
+    await tester.pump();
+
+    expect(find.text('Plan A'), findsNothing);
+    expect(_left(tester, 'Plan B'), restingLeft);
+  });
+
+  testWidgets('back from a swapped-in screen slides it out', (tester) async {
+    final navigator = await _pumpHome(tester);
+    navigator.openScreen<void>(const _Screen('Plan A'));
+    await tester.pumpAndSettle();
+    navigator.swapScreen<void>(const _Screen('Plan B'));
+    await tester.pumpAndSettle();
+    final restingLeft = _left(tester, 'Plan B');
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(_kMidSlide);
+
+    expect(_left(tester, 'Plan B'), greaterThan(restingLeft));
+    await tester.pumpAndSettle();
+    expect(find.text('Home'), findsOneWidget);
+  });
 }

@@ -169,8 +169,9 @@ void main() {
       final old = _savedTrip(
         departure: DateTime.now().subtract(const Duration(days: 1)),
       );
-      expect(old.isPast, isTrue);
-      expect(_savedTrip(departure: future).isPast, isFalse);
+      final now = DateTime.now();
+      expect(old.isPastAt(now), isTrue);
+      expect(_savedTrip(departure: future).isPastAt(now), isFalse);
     });
   });
 

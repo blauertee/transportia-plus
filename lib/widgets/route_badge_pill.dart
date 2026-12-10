@@ -21,7 +21,21 @@ class RouteBadgePill extends StatelessWidget {
     this.fontSize = 12,
     this.fontWeight = FontWeight.w600,
     this.minWidth,
-  });
+  }) : struck = false;
+
+  /// A ride no longer taken, as a plan that broke at it shows it: only its
+  /// outline, in [background], and its name struck through in that colour.
+  /// Set apart from rides merely faint, without a warning's red.
+  const RouteBadgePill.struck({
+    super.key,
+    required this.label,
+    required this.background,
+    this.padding = const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    this.fontSize = 12,
+    this.fontWeight = FontWeight.w600,
+    this.minWidth,
+  }) : struck = true,
+       foreground = background;
 
   static const double cornerRadius = 4;
 
@@ -39,23 +53,41 @@ class RouteBadgePill extends StatelessWidget {
   /// See [stackedMinWidth]. Null lets the badge size to its own text.
   final double? minWidth;
 
+  /// See [RouteBadgePill.struck].
+  final bool struck;
+
+  /// The outline of a [RouteBadgePill.struck], drawn inside its padding so
+  /// it is as big as the badge it stands in for.
+  static const double _kOutline = 1;
+
   @override
   Widget build(BuildContext context) {
     return Container(
       constraints: minWidth == null
           ? null
           : BoxConstraints(minWidth: minWidth!),
-      padding: padding,
+      padding: struck
+          ? padding.subtract(const EdgeInsets.all(_kOutline))
+          : padding,
       decoration: BoxDecoration(
-        color: background,
+        color: struck ? background.withValues(alpha: 0.06) : background,
         borderRadius: BorderRadius.circular(cornerRadius),
+        border: struck
+            ? Border.all(
+                color: background.withValues(alpha: 0.5),
+                width: _kOutline,
+              )
+            : null,
       ),
       child: Text(
         label,
         style: TextStyle(
           fontSize: fontSize,
           fontWeight: fontWeight,
-          color: foreground,
+          color: struck ? foreground.withValues(alpha: 0.75) : foreground,
+          decoration: struck ? TextDecoration.lineThrough : null,
+          decorationColor: foreground,
+          decorationThickness: 1.6,
         ),
         textAlign: TextAlign.center,
         maxLines: 1,

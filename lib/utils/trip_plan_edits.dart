@@ -77,6 +77,26 @@ abstract final class TripPlanEdits {
     );
   }
 
+  /// Puts each of [replacements] in the place of the plan whose id is its
+  /// key: the same trip, letter and name, another connection. What a plan
+  /// is when a journey is joined on to it. A plan no longer saved is left
+  /// out; a replacement already saved elsewhere moves here.
+  static void replace(
+    List<SavedTrip> trips,
+    Map<String, SavedTrip> replacements,
+  ) {
+    for (final MapEntry(key: id, value: trip) in replacements.entries) {
+      final index = trips.indexWhere((t) => t.id == id);
+      if (index == -1) continue;
+      final old = trips[index];
+      final placed = trip
+          .withLabel(old.label)
+          .asPlan(group: old.group, letter: old.letter);
+      trips[index] = placed;
+      trips.removeWhere((t) => t.id == trip.id && !identical(t, placed));
+    }
+  }
+
   /// Removes the connection [id]. Removing Plan A makes the plan leaving
   /// first Plan A; the last plan left becomes a plain trip.
   static void remove(List<SavedTrip> trips, String id) {

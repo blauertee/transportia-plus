@@ -299,6 +299,49 @@ List<JoiningPoint> _joiningPoints(
   return points.values.toList()..sort((a, b) => a.along.compareTo(b.along));
 }
 
+/// Where [other] comes back on to [base]'s way: the first station along
+/// [other], after its start, that [base] passes too, at [base]'s place
+/// there. Neither [base]'s start nor its destination counts: plans that
+/// meet only there never left each other on the way. The point's ride is
+/// the one [other] goes on with from there, or the one it gets there on
+/// when it walks the rest.
+///
+/// Where the routes meet, not when: a later plan reaches the station after
+/// [base] has left it.
+JoiningPoint? rejoinPoint(Itinerary base, Itinerary other) {
+  final baseRides = _rides(base);
+  final otherRides = _rides(other);
+  final presence = _presence(baseRides);
+  if (presence.length < 3) return null;
+  final along = presence.sublist(1, presence.length - 1);
+  for (final (i, ride) in otherRides.indexed) {
+    final stations = [
+      if (i > 0) GraphStation.of(ride.leg, arriving: false).key,
+      GraphStation.of(ride.leg, arriving: true).key,
+    ];
+    for (final key in stations) {
+      final place = along.where((p) => p.key == key).firstOrNull;
+      if (place == null) continue;
+      final onward = otherRides
+          .skip(i)
+          .where(
+            (r) => GraphStation.of(r.leg, arriving: false).key == place.key,
+          )
+          .firstOrNull;
+      final at = onward ?? ride;
+      return JoiningPoint(
+        stationKey: place.key,
+        stationName: shortStationName(place.name),
+        legIndex: place.index,
+        onArrival: place.arrival,
+        ride: at.leg,
+        rideIndex: at.index,
+      );
+    }
+  }
+  return null;
+}
+
 /// A station [other] changes at that [base] never passes, else a line
 /// [base] doesn't take; null when nothing tells them apart.
 ({String name, bool isLine})? _via(List<_Ride> base, List<_Ride> other) {

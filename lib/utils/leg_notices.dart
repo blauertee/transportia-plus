@@ -1,10 +1,56 @@
 import '../models/itinerary.dart';
 import 'changeover.dart';
 import 'itinerary_leg_utils.dart';
+import 'time_utils.dart';
 
 /// Said on the change itself and, naming the station, at the head of the
 /// journey, so the banner and the row it points at read as one statement.
 const String kMissedChangeMessage = 'You’ll likely miss this change.';
+
+/// [kMissedChangeMessage] once the ride on from the change has left, where
+/// a ride's name is too long for [changeGoneMessage] to give the times.
+const String kMissedChangeGoneMessage = 'You most likely missed this change.';
+
+/// The longest ride name [changeGoneMessage] puts in its sentence: "ICE 597"
+/// or "Tram M10" read at a glance; a longer name, twice, wraps the notice
+/// into a paragraph.
+const int kGoneRideNameLength = 8;
+
+/// What is known once the ride on from a missed [change] has left by [now]:
+/// both times, in the order they happened ("S5 got in at 10:01, ICE 597
+/// left at 10:02."), and no verdict on whether the rider made it, which the
+/// app cannot see. With [station], the ride on names where it left from.
+///
+/// Null while the ride on has not left, or where a ride has no name short
+/// enough to read ([kGoneRideNameLength]); the caller then says the change
+/// was most likely missed.
+String? changeGoneMessage(
+  Changeover change, {
+  required DateTime now,
+  String? station,
+}) {
+  final arrives = change.arrivesAt;
+  final departs = change.departsAt;
+  if (arrives == null || departs == null || !departs.isBefore(now)) {
+    return null;
+  }
+  final arriving = _shortRideName(change.arriving);
+  final departing = _shortRideName(change.departing);
+  if (arriving == null || departing == null) return null;
+  final gotIn = arrives.isAfter(now) ? 'gets in' : 'got in';
+  final into = '$arriving $gotIn at ${formatTime(arrives)}';
+  final left =
+      '$departing left${station == null ? '' : ' $station'} '
+      'at ${formatTime(departs)}';
+  final inFirst = !arrives.isAfter(departs);
+  return '${inFirst ? '$into, $left' : '$left, $into'}.';
+}
+
+String? _shortRideName(Leg? ride) {
+  final name = ride?.displayName ?? ride?.routeShortName;
+  if (name == null || name.length > kGoneRideNameLength) return null;
+  return name;
+}
 
 /// Said on a change that got tight: how long is left of it.
 String atRiskChangeMessage(Duration gap) =>
@@ -41,10 +87,15 @@ class LegNotice {
 /// A ride, a walk and a change all go through here: the notices come from
 /// what the leg carries (cancellations, the operator's alerts on it and on
 /// its stops) and from the change it belongs to, not from its mode.
-List<LegNotice> legNotices(Leg leg, {Changeover? changeover}) {
+///
+/// With [now], a missed change whose ride on has already left says when
+/// each ride came and went ([changeGoneMessage]), not that it will likely
+/// be missed.
+List<LegNotice> legNotices(Leg leg, {Changeover? changeover, DateTime? now}) {
   final missed = changeover?.isMissed ?? false;
   final notices = <LegNotice>[
-    if (missed) const LegNotice(NoticeSeverity.problem, kMissedChangeMessage),
+    if (missed)
+      LegNotice(NoticeSeverity.problem, _missedTitle(changeover!, now)),
     if (changeover != null && changeover.isAtRisk)
       LegNotice(NoticeSeverity.caution, atRiskChangeMessage(changeover.gap!)),
     if (leg.cancelled) LegNotice(NoticeSeverity.problem, _cancelledTitle(leg)),
@@ -90,6 +141,12 @@ List<LegNotice> journeyNotices(List<Leg> legs) {
             : null,
       ),
   ];
+}
+
+String _missedTitle(Changeover change, DateTime? now) {
+  final gone = now != null && change.hasLeftBy(now);
+  if (!gone) return kMissedChangeMessage;
+  return changeGoneMessage(change, now: now) ?? kMissedChangeGoneMessage;
 }
 
 int _skippedStops(Leg leg) {

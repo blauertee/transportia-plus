@@ -76,6 +76,15 @@ class SavedTripsService {
     (trips) => TripPlanEdits.add(trips, trip, into: into),
   );
 
+  /// Puts each of [replacements] in the place of the plan whose id is its
+  /// key, keeping its trip, letter and name: a plan with a journey joined
+  /// on to it.
+  static Future<void> replacePlans(Map<String, SavedTrip> replacements) =>
+      _edit(
+        'Joined a journey on to ${replacements.length} plan(s)',
+        (trips) => TripPlanEdits.replace(trips, replacements),
+      );
+
   /// Removes the connection [id]. A trip that loses its Plan A gets the plan
   /// leaving first as Plan A; one left with a single plan is a plain trip.
   static Future<void> removeTrip(String id) => _edit(

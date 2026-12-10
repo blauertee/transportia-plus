@@ -34,8 +34,28 @@ void main() {
   test('the arrival still made is the working plan that gets in first', () {
     final working = plansThatStillWork(broken.itinerary, [b, c], now: now);
 
-    expect(soonestArriving(working.reversed.toList())?.plan.id, c.id);
-    expect(soonestArriving(const []), isNull);
+    expect(
+      soonestArriving(working.reversed.toList(), base: broken)?.plan.id,
+      c.id,
+    );
+    expect(soonestArriving(const [], base: broken), isNull);
+  });
+
+  test('a plan ending somewhere else makes no arrival instead', () {
+    // Plan C, joined on to Potsdam: still boardable, but it gets in there.
+    final toPotsdam = SavedTrip.fromItinerary(
+      itinerary: tripPlanC(),
+      toName: 'Potsdam Hauptbahnhof',
+      toLat: 52.3916,
+      toLon: 13.0667,
+    );
+    final working = plansThatStillWork(broken.itinerary, [
+      b,
+      toPotsdam,
+    ], now: now);
+
+    expect(working.map((w) => w.plan.id), contains(toPotsdam.id));
+    expect(soonestArriving(working, base: broken)?.plan.id, b.id);
   });
 
   test('each with every place it can still be boarded, latest first', () {
@@ -45,6 +65,17 @@ void main() {
       'Berlin Hbf',
       'Alexanderplatz',
     ]);
+    // The first leads; the rest go on a quieter line, with their times.
+    final s3 = working.single.places[1].ride;
+    expect(
+      alsoBoardedText(working.single),
+      'or from Alexanderplatz ${formatTime(s3.from.departure ?? s3.startTime)}',
+    );
+  });
+
+  test('a plan boarded in one place says nothing more', () {
+    final working = plansThatStillWork(broken.itinerary, [c], now: now);
+    expect(alsoBoardedText(working.single), isNull);
   });
 
   test('a place whose ride has left is no place to board', () {
@@ -87,12 +118,37 @@ void main() {
 
   test('the break says what is late and what is lost', () {
     expect(
-      breakMessage(PlanBreak.of(broken.itinerary)!),
+      breakMessage(PlanBreak.of(broken.itinerary)!, now: now),
       'S5 is 6 min late: you’ll likely miss ICE 597 at Berlin Hbf.',
     );
     expect(
-      breakMessage(PlanBreak.of(tripPlanBCancelled())!),
+      breakMessage(PlanBreak.of(tripPlanBCancelled())!, now: now),
       'ICE 373 is cancelled.',
+    );
+  });
+
+  test('once the train has left, it gives both times', () {
+    final change = PlanBreak.of(broken.itinerary)!.change!;
+    // Six minutes late, the S5 gets in after the ICE has left.
+    final s5In = change.arrivesAt!;
+    final iceLeft = change.departsAt!;
+    expect(iceLeft.isBefore(s5In), isTrue);
+    expect(
+      breakMessage(
+        PlanBreak.of(broken.itinerary)!,
+        now: s5In.add(const Duration(minutes: 1)),
+      ),
+      'ICE 597 left Berlin Hbf at ${formatTime(iceLeft)}, '
+      'S5 got in at ${formatTime(s5In)}.',
+    );
+    // Before the S5 is in, it is still on its way.
+    expect(
+      breakMessage(
+        PlanBreak.of(broken.itinerary)!,
+        now: iceLeft.add(const Duration(seconds: 30)),
+      ),
+      'ICE 597 left Berlin Hbf at ${formatTime(iceLeft)}, '
+      'S5 gets in at ${formatTime(s5In)}.',
     );
   });
 

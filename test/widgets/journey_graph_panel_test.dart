@@ -567,4 +567,36 @@ void main() {
     expect(searches.single.lock, isNull);
     expect(find.text('Ways to catch ICE 1507'), findsOneWidget);
   });
+
+  testWidgets('catching a ride marks what it keeps: the ride and after it', (
+    tester,
+  ) async {
+    final journey = results.first; // S46, ICE 1507, ECE 98, tram 1
+    await pumpPanel(
+      tester,
+      search: (search) async {
+        searches.add(search);
+        return JourneyGraphPage([journey]);
+      },
+    );
+
+    await tester.tap(rideBar('ICE 1507'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ways to catch ICE 1507'));
+    await tester.pumpAndSettle();
+
+    // ICE 1507 and the two rides after it; not the S46 that gets to it,
+    // which is what the search varies.
+    final badges = find.byWidgetPredicate(
+      (widget) => widget.runtimeType.toString() == '_LockBadge',
+    );
+    expect(badges, findsNWidgets(3));
+    final s46 = tester.getRect(rideBar('S46'));
+    for (final badge in badges.evaluate()) {
+      final at = tester.getRect(find.byWidget(badge.widget));
+      expect(at.overlaps(s46.inflate(4)), isFalse);
+    }
+    // The search found no other way, and says so.
+    expect(find.text('No other way to ICE 1507 found'), findsOneWidget);
+  });
 }

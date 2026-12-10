@@ -2,6 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/api/transitous_api_exception.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/services/itinerary_refresh_service.dart';
+import 'package:transportia/utils/journey_graph.dart' show appendJourney;
+
+import 'support/journey_fixtures.dart';
 
 Leg _leg({
   required String mode,
@@ -293,6 +296,40 @@ void main() {
       );
 
       expect(result.freshness, ItineraryFreshness.changed);
+    });
+
+    test('a trip that stops somewhere between rides refreshes ride by ride, '
+        'not whole', () async {
+      final cafe = alexanderplatz.north(600, 'Café');
+      final stopover = appendJourney(
+        journey(
+          departure: _depart,
+          rides: const [FixtureRide(hauptbahnhof, alexanderplatz, tripId: 'a')],
+          end: cafe,
+        ),
+        journey(
+          departure: _depart.add(const Duration(hours: 1)),
+          rides: const [FixtureRide(alexanderplatz, potsdam, tripId: 'b')],
+          start: cafe,
+        ),
+      ).journey;
+      var wholeAsked = false;
+      final fetched = <String>[];
+
+      await ItineraryRefreshService.refresh(
+        stopover,
+        fetchItinerary: (source) async {
+          wholeAsked = true;
+          return source;
+        },
+        fetchTripDetails: ({required String tripId}) async {
+          fetched.add(tripId);
+          return stopover;
+        },
+      );
+
+      expect(wholeAsked, isFalse);
+      expect(fetched..sort(), ['a', 'b']);
     });
 
     test('falls back to per-trip lookups when the refresh fails', () async {

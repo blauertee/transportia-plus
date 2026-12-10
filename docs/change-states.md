@@ -10,6 +10,13 @@ verdict from live times, shared by its row and the notices:
   planner's transfer time plus `kAtRiskSlack` (2 min).
 - **Fine** otherwise, and always without real-time data.
 
+Once the ride on from a likely missed change has left, the app still cannot
+see whether the rider made it (a held train, a fast walk). The notices then
+give both live times in the order they happened, "S5 got in at 10:05,
+ICE 597 left at 10:04.", rather than "you missed". Where a ride's name is
+longer than `kGoneRideNameLength` (8), they say "You most likely missed this
+change." (`changeGoneMessage`, `lib/utils/leg_notices.dart`).
+
 ## Why not the planner's transfer time for "missed"
 
 The planner pads short walks heavily. On a tight change the padded time is

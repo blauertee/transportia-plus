@@ -31,6 +31,7 @@ import '../screens/location_search_screen.dart';
 import '../screens/via_stops_screen.dart';
 import '../services/location_service.dart';
 import '../services/plan_request.dart';
+import '../providers/save_target.dart';
 import '../services/recent_trips_service.dart';
 import '../services/backend_reload_service.dart';
 import '../services/quick_access_service.dart';
@@ -2322,6 +2323,10 @@ class _MapScreenState extends State<MapScreen>
     final from = resolvedFrom.isMyLocation ? here! : resolvedFrom.latLng;
     final to = resolvedTo.isMyLocation ? here! : resolvedTo.latLng;
 
+    // Taken before the results open, not cleared once they close: a trip
+    // made longer from inside them sets the next one while they close.
+    final saveTarget = _requestSaveTarget;
+    _requestSaveTarget = null;
     await context.openScreen(
       ItineraryListScreen(
         fromLat: from.latitude,
@@ -2334,6 +2339,7 @@ class _MapScreenState extends State<MapScreen>
         // from somewhere else, where it would name the wrong place.
         fromSelection: resolvedFrom.isMyLocation ? null : resolvedFrom,
         toSelection: resolvedTo.isMyLocation ? null : resolvedTo,
+        saveTarget: saveTarget,
       ),
     );
     // The map may have gone while the results were open.
@@ -2685,10 +2691,11 @@ class _MapScreenState extends State<MapScreen>
     if (!mounted || PlanRequests.pending.value == null) return;
     final request = PlanRequests.take()!;
 
-    _setControllerText(RouteFieldKind.from, request.from.name);
-    _setControllerText(RouteFieldKind.to, request.to.name);
+    _setControllerText(RouteFieldKind.from, request.from?.name ?? '');
+    _setControllerText(RouteFieldKind.to, request.to?.name ?? '');
     _setSelection(RouteFieldKind.from, request.from);
     _setSelection(RouteFieldKind.to, request.to);
+    _requestSaveTarget = request.saveTarget;
     setState(() {
       _timeSelection = request.time;
       final options = request.options;
@@ -2700,7 +2707,19 @@ class _MapScreenState extends State<MapScreen>
     // Fields nobody can see are not filled in as far as the rider is
     // concerned, and the card may have been left down over the map.
     _expandSheetToCard();
+    // A field left empty is the one the rider is asked for: where a trip
+    // goes on to, or starts from.
+    final empty = request.to == null
+        ? RouteFieldKind.to
+        : request.from == null
+        ? RouteFieldKind.from
+        : null;
+    if (empty != null) unawaited(_openLocationSearch(empty));
   }
+
+  /// Where saves from the next search go, as a journey asked for it; see
+  /// [PlanRequest.saveTarget]. One search's worth.
+  SaveTarget? _requestSaveTarget;
 
   /// Raises the route card, so fields filled from elsewhere are seen.
   void _expandSheetToCard() {

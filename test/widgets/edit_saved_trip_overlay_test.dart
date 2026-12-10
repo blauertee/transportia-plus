@@ -41,6 +41,7 @@ Future<List<String>> _open(WidgetTester tester, TripGroup group) async {
           group: group,
           onRename: (name) => calls.add('rename:$name'),
           onDelete: () => calls.add('delete'),
+          onViewMesh: () => calls.add('mesh'),
           planActions: PlanActions(
             onOpen: record('open'),
             onMakeMain: record('main'),
@@ -97,5 +98,15 @@ void main() {
     await tester.tap(find.text('Remove trip and all plans'));
     await tester.pumpAndSettle();
     expect(calls, ['delete']);
+  });
+
+  testWidgets('View in Mesh closes the sheet, then opens the Mesh', (
+    tester,
+  ) async {
+    final calls = await _open(tester, _group());
+    await tester.tap(find.text('View in Mesh'));
+    await tester.pumpAndSettle();
+    expect(calls, ['mesh']);
+    expect(find.byType(OverlayDialogCard), findsNothing);
   });
 }

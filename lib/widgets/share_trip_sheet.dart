@@ -35,6 +35,7 @@ void showShareTripSheet(
   String? fromName,
   String? toName,
   String? planLetter,
+  String? linkId,
   ShareText share = _shareWithSystem,
   AddToCalendar? addToCalendar,
 }) {
@@ -42,6 +43,7 @@ void showShareTripSheet(
     label: ShareTripSheet.titleFor(planLetter),
     builder: (sheetContext) => ShareTripSheet(
       itinerary: itinerary,
+      linkId: linkId,
       fromName: fromName,
       toName: toName,
       planLetter: planLetter,
@@ -72,6 +74,7 @@ class ShareTripSheet extends StatelessWidget {
     this.fromName,
     this.toName,
     this.planLetter,
+    this.linkId,
   });
 
   /// The sheet's heading, and the label of the button that opens it, so the
@@ -87,6 +90,11 @@ class ShareTripSheet extends StatelessWidget {
   final String? planLetter;
 
   final Itinerary itinerary;
+
+  /// The planner's id the links carry, where it is not [itinerary]'s own:
+  /// for a journey with a stopover, the same rides joined at the stations.
+  final String? linkId;
+
   final String? fromName;
   final String? toName;
   final VoidCallback onDismiss;
@@ -101,7 +109,7 @@ class ShareTripSheet extends StatelessWidget {
   /// The link for this trip, or null when the planner gave it no id — a trip
   /// saved before the app kept ids, or one rebuilt from its legs.
   TripLink? get _link {
-    final id = itinerary.id;
+    final id = linkId ?? itinerary.id;
     if (id == null || id.isEmpty) return null;
     return TripLink(itineraryId: id, host: Environment.transitousHost);
   }

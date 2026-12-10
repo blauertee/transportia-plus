@@ -30,7 +30,10 @@ import '../theme/app_text.dart';
 /// is how you find it again, and it is the fastest route to re-running the
 /// same journey.
 class SavedTripsScreen extends StatefulWidget {
-  const SavedTripsScreen({super.key});
+  const SavedTripsScreen({super.key, this.now});
+
+  /// The clock, for tests and drafts; the real one otherwise.
+  final DateTime? now;
 
   @override
   State<SavedTripsScreen> createState() => _SavedTripsScreenState();
@@ -47,6 +50,8 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
   bool _isLoading = true;
   Timer? _liveTicker;
   bool _refreshing = false;
+
+  DateTime get _now => widget.now ?? DateTime.now();
 
   @override
   void initState() {
@@ -67,7 +72,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     if (_refreshing) return;
     _refreshing = true;
     try {
-      final now = DateTime.now();
+      final now = _now;
       final near = [
         for (final group in TripGroup.fromTrips(
           SavedTripsService.savedTripsListenable.value,
@@ -91,7 +96,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
             refreshed: result.itinerary,
             didRefresh: result.didRefresh,
             freshness: result.freshness,
-            at: DateTime.now(),
+            at: _now,
           );
         } catch (error, stack) {
           // One plan's check failing leaves its last stored times, and the
@@ -117,7 +122,11 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
 
   void _openTrip(SavedTrip trip) {
     context.openScreen(
-      ItineraryDetailScreen(itinerary: trip.itinerary, savedTrip: trip),
+      ItineraryDetailScreen(
+        itinerary: trip.itinerary,
+        savedTrip: trip,
+        now: widget.now,
+      ),
     );
   }
 
@@ -131,6 +140,9 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
           ? EditSavedTripOverlay.plans(
               group: group,
               onRename: rename,
+              onViewMesh: () => unawaited(
+                context.openScreen(ItineraryListScreen.plansOf(group)),
+              ),
               onDelete: () => _withUndo(
                 group,
                 'Trip and its ${group.plans.length} plans removed',
@@ -210,7 +222,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
   }
 
   Widget _tripList(List<SavedTrip> trips) {
-    final now = DateTime.now();
+    final now = _now;
     final groups = TripGroup.fromTrips(trips);
     final upcoming = groups.where((g) => !g.isPastAt(now)).toList();
     // Most recently finished first — the useful end of the history.
@@ -230,9 +242,25 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
         ],
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-          child: Text(
-            'Tap a trip to open it. Long press to rename, remove or manage '
-            'its plans.',
+          child: Text.rich(
+            TextSpan(
+              children: [
+                const TextSpan(text: 'Tap a trip to open it. Tap '),
+                // The card's own button, drawn as it is there.
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: Icon(
+                    LucideIcons.ellipsis,
+                    size: 16,
+                    color: AppText.subtitle.color,
+                    semanticLabel: 'the more button',
+                  ),
+                ),
+                const TextSpan(
+                  text: ' or long press to rename, remove or manage its plans.',
+                ),
+              ],
+            ),
             textAlign: TextAlign.center,
             style: AppText.subtitle,
           ),
@@ -247,6 +275,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
         trip: group.main,
         onTap: () => _openTrip(group.main),
         onLongPress: () => unawaited(_editTrip(group)),
+        now: widget.now,
       );
     }
     return SavedTripCard.plans(
@@ -254,7 +283,8 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
       onTap: () => _openTrip(group.main),
       onOpenPlan: _openTrip,
       onLongPress: () => unawaited(_editTrip(group)),
-      recovery: ItineraryListScreen.recoveryFor(context, group, DateTime.now()),
+      recovery: ItineraryListScreen.recoveryFor(context, group, _now),
+      now: widget.now,
     );
   }
 

@@ -2,9 +2,11 @@ import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import 'changeover.dart';
 import 'itinerary_leg_utils.dart';
+import 'leg_notices.dart';
 import 'station_names.dart';
 import 'time_utils.dart';
 import 'trip_plan_relations.dart';
+import 'trip_plan_summary.dart';
 
 /// Where a plan breaks: the first change likely missed, or the first ride
 /// cancelled, whichever comes first. Worked out from live data alone.
@@ -85,11 +87,19 @@ List<WorkingPlan> plansThatStillWork(
   return working;
 }
 
-/// Of [working], the plan that gets in first: the arrival a rider on a
-/// broken plan can still make. Null when nothing still works.
-WorkingPlan? soonestArriving(List<WorkingPlan> working) {
-  if (working.isEmpty) return null;
-  return working.reduce(
+/// Of [working], the plan that gets in first where [base] does: the
+/// arrival a rider on a broken [base] can still make. A plan ending
+/// somewhere else makes no arrival there. Null when nothing still works.
+WorkingPlan? soonestArriving(
+  List<WorkingPlan> working, {
+  required SavedTrip base,
+}) {
+  final arriving = [
+    for (final option in working)
+      if (!endsElsewhere(base, option.plan)) option,
+  ];
+  if (arriving.isEmpty) return null;
+  return arriving.reduce(
     (a, b) => b.plan.arrivalTime.isBefore(a.plan.arrivalTime) ? b : a,
   );
 }
@@ -163,17 +173,26 @@ String _sentence(String text) =>
     text.isEmpty ? text : '${text[0].toUpperCase()}${text.substring(1)}';
 
 /// What broke, in one sentence: "S5 is 6 min late: you'll likely miss
-/// ICE 597 at Berlin Hbf." or "ICE 373 is cancelled."
-String breakMessage(PlanBreak broken) {
+/// ICE 597 at Berlin Hbf." or "ICE 373 is cancelled." Once the onward
+/// ride has left by [now], when each came and went ("ICE 597 left Berlin
+/// Hbf at 10:02, S5 got in at 10:05."), since whether the rider made it
+/// anyway is beyond the app; with a ride name too long for that, "You most
+/// likely missed the change at Berlin Hbf."
+String breakMessage(PlanBreak broken, {required DateTime now}) {
   if (broken.cancelled case final ride?) {
     return '${_rideName(ride)} is cancelled.';
   }
   final change = broken.change!;
   final onward = change.departing;
   final station = shortStationName(change.placeName);
-  final miss = onward == null
-      ? 'you’ll likely miss the change at $station.'
-      : 'you’ll likely miss ${_rideName(onward)} at $station.';
+  if (change.hasLeftBy(now)) {
+    return changeGoneMessage(change, now: now, station: station) ??
+        'You most likely missed the change at $station.';
+  }
+  final what = onward == null
+      ? 'the change at $station'
+      : '${_rideName(onward)} at $station';
+  final miss = 'you’ll likely miss $what.';
   final arriving = change.arriving;
   final late = arriving == null ? 0 : _minutesLate(arriving);
   if (late == 0) return _sentence(miss);
@@ -199,6 +218,19 @@ String atRiskMessage(Changeover change) {
 /// Where and when a plan can be boarded: "Berlin Hbf 09:55 · Track 3".
 String boardingText(JoiningPoint place) =>
     '${place.stationName} ${boardingTime(place)}';
+
+/// The other places [option] can be boarded, for a quieter line under its
+/// first: "or from Alexanderplatz 10:33". Null when there is only one.
+String? alsoBoardedText(WorkingPlan option) {
+  final rest = option.places.skip(1);
+  if (rest.isEmpty) return null;
+  final places = [
+    for (final place in rest)
+      '${place.stationName} '
+          '${formatTime(place.ride.from.departure ?? place.ride.startTime)}',
+  ];
+  return 'or from ${places.join(', ')}';
+}
 
 /// When and from which track a plan can be boarded, for a line that
 /// already names the station: "09:55 · Track 3".

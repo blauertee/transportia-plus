@@ -94,10 +94,8 @@ class JourneyGraphService {
   static const int maxVia = 2;
 
   /// Time allowed between getting off the locked ride and boarding the next
-  /// one. A search that starts at a station counts the traveller as already
-  /// standing on the platform, so without it the first results are changes
-  /// nobody could make.
-  static const Duration changeMargin = Duration(minutes: 3);
+  /// one; see [kChangeMargin].
+  static const Duration changeMargin = kChangeMargin;
 
   static Future<JourneyGraphPage> search(JourneyGraphSearch search) async {
     final query = search.query;
@@ -150,18 +148,7 @@ class JourneyGraphService {
       lock.upTo,
       response.itineraries,
     );
-    final rentalGroups = await RentalProvidersService.activeGroupIds();
-    Future<Itinerary> fetch(ItineraryId id) =>
-        TripEndpoint.refreshItineraryById(
-          id: id,
-          options: options.toRefreshParams(
-            serverLimit: ServerCapabilitiesService
-                .capabilities
-                .value
-                .maxPrePostTransitTime,
-            rentalProviderGroups: rentalGroups,
-          ),
-        );
+    final fetch = await joinedFetcher(options);
     final [changing, staying] = await Future.wait([
       planJoined(joined, lock.upTo, fetch: fetch),
       // Only with the first page: the pages after it go on from there.
@@ -189,6 +176,22 @@ class JourneyGraphService {
     return JourneyGraphPage(
       mergeOnward(changing, staying),
       later: response.nextPageCursor,
+    );
+  }
+
+  /// Asks the planner for a joined journey under [options], the way
+  /// [planJoined] needs it.
+  static Future<JoinedJourneyFetcher> joinedFetcher(
+    RoutingOptions options,
+  ) async {
+    final rentalGroups = await RentalProvidersService.activeGroupIds();
+    return (id) => TripEndpoint.refreshItineraryById(
+      id: id,
+      options: options.toRefreshParams(
+        serverLimit:
+            ServerCapabilitiesService.capabilities.value.maxPrePostTransitTime,
+        rentalProviderGroups: rentalGroups,
+      ),
     );
   }
 
@@ -226,7 +229,14 @@ class JourneyGraphService {
       'Ways to catch: ${waysTo.itineraries.length} found, '
       '${caught.length} shown',
     );
-    return JourneyGraphPage(caught);
+    // Each asked of the planner whole, so a way saved from here (a Plan B,
+    // say) has an id to share and refresh it by, as a search's own have.
+    final fetch = await joinedFetcher(options);
+    return JourneyGraphPage(
+      await Future.wait([
+        for (final journey in caught) planWhole(journey, fetch: fetch),
+      ]),
+    );
   }
 
   /// [lock]'s journey staying on the locked ride one stop further, and on
@@ -308,6 +318,50 @@ class JourneyGraphService {
       if (vehicles.isEmpty || vehicles.last != vehicle) vehicles.add(vehicle);
     }
     return vehicles.join(' ');
+  }
+
+  /// The planner's id to share [journey] by. Its own when it has one;
+  /// otherwise, for a journey put together in the app (stitched, caught,
+  /// joined, or saved while the planner was out of reach), the planner is
+  /// asked for the whole by its legs ([plannerItineraryId]). Null when the
+  /// planner can't be reached or plans other rides.
+  static Future<String?> shareableId(
+    Itinerary journey, {
+    JoinedJourneyFetcher? fetch,
+  }) async {
+    final own = journey.id;
+    if (own != null && own.isNotEmpty) return own;
+    final planned = await planWhole(journey, fetch: fetch);
+    final id = planned.id;
+    return id == null || id.isEmpty ? null : id;
+  }
+
+  /// [journey] as the planner plans it whole, with an id to share and
+  /// refresh it by; [journey] itself when it has one already, or when the
+  /// planner can't be reached or comes back with other rides.
+  static Future<Itinerary> planWhole(
+    Itinerary journey, {
+    JoinedJourneyFetcher? fetch,
+  }) async {
+    final own = journey.id;
+    if (own != null && own.isNotEmpty) return journey;
+    final id = plannerItineraryId(journey);
+    if (id == null) return journey;
+    try {
+      final fetcher =
+          fetch ?? await joinedFetcher(await RoutingOptionsService.load());
+      final planned = await fetcher(id);
+      final plannedId = planned.id;
+      if (plannedId == null || plannedId.isEmpty) return journey;
+      if (!isSameJoinedJourney(journey, planned)) {
+        AppLog.info(_kLog, 'Planned whole, it came back as other rides');
+        return journey;
+      }
+      return planned;
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: _kLog, context: 'planning it whole');
+      return journey;
+    }
   }
 
   /// [joined], each asked of the planner as one journey, so it comes back
