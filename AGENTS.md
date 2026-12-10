@@ -23,6 +23,8 @@
     `skeletons/`.
   - `lib/providers/`, `lib/theme/`, `lib/constants/`, `lib/animations/`:
     app state, colours, preference keys, shared curves.
+- `changelogs/`: what is new in each stable release; see Changelogs.
+- `.github/scripts/`: what the release workflow runs; see Branches & Releases.
 - `docs/`: audit trackers (`doc-contradictions.md`, `unused-code.md`),
   the measurements behind tuned constants (`geocode-place-bias.md`) and the
   screen tree with its back routes (`navigation.md`).
@@ -103,8 +105,8 @@
 - Migrations must be idempotent, and must not throw past their own boundary.
 - No version suffixes in key names.
 - Old key names live in the migration as literals, not in `PrefsKeys`.
-- The version name may go down; the versionCode never does (nightly uses
-  the workflow's run number). `AppVersion` reads the package.
+- The version name may go down; the versionCode never does (see Branches &
+  Releases). `AppVersion` reads the package.
 - Adding a key whose absence means its default needs no migration and no version bump; renaming, removing or reshaping stored data does.
 
 ## UI Changes & Screenshots
@@ -114,10 +116,45 @@
 
 ## Branches & Releases
 - `master` is the default branch; open PRs against it.
-- Every push to `nightly` publishes a release to friends' phones through the
-  F-Droid repo. `nightly` is updated from `master` by PR.
-- Never push or merge to `master` or `nightly` yourself; open a PR and leave
-  merging to the owner.
+- `nightly` is updated from `master` by PR. Every push to it publishes a
+  nightly release through the F-Droid repo (`blauertee/fdroid`) to phones
+  that allow beta updates. Until the first stable release, all phones get it.
+- A stable release is a nightly that proved itself, built again under its
+  plain version (`v1.0.5-dev.41` → `v1.0.5`). It is a tag; there is no stable
+  branch, so don't create one. Every phone gets it, nightly ones too.
+- The owner releases stable: Actions → Nightly Build → Run workflow, on
+  branch `nightly`, with the nightly's tag. Left empty, it builds a nightly.
+- Without a direct request for that exact step, never:
+  - push or merge to `master` or `nightly`; open a PR and leave merging to
+    the owner;
+  - run the Nightly Build workflow, or create, move or delete a `v*` tag or a
+    GitHub release;
+  - change the version in `pubspec.yaml`, except for the bump a storage
+    change needs.
+- Never delete or force-push `master` or `nightly`, and never open a PR
+  *from* `nightly`: GitHub deletes a merged PR's branch.
+- A stable version is released once. Before the next stable the version has to
+  go up, even if storage didn't change; that bump needs no migration step.
+- Don't fix a stable release from an older commit: nightly phones would
+  install it as an update and run old code on newer storage. The fix goes
+  through `master` and `nightly` like any change.
+- The versionCode comes from `dev-build.yml`'s run number. Never rename that
+  file, move a channel to another workflow, or change the formula in
+  `build-release-apks.sh` so that a code could go down: phones would refuse
+  every update after it.
+- `update-fdroid-source.sh` writes files that `blauertee/fdroid` validates.
+  Change their keys or paths there first.
+
+### Changelogs
+- Each stable release needs `changelogs/<version>.txt` on `nightly`, e.g.
+  `changelogs/1.0.5.txt`; the release refuses to run without it. F-Droid shows
+  it under "What's new", GitHub as the release notes.
+- Plain text in English, at most 500 characters, one change per line
+  starting with `• `. F-Droid renders no Markdown.
+- Cover everything since the last stable release, not since the last nightly:
+  `git log v1.0.5..<nightly tag>`.
+- Write what a user notices, most important first. Leave out refactorings, CI,
+  tests and bugs no stable release ever had.
 
 ## Commit & Pull Request Guidelines
 - Commits: concise, imperative subject (e.g., “Improve welcome transition”).
