@@ -185,17 +185,15 @@ class _SaveTripButtonState extends State<SaveTripButton> {
         .firstOrNull;
     widget.saveTarget?.value = stored?.group;
     if (!mounted) return;
-    final accent = AppColors.accentOf(context);
     final letter = stored?.letter;
     if (into == null || stored == null || letter == null) {
-      showValidationToast(context, 'Trip saved', accentColor: accent);
+      showConfirmationToast(context, 'Trip saved');
       return;
     }
     if (savedWithBackup) {
-      showValidationToast(
+      showConfirmationToast(
         context,
         'Saved with a backup: Plans A and $letter',
-        accentColor: accent,
         actionLabel: 'Undo',
         onAction: () {
           AppLog.info(_kLog, 'Undo: save with a backup');
@@ -204,10 +202,9 @@ class _SaveTripButtonState extends State<SaveTripButton> {
       );
       return;
     }
-    showValidationToast(
+    showConfirmationToast(
       context,
       'Added to your trip to ${stored.toName} as Plan $letter',
-      accentColor: accent,
       actionLabel: 'Not this trip',
       onAction: () {
         AppLog.info(_kLog, 'Not this trip: moved to a trip of its own');
@@ -229,10 +226,9 @@ class _SaveTripButtonState extends State<SaveTripButton> {
     ];
     await SavedTripsService.removeTrip(trip.id);
     if (!mounted) return;
-    showValidationToast(
+    showConfirmationToast(
       context,
       stored.letter == null ? 'Trip removed' : 'Plan ${stored.letter} removed',
-      accentColor: AppColors.accentOf(context),
       actionLabel: 'Undo',
       onAction: () {
         AppLog.info(_kLog, 'Undo: removal');

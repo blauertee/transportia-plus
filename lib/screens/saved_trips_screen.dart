@@ -174,10 +174,9 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     unawaited(
       edit().then((_) {
         if (!mounted) return;
-        showValidationToast(
+        showConfirmationToast(
           context,
           message,
-          accentColor: AppColors.accentOf(context),
           actionLabel: 'Undo',
           onAction: () {
             AppLog.info('SavedTripsScreen', 'Undo: $message');
