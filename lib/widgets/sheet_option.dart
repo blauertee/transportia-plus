@@ -10,33 +10,51 @@ import 'bottom_overlay_card.dart';
 import 'pressable_highlight.dart';
 import 'route_badge_pill.dart';
 
-/// A sheet of [SheetOption]s under [title]: the actions on something the
-/// rider tapped. Each option closes the sheet before it runs.
+/// Opens an [ActionSheet] and runs the option picked in it, once the sheet
+/// is closed.
+Future<void> showActionSheet(BuildContext context, ActionSheet sheet) async {
+  final action = await context.open(sheet);
+  action?.call();
+}
+
+/// A sheet of [options] under [title]: the actions on something the rider
+/// tapped. It answers with what the picked one does, for [showActionSheet]
+/// to run.
 ///
 /// [leading] sits before the title, as a ride's line badge does. [label]
 /// names the sheet to a screen reader and in the log, so it is a fixed
 /// text ("Ride actions"), never the title: that often names a place.
 /// The header's text is read out on its own.
-Future<void> showActionSheet(
-  BuildContext context, {
-  required String title,
-  String? subtitle,
-  Widget? leading,
-  required String label,
-  required List<SheetOption> Function(VoidCallback close) options,
-}) => context.openSheet<void>(
-  label: label,
-  builder: (sheetContext) {
-    void close() => Navigator.of(sheetContext).pop();
-    return ActionSheetCard(
-      title: title,
-      subtitle: subtitle,
-      leading: leading,
-      onDismiss: close,
-      options: options(close),
-    );
-  },
-);
+class ActionSheet extends StatelessWidget with Sheet<VoidCallback> {
+  const ActionSheet({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leading,
+    required this.label,
+    required this.options,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? leading;
+  final String label;
+  final List<SheetOption> options;
+
+  @override
+  String get routeLabel => label;
+
+  @override
+  Widget build(BuildContext context) => ActionSheetCard(
+    title: title,
+    subtitle: subtitle,
+    leading: leading,
+    options: [
+      for (final option in options)
+        option.tapping((action) => answer(context, action)),
+    ],
+  );
+}
 
 /// The card every action sheet is drawn in: a header naming what was
 /// tapped, then one row per action, each under a hairline running the
@@ -47,7 +65,6 @@ class ActionSheetCard extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.leading,
-    required this.onDismiss,
     required this.options,
   });
 
@@ -56,7 +73,6 @@ class ActionSheetCard extends StatelessWidget {
   /// A line under [title], muted: when and where, for a ride.
   final String? subtitle;
   final Widget? leading;
-  final VoidCallback onDismiss;
   final List<Widget> options;
 
   static const double _radius = 24;
@@ -65,7 +81,7 @@ class ActionSheetCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final rule = Container(height: 1, color: AppColors.hairline);
     return BottomOverlayCard(
-      onDismiss: onDismiss,
+      onDismiss: context.goBack,
       showClose: false,
       padding: EdgeInsets.zero,
       child: ClipRRect(
@@ -122,7 +138,7 @@ class ActionSheetCard extends StatelessWidget {
             button: true,
             label: 'Close',
             child: PressableHighlight(
-              onPressed: onDismiss,
+              onPressed: context.goBack,
               highlightColor: AppColors.accentOf(context),
               borderRadius: BorderRadius.circular(10),
               enableHaptics: false,
@@ -171,14 +187,50 @@ class SheetLineBadge extends StatelessWidget {
 class SheetOption extends StatelessWidget {
   const SheetOption({
     super.key,
-    required this.icon,
+    required IconData this.icon,
     required this.title,
     this.subtitle,
     required this.onTap,
     this.turnIcon = false,
+  }) : leading = null;
+
+  /// Led by [leading] instead of one of the app's line icons.
+  const SheetOption.led({
+    super.key,
+    required Widget this.leading,
+    required this.title,
+    this.subtitle,
+    required this.onTap,
+  }) : icon = null,
+       turnIcon = false;
+
+  const SheetOption._({
+    super.key,
+    required this.icon,
+    required this.leading,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    required this.turnIcon,
   });
 
-  final IconData icon;
+  /// This option, handing what it does to [run] when tapped instead of
+  /// doing it.
+  SheetOption tapping(ValueChanged<VoidCallback> run) {
+    final action = onTap;
+    return SheetOption._(
+      key: key,
+      icon: icon,
+      leading: leading,
+      title: title,
+      subtitle: subtitle,
+      onTap: action == null ? null : () => run(action),
+      turnIcon: turnIcon,
+    );
+  }
+
+  final IconData? icon;
+  final Widget? leading;
   final String title;
 
   /// What the action does, when its title alone does not say.
@@ -205,10 +257,12 @@ class SheetOption extends StatelessWidget {
             Padding(
               // Level with the title's first line.
               padding: const EdgeInsets.only(top: 1),
-              child: RotatedBox(
-                quarterTurns: turnIcon ? 2 : 0,
-                child: Icon(icon, size: 20, color: accent),
-              ),
+              child:
+                  leading ??
+                  RotatedBox(
+                    quarterTurns: turnIcon ? 2 : 0,
+                    child: Icon(icon, size: 20, color: accent),
+                  ),
             ),
             const SizedBox(width: 14),
             Expanded(

@@ -15,6 +15,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/routing_options.dart';
+import 'package:transportia/models/routing_params.dart';
 import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/models/transitous/server_config.dart';
 import 'package:transportia/screens/itinerary_detail_screen.dart';
@@ -23,6 +24,7 @@ import 'package:transportia/screens/itinerary_map_screen.dart';
 import 'package:transportia/screens/location_search_screen.dart';
 import 'package:transportia/services/favorites_service.dart';
 import 'package:transportia/services/saved_places_service.dart';
+import 'package:transportia/services/transitous_geocode_service.dart';
 import 'package:transportia/utils/journey_graph.dart';
 import 'package:transportia/widgets/route_bottom_card.dart';
 
@@ -354,6 +356,22 @@ Future<void> _shoot(
   await saveDraft(tester, name);
 }
 
+final _littleSnoring = TransitousLocationSuggestion(
+  id: 'from',
+  name: 'Little Snoring',
+  lat: 52.87,
+  lon: 0.918,
+  type: 'PLACE',
+);
+
+final _prague = TransitousLocationSuggestion(
+  id: 'to',
+  name: 'Prague',
+  lat: 50.0833,
+  lon: 14.4231,
+  type: 'PLACE',
+);
+
 void main() {
   setUpAll(loadDraftFonts);
   setUp(() {
@@ -382,13 +400,13 @@ void main() {
       '2',
       'Coach from Brussels to Prague, or train only?',
       ItineraryListScreen(
-        fromLat: 52.87,
-        fromLon: 0.918,
-        toLat: 50.0833,
-        toLon: 14.4231,
-        timeSelection: TimeSelection.now(),
-        options: RoutingOptions.defaults.copyWith(
-          firstMileModes: const [TransitMode.bike],
+        params: RoutingParams(
+          from: _littleSnoring,
+          to: _prague,
+          time: TimeSelection.now(),
+          options: RoutingOptions.defaults.copyWith(
+            firstMileModes: const [TransitMode.bike],
+          ),
         ),
       ),
     );
@@ -401,16 +419,13 @@ void main() {
       '3',
       'What if I miss that change?',
       ItineraryListScreen(
-        fromLat: 52.87,
-        fromLon: 0.918,
-        toLat: 50.0833,
-        toLon: 14.4231,
-        timeSelection: TimeSelection(
-          dateTime: late.startTime,
-          isArriveBy: false,
-        ),
-        options: RoutingOptions.defaults.copyWith(
-          firstMileModes: const [TransitMode.bike],
+        params: RoutingParams(
+          from: _littleSnoring,
+          to: _prague,
+          time: TimeSelection(dateTime: late.startTime, isArriveBy: false),
+          options: RoutingOptions.defaults.copyWith(
+            firstMileModes: const [TransitMode.bike],
+          ),
         ),
         initialView: ResultsView.graph,
         lockedUpTo: RideLock(late, late.legs[_kIntoKingsCross]),

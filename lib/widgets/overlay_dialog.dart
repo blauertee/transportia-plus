@@ -10,7 +10,7 @@ import '../theme/app_text.dart';
 /// The rules every centred dialog follows, so they read as one family with
 /// each other and with the action sheets (`ActionSheetCard`):
 ///
-/// - Opened with `context.openDialog`, which dims the screen behind and
+/// - Mixes in `Dialog` and is opened with `context.open`, which dims the screen behind and
 ///   closes on a tap outside the card.
 /// - The **title** says what the dialog does or asks, in a few words, in
 ///   sentence case: "Edit favourite", "Remove the calendar?". The item it

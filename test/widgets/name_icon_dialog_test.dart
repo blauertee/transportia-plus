@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/widgets/icon_picker.dart';
 import 'package:transportia/widgets/name_icon_dialog.dart';
 
@@ -8,26 +11,33 @@ import '../support/app_shell.dart';
 Finder _tile(String name) =>
     find.byWidgetPredicate((w) => w is IconTile && w.semanticLabel == name);
 
-Future<List<(String, String)>> _pump(
+/// Opens the dialog; what it answers with ends up in the list.
+Future<List<NameIconEdit>> _pump(
   WidgetTester tester, {
   String iconName = 'lucide:car',
-  VoidCallback? onDeleted,
+  String? deleteLabel,
 }) async {
-  final saved = <(String, String)>[];
-  await pumpInAppShell(
-    tester,
-    NameIconDialog(
-      title: 'Edit section',
-      name: 'Shared car',
-      iconName: iconName,
-      suggestions: const ['lucide:car', 'lucide:key-round'],
-      pickerTitle: 'Section icon',
-      onSaved: (name, icon) => saved.add((name, icon)),
-      deleteLabel: onDeleted == null ? null : 'Remove favourite',
-      onDeleted: onDeleted,
-    ),
+  final answers = <NameIconEdit>[];
+  await pumpInAppShell(tester, const SizedBox.expand());
+  unawaited(
+    tester
+        .element(find.byType(SizedBox).first)
+        .open(
+          NameIconDialog(
+            title: 'Edit section',
+            name: 'Shared car',
+            iconName: iconName,
+            suggestions: const ['lucide:car', 'lucide:key-round'],
+            pickerTitle: 'Section icon',
+            deleteLabel: deleteLabel,
+          ),
+        )
+        .then((edit) {
+          if (edit != null) answers.add(edit);
+        }),
   );
-  return saved;
+  await tester.pumpAndSettle();
+  return answers;
 }
 
 void main() {
@@ -54,7 +64,9 @@ void main() {
     await tester.tap(_tile('lucide:key-round'));
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
-    expect(saved, [('Car share', 'lucide:key-round')]);
+    final edit = saved.single as NameIconSaved;
+    expect(edit.name, 'Car share');
+    expect(edit.iconName, 'lucide:key-round');
   });
 
   testWidgets('All icons opens the full picker, and its pick sticks', (
@@ -74,7 +86,7 @@ void main() {
     expect(tester.widget<IconTile>(_tile('lucide:truck')).selected, isTrue);
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
-    expect(saved.single.$2, 'lucide:truck');
+    expect((saved.single as NameIconSaved).iconName, 'lucide:truck');
   });
 
   testWidgets('offers no removal unless asked to', (tester) async {
@@ -83,10 +95,9 @@ void main() {
   });
 
   testWidgets('removes when asked to offer it', (tester) async {
-    var removed = 0;
-    await _pump(tester, onDeleted: () => removed++);
+    final answers = await _pump(tester, deleteLabel: 'Remove favourite');
     await tester.tap(find.text('Remove favourite'));
     await tester.pumpAndSettle();
-    expect(removed, 1);
+    expect(answers.single, isA<NameIconRemoved>());
   });
 }

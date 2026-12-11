@@ -34,8 +34,8 @@ import '../utils/log_caught.dart';
 /// recent places and geocoder results to show, and an overlay capped at a few
 /// hundred pixels has to fight the card it hangs from for the room.
 ///
-/// Thin on purpose — it is [LocationSearchBody] on a page that pops the
-/// answer. A screen that is itself a place search renders the body directly.
+/// Thin on purpose — it is [LocationSearchBody] on a page that answers with
+/// the place picked. A screen that is itself a place search renders the body directly.
 /// How long typing has to pause before a place lookup is sent.
 const Duration _kSearchDebounce = Duration(milliseconds: 220);
 
@@ -47,7 +47,8 @@ const Duration _kHoldPastLiftToEdit = Duration(milliseconds: 500);
 /// The most results "Show more" asks for; the public server answers 100.
 const int _kMaxResults = 100;
 
-class LocationSearchScreen extends StatelessWidget {
+class LocationSearchScreen extends StatelessWidget
+    with Screen<TransitousLocationSuggestion> {
   const LocationSearchScreen({
     super.key,
     required this.title,
@@ -83,7 +84,7 @@ class LocationSearchScreen extends StatelessWidget {
         showFavourites: showFavourites,
         showMyLocation: showMyLocation,
         mapPickerTitle: 'Select $title',
-        onPicked: (suggestion) => Navigator.of(context).pop(suggestion),
+        onPicked: (place) => answer(context, place),
       ),
     );
   }
@@ -114,8 +115,8 @@ class LocationSearchBody extends StatefulWidget {
   final String mapPickerTitle;
   final String mapPickerConfirmLabel;
 
-  /// What to do with the place that was chosen. The pushed screen pops it;
-  /// the timetable tab opens its departures.
+  /// What to do with the place that was chosen. The search screen answers
+  /// with it; the timetable tab opens its departures.
   final ValueChanged<TransitousLocationSuggestion> onPicked;
 
   /// The stops around the rider, listed under the favourites and above the
@@ -439,7 +440,7 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
 
   Future<void> _pickOnMap() async {
     final results = _mapResults;
-    final picked = await context.openScreen<TransitousLocationSuggestion>(
+    final picked = await context.open(
       MapPlacePickerScreen.pick(
         title: results.isEmpty
             ? widget.mapPickerTitle
@@ -520,15 +521,7 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
 
   Future<void> _editFavourite(FavoritePlace favourite) async {
     Haptics.lightTick();
-    await context.openDialog<void>(
-      label: 'Edit favourite',
-      builder: (_) => EditFavoriteOverlay(
-        favorite: favourite,
-        onSaved: () {},
-        onDeleted: () =>
-            unawaited(FavoritesService.removeFavorite(favourite.id)),
-      ),
-    );
+    await editFavorite(context, favourite);
   }
 
   @override

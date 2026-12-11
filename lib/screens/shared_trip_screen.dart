@@ -32,7 +32,7 @@ enum _Stage { askServer, loading, failed }
 /// something to that server's timetables, so a link from another one is read
 /// there — but only once the rider agrees, since the link is untrusted and
 /// the app would be sending a request wherever it points.
-class SharedTripScreen extends StatefulWidget {
+class SharedTripScreen extends StatefulWidget with Screen<Never> {
   const SharedTripScreen({super.key, required this.link});
 
   final TripLink link;
@@ -91,9 +91,7 @@ class _SharedTripScreenState extends State<SharedTripScreen> {
         host: isOwn ? null : _host,
       );
       if (!mounted) return;
-      unawaited(
-        context.replaceScreen(ItineraryDetailScreen(itinerary: itinerary)),
-      );
+      widget.replaceWith(context, ItineraryDetailScreen(itinerary: itinerary));
     } catch (error, stackTrace) {
       AppLog.error(
         'SharedTrip',

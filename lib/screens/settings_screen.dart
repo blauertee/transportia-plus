@@ -57,7 +57,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _openDeveloperInfo() {
     if (!mounted || _debugOpened) return;
     _debugOpened = true;
-    context.openScreen(const DeveloperInfoScreen());
+    context.open(const DeveloperInfoScreen());
   }
 
   @override
@@ -80,7 +80,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: 'Location',
                 subtitle: 'Location permissions',
                 onPressed: () {
-                  context.openScreen(const LocationSettingsScreen());
+                  context.open(const LocationSettingsScreen());
                 },
               ),
               SettingsTile(
@@ -88,7 +88,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: 'Appearance',
                 subtitle: 'Theme and display',
                 onPressed: () {
-                  context.openScreen(const AppearanceScreen());
+                  context.open(const AppearanceScreen());
                 },
               ),
               SettingsTile(
@@ -96,7 +96,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: 'Search and routing options',
                 subtitle: 'Place search, rental providers, transfers',
                 onPressed: () {
-                  context.openScreen(const SearchOptionsScreen());
+                  context.open(const SearchOptionsScreen());
                 },
               ),
               SettingsTile(
@@ -104,7 +104,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: 'Advanced',
                 subtitle: 'Technical details for debugging',
                 onPressed: () {
-                  context.openScreen(const AdvancedSettingsScreen());
+                  context.open(const AdvancedSettingsScreen());
                 },
               ),
             ],
@@ -121,7 +121,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   title: CalendarSettingsScreen.title,
                   subtitle: 'Add saved trips to your calendar',
                   onPressed: () {
-                    context.openScreen(const CalendarSettingsScreen());
+                    context.open(const CalendarSettingsScreen());
                   },
                 ),
               ],
@@ -137,7 +137,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: 'About ${Environment.appName}',
                 subtitle: 'About, credits, and more',
                 onPressed: () {
-                  context.openScreen(const InfoScreen());
+                  context.open(const InfoScreen());
                 },
               ),
               SettingsTile(
@@ -145,7 +145,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: 'Legal',
                 subtitle: 'Privacy policy and terms of service',
                 onPressed: () {
-                  context.openScreen(const LegalScreen());
+                  context.open(const LegalScreen());
                 },
               ),
             ],

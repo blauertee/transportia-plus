@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../navigation/routes.dart';
-import '../providers/save_target.dart';
+import '../providers/trip_task.dart';
 import '../screens/itinerary_list_screen.dart';
 import '../services/saved_trips_service.dart';
 import '../services/trip_stitch_service.dart';
@@ -17,15 +17,28 @@ import 'validation_toast.dart';
 const String _kLog = 'JoinTrip';
 
 /// What [joinOnSave] did with a save.
-enum JoinOutcome {
-  /// It joined a saved trip, or the rider cancelled: nothing more to do.
-  done,
+sealed class JoinOutcome {
+  const JoinOutcome();
+}
 
-  /// The rider wants it as a trip of its own, asking nothing more.
-  newTrip,
+/// It joined a saved trip, or the rider cancelled: nothing more to do.
+class JoinDone extends JoinOutcome {
+  const JoinDone([this.plan]);
 
-  /// It goes together with no saved trip: save it the usual way.
-  notJoined,
+  /// The saved plan it is now part of, for a screen showing the journey
+  /// alone to show the whole of it instead. Null when nothing was saved,
+  /// and when every plan took it, which opens them side by side.
+  final SavedTrip? plan;
+}
+
+/// The rider wants it as a trip of its own, asking nothing more.
+class JoinAsNewTrip extends JoinOutcome {
+  const JoinAsNewTrip();
+}
+
+/// It goes together with no saved trip: save it the usual way.
+class NotJoined extends JoinOutcome {
+  const NotJoined();
 }
 
 /// Saves [candidate] joined on to the saved trip it goes together with
@@ -41,25 +54,21 @@ enum JoinOutcome {
 ///   so, the plan up to there with it becomes another plan of the trip;
 /// * fitting no trip, it is not joined.
 ///
-/// [target] says which journey the rider asked to add to, if they did.
-/// [onJoined] is given the saved plan it is now part of, for a screen
-/// showing [candidate] alone to show the whole of it instead; not called
-/// when every plan took it, which opens them side by side.
+/// [task] says which journey the rider asked to add to, if they did.
 Future<JoinOutcome> joinOnSave(
   BuildContext context,
   SavedTrip candidate, {
-  SaveTarget? target,
+  TripTask? task,
   DateTime? now,
-  ValueChanged<SavedTrip>? onJoined,
 }) async {
   final saved = SavedTripsService.savedTripsListenable.value;
   final groups = TripGroup.fromTrips(saved);
-  final asked = target?.extending;
+  final asked = task is ExtendTrip ? task.journey : null;
   TripStitches? match;
   if (asked != null) {
     final stored = saved.where((t) => t.covers(asked.id)).firstOrNull;
     if (stored == null) {
-      return _joinUnsaved(context, candidate, asked, onJoined);
+      return _joinUnsaved(context, candidate, asked);
     }
     final group = groups.firstWhere((g) => g.id == stored.group);
     final stitches = stitchesInto(candidate, group, allowReturn: true);
@@ -70,8 +79,8 @@ Future<JoinOutcome> joinOnSave(
     groups,
     now: now ?? DateTime.now(),
   ).firstOrNull;
-  if (match == null) return JoinOutcome.notJoined;
-  if (!context.mounted) return JoinOutcome.done;
+  if (match == null) return const NotJoined();
+  if (!context.mounted) return const JoinDone();
 
   final extending = match.extending;
   if (extending.isEmpty) {
@@ -79,23 +88,23 @@ Future<JoinOutcome> joinOnSave(
         match.stitches.where((s) => s.plan.id == asked?.id).firstOrNull ??
         match.stitches.first;
     // Off or in at a change: it may go somewhere else entirely, so ask.
-    final choice = await showBranchTripDialog(
-      context,
-      candidate: candidate,
-      group: match.group,
-      stitch: branch,
+    final choice = await context.open(
+      BranchTripDialog(
+        candidate: candidate,
+        group: match.group,
+        stitch: branch,
+      ),
     );
     AppLog.info(_kLog, 'At a change: ${choice?.name ?? 'not saved'}');
-    if (!context.mounted) return JoinOutcome.done;
+    if (!context.mounted) return const JoinDone();
     return switch (choice) {
-      null => JoinOutcome.done,
-      BranchTripChoice.newTrip => JoinOutcome.newTrip,
+      null => const JoinDone(),
+      BranchTripChoice.newTrip => const JoinAsNewTrip(),
       BranchTripChoice.addAsPlan => _branch(
         context,
         candidate,
         match.group,
         branch,
-        onJoined,
       ),
     };
   }
@@ -108,20 +117,15 @@ Future<JoinOutcome> joinOnSave(
   ];
   if (!match.group.hasPlans && asked != null) {
     // The rider asked to take this trip further from its own screen.
-    return _extendOne(
-      context,
-      candidate,
-      match.group,
-      fitting.single,
-      onJoined,
-    );
+    return _extendOne(context, candidate, match.group, fitting.single);
   }
-  final choice = await showExtendTripDialog(
-    context,
-    candidate: candidate,
-    group: match.group,
-    extending: fitting,
-    first: asked?.id,
+  final choice = await context.open(
+    ExtendTripDialog(
+      candidate: candidate,
+      group: match.group,
+      extending: fitting,
+      first: asked?.id,
+    ),
   );
   AppLog.info(
     _kLog,
@@ -133,16 +137,15 @@ Future<JoinOutcome> joinOnSave(
       ExtendAsNewTrip() => 'a trip of its own',
     }}',
   );
-  if (!context.mounted) return JoinOutcome.done;
+  if (!context.mounted) return const JoinDone();
   return switch (choice) {
-    null => JoinOutcome.done,
-    ExtendAsNewTrip() => JoinOutcome.newTrip,
+    null => const JoinDone(),
+    ExtendAsNewTrip() => const JoinAsNewTrip(),
     ExtendOnePlan(:final stitch) => _extendOne(
       context,
       candidate,
       match.group,
       stitch,
-      onJoined,
     ),
     ExtendAllPlans() => _extendAll(context, candidate, match.group, end),
   };
@@ -170,15 +173,14 @@ Future<JoinOutcome> _extendOne(
   SavedTrip candidate,
   TripGroup group,
   PlanStitch stitch,
-  ValueChanged<SavedTrip>? onJoined,
 ) async {
   final joined = await TripStitchService.join(candidate, stitch);
-  if (joined == null) return JoinOutcome.notJoined;
+  if (joined == null) return const NotJoined();
   final before = _plansOf(group.id);
   await SavedTripsService.replacePlans({stitch.plan.id: joined});
   final stored = _stored(joined);
   AppLog.info(_kLog, 'Joined on to a plan (${stitch.fit.name})');
-  if (!context.mounted) return JoinOutcome.done;
+  if (!context.mounted) return const JoinDone();
   final letter = stitch.plan.letter;
   final which = letter == null ? 'Your trip' : 'Plan $letter';
   showConfirmationToast(
@@ -190,8 +192,7 @@ Future<JoinOutcome> _extendOne(
       unawaited(SavedTripsService.restoreGroup(group.id, before));
     },
   );
-  if (stored != null) onJoined?.call(stored);
-  return JoinOutcome.done;
+  return JoinDone(stored);
 }
 
 /// [joined] as it was stored, with its letter and group.
@@ -206,15 +207,14 @@ Future<JoinOutcome> _branch(
   SavedTrip candidate,
   TripGroup group,
   PlanStitch stitch,
-  ValueChanged<SavedTrip>? onJoined,
 ) async {
   final joined = await TripStitchService.join(candidate, stitch);
-  if (joined == null) return JoinOutcome.notJoined;
+  if (joined == null) return const NotJoined();
   final before = _plansOf(group.id);
   await SavedTripsService.saveTrip(joined, into: group.id);
   final stored = _stored(joined);
   AppLog.info(_kLog, 'Joined at a change as another plan');
-  if (!context.mounted) return JoinOutcome.done;
+  if (!context.mounted) return const JoinDone();
   final place = stitch.fit == PlanFit.branchesOff
       ? stitch.ride?.to.name
       : stitch.ride?.from.name;
@@ -229,8 +229,7 @@ Future<JoinOutcome> _branch(
       unawaited(SavedTripsService.restoreGroup(group.id, before));
     },
   );
-  if (stored != null) onJoined?.call(stored);
-  return JoinOutcome.done;
+  return JoinDone(stored);
 }
 
 /// Every plan of [group] goes on to where [candidate] goes, or starts from
@@ -258,11 +257,11 @@ Future<JoinOutcome> _extendAll(
     if (context.mounted) {
       showValidationToast(context, 'No plan could be joined on to it.');
     }
-    return JoinOutcome.done;
+    return const JoinDone();
   }
   final before = _plansOf(group.id);
   await SavedTripsService.replacePlans(replacements);
-  if (!context.mounted) return JoinOutcome.done;
+  if (!context.mounted) return const JoinDone();
   final all = replacements.length == group.plans.length;
   final plans = all
       ? 'All ${group.plans.length} plans'
@@ -277,7 +276,7 @@ Future<JoinOutcome> _extendAll(
     },
   );
   _showSideBySide(context, group.id);
-  return JoinOutcome.done;
+  return const JoinDone();
 }
 
 /// The plans of the trip [group] in the Mesh, as they now are.
@@ -286,7 +285,9 @@ void _showSideBySide(BuildContext context, String group) {
     SavedTripsService.savedTripsListenable.value,
   ).where((g) => g.id == group).firstOrNull;
   if (plans == null) return;
-  unawaited(context.openScreen(ItineraryListScreen.plansOf(plans)));
+  unawaited(
+    context.start(AddPlan.to(group), ItineraryListScreen.plansOf(plans)),
+  );
 }
 
 /// [candidate] joined on to [journey], which is not saved yet: the two are
@@ -295,18 +296,17 @@ Future<JoinOutcome> _joinUnsaved(
   BuildContext context,
   SavedTrip candidate,
   SavedTrip journey,
-  ValueChanged<SavedTrip>? onJoined,
 ) async {
   final stitch = stitchWith(candidate, journey, allowReturn: true);
-  if (stitch == null || !stitch.extendsPlan) return JoinOutcome.notJoined;
+  if (stitch == null || !stitch.extendsPlan) return const NotJoined();
   final joined = await TripStitchService.join(candidate, stitch);
-  if (joined == null) return JoinOutcome.notJoined;
+  if (joined == null) return const NotJoined();
   await SavedTripsService.saveTrip(joined);
   final stored = SavedTripsService.savedTripsListenable.value
       .where((t) => t.id == joined.id)
       .firstOrNull;
   AppLog.info(_kLog, 'Saved with the journey it joins on to');
-  if (!context.mounted || stored == null) return JoinOutcome.done;
+  if (!context.mounted || stored == null) return const JoinDone();
   showConfirmationToast(
     context,
     'Trip saved: it now ${_extendedTo(candidate, stitch.end)}',
@@ -316,6 +316,5 @@ Future<JoinOutcome> _joinUnsaved(
       unawaited(SavedTripsService.removeGroup(stored.group));
     },
   );
-  onJoined?.call(stored);
-  return JoinOutcome.done;
+  return JoinDone(stored);
 }

@@ -31,13 +31,11 @@ void showStopDeparturesSheet(
 }) {
   if (stopId == null || stopId.isEmpty) return;
 
-  context.openSheet<void>(
-    label: 'Stop departures',
-    builder: (sheetContext) => StopDeparturesSheet(
+  context.open(
+    StopDeparturesSheet(
       stopId: stopId,
       stopName: stopName,
       referenceTime: referenceTime,
-      onDismiss: () => Navigator.of(sheetContext).pop(),
     ),
   );
 }
@@ -45,19 +43,20 @@ void showStopDeparturesSheet(
 /// Bottom sheet shown when a stop in the itinerary (or on the map) is
 /// tapped. Shows a live list of the stop's upcoming departures. Tolerant of
 /// a missing [stopId] and of empty/failed departures responses.
-class StopDeparturesSheet extends StatefulWidget {
+class StopDeparturesSheet extends StatefulWidget with Sheet<Never> {
   const StopDeparturesSheet({
     super.key,
     required this.stopId,
     required this.stopName,
     required this.referenceTime,
-    required this.onDismiss,
   });
 
   final String? stopId;
   final String stopName;
   final DateTime referenceTime;
-  final VoidCallback onDismiss;
+
+  @override
+  String get routeLabel => 'Stop departures';
 
   @override
   State<StopDeparturesSheet> createState() => _StopDeparturesSheetState();
@@ -113,14 +112,14 @@ class _StopDeparturesSheetState extends State<StopDeparturesSheet> {
   void _openConnection(String tripId) {
     if (tripId.isEmpty) return;
     // Over the sheet, not instead of it: back from the trip comes back here.
-    context.openScreen(ConnectionInfoScreen(tripId: tripId));
+    context.open(ConnectionInfoScreen(tripId: tripId));
   }
 
   @override
   Widget build(BuildContext context) {
     return BottomOverlayCard(
       title: widget.stopName,
-      onDismiss: widget.onDismiss,
+      onDismiss: context.goBack,
       maxHeightFactor: 0.75,
       child: Flexible(
         child: SingleChildScrollView(

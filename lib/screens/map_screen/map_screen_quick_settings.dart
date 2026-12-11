@@ -267,7 +267,7 @@ class _QuickButtonSelectFieldState extends State<_QuickButtonSelectField> {
     }
   }
 
-  void _openPicker() {
+  Future<void> _openPicker() async {
     final pickerOptions = widget.options
         .map(
           (option) => QuickButtonPickerOption<_QuickButtonAction>(
@@ -279,15 +279,10 @@ class _QuickButtonSelectFieldState extends State<_QuickButtonSelectField> {
           ),
         )
         .toList();
-    context.openSheet<void>(
-      label: 'Quick button',
-      dismissible: false,
-      builder: (_) => QuickButtonPickerSheet<_QuickButtonAction>(
-        selected: widget.value,
-        options: pickerOptions,
-        onSelected: widget.onChanged,
-      ),
+    final picked = await context.open(
+      QuickButtonPickerSheet(selected: widget.value, options: pickerOptions),
     );
+    if (picked != null && mounted) widget.onChanged(picked);
   }
 
   @override

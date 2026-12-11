@@ -49,8 +49,6 @@ class BottomCard extends StatefulWidget {
     required this.onSearch,
     required this.timeSelectionLayerLink,
     required this.onTimeSelectionTap,
-    this.onTimeSelectionTapDown,
-    this.onTimeSelectionTapCancel,
     required this.timeSelection,
     required this.recentTrips,
     required this.onRecentTripTap,
@@ -91,8 +89,6 @@ class BottomCard extends StatefulWidget {
   final ValueChanged<TimeSelection> onSearch;
   final LayerLink timeSelectionLayerLink;
   final VoidCallback onTimeSelectionTap;
-  final VoidCallback? onTimeSelectionTapDown;
-  final VoidCallback? onTimeSelectionTapCancel;
   final TimeSelection timeSelection;
   final List<SavedTrip> recentTrips;
   final ValueChanged<SavedTrip> onRecentTripTap;
@@ -365,8 +361,6 @@ class _BottomCardState extends State<BottomCard> {
         label: time.toSearchLabel(),
         semanticsLabel: 'Change departure or arrival time',
         onTap: widget.onTimeSelectionTap,
-        onTapDown: widget.onTimeSelectionTapDown,
-        onTapCancel: widget.onTimeSelectionTapCancel,
       ),
     );
   }

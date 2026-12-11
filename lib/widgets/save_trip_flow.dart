@@ -1,0 +1,119 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../models/saved_trip.dart';
+import '../models/trip_group.dart';
+import '../navigation/routes.dart';
+import '../providers/trip_task.dart';
+import '../services/saved_trips_service.dart';
+import '../utils/app_log.dart';
+import '../utils/trip_match.dart';
+import 'add_to_trip_dialog.dart';
+import 'join_trip_flow.dart';
+import 'validation_toast.dart';
+
+const String _kLog = 'SaveTrip';
+
+/// Saves [trip] the way [task] means it, asks where that leaves something
+/// open, and says what was done with a way back:
+///
+/// * as another plan of the trip the task saves into, if it has one;
+/// * for a backup of a journey not saved yet, with that journey as Plan A;
+/// * joined on to a saved trip it goes together with (see [joinOnSave]);
+/// * else as a trip of its own, or, when it looks like one already saved,
+///   where the rider says.
+///
+/// Returns the saved plan it was joined on to, for a screen showing [trip]
+/// alone to show the whole of it instead; null when it was not joined.
+Future<SavedTrip?> saveTrip(
+  BuildContext context,
+  SavedTrip trip, {
+  required TripTask? task,
+  DateTime? now,
+}) async {
+  final groups = TripGroup.fromTrips(
+    SavedTripsService.savedTripsListenable.value,
+  );
+  String? into = task?.savesInto.value;
+  // The trip saves went to may have been removed meanwhile.
+  if (into != null && !groups.any((g) => g.id == into)) into = null;
+  var savedWithBackup = false;
+  final backupFor = task is AddPlan ? task.backupFor : null;
+  if (into == null &&
+      backupFor != null &&
+      backupFor.id != trip.id &&
+      !groups.any((g) => g.plans.any((p) => p.id == backupFor.id))) {
+    // A backup for a journey not saved yet: keep that journey too, as
+    // Plan A, so the backup has something to be a backup of.
+    AppLog.info(_kLog, 'Saving the journey this is a backup for as well');
+    await SavedTripsService.saveTrip(backupFor);
+    into = SavedTripsService.savedTripsListenable.value
+        .firstWhere((t) => t.id == backupFor.id)
+        .group;
+    savedWithBackup = true;
+  }
+  if (into == null) {
+    if (!context.mounted) return null;
+    final outcome = await joinOnSave(context, trip, task: task, now: now);
+    if (outcome is JoinDone) return outcome.plan;
+    if (!context.mounted) return null;
+    final matches = outcome is JoinAsNewTrip
+        ? const <TripGroup>[]
+        : matchingTrips(trip, groups, now: now ?? DateTime.now());
+    if (matches.isNotEmpty) {
+      final choice = await context.open(
+        AddToTripDialog(candidate: trip, matches: matches),
+      );
+      AppLog.info(
+        _kLog,
+        'Looks like ${matches.length} saved trip(s): '
+        '${switch (choice) {
+          null => 'not saved',
+          AddAsPlan() => 'added as a plan',
+          AddAsNewTrip() => 'saved as a trip of its own',
+        }}',
+      );
+      if (choice == null) return null;
+      into = switch (choice) {
+        AddAsPlan(:final group) => group,
+        AddAsNewTrip() => null,
+      };
+    }
+  }
+
+  await SavedTripsService.saveTrip(trip, into: into);
+  final stored = SavedTripsService.savedTripsListenable.value
+      .where((t) => t.id == trip.id)
+      .firstOrNull;
+  task?.savesInto.value = stored?.group;
+  if (!context.mounted) return null;
+  final letter = stored?.letter;
+  if (into == null || stored == null || letter == null) {
+    showConfirmationToast(context, 'Trip saved');
+    return null;
+  }
+  if (savedWithBackup) {
+    showConfirmationToast(
+      context,
+      'Saved with a backup: Plans A and $letter',
+      actionLabel: 'Undo',
+      onAction: () {
+        AppLog.info(_kLog, 'Undo: save with a backup');
+        unawaited(SavedTripsService.removeGroup(stored.group));
+      },
+    );
+    return null;
+  }
+  showConfirmationToast(
+    context,
+    'Added to your trip to ${stored.toName} as Plan $letter',
+    actionLabel: 'Not this trip',
+    onAction: () {
+      AppLog.info(_kLog, 'Not this trip: moved to a trip of its own');
+      task?.savesInto.value = null;
+      unawaited(SavedTripsService.moveTrip(trip.id));
+    },
+  );
+  return null;
+}

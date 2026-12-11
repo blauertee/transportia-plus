@@ -18,19 +18,23 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/models/transitous/match.dart';
+import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/map_place_picker/edge_tabs.dart';
 import 'package:transportia/screens/map_place_picker/map_place_picker_screen.dart';
 import 'package:transportia/services/transitous_geocode_service.dart';
 
 /// Pushes [screen] over a home route and hands back what it pops with.
-Future<List<Object?>> _pump(WidgetTester tester, Widget screen) async {
+Future<List<TransitousLocationSuggestion?>> _pump(
+  WidgetTester tester,
+  MapPlacePickerScreen screen,
+) async {
   tester.view.physicalSize = const Size(400, 860);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   _leaveMapPending(tester);
-  final popped = <Object?>[];
+  final answers = <TransitousLocationSuggestion?>[];
   await tester.pumpWidget(
     ChangeNotifierProvider<ThemeProvider>(
       create: (_) => ThemeProvider(),
@@ -46,11 +50,7 @@ Future<List<Object?>> _pump(WidgetTester tester, Widget screen) async {
             settings: settings,
             pageBuilder: (context, _, _) => _Opener(
               onOpen: () async {
-                popped.add(
-                  await Navigator.of(context).push<Object?>(
-                    PageRouteBuilder(pageBuilder: (_, _, _) => screen),
-                  ),
-                );
+                answers.add(await context.open(screen));
               },
             ),
           ),
@@ -61,7 +61,7 @@ Future<List<Object?>> _pump(WidgetTester tester, Widget screen) async {
   await tester.tap(find.text('open'));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 500));
-  return popped;
+  return answers;
 }
 
 /// The map asks the platform for a native view, which a test cannot make.
@@ -205,7 +205,7 @@ void main() {
     await tester.tap(find.text('Select'));
     await tester.pumpAndSettle();
 
-    final place = popped.single! as TransitousLocationSuggestion;
+    final place = popped.single!;
     expect(place.lat, closeTo(52.52, 1e-9));
     expect(place.lon, closeTo(13.405, 1e-9));
     expect(place.type, 'PLACE');
@@ -275,7 +275,7 @@ void main() {
 
       await tester.tap(find.text('Select'));
       await tester.pumpAndSettle();
-      final place = popped.single! as TransitousLocationSuggestion;
+      final place = popped.single!;
       expect(place.lat, closeTo(48.9, 1e-9));
     });
 
@@ -354,7 +354,7 @@ void main() {
 
     tearDown(() => TransitousClient.instance = TransitousClient());
 
-    Widget picker() => MapPlacePickerScreen.pick(
+    MapPlacePickerScreen picker() => MapPlacePickerScreen.pick(
       title: 'Results for “Rewe”',
       confirmLabel: 'Select',
       results: _paris(),
@@ -493,7 +493,7 @@ void main() {
       BackendProvider.instance?.dispose();
     });
 
-    Widget rewePicker() => MapPlacePickerScreen.pick(
+    MapPlacePickerScreen rewePicker() => MapPlacePickerScreen.pick(
       title: 'Results for “Rewe”',
       confirmLabel: 'Select',
       results: _capture('geocode_rewe.json'),
@@ -578,7 +578,7 @@ void main() {
       await tester.tap(find.text('Select'));
       await tester.pumpAndSettle();
 
-      final picked = popped.single! as TransitousLocationSuggestion;
+      final picked = popped.single!;
       expect(picked.stopId, alex[stop].stopId);
     });
 

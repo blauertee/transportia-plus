@@ -17,8 +17,6 @@ class EditableValue extends StatefulWidget {
     required this.onTap,
     this.semanticsLabel,
   }) : placeholder = null,
-       onTapDown = null,
-       onTapCancel = null,
        _fontSize = 17,
        _muted = false;
 
@@ -27,8 +25,6 @@ class EditableValue extends StatefulWidget {
     super.key,
     required this.label,
     required this.onTap,
-    this.onTapDown,
-    this.onTapCancel,
     this.semanticsLabel,
   }) : placeholder = null,
        _fontSize = 15,
@@ -42,9 +38,7 @@ class EditableValue extends StatefulWidget {
     required String this.placeholder,
     required this.onTap,
     this.semanticsLabel,
-  }) : onTapDown = null,
-       onTapCancel = null,
-       _fontSize = 18,
+  }) : _fontSize = 18,
        _muted = false;
 
   final String label;
@@ -54,8 +48,6 @@ class EditableValue extends StatefulWidget {
   final String? placeholder;
 
   final VoidCallback onTap;
-  final VoidCallback? onTapDown;
-  final VoidCallback? onTapCancel;
   final String? semanticsLabel;
   final double _fontSize;
   final bool _muted;
@@ -87,15 +79,9 @@ class _EditableValueState extends State<EditableValue> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
-        onTapDown: (_) {
-          widget.onTapDown?.call();
-          _setPressed(true);
-        },
+        onTapDown: (_) => _setPressed(true),
         onTapUp: (_) => _setPressed(false),
-        onTapCancel: () {
-          widget.onTapCancel?.call();
-          _setPressed(false);
-        },
+        onTapCancel: () => _setPressed(false),
         child: AnimatedOpacity(
           duration: const Duration(milliseconds: 90),
           opacity: _pressed ? 0.5 : 1,

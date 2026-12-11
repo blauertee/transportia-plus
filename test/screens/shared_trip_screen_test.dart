@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
@@ -8,6 +10,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/api/transitous_client.dart';
+import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/shared_trip_screen.dart';
 import 'package:transportia/utils/trip_link.dart';
@@ -53,14 +56,19 @@ Future<void> _pump(WidgetTester tester, TripLink link) async {
           DefaultWidgetsLocalizations.delegate,
           DefaultCupertinoLocalizations.delegate,
         ],
-        home: SharedTripScreen(link: link),
-        pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
-          settings: settings,
-          pageBuilder: (context, _, _) => builder(context),
-        ),
+        home: const SizedBox.expand(),
+        pageRouteBuilder: <T>(settings, builder) =>
+            ScreenRoute<T>(settings: settings, builder: builder),
       ),
     ),
   );
+  unawaited(
+    tester
+        .element(find.byType(SizedBox).first)
+        .open(SharedTripScreen(link: link)),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
 }
 
 /// Lets the request run outside the fake clock, then the screen react.

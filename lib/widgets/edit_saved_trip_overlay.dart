@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
+import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
 import '../utils/time_utils.dart';
 import '../utils/trip_plan_summary.dart';
@@ -12,58 +13,68 @@ import 'overlay_dialog.dart';
 import 'plan_letter_tag.dart';
 import 'sheet_option.dart';
 
-/// What the trip sheet can do to one plan of a trip.
-class PlanActions {
-  const PlanActions({
-    required this.onMakeMain,
-    required this.onKeepOnly,
-    required this.onRemove,
-    required this.onOpen,
-  });
+/// What the rider did in [EditSavedTripOverlay].
+class SavedTripEdit {
+  const SavedTripEdit({this.rename, this.action});
 
-  final ValueChanged<SavedTrip> onMakeMain;
-  final ValueChanged<SavedTrip> onKeepOnly;
-  final ValueChanged<SavedTrip> onRemove;
-  final ValueChanged<SavedTrip> onOpen;
+  /// The name typed, when it is another than before. A name typed before
+  /// [action] was picked is kept, not lost.
+  final TripRename? rename;
+
+  /// What to do to the trip, when something was picked.
+  final TripAction? action;
 }
+
+/// A new name for the trip; null falls back to the generated label.
+class TripRename {
+  const TripRename(this.name);
+
+  final String? name;
+}
+
+/// What can be done to a trip, or to one plan of it.
+sealed class TripAction {
+  const TripAction();
+}
+
+class RemoveTrip extends TripAction {
+  const RemoveTrip();
+}
+
+/// Every plan side by side in the Mesh.
+class ViewTripInMesh extends TripAction {
+  const ViewTripInMesh();
+}
+
+/// Something done to [plan] alone.
+class PlanAction extends TripAction {
+  const PlanAction(this.kind, this.plan);
+
+  final PlanActionKind kind;
+  final SavedTrip plan;
+}
+
+enum PlanActionKind { open, makeMain, keepOnly, remove }
 
 /// Rename or remove a saved trip, and, for a trip with plans, manage each
 /// plan: make it Plan A, keep only it, or remove it.
 ///
 /// Leaving the field empty restores the generated label — a route and a
 /// timestamp — rather than forcing a name.
-class EditSavedTripOverlay extends StatefulWidget {
-  const EditSavedTripOverlay({
-    super.key,
-    required this.trip,
-    required this.onRename,
-    required this.onDelete,
-  }) : group = null,
-       planActions = null,
-       onViewMesh = null;
+///
+/// It changes nothing itself: the answer says what to do.
+class EditSavedTripOverlay extends StatefulWidget with Dialog<SavedTripEdit> {
+  const EditSavedTripOverlay({super.key, required this.trip}) : group = null;
 
   /// The sheet of a trip with plans: every plan with its role and actions.
-  EditSavedTripOverlay.plans({
-    super.key,
-    required TripGroup this.group,
-    required PlanActions this.planActions,
-    required this.onRename,
-    required this.onDelete,
-    this.onViewMesh,
-  }) : trip = group.main;
+  EditSavedTripOverlay.plans({super.key, required TripGroup this.group})
+    : trip = group.main;
 
   final SavedTrip trip;
   final TripGroup? group;
-  final PlanActions? planActions;
 
-  /// Called with the new name, or null to fall back to the generated label.
-  final ValueChanged<String?> onRename;
-
-  final VoidCallback onDelete;
-
-  /// Opens the trip's plans side by side in the Mesh, once the sheet is
-  /// closed.
-  final VoidCallback? onViewMesh;
+  @override
+  String get routeLabel => 'Edit saved trip';
 
   @override
   State<EditSavedTripOverlay> createState() => _EditSavedTripOverlayState();
@@ -84,32 +95,22 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
     super.dispose();
   }
 
-  void _save() {
+  /// The name as typed, or null where it is the one the trip has.
+  TripRename? get _rename {
     final name = _nameController.text.trim();
-    widget.onRename(name.isEmpty ? null : name);
-    Navigator.of(context).pop();
+    if (name == (widget.trip.label ?? '')) return null;
+    return TripRename(name.isEmpty ? null : name);
   }
 
-  void _delete() {
-    widget.onDelete();
-    Navigator.of(context).pop();
-  }
+  void _save() => widget.answer(context, SavedTripEdit(rename: _rename));
 
-  /// Runs a plan action and closes the dialog: the card shows the result,
-  /// and the toast offers Undo. A name typed first is kept, not lost.
-  void _act(ValueChanged<SavedTrip> action, SavedTrip plan) {
-    _close();
-    action(plan);
-  }
+  void _delete() =>
+      widget.answer(context, const SavedTripEdit(action: RemoveTrip()));
 
-  /// Closes the dialog, keeping a name typed first.
-  void _close() {
-    final name = _nameController.text.trim();
-    if (name != (widget.trip.label ?? '')) {
-      widget.onRename(name.isEmpty ? null : name);
-    }
-    Navigator.of(context).pop();
-  }
+  /// Closes the dialog with [action] to run: the card shows the result, and
+  /// the toast offers Undo. A name typed first goes along.
+  void _act(TripAction action) =>
+      widget.answer(context, SavedTripEdit(rename: _rename, action: action));
 
   /// [plan]'s row: tag, times and role. A tap opens its actions, as a
   /// sheet of their own.
@@ -127,44 +128,37 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
   }
 
   void _openPlanActions(SavedTrip plan, String? role, Widget tag) {
-    final actions = widget.planActions!;
     final times = _times(plan);
+    SheetOption option(IconData icon, String title, PlanActionKind kind) =>
+        SheetOption(
+          icon: icon,
+          title: title,
+          onTap: () => _act(PlanAction(kind, plan)),
+        );
     unawaited(
       showActionSheet(
         context,
-        title: 'Plan ${plan.letter}',
-        label: 'Plan actions',
-        subtitle: role == null ? times : '$times · $role',
-        leading: tag,
-        options: (close) {
-          SheetOption option(
-            IconData icon,
-            String title,
-            ValueChanged<SavedTrip> action,
-          ) => SheetOption(
-            icon: icon,
-            title: title,
-            onTap: () {
-              close();
-              _act(action, plan);
-            },
-          );
-          return [
-            option(LucideIcons.arrowRight, 'Open', actions.onOpen),
+        ActionSheet(
+          title: 'Plan ${plan.letter}',
+          label: 'Plan actions',
+          subtitle: role == null ? times : '$times · $role',
+          leading: tag,
+          options: [
+            option(LucideIcons.arrowRight, 'Open', PlanActionKind.open),
             if (!plan.isMainPlan)
               option(
                 LucideIcons.arrowUpToLine,
                 'Make it Plan A',
-                actions.onMakeMain,
+                PlanActionKind.makeMain,
               ),
             option(
               LucideIcons.circleCheck,
               'Keep only this plan',
-              actions.onKeepOnly,
+              PlanActionKind.keepOnly,
             ),
-            option(LucideIcons.trash2, 'Remove', actions.onRemove),
-          ];
-        },
+            option(LucideIcons.trash2, 'Remove', PlanActionKind.remove),
+          ],
+        ),
       ),
     );
   }
@@ -192,24 +186,20 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
           ),
         // Apart from the plans, so it doesn't read as one more.
         if (group != null)
-          if (widget.onViewMesh case final view?)
-            OverlayRowGroup(
-              rows: [
-                OverlayRow.answer(
-                  leading: Icon(
-                    LucideIcons.route,
-                    size: 20,
-                    color: AppColors.accentOf(context),
-                  ),
-                  title: 'View in Mesh',
-                  subtitle: 'Every plan side by side',
-                  onTap: () {
-                    _close();
-                    view();
-                  },
+          OverlayRowGroup(
+            rows: [
+              OverlayRow.answer(
+                leading: Icon(
+                  LucideIcons.route,
+                  size: 20,
+                  color: AppColors.accentOf(context),
                 ),
-              ],
-            ),
+                title: 'View in Mesh',
+                subtitle: 'Every plan side by side',
+                onTap: () => _act(const ViewTripInMesh()),
+              ),
+            ],
+          ),
         OverlayField(
           label: 'Name',
           hint: 'Leave empty to use the destination.',
@@ -220,10 +210,7 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
           ),
         ),
       ],
-      actions: OverlayDialogActions(
-        onCancel: () => Navigator.of(context).pop(),
-        onConfirm: _save,
-      ),
+      actions: OverlayDialogActions(onCancel: context.goBack, onConfirm: _save),
       destructive: OverlayDestructiveAction(
         label: group == null ? 'Remove trip' : 'Remove trip and all plans',
         onTap: _delete,

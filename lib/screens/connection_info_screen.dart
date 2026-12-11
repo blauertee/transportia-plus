@@ -22,7 +22,7 @@ import '../utils/log_caught.dart';
 /// How often the screen redraws so live times stay current.
 const Duration _kLiveTimeTick = Duration(seconds: 5);
 
-class ConnectionInfoScreen extends StatefulWidget {
+class ConnectionInfoScreen extends StatefulWidget with Screen<Never> {
   final String tripId;
 
   const ConnectionInfoScreen({super.key, required this.tripId});
@@ -122,7 +122,7 @@ class _ConnectionInfoScreenState extends State<ConnectionInfoScreen> {
   );
 
   void _openTripOnMap() {
-    context.openScreen(
+    context.open(
       ItineraryMapScreen(itinerary: _itinerary!, showCarousel: false),
     );
   }

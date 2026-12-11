@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -8,7 +10,8 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/models/trip_group.dart';
-import 'package:transportia/providers/save_target.dart';
+import 'package:transportia/navigation/routes.dart';
+import 'package:transportia/providers/trip_task.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/saved_trips_service.dart';
@@ -16,6 +19,7 @@ import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/widgets/save_trip_button.dart';
 
 import 'support/journey_fixtures.dart';
+import 'support/opened.dart';
 
 /// A day ahead, on the hour: the trips here are upcoming whenever the test
 /// runs, and the save flow reads the real clock.
@@ -54,7 +58,8 @@ Itinerary _onToPotsdam(Duration after) => journey(
   start: _cafe,
 );
 
-Future<void> _pump(WidgetTester tester, Widget child) async {
+/// [child] on a screen that is part of [task], as a search's results are.
+Future<void> _pump(WidgetTester tester, Widget child, {TripTask? task}) async {
   tester.view.physicalSize = const Size(400, 860);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -63,9 +68,14 @@ Future<void> _pump(WidgetTester tester, Widget child) async {
     OKToast(
       child: ChangeNotifierProvider<ThemeProvider>(
         create: (_) => ThemeProvider(),
-        child: CupertinoApp(home: Center(child: child)),
+        child: const CupertinoApp(home: SizedBox.expand()),
       ),
     ),
+  );
+  unawaited(
+    tester
+        .element(find.byType(SizedBox).first)
+        .start(task ?? PlanTrip(), HostScreen(child: Center(child: child))),
   );
   await tester.pumpAndSettle();
 }
@@ -345,10 +355,7 @@ void main() {
     final base = _toCafe();
     final on = _onToPotsdam(const Duration(hours: 1));
 
-    await _pump(
-      tester,
-      SaveTripButton(itinerary: on, saveTarget: SaveTarget.extending(base)),
-    );
+    await _pump(tester, SaveTripButton(itinerary: on), task: ExtendTrip(base));
     await tester.tap(find.byType(SaveTripButton));
     await tester.pumpAndSettle();
 

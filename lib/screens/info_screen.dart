@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../navigation/routes.dart';
 import '../environment.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_colors.dart';
@@ -14,7 +15,7 @@ import '../widgets/icon_badge.dart';
 import '../theme/app_text.dart';
 import '../utils/log_caught.dart';
 
-class InfoScreen extends StatelessWidget {
+class InfoScreen extends StatelessWidget with Screen<Never> {
   const InfoScreen({super.key});
 
   @override

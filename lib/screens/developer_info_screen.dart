@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../navigation/routes.dart';
 import '../models/saved_place.dart';
 import '../models/saved_trip.dart';
 import '../services/favorites_service.dart';
@@ -24,7 +25,7 @@ import '../utils/log_caught.dart';
 TextStyle get _metaLine =>
     TextStyle(fontSize: 12, color: AppColors.black.withValues(alpha: 0.55));
 
-class DeveloperInfoScreen extends StatefulWidget {
+class DeveloperInfoScreen extends StatefulWidget with Screen<Never> {
   const DeveloperInfoScreen({super.key});
 
   @override

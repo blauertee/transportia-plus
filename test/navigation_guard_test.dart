@@ -9,17 +9,18 @@ const String _kNavigationDir = 'lib/navigation/';
 /// What is not used outside [_kNavigationDir], and what to use instead.
 const Map<String, String> _kRules = {
   r'\b(Cupertino|Material)PageRoute\b|\bPageRouteBuilder\b|\bPageRoute<':
-      'open screens with context.openScreen (lib/navigation/routes.dart)',
-  r'\b(Raw)?DialogRoute\b|\bshowGeneralDialog\b':
-      'open sheets with context.openSheet (lib/navigation/routes.dart)',
-  r'\bshow(Cupertino)?Dialog\b':
-      'open dialogs with context.openDialog (lib/navigation/routes.dart)',
+      'open it with context.open (lib/navigation/routes.dart)',
+  r'\b(Raw)?DialogRoute\b|\bshow\w*(Dialog|Popup|BottomSheet|Menu)\s*[<(]':
+      'mix in Sheet or Dialog and open it with context.open',
+  r'\bNavigator\.|\.(pop|maybePop|popUntil)\s*[<(]':
+      'end it with answer, go back with context.goBack, go to a tab with '
+      'context.goToTab',
   r'\.(push|pushReplacement|pushAndRemoveUntil|pushNamed)\s*[<(]':
-      'open screens with context.openScreen or replaceScreen',
+      'open it with context.open, or put it in the place of this one with '
+      'replaceWith',
   r'\b(PopScope|WillPopScope)\b':
       'catch back with BackStep (lib/navigation/back_step.dart)',
-  r'\brootNavigator\s*:':
-      'the app has one navigator; Navigator.of(context) is it',
+  r'\brootNavigator\s*:': 'the app has one navigator, which context.open uses',
 };
 
 /// [source] with its comments blanked out, so documentation may name what
@@ -30,7 +31,7 @@ String _code(String source) => source
     .join('\n');
 
 void main() {
-  test('screens are opened, and back is caught, only through '
+  test('screens are opened and closed, and back is caught, only through '
       'lib/navigation', () {
     final offences = <String>[];
     final files = Directory('lib')

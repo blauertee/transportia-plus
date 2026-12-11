@@ -27,7 +27,7 @@ import 'search_options/search_options_rows.dart';
 ///
 /// Anything a rider changes for one trip lives on the search screen and is
 /// made the default from there, so it is not repeated here.
-class SearchOptionsScreen extends StatefulWidget {
+class SearchOptionsScreen extends StatefulWidget with Screen<Never> {
   const SearchOptionsScreen({super.key});
 
   @override
@@ -162,7 +162,7 @@ class _SearchOptionsScreenState extends State<SearchOptionsScreen> {
             description:
                 'Which modes each icon on the routing card switches, and '
                 'what the sections are called.',
-            onTap: () => context.openScreen(const QuickAccessScreen()),
+            onTap: () => context.open(const QuickAccessScreen()),
           ),
         ],
       ),

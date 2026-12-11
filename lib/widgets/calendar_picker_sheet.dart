@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../models/device_calendar.dart';
+import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import 'bottom_overlay_card.dart';
@@ -9,21 +10,20 @@ import 'settings_tile.dart';
 
 /// Lists the calendars saved trips can go into: the app's own first, then
 /// every other writable one, grouped by the account that syncs it.
-class CalendarPickerSheet extends StatelessWidget {
+class CalendarPickerSheet extends StatelessWidget with Sheet<DeviceCalendar> {
   const CalendarPickerSheet({
     super.key,
     required this.calendars,
     required this.selectedId,
-    required this.onPicked,
-    required this.onDismiss,
   });
 
   static const String title = 'Choose a calendar';
 
   final List<DeviceCalendar> calendars;
   final int? selectedId;
-  final ValueChanged<DeviceCalendar> onPicked;
-  final VoidCallback onDismiss;
+
+  @override
+  String get routeLabel => title;
 
   /// The calendars in the order shown, each account's together, the app's
   /// own calendar and the phone's other local ones first.
@@ -48,7 +48,7 @@ class CalendarPickerSheet extends StatelessWidget {
     final accent = AppColors.accentOf(context);
     return BottomOverlayCard(
       title: title,
-      onDismiss: onDismiss,
+      onDismiss: context.goBack,
       maxHeightFactor: 0.75,
       child: Flexible(
         child: SingleChildScrollView(
@@ -81,7 +81,7 @@ class CalendarPickerSheet extends StatelessWidget {
                     trailing: calendar.id == selectedId
                         ? Icon(LucideIcons.check, size: 20, color: accent)
                         : null,
-                    onPressed: () => onPicked(calendar),
+                    onPressed: () => answer(context, calendar),
                   ),
               ],
               const SizedBox(height: 8),

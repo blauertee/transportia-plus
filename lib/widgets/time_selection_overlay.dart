@@ -32,47 +32,23 @@ const int _kQuickDayCount = 4;
 /// shortcut rather than by the finger.
 const Duration _kJumpDuration = Duration(milliseconds: 280);
 
-/// Shows [TimeSelectionOverlay] over the current screen, resolving once it has
-/// closed however it was dismissed.
-///
-/// Not barrier-dismissible: the overlay has its own dismiss action, and a tap
-/// outside it lands on the map or the field behind it.
-Future<void> showTimeSelectionOverlay(
-  BuildContext context, {
-  required TimeSelection currentSelection,
-  required ValueChanged<TimeSelection> onSelectionChanged,
-  required VoidCallback onDismiss,
-  bool showDepartArriveToggle = true,
-}) {
-  return context.openSheet<void>(
-    label: 'Time selection',
-    dismissible: false,
-    builder: (_) => TimeSelectionOverlay(
-      currentSelection: currentSelection,
-      onSelectionChanged: onSelectionChanged,
-      onDismiss: onDismiss,
-      showDepartArriveToggle: showDepartArriveToggle,
-    ),
-  );
-}
-
-class TimeSelectionOverlay extends StatefulWidget {
+/// Picks when to leave or arrive; answers with the time picked.
+class TimeSelectionOverlay extends StatefulWidget with Sheet<TimeSelection> {
   const TimeSelectionOverlay({
     super.key,
     required this.currentSelection,
-    required this.onSelectionChanged,
-    required this.onDismiss,
     this.showDepartArriveToggle = true,
     this.now,
   });
 
   final TimeSelection currentSelection;
-  final void Function(TimeSelection) onSelectionChanged;
-  final VoidCallback onDismiss;
   final bool showDepartArriveToggle;
 
   /// The current time; read from the clock when null.
   final DateTime? now;
+
+  @override
+  String get routeLabel => 'Time selection';
 
   @override
   State<TimeSelectionOverlay> createState() => _TimeSelectionOverlayState();
@@ -188,13 +164,11 @@ class _TimeSelectionOverlayState extends State<TimeSelectionOverlay> {
       isArriveBy: _isArriveBy,
       isDefaultNow: false,
     );
-    widget.onSelectionChanged(selection);
-    widget.onDismiss();
+    widget.answer(context, selection);
   }
 
   void _handleSetNow() {
-    widget.onSelectionChanged(TimeSelection.now());
-    widget.onDismiss();
+    widget.answer(context, TimeSelection.now());
   }
 
   /// The wheels are kept out of the tree while the calendar shows, so they
@@ -294,7 +268,7 @@ class _TimeSelectionOverlayState extends State<TimeSelectionOverlay> {
       title: 'Set time',
       maxHeightFactor: 0.8,
       padding: const EdgeInsets.all(16),
-      onDismiss: widget.onDismiss,
+      onDismiss: context.goBack,
       child: content,
     );
   }

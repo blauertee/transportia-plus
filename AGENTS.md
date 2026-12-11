@@ -13,8 +13,8 @@
   - `lib/screens/`: UI screens (e.g., `map_screen.dart`, `welcome_screen.dart`),
     with a subdirectory per screen large enough to be split up.
   - `lib/services/`: platform/data services (e.g., `location_service.dart`).
-  - `lib/navigation/`: how screens and sheets open and how back is caught;
-    see Navigation.
+  - `lib/navigation/`: how screens, sheets and dialogs open and answer, what
+    the rider is doing across them, and how back is caught; see Navigation.
   - `lib/migrations/`: storage migration steps, run as a chain; see Storage & Migrations.
   - `lib/utils/`: pure helpers — no widgets, no `BuildContext`. Shared logic
     belongs here.
@@ -70,9 +70,21 @@
 - A new way to build or change a trip ships with a test that it gets an id, and is checked against Transitous before it is called done.
 
 ## Navigation
-- Open screens with `context.openScreen`, sheets with `context.openSheet`.
-- Catch back only with `BackStep`; back buttons call `maybePop`.
-- `test/navigation_guard_test.dart` enforces both.
+- A screen is a function: what it needs goes in through its constructor, one
+  typed answer comes out, null means the rider went back.
+- What opens mixes in `Screen<R>`, `Sheet<R>` or `Dialog<R>`, with `R` its
+  answer, or `Never` when it is only looked at. Open it with `context.open`,
+  end it with `widget.answer(context, …)`, go back with `context.goBack`.
+- Chain steps with `first.followedBy((answer) => next)`.
+- What the rider is doing across several screens is a `Task`
+  (`context.start`, `context.task`). A new kind of journey through the app is
+  a new `TripTask`, not a flag on the screens it passes.
+- Go to another tab with `context.goToTab`. Never hand something to another
+  screen through a global.
+- Widgets that are part of a screen keep using callbacks.
+- Catch back only with `BackStep`.
+- `test/navigation_guard_test.dart` fails on any other way to open, close or
+  catch back.
 - Add each new path to `docs/navigation.md`.
 
 ## Testing Guidelines

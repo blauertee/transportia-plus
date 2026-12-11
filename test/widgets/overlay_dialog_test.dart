@@ -5,6 +5,7 @@ import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/widgets/overlay_dialog.dart';
 
 import '../support/app_shell.dart';
+import '../support/opened.dart';
 
 /// A dialog with [blocks] paragraphs in its body, Cancel / Save under them,
 /// and a removal under those.
@@ -32,9 +33,7 @@ Future<void> _open(
   Size size = const Size(400, 860),
 }) async {
   await pumpInAppShell(tester, const SizedBox.expand(), size: size);
-  tester
-      .element(find.byType(SizedBox).first)
-      .openDialog<void>(label: 'Edit favourite', builder: (_) => dialog);
+  tester.element(find.byType(SizedBox).first).open(HostDialog(child: dialog));
   await tester.pumpAndSettle();
 }
 

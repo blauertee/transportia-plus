@@ -23,7 +23,7 @@ import 'request_log_screen.dart';
 
 /// Switches for people who read the raw data: off by default, since none of
 /// it helps anyone just planning a trip.
-class AdvancedSettingsScreen extends StatelessWidget {
+class AdvancedSettingsScreen extends StatelessWidget with Screen<Never> {
   const AdvancedSettingsScreen({super.key});
 
   @override
@@ -119,7 +119,7 @@ class _RequestLogCard extends StatelessWidget {
             1 => '1 request',
             final n => '$n requests',
           },
-          onPressed: () => context.openScreen(const RequestLogScreen()),
+          onPressed: () => context.open(const RequestLogScreen()),
         ),
       ),
     );
@@ -208,7 +208,7 @@ class _LogsCard extends StatelessWidget {
         icon: LucideIcons.clipboardList,
         title: 'Copy logs',
         subtitle: 'Read and share the last few minutes of logs',
-        onPressed: () => context.openScreen(const AppLogsScreen()),
+        onPressed: () => context.open(const AppLogsScreen()),
       ),
     );
   }

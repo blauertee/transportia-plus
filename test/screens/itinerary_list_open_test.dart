@@ -9,11 +9,16 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/models/routing_options.dart';
+import 'package:transportia/models/routing_params.dart';
 import 'package:transportia/models/time_selection.dart';
+import 'package:transportia/navigation/routes.dart';
+import 'package:transportia/navigation/tabs.dart';
 import 'package:transportia/providers/theme_provider.dart';
+import 'package:transportia/providers/trip_task.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
-import 'package:transportia/services/plan_request.dart';
 import 'package:transportia/services/transitous_geocode_service.dart';
+
+import '../support/opened.dart';
 
 final _to = TransitousLocationSuggestion(
   id: 'to',
@@ -34,34 +39,39 @@ final _from = TransitousLocationSuggestion(
 );
 
 /// Tabs underneath, a detail page on top: the shape of the app when
-/// "Find alternatives" is tapped.
-Future<NavigatorState> _pumpTabsWithDetail(WidgetTester tester) async {
-  final navigatorKey = GlobalKey<NavigatorState>();
+/// "Find alternatives" is tapped. What the tabs are asked for ends up in
+/// the list, and a search asked for opens its results, as the tab shell
+/// does.
+Future<List<PlanJourney>> _pumpTabsWithDetail(WidgetTester tester) async {
+  final asked = <PlanJourney>[];
   await tester.pumpWidget(
     ChangeNotifierProvider<ThemeProvider>(
       create: (_) => ThemeProvider(),
-      child: WidgetsApp(
-        color: const Color(0xFF000000),
-        navigatorKey: navigatorKey,
-        localizationsDelegates: const [
-          DefaultWidgetsLocalizations.delegate,
-          DefaultCupertinoLocalizations.delegate,
-        ],
-        home: const Text('tabs'),
-        pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
-          settings: settings,
-          pageBuilder: (context, _, _) => builder(context),
+      child: CupertinoApp(
+        home: Builder(
+          builder: (context) => TabHost(
+            onRequest: (request) {
+              final plan = request as PlanJourney;
+              asked.add(plan);
+              if (!plan.search) return;
+              context.start(
+                plan.task ?? PlanTrip(),
+                ItineraryListScreen(params: plan.params),
+              );
+            },
+            child: const Text('tabs'),
+          ),
         ),
       ),
     ),
   );
   unawaited(
-    navigatorKey.currentState!.push(
-      PageRouteBuilder<void>(pageBuilder: (_, _, _) => const Text('detail')),
-    ),
+    tester
+        .element(find.text('tabs'))
+        .open(const HostScreen(child: Text('detail'))),
   );
-  await tester.pump();
-  return navigatorKey.currentState!;
+  await tester.pumpAndSettle();
+  return asked;
 }
 
 void main() {
@@ -78,29 +88,26 @@ void main() {
 
   tearDown(() {
     TransitousClient.instance = TransitousClient();
-    PlanRequests.pending.value = null;
   });
 
   testWidgets('hands the routing screen the journey and the options', (
     tester,
   ) async {
-    final navigator = await _pumpTabsWithDetail(tester);
+    final asked = await _pumpTabsWithDetail(tester);
     final time = TimeSelection(
       dateTime: DateTime(2026, 10, 2, 9, 30),
       isArriveBy: false,
     );
 
     await tester.runAsync(
-      () => ItineraryListScreen.openOverRoutingScreen(
-        navigator,
-        from: _from,
-        to: _to,
-        time: time,
+      () => ItineraryListScreen.searchOverRouting(
+        tester.element(find.text('detail')),
+        RoutingParams(from: _from, to: _to, time: time),
       ),
     );
     await tester.pump();
 
-    final request = PlanRequests.pending.value!;
+    final request = asked.single.params;
     expect(request.from, _from);
     expect(request.to, _to);
     expect(request.time, time);
@@ -110,17 +117,16 @@ void main() {
   testWidgets('shows the results over the tabs, not over the page before', (
     tester,
   ) async {
-    final navigator = await _pumpTabsWithDetail(tester);
+    await _pumpTabsWithDetail(tester);
     expect(find.byType(ItineraryListScreen), findsNothing);
 
     await tester.runAsync(
-      () => ItineraryListScreen.openOverRoutingScreen(
-        navigator,
-        from: _from,
-        to: _to,
-        time: TimeSelection.now(),
+      () => ItineraryListScreen.searchOverRouting(
+        tester.element(find.text('detail')),
+        RoutingParams(from: _from, to: _to, time: TimeSelection.now()),
       ),
     );
+    await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.byType(ItineraryListScreen), findsOneWidget);
@@ -128,11 +134,11 @@ void main() {
 
     // Back: no detail page in between, so the tabs — and the routing screen
     // with the fields filled in — are what is there.
-    navigator.pop();
+    final results = tester.element(find.byType(ItineraryListScreen));
+    results.goBack();
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(ItineraryListScreen), findsNothing);
     expect(find.text('tabs'), findsOneWidget);
-    expect(navigator.canPop(), isFalse);
   });
 }

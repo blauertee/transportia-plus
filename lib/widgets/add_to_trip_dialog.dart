@@ -9,7 +9,7 @@ import '../utils/time_utils.dart';
 import '../utils/trip_plan_edits.dart';
 import 'overlay_dialog.dart';
 
-/// What the rider picked in [showAddToTripDialog].
+/// What the rider picked in [AddToTripDialog].
 sealed class AddToTripChoice {
   const AddToTripChoice();
 }
@@ -28,20 +28,18 @@ class AddAsNewTrip extends AddToTripChoice {
 /// Asks where a save that looks like an already saved trip goes: as another
 /// plan of one of [matches], or as a trip of its own. Null when the rider
 /// cancels, and then nothing is saved.
-Future<AddToTripChoice?> showAddToTripDialog(
-  BuildContext context, {
-  required SavedTrip candidate,
-  required List<TripGroup> matches,
-}) => context.openDialog<AddToTripChoice>(
-  label: 'Add to a saved trip?',
-  builder: (_) => _AddToTripDialog(candidate: candidate, matches: matches),
-);
-
-class _AddToTripDialog extends StatelessWidget {
-  const _AddToTripDialog({required this.candidate, required this.matches});
+class AddToTripDialog extends StatelessWidget with Dialog<AddToTripChoice> {
+  const AddToTripDialog({
+    super.key,
+    required this.candidate,
+    required this.matches,
+  });
 
   final SavedTrip candidate;
   final List<TripGroup> matches;
+
+  @override
+  String get routeLabel => 'Add to a saved trip?';
 
   @override
   Widget build(BuildContext context) {
@@ -70,20 +68,20 @@ class _AddToTripDialog extends StatelessWidget {
                 title: group.label ?? group.main.toName,
                 subtitle: _plansLine(group),
                 outcome: 'Add as Plan ${_nextLetter(group)}',
-                onTap: () => Navigator.of(context).pop(AddAsPlan(group.id)),
+                onTap: () => answer(context, AddAsPlan(group.id)),
               ),
             OverlayRow.answer(
               leading: icon(LucideIcons.bookmarkPlus),
               title: 'A new trip',
               subtitle: 'For someone else, or another journey',
-              onTap: () => Navigator.of(context).pop(const AddAsNewTrip()),
+              onTap: () => answer(context, const AddAsNewTrip()),
             ),
           ],
         ),
       ],
       actions: OverlayDialogActions.cancelOnly(
         cancelLabel: 'Cancel, save nothing',
-        onCancel: () => Navigator.of(context).pop(),
+        onCancel: () => context.goBack(),
       ),
     );
   }

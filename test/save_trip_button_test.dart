@@ -8,9 +8,12 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
-import 'package:transportia/providers/save_target.dart';
+import 'package:transportia/navigation/routes.dart';
+import 'package:transportia/providers/trip_task.dart';
 import 'package:transportia/services/saved_trips_service.dart';
 import 'package:transportia/widgets/save_trip_button.dart';
+
+import 'support/opened.dart';
 
 Itinerary _parsedItinerary(DateTime departure, {String tripId = 'trip-re7'}) {
   final arrival = departure.add(const Duration(minutes: 15));
@@ -128,13 +131,20 @@ void main() {
     expect(find.byIcon(LucideIcons.bookmarkCheck), findsNothing);
   });
   group('trips with plans', () {
-    /// With a navigator, for the dialog.
-    Future<void> pumpApp(WidgetTester tester, Widget child) =>
-        tester.pumpWidget(
-          OKToast(
-            child: CupertinoApp(home: Center(child: child)),
-          ),
-        );
+    /// With a navigator, for the dialog, on a screen that is part of
+    /// [task].
+    Future<void> pumpApp(
+      WidgetTester tester,
+      Widget child, {
+      TripTask? task,
+    }) async {
+      await tester.pumpWidget(
+        const OKToast(child: CupertinoApp(home: SizedBox.expand())),
+      );
+      tester
+          .element(find.byType(SizedBox).first)
+          .start(task ?? PlanTrip(), HostScreen(child: Center(child: child)));
+    }
 
     Itinerary other() => _parsedItinerary(
       departure.add(const Duration(hours: 1)),
@@ -146,11 +156,10 @@ void main() {
     ) async {
       final a = SavedTrip.fromItinerary(itinerary: itinerary());
       await SavedTripsService.saveTrip(a);
-      final target = SaveTarget(a.group);
-
       await pumpApp(
         tester,
-        SaveTripButton(itinerary: other(), saveTarget: target, now: now),
+        SaveTripButton(itinerary: other(), now: now),
+        task: AddPlan.to(a.group),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byType(SaveTripButton));
@@ -227,11 +236,8 @@ void main() {
       final journey = SavedTrip.fromItinerary(itinerary: itinerary());
       await pumpApp(
         tester,
-        SaveTripButton(
-          itinerary: other(),
-          saveTarget: SaveTarget.backupFor(journey),
-          now: now,
-        ),
+        SaveTripButton(itinerary: other(), now: now),
+        task: AddPlan.asBackupFor(journey),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byType(SaveTripButton));
@@ -244,22 +250,46 @@ void main() {
       );
       await _letToastExpire(tester);
     });
-  });
-  testWidgets('searched to go further, the bar says a save joins on', (
-    tester,
-  ) async {
-    final journey = SavedTrip.fromItinerary(itinerary: itinerary());
-    await _pump(
-      tester,
-      SaveTripButton.labelled(
-        itinerary: itinerary(),
-        saveTarget: SaveTarget.extending(journey),
-        now: now,
-      ),
-    );
-    await tester.pumpAndSettle();
 
-    expect(find.text('Add to trip'), findsOneWidget);
-    expect(find.text('Save'), findsNothing);
+    testWidgets('searched to go further, the bar says a save joins on', (
+      tester,
+    ) async {
+      final journey = SavedTrip.fromItinerary(itinerary: itinerary());
+      await pumpApp(
+        tester,
+        SaveTripButton.labelled(itinerary: itinerary(), now: now),
+        task: ExtendTrip(journey),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Add to trip'), findsOneWidget);
+      expect(find.text('Save'), findsNothing);
+    });
+
+    testWidgets('the second save from the same results is Plan B', (
+      tester,
+    ) async {
+      final task = PlanTrip();
+      await pumpApp(
+        tester,
+        Column(
+          children: [
+            SaveTripButton(itinerary: itinerary(), now: now),
+            SaveTripButton(itinerary: other(), now: now),
+          ],
+        ),
+        task: task,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SaveTripButton).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SaveTripButton).last);
+      await tester.pumpAndSettle();
+
+      final stored = await SavedTripsService.getSavedTrips();
+      expect(stored.map((t) => t.letter), ['A', 'B']);
+      expect(task.savesInto.value, stored.first.group);
+      await _letToastExpire(tester);
+    });
   });
 }

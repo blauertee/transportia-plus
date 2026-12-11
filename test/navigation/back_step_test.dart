@@ -5,7 +5,7 @@ import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/widgets/custom_app_bar.dart';
 
 /// A screen with steps nested two deep, like the tab shell around a tab.
-class _Steps extends StatefulWidget {
+class _Steps extends StatefulWidget with Screen<Never> {
   const _Steps({this.innerEnabled = true, this.withBar = false});
 
   final bool innerEnabled;
@@ -46,9 +46,9 @@ class _StepsState extends State<_Steps> {
 }
 
 /// Opens [screen] over a home screen, so there is somewhere to go back to.
-Future<void> _open(WidgetTester tester, Widget screen) async {
+Future<void> _open(WidgetTester tester, _Steps screen) async {
   await tester.pumpWidget(const CupertinoApp(home: Text('Home')));
-  tester.state<NavigatorState>(find.byType(Navigator)).openScreen<void>(screen);
+  tester.state<NavigatorState>(find.byType(Navigator)).open(screen);
   await tester.pumpAndSettle();
 }
 

@@ -6,14 +6,17 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/models/routing_options.dart';
+import 'package:transportia/models/routing_params.dart';
 import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
+import 'package:transportia/services/transitous_geocode_service.dart';
 import 'package:transportia/widgets/skeletons/skeleton_list.dart';
 
 import '../support/plan_fixtures.dart';
@@ -97,12 +100,16 @@ void main() {
         create: (_) => ThemeProvider(),
         child: CupertinoApp(
           home: ItineraryListScreen(
-            fromLat: 52.525,
-            fromLon: 13.369,
-            toLat: 52.521,
-            toLon: 13.413,
-            timeSelection: TimeSelection(dateTime: _at, isArriveBy: false),
-            options: options,
+            params: RoutingParams(
+              from: TransitousLocationSuggestion.fromLatLon(
+                const LatLng(52.525, 13.369),
+              ),
+              to: TransitousLocationSuggestion.fromLatLon(
+                const LatLng(52.521, 13.413),
+              ),
+              time: TimeSelection(dateTime: _at, isArriveBy: false),
+              options: options,
+            ),
           ),
         ),
       ),

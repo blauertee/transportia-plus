@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/utils/app_icons.dart';
 import 'package:transportia/widgets/icon_picker.dart';
 
@@ -16,12 +17,13 @@ class _Opener extends StatelessWidget {
   Widget build(BuildContext context) => Center(
     child: GestureDetector(
       onTap: () async => results.add(
-        await IconPickerScreen.open(
-          context,
-          title: 'Section icon',
-          confirmLabel: 'Use icon',
-          selected: 'lucide:car',
-          suggestions: suggestions,
+        await context.open(
+          IconPickerScreen(
+            title: 'Section icon',
+            confirmLabel: 'Use icon',
+            selected: 'lucide:car',
+            suggestions: suggestions,
+          ),
         ),
       ),
       child: const Text('open'),

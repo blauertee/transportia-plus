@@ -3,18 +3,73 @@
 How the app moves between screens, and where back takes the rider. Add a new
 path here in the same commit that adds it.
 
+## Screens are functions
+
+What a screen needs goes in through its constructor; at most one typed answer
+comes out; null means the rider went back without one.
+
+```dart
+class LocationSearchScreen … with Screen<TransitousLocationSuggestion>
+class TimeSelectionOverlay … with Sheet<TimeSelection>
+class AddToTripDialog … with Dialog<AddToTripChoice>
+class ItineraryDetailScreen … with Screen<Never>   // nothing to answer
+
+final place = await context.open(LocationSearchScreen(…));
+widget.answer(context, place);                     // inside: ends it
+```
+
+| State | How it is passed |
+|---|---|
+| What a screen needs | its constructor; a search as one `RoutingParams` |
+| What it was opened to find out | `context.open` → its answer |
+| One thing after another | `first.followedBy((answer) => next)`, opened like one screen |
+| What the rider is doing across several screens | a `Task`: `context.start`, read with `context.task` |
+| Going to another tab | `context.goToTab(PlanJourney / ShowTimetable / OpenSettings)` |
+| Stored data | the services and their listenables |
+
+**Chains.** Each step opens on top of the one before, so back goes one step
+at a time with everything as it was left. The last answer closes them all.
+`followedBy` is where an answer is kept even if the rider goes back later.
+
+**In another's place.** `widget.replaceWith(context, next)` puts a screen in
+the place of this one. Whoever waits for this one's answer gets the next
+one's.
+
+**Live editors.** Travel through hands over each change as it is made
+(`onChanged`), and back keeps them. It is the one screen that does.
+
+## Tasks
+
+An answer goes to the screen that opened the one answering. What comes of a
+*task* goes to the screen that started it: `task.finish(context, result)`
+closes everything opened since. A task belongs to the screens it runs through:
+each one opened from them is part of it without being told, and going back
+past the first drops it.
+
+`TripTask` (`lib/providers/trip_task.dart`) says what saving a trip means; the
+save button leaves it to `saveTrip` (`lib/widgets/save_trip_flow.dart`).
+
+| Task | Started from | A save |
+|---|---|---|
+| `PlanTrip` | a search on the routing tab, a geo link | a trip of its own, or asks where it goes together with a saved one |
+| `AddPlan` | Backup from here, a trip's Mesh, searching a trip again | another plan of that trip |
+| `ExtendTrip` | Plan to get further / here, through the routing tab | joins on to that trip |
+
+Screens outside of any task, such as a saved trip's detail, save as
+`PlanTrip` does.
+
 ## Two kinds of back
 
-- **Leaving a screen** slides it back out the way it came. Every screen is
-  opened with `context.openScreen`, every sheet with `context.openSheet`
-  and every dialog with `context.openDialog` (`lib/navigation/routes.dart`),
-  so this is the same everywhere.
+- **Leaving a screen** slides it back out the way it came. Every screen,
+  sheet and dialog is opened with `context.open`
+  (`lib/navigation/routes.dart`), so this is the same everywhere.
 - **A step** undoes something on the screen you are on — a picked stop, a
   card over the map, a tab other than routing — and is instant. Steps are
   declared with `BackStep` (`lib/navigation/back_step.dart`); one press undoes
   the innermost step that is showing.
 
-The on-screen back button and the system back take the same path.
+The on-screen back button (`context.goBack`) and the system back take the
+same path.
 `test/navigation_guard_test.dart` fails on any other way of doing either.
 
 ## The tree
@@ -28,6 +83,8 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
     rests → search card lowered over the map is raised again
   - Origin / destination search
     - Map place picker
+    - Destination search, after an origin picked with no destination yet —
+      back returns to the origin search; the origin picked stays in its field
   - Travel through (hands over each change as it is made)
   - Location settings (when location is blocked)
   - Itinerary list (tabs List and Mesh)
@@ -89,7 +146,8 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
   - Location
   - Appearance
   - Search options
-    - Quick access → Name & icon dialog → Icon picker
+    - Quick access → Name & icon dialog → Icon picker; a mode's “Move to”
+      sheet
   - Advanced
     - Request log
       - Request detail
