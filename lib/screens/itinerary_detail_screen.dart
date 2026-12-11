@@ -37,7 +37,7 @@ import '../navigation/routes.dart';
 import '../utils/duration_formatter.dart';
 import '../utils/itinerary_leg_utils.dart';
 import '../utils/journey_graph.dart';
-import '../utils/trip_match.dart' show TripEnd;
+import '../utils/trip_match.dart' show TripEnd, shareEnd;
 import '../utils/journey_colors.dart';
 import '../utils/journey_progress.dart';
 import '../utils/leg_helper.dart';
@@ -62,6 +62,14 @@ import 'itinerary_map_screen.dart';
 import '../theme/app_text.dart';
 import '../utils/log_caught.dart';
 import '../utils/app_log.dart';
+import 'location_search_screen.dart';
+import '../widgets/validation_toast.dart';
+import '../widgets/extend_trip_dialog.dart' show WhichPlansDialog;
+import '../services/saved_places_service.dart' show SavedPlacesBucket;
+import '../services/location_service.dart';
+import '../models/my_location.dart';
+import '../models/route_field_kind.dart';
+import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 
 /// Opens the [StopDeparturesSheet] for a tapped stop. Passed down through
 /// the leg widgets so they don't need to know how the sheet is presented.
@@ -696,15 +704,20 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       _now.isBefore(_itinerary.endTime) &&
       endsAtStation(_itinerary);
 
-  /// Hands the routing screen this trip's end ([TripEnd.destination]) or
-  /// start, with the other field left for the rider to fill in, and saves
-  /// from that search joined on to this journey (#95). Like
-  /// [_replanFromHere], not a search: where to is theirs to say.
-  void _extendTrip(TripEnd end) {
+  /// Asks where this trip goes on to ([TripEnd.destination]), or where it
+  /// starts from, then shows the ways between there and this trip's end,
+  /// and saves the one picked joined on to it (#95, #126). Back steps out
+  /// one screen at a time, to here; a save comes back here, showing the
+  /// trip as it now is.
+  ///
+  /// Which plans go along is asked now, if at all, not on saving.
+  Future<void> _extendTrip(TripEnd end) async {
     final trip = _asTrip();
     if (trip == null) return;
     AppLog.info(_kLog, 'Adding to the trip: ${end.name}');
     Haptics.lightTick();
+    final everyPlan = await _extendsEveryPlan(end);
+    if (everyPlan == null || !mounted) return;
     final legs = _itinerary.legs;
     final onward = end == TripEnd.destination;
     // A trip that ends on a ride leaves a change's worth of time to make the
@@ -712,27 +725,77 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     final margin = (onward ? legs.last : legs.first).isRide
         ? kChangeMargin
         : Duration.zero;
-    final TransitousLocationSuggestion place = onward
+    final TransitousLocationSuggestion here = onward
         ? _suggestionFor(legs.last.to, 'extend-from', name: trip.toName)
         : _suggestionFor(legs.first.from, 'extend-to', name: trip.fromName);
-    context.goToTab(
-      PlanJourney(
-        RoutingParams(
-          from: onward ? place : null,
-          to: onward ? null : place,
-          time: onward
-              ? TimeSelection(
-                  dateTime: _itinerary.endTime.add(margin),
-                  isArriveBy: false,
-                )
-              : TimeSelection(
-                  dateTime: _itinerary.startTime.subtract(margin),
-                  isArriveBy: true,
-                ),
-        ),
-        task: ExtendTrip(trip),
-      ),
+    final time = onward
+        ? TimeSelection(
+            dateTime: _itinerary.endTime.add(margin),
+            isArriveBy: false,
+          )
+        : TimeSelection(
+            dateTime: _itinerary.startTime.subtract(margin),
+            isArriveBy: true,
+          );
+    // The rider's defaults, not whatever the routing screen last held: that
+    // was another search.
+    final options = await RoutingOptionsService.load();
+    if (!mounted) return;
+    final search = LocationSearchScreen(
+      title: onward ? 'Destination' : 'Origin',
+      bucket: SavedPlacesBucket.search,
+      placeBias: LatLng(here.lat, here.lon),
+      showMyLocation: true,
     );
+    final joined = await context.start(
+      ExtendTrip(trip, end, everyPlan: everyPlan),
+      search.followedBy((place) async {
+        if (place.isMyLocation && !await LocationService.ensurePermission()) {
+          if (mounted) {
+            showValidationToast(
+              context,
+              'Location permission required to use My Location',
+            );
+          }
+          return null;
+        }
+        return ItineraryListScreen(
+          params: RoutingParams(
+            from: onward ? here : place,
+            to: onward ? place : here,
+            time: time,
+            options: options,
+          ),
+          fixedEnd: onward ? RouteFieldKind.from : RouteFieldKind.to,
+        );
+      }),
+    );
+    if (joined == null || !mounted) return;
+    AppLog.info(_kLog, 'Showing the trip it was joined on to');
+    _showInstead(joined);
+  }
+
+  /// Whether every plan of this one's trip goes on (or starts earlier)
+  /// with it: asked only when they end (or start) at different stations, where
+  /// one place may suit some plans and not others. Null when the rider
+  /// cancels.
+  Future<bool?> _extendsEveryPlan(TripEnd end) async {
+    final saved = _tripOf(SavedTripsService.savedTripsListenable.value);
+    if (saved == null) return false;
+    if (shareEnd(saved.group.plans, end)) return true;
+    final every = await context.open(
+      WhichPlansDialog(group: saved.group, plan: saved.plan, end: end),
+    );
+    AppLog.info(
+      _kLog,
+      'Plans to take further: '
+      '${switch (every) {
+        null => 'cancelled',
+        true => 'every plan',
+        false => 'this one',
+      }}',
+    );
+    return every;
   }
 
   /// A place from the itinerary, in the shape the route fields take.
@@ -1184,7 +1247,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
           openStopSheet: _openStopSheet,
           progress: progress,
           onAddFurther: _canExtendDestination
-              ? () => _extendTrip(TripEnd.destination)
+              ? () => unawaited(_extendTrip(TripEnd.destination))
               : null,
         ),
       () => LoadMoreButton(
@@ -1291,7 +1354,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
           ? () => _openGraphUpTo(entry.leg)
           : null,
       onAddFurtherStart: entry.originalIndex == 0 && _canExtendStart
-          ? () => _extendTrip(TripEnd.start)
+          ? () => unawaited(_extendTrip(TripEnd.start))
           : null,
     );
   }

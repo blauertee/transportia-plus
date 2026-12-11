@@ -5,6 +5,7 @@ import 'package:transportia/models/trip_group.dart';
 import 'package:transportia/providers/trip_task.dart';
 import 'package:transportia/utils/trip_match.dart';
 
+import 'support/journey_fixtures.dart';
 import 'support/plan_fixtures.dart';
 
 final _now = DateTime.utc(2030, 6, 1, 6);
@@ -141,6 +142,41 @@ void main() {
       final task = AddPlan.to('chosen')
         ..adoptFromResults([_itinerary('a', Duration.zero)], [_trip('a')]);
       expect(task.savesInto.value, 'chosen');
+    });
+  });
+
+  group('shareEnd', () {
+    SavedTrip plan(FixturePlace from, FixturePlace to, String id) =>
+        savedJourney(
+          journey(
+            departure: _base,
+            rides: [FixtureRide(from, to, tripId: id)],
+          ),
+        );
+
+    test('plans ending at one station share their end, not their start', () {
+      final plans = [
+        plan(hauptbahnhof, alexanderplatz, 'a'),
+        plan(zoo, alexanderplatz, 'b'),
+      ];
+      expect(shareEnd(plans, TripEnd.destination), isTrue);
+      expect(shareEnd(plans, TripEnd.start), isFalse);
+    });
+
+    test('stations a few kilometres apart are not one', () {
+      final plans = [
+        plan(hauptbahnhof, alexanderplatz, 'a'),
+        plan(hauptbahnhof, ostkreuz, 'b'),
+      ];
+      expect(shareEnd(plans, TripEnd.destination), isFalse);
+      expect(shareEnd(plans, TripEnd.start), isTrue);
+    });
+
+    test('one plan shares its ends with itself', () {
+      expect(
+        shareEnd([plan(hauptbahnhof, alexanderplatz, 'a')], TripEnd.start),
+        isTrue,
+      );
     });
   });
 }
