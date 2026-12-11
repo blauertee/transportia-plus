@@ -2,6 +2,7 @@ import 'package:transportia/widgets/pressable_highlight.dart';
 import 'package:flutter/widgets.dart';
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
 
 /// How long the bar's title takes to fade in or out.
@@ -45,7 +46,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
                 child: PressableHighlight(
                   // The same back as the system's, so a screen's
                   // BackStep is asked first.
-                  onPressed: () => Navigator.of(context).maybePop(),
+                  onPressed: context.goBack,
                   borderRadius: BorderRadius.circular(22),
                   enableHaptics: false,
                   child: Row(

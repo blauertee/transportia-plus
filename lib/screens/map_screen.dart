@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../animations/curves.dart';
 import '../constants/prefs_keys.dart';
 import '../providers/theme_provider.dart';
+import '../providers/trip_task.dart';
 import '../models/route_field_kind.dart';
 import '../models/routing_options.dart';
 import '../models/transitous/server_config.dart';
@@ -30,8 +31,8 @@ import '../screens/location_settings_screen.dart';
 import '../screens/location_search_screen.dart';
 import '../screens/via_stops_screen.dart';
 import '../services/location_service.dart';
-import '../services/plan_request.dart';
-import '../providers/save_target.dart';
+import '../navigation/tabs.dart';
+import '../models/routing_params.dart';
 import '../services/recent_trips_service.dart';
 import '../services/backend_reload_service.dart';
 import '../services/quick_access_service.dart';
@@ -95,8 +96,7 @@ class MapScreen extends StatefulWidget {
     this.onCollapseChanged,
     this.onCollapseProgressChanged,
     this.onOverlayVisibilityChanged,
-    this.onTabChangeRequested,
-    this.onTimetableRequested,
+    this.plan,
     this.isActive = true,
   });
 
@@ -105,8 +105,10 @@ class MapScreen extends StatefulWidget {
   final ValueChanged<bool>? onCollapseChanged;
   final ValueChanged<double>? onCollapseProgressChanged;
   final ValueChanged<bool>? onOverlayVisibilityChanged;
-  final ValueChanged<int>? onTabChangeRequested;
-  final ValueChanged<TransitousLocationSuggestion>? onTimetableRequested;
+
+  /// The journey this tab was last asked to hold. A new one fills the
+  /// fields in, whatever they held.
+  final PlanJourney? plan;
 
   /// Whether this screen is the one on show. The navigation shell keeps the
   /// map alive behind its other tabs, and it stops fetching vehicles there.
@@ -178,9 +180,7 @@ class _MapScreenState extends State<MapScreen>
   LatLng? _longPressLatLng;
   final Map<RouteFieldKind, String> _pendingReverseGeocodeKeys = {};
   final Set<RouteFieldKind> _reverseGeocodeLoading = <RouteFieldKind>{};
-  bool _showTimeSelectionOverlay = false;
   bool _isLongPressClosing = false;
-  bool _suppressTimeSelectionReopen = false;
   TimeSelection _timeSelection = TimeSelection.now();
 
   /// Options for the next search only. Seeded from the stored defaults and
@@ -299,10 +299,7 @@ class _MapScreenState extends State<MapScreen>
       lifecycleState: WidgetsBinding.instance.lifecycleState,
     );
     unawaited(_initStartup());
-    PlanRequests.pending.addListener(_applyPlanRequest);
-    // One may already be waiting: the shell brings this tab forward in the
-    // same frame the request is made, so the listener can miss it.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _applyPlanRequest());
+    _applyPlan();
     ServerCapabilitiesService.capabilities.addListener(_onCapabilitiesChanged);
     RoutingOptionsService.optionsListenable.addListener(
       _onStoredOptionsChanged,
@@ -443,7 +440,7 @@ class _MapScreenState extends State<MapScreen>
   /// Via stops need a search of their own, so they get a screen.
   void _openViaStopPicker() {
     _unfocusInputs();
-    context.openScreen<void>(
+    context.open(
       ViaStopsScreen(options: _options, onChanged: _onOptionsChanged),
     );
   }
@@ -503,7 +500,6 @@ class _MapScreenState extends State<MapScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     MapRenderingService.instance.removeListener(_onMapRenderingChanged);
-    PlanRequests.pending.removeListener(_applyPlanRequest);
     RoutingOptionsService.optionsListenable.removeListener(
       _onStoredOptionsChanged,
     );
@@ -553,6 +549,7 @@ class _MapScreenState extends State<MapScreen>
   @override
   void didUpdateWidget(covariant MapScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.plan, widget.plan)) _applyPlan();
     if (oldWidget.isActive != widget.isActive) {
       _followVisibility(_visibility.withTabActive(widget.isActive));
     }
@@ -828,7 +825,7 @@ class _MapScreenState extends State<MapScreen>
       final status = await Permission.locationWhenInUse.status;
       if (!mounted) return;
       if (status.isPermanentlyDenied) {
-        context.openScreen(const LocationSettingsScreen());
+        context.open(const LocationSettingsScreen());
       }
       return;
     }
@@ -1789,67 +1786,16 @@ class _MapScreenState extends State<MapScreen>
     return ThemeProvider.instance?.accentColor ?? AppColors.accent;
   }
 
-  void _onTimeSelectionChanged(TimeSelection newSelection) {
-    setState(() {
-      _timeSelection = newSelection;
-    });
-  }
-
   void _notifyOverlayVisibility({bool overlaysVisible = false}) {
     widget.onOverlayVisibilityChanged?.call(overlaysVisible);
   }
 
-  void _openTimeSelectionOverlay() {
-    if (_showTimeSelectionOverlay) return;
+  Future<void> _pickTime() async {
     _unfocusInputs();
-    setState(() {
-      _showTimeSelectionOverlay = true;
-    });
-    _notifyOverlayVisibility();
-    showTimeSelectionOverlay(
-      context,
-      currentSelection: _timeSelection,
-      onSelectionChanged: _onTimeSelectionChanged,
-      onDismiss: _closeTimeSelectionOverlay,
-    ).then((_) {
-      if (!mounted) return;
-      if (_showTimeSelectionOverlay) {
-        setState(() => _showTimeSelectionOverlay = false);
-        _notifyOverlayVisibility();
-      }
-    });
-  }
-
-  void _closeTimeSelectionOverlay() {
-    if (!_showTimeSelectionOverlay) return;
-    Navigator.of(context).maybePop();
-  }
-
-  void _toggleTimeSelectionOverlay() {
-    if (_showTimeSelectionOverlay) {
-      _closeTimeSelectionOverlay();
-    } else {
-      _openTimeSelectionOverlay();
-    }
-  }
-
-  void _handleTimeSelectionTapDown() {
-    if (_showTimeSelectionOverlay) {
-      _suppressTimeSelectionReopen = true;
-      _closeTimeSelectionOverlay();
-    }
-  }
-
-  void _handleTimeSelectionTapCancel() {
-    _suppressTimeSelectionReopen = false;
-  }
-
-  void _handleTimeSelectionTap() {
-    if (_suppressTimeSelectionReopen) {
-      _suppressTimeSelectionReopen = false;
-      return;
-    }
-    _toggleTimeSelectionOverlay();
+    final picked = await context.open(
+      TimeSelectionOverlay(currentSelection: _timeSelection),
+    );
+    if (picked != null && mounted) setState(() => _timeSelection = picked);
   }
 
   @override
@@ -2248,9 +2194,7 @@ class _MapScreenState extends State<MapScreen>
       toLoading: _isReverseGeocodeLoading(RouteFieldKind.to),
       onSearch: _search,
       timeSelectionLayerLink: _timeSelectionLayerLink,
-      onTimeSelectionTap: _handleTimeSelectionTap,
-      onTimeSelectionTapDown: _handleTimeSelectionTapDown,
-      onTimeSelectionTapCancel: _handleTimeSelectionTapCancel,
+      onTimeSelectionTap: () => unawaited(_pickTime()),
       timeSelection: _timeSelection,
       recentTrips: _recentTrips,
       onRecentTripTap: _onRecentTripTap,
@@ -2320,26 +2264,21 @@ class _MapScreenState extends State<MapScreen>
       here = await _myLocationForSearch();
       if (!mounted || here == null) return;
     }
-    final from = resolvedFrom.isMyLocation ? here! : resolvedFrom.latLng;
-    final to = resolvedTo.isMyLocation ? here! : resolvedTo.latLng;
 
     // Taken before the results open, not cleared once they close: a trip
     // made longer from inside them sets the next one while they close.
-    final saveTarget = _requestSaveTarget;
-    _requestSaveTarget = null;
-    await context.openScreen(
+    final task = _nextTask ?? PlanTrip();
+    _nextTask = null;
+    await context.start(
+      task,
       ItineraryListScreen(
-        fromLat: from.latitude,
-        fromLon: from.longitude,
-        toLat: to.latitude,
-        toLon: to.longitude,
-        timeSelection: timeSelection,
-        options: _options,
-        // Not My Location: a trip saved from these results is reopened
-        // from somewhere else, where it would name the wrong place.
-        fromSelection: resolvedFrom.isMyLocation ? null : resolvedFrom,
-        toSelection: resolvedTo.isMyLocation ? null : resolvedTo,
-        saveTarget: saveTarget,
+        params: RoutingParams(
+          from: resolvedFrom,
+          to: resolvedTo,
+          time: timeSelection,
+          options: _options,
+        ),
+        here: here,
       ),
     );
     // The map may have gone while the results were open.
@@ -2612,93 +2551,96 @@ class _MapScreenState extends State<MapScreen>
     return null;
   }
 
-  /// Opens the place picker for one of the two fields.
+  /// The place search for one of the two fields.
   ///
   /// A screen rather than a dropdown: it has favourites, recents and results
   /// to show, and it can give each of them the room to be read.
+  LocationSearchScreen _searchFor(RouteFieldKind field) => LocationSearchScreen(
+    title: field == RouteFieldKind.from ? 'Origin' : 'Destination',
+    bucket: SavedPlacesBucket.search,
+    initialQuery: _controllerFor(field).text,
+    placeBias: _placeBiasLatLng(),
+    // Offered on both endpoints, and whether or not location has been
+    // permitted yet: the row is how a rider finds out the app can do this,
+    // and tapping it is what asks.
+    showMyLocation: true,
+  );
+
+  /// Asks for the place of one of the two fields.
+  ///
+  /// Picking an origin first is the common order, so an empty destination is
+  /// asked for right after it rather than making the rider tap that field
+  /// themselves. The origin is in its field by then, and stays there when
+  /// the rider goes back.
   Future<void> _openLocationSearch(RouteFieldKind field) async {
     _unfocusInputs();
     _notifyOverlayVisibility(overlaysVisible: true);
-    final picked = await context.openScreen<TransitousLocationSuggestion>(
-      LocationSearchScreen(
-        title: field == RouteFieldKind.from ? 'Origin' : 'Destination',
-        bucket: SavedPlacesBucket.search,
-        initialQuery: _controllerFor(field).text,
-        placeBias: _placeBiasLatLng(),
-        // Offered on both endpoints, and whether or not location has
-        // been permitted yet: the row is how a rider finds out the app
-        // can do this, and tapping it is what asks.
-        showMyLocation: true,
-      ),
+    final search = _searchFor(field);
+    final asksBoth =
+        field == RouteFieldKind.from && _toCtrl.text.trim().isEmpty;
+    final picked = await context.open(
+      asksBoth
+          ? search.followedBy(
+              (origin) async => await _fill(RouteFieldKind.from, origin)
+                  ? _searchFor(RouteFieldKind.to)
+                  : null,
+            )
+          : search,
     );
     if (!mounted) return;
     _notifyOverlayVisibility();
     if (picked == null) return;
-    await _onSuggestionSelected(field, picked);
+    await _fill(asksBoth ? RouteFieldKind.to : field, picked);
   }
 
-  Future<void> _onSuggestionSelected(
+  /// Puts [place] into [field]; false when it can't be, having said why.
+  ///
+  /// My Location is asked the location permission it will need first, and
+  /// not recorded as a recent place: a recent is replayed by its
+  /// coordinates, and it has none of its own.
+  Future<bool> _fill(
     RouteFieldKind field,
-    TransitousLocationSuggestion suggestion,
+    TransitousLocationSuggestion place,
   ) async {
-    if (suggestion.id == myLocationSuggestion.id) {
-      await _applyMyLocation(field);
-      return;
+    if (place.isMyLocation) {
+      final allowed = await _ensurePermissionOnDemand();
+      if (!mounted) return false;
+      if (!allowed) {
+        showValidationToast(
+          context,
+          'Location permission required to use My Location',
+        );
+        return false;
+      }
+    } else {
+      unawaited(_recordSavedPlace(place));
     }
-    unawaited(_recordSavedPlace(suggestion));
-    _setControllerText(field, suggestion.name);
-    _setSelection(field, suggestion, notify: true);
-    _openDestinationIfStillEmpty(field);
+    _setControllerText(field, place.name);
+    _setSelection(field, place, notify: true);
+    return true;
   }
 
-  /// Puts My Location into [field], asking for the location permission it
-  /// will need first.
-  ///
-  /// Not recorded as a recent place: a recent is replayed by its coordinates,
-  /// and My Location has none of its own.
-  Future<void> _applyMyLocation(RouteFieldKind field) async {
-    if (!await _ensurePermissionOnDemand()) {
-      if (!mounted) return;
-      showValidationToast(
-        context,
-        'Location permission required to use My Location',
-      );
-      return;
-    }
-    if (!mounted) return;
-    _setControllerText(field, myLocationName);
-    _setSelection(field, myLocationSuggestion, notify: true);
-    _openDestinationIfStillEmpty(field);
+  /// Fills the route fields with the journey this tab was asked to hold
+  /// ([MapScreen.plan]), once this frame is built.
+  void _applyPlan() {
+    final plan = widget.plan;
+    if (plan == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _hold(plan);
+    });
   }
 
-  /// Picking an origin first is the common order, so the destination picker
-  /// follows on rather than making the rider tap the field themselves.
-  void _openDestinationIfStillEmpty(RouteFieldKind field) {
-    if (field != RouteFieldKind.from) return;
-    if (_toCtrl.text.trim().isNotEmpty) return;
-    unawaited(_openLocationSearch(RouteFieldKind.to));
-  }
-
-  /// Fills the route fields with a journey another screen asked for.
-  ///
-  /// The search is not fired. Whoever sent this — an itinerary whose
-  /// connection has just broken — knows where the rider is, not what they now
-  /// want: a later train, a different destination, or to give up and walk.
-  /// The fields arrive ready and the Search button stays theirs.
-  void _applyPlanRequest() {
-    // Read only when there is somewhere to put it: taking it first would
-    // consume the request and drop it on the floor.
-    if (!mounted || PlanRequests.pending.value == null) return;
-    final request = PlanRequests.take()!;
-
-    _setControllerText(RouteFieldKind.from, request.from?.name ?? '');
-    _setControllerText(RouteFieldKind.to, request.to?.name ?? '');
-    _setSelection(RouteFieldKind.from, request.from);
-    _setSelection(RouteFieldKind.to, request.to);
-    _requestSaveTarget = request.saveTarget;
+  void _hold(PlanJourney plan) {
+    final params = plan.params;
+    _setControllerText(RouteFieldKind.from, params.from?.name ?? '');
+    _setControllerText(RouteFieldKind.to, params.to?.name ?? '');
+    _setSelection(RouteFieldKind.from, params.from);
+    _setSelection(RouteFieldKind.to, params.to);
+    // Results already open over this tab are part of the task themselves.
+    _nextTask = plan.search ? null : plan.task;
     setState(() {
-      _timeSelection = request.time;
-      final options = request.options;
+      _timeSelection = params.time;
+      final options = params.options;
       if (options != null) {
         _options = options;
         _optionsTouched = options != _storedOptions;
@@ -2709,17 +2651,17 @@ class _MapScreenState extends State<MapScreen>
     _expandSheetToCard();
     // A field left empty is the one the rider is asked for: where a trip
     // goes on to, or starts from.
-    final empty = request.to == null
+    final empty = params.to == null
         ? RouteFieldKind.to
-        : request.from == null
+        : params.from == null
         ? RouteFieldKind.from
         : null;
     if (empty != null) unawaited(_openLocationSearch(empty));
   }
 
-  /// Where saves from the next search go, as a journey asked for it; see
-  /// [PlanRequest.saveTarget]. One search's worth.
-  SaveTarget? _requestSaveTarget;
+  /// What the next search is part of, as whoever asked for it said. One
+  /// search's worth: the one after is a usual [PlanTrip] again.
+  TripTask? _nextTask;
 
   /// Raises the route card, so fields filled from elsewhere are seen.
   void _expandSheetToCard() {
@@ -3888,7 +3830,6 @@ class _MapScreenState extends State<MapScreen>
       _showStops = false;
     });
     _unfocusInputs();
-    _closeTimeSelectionOverlay();
     _dismissStopOverlay(animated: false);
     _dismissLongPressOverlay(animated: false);
     unawaited(_removeRouteSymbols());
@@ -3953,7 +3894,6 @@ class _MapScreenState extends State<MapScreen>
   void _openQuickSettings() {
     if (_isQuickSettings) return;
     _unfocusInputs();
-    _closeTimeSelectionOverlay();
     _dismissStopOverlay(animated: false);
     _dismissLongPressOverlay(animated: false);
     setState(() => _isQuickSettings = true);
@@ -4104,14 +4044,14 @@ class _MapScreenState extends State<MapScreen>
     final suggestion = _suggestionFromStop(stop);
     unawaited(_recordSavedPlace(suggestion));
     _dismissStopOverlay();
-    widget.onTimetableRequested?.call(suggestion);
+    context.goToTab(ShowTimetable(suggestion));
   }
 
   void _openAllSettings() {
     if (_isQuickSettings) {
       _closeQuickSettings();
     }
-    widget.onTabChangeRequested?.call(3);
+    context.goToTab(const OpenSettings());
   }
 
   Future<void> _loadStopTimesPreview(MapStop stop) async {
@@ -4261,7 +4201,7 @@ class _MapScreenState extends State<MapScreen>
   void _onRecentTripTap(SavedTrip trip) {
     Haptics.lightTick();
     _unfocusInputs();
-    context.openScreen(
+    context.open(
       ItineraryDetailScreen(itinerary: trip.itinerary, savedTrip: trip),
     );
   }

@@ -51,7 +51,7 @@ class CalendarPermission {
 }
 
 /// Where the rider turns on adding saved trips to a calendar, and picks it.
-class CalendarSettingsScreen extends StatefulWidget {
+class CalendarSettingsScreen extends StatefulWidget with Screen<Never> {
   const CalendarSettingsScreen({
     super.key,
     this.permission = const CalendarPermission(),
@@ -161,12 +161,8 @@ class _CalendarSettingsScreenState extends State<CalendarSettingsScreen> {
       final count = await CalendarSyncService.countIn(calendar.id);
       final exists = calendar.id != kOwnCalendarPlaceholderId;
       if (exists && (calendar.isOwn || count > 0)) {
-        final answer = await _ask(
-          (answer) => RemoveTripsDialog(
-            count: count,
-            calendar: calendar,
-            onAnswer: answer,
-          ),
+        final answer = await context.open(
+          RemoveTripsDialog(count: count, calendar: calendar),
         );
         // Dismissed: the rider changed their mind, so it stays on.
         if (answer == null) return;
@@ -199,14 +195,8 @@ class _CalendarSettingsScreenState extends State<CalendarSettingsScreen> {
     }
     if (!mounted) return;
 
-    final choice = await context.openSheet<DeviceCalendar>(
-      label: CalendarPickerSheet.title,
-      builder: (sheetContext) => CalendarPickerSheet(
-        calendars: calendars,
-        selectedId: _calendar?.id,
-        onPicked: (calendar) => Navigator.of(sheetContext).pop(calendar),
-        onDismiss: () => Navigator.of(sheetContext).pop(),
-      ),
+    final choice = await context.open(
+      CalendarPickerSheet(calendars: calendars, selectedId: _calendar?.id),
     );
     if (choice != null) await _switchTo(choice);
   }
@@ -229,16 +219,6 @@ class _CalendarSettingsScreenState extends State<CalendarSettingsScreen> {
       return;
     }
     if (mounted) setState(() => _calendar = now);
-  }
-
-  /// Shows the dialog [build] makes, and returns its answer; null when it
-  /// was dismissed without one.
-  Future<bool?> _ask(Widget Function(ValueChanged<bool> answer) build) {
-    return context.openDialog<bool>(
-      label: 'Remove trips from the calendar',
-      builder: (dialogContext) =>
-          build((answer) => Navigator.of(dialogContext).pop(answer)),
-    );
   }
 
   @override

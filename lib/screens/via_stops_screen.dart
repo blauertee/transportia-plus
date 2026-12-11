@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../navigation/routes.dart';
 import '../models/routing_options.dart';
 import '../widgets/app_page_scaffold.dart';
 import 'search_options/search_options_via_stops.dart';
@@ -12,7 +13,7 @@ import 'search_options/search_options_via_stops.dart';
 ///
 /// Every change is handed over as it is made, so back is an ordinary back.
 /// Only whole stops are changes: a half-typed name stays in the field.
-class ViaStopsScreen extends StatefulWidget {
+class ViaStopsScreen extends StatefulWidget with Screen<Never> {
   const ViaStopsScreen({
     super.key,
     required this.options,

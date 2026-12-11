@@ -17,6 +17,7 @@ import '../widgets/app_icon_view.dart';
 import '../widgets/app_page_scaffold.dart';
 import '../widgets/name_icon_dialog.dart';
 import '../widgets/search/leg_panel.dart';
+import '../widgets/sheet_option.dart';
 
 /// Icons offered first when a transport section's icon is changed.
 const List<String> _transitSuggestions = [
@@ -69,7 +70,7 @@ class _Moving {
 /// Laid out like the search card's full view, so what is edited here is
 /// recognisably what is tapped there. Sections cannot be added or removed,
 /// and Other is whatever is left: it cannot be renamed.
-class QuickAccessScreen extends StatefulWidget {
+class QuickAccessScreen extends StatefulWidget with Screen<Never> {
   const QuickAccessScreen({super.key});
 
   @override
@@ -107,33 +108,29 @@ class _QuickAccessScreenState extends State<QuickAccessScreen> {
     );
   }
 
-  Future<void> _edit<T>(QuickGroup<T> group, {required bool street}) =>
-      context.openDialog<void>(
-        label: 'Edit section',
-        builder: (_) => NameIconDialog(
-          title: 'Edit section',
-          name: group.title,
-          iconName: group.iconName,
-          suggestions: street ? _streetSuggestions : _transitSuggestions,
-          pickerTitle: 'Section icon',
-          onSaved: (name, icon) {
-            // A section needs a heading; clearing the field keeps the old one.
-            final edited = group.copyWith(
-              title: name.isEmpty ? group.title : name,
-              iconName: icon,
-            );
-            unawaited(
-              QuickAccessService.save(
-                street
-                    ? _layout.withStreetGroup(edited as QuickGroup<StreetItem>)
-                    : _layout.withTransitGroup(
-                        edited as QuickGroup<TransitMode>,
-                      ),
-              ),
-            );
-          },
-        ),
-      );
+  Future<void> _edit<T>(QuickGroup<T> group, {required bool street}) async {
+    final edit = await context.open(
+      NameIconDialog(
+        title: 'Edit section',
+        name: group.title,
+        iconName: group.iconName,
+        suggestions: street ? _streetSuggestions : _transitSuggestions,
+        pickerTitle: 'Section icon',
+      ),
+    );
+    // It offers no way to remove a section.
+    if (edit is! NameIconSaved) return;
+    // A section needs a heading; clearing the field keeps the old one.
+    final edited = group.copyWith(
+      title: edit.name.isEmpty ? group.title : edit.name,
+      iconName: edit.iconName,
+    );
+    await QuickAccessService.save(
+      street
+          ? _layout.withStreetGroup(edited as QuickGroup<StreetItem>)
+          : _layout.withTransitGroup(edited as QuickGroup<TransitMode>),
+    );
+  }
 
   /// Scrolls while a dragged mode is held near the top or bottom edge, so a
   /// section off screen can still be reached.
@@ -244,50 +241,25 @@ class _QuickAccessScreenState extends State<QuickAccessScreen> {
     String label,
     List<QuickGroup<T>> others, {
     required bool street,
-  }) async {
-    final toId = await showCupertinoModalPopup<String>(
-      context: context,
-      builder: (context) => CupertinoActionSheet(
-        title: Text('Move “$label” to'),
-        actions: [
-          for (final target in others)
-            CupertinoActionSheetAction(
-              onPressed: () => Navigator.of(context).pop(target.id),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppIconView(
-                    target.icon,
-                    size: 20,
-                    color: AppColors.accentOf(context),
-                  ),
-                  const SizedBox(width: 10),
-                  Flexible(
-                    child: Text(
-                      target.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      // The app's accent, not the platform's blue, to match
-                      // the icon beside it.
-                      style: TextStyle(color: AppColors.accentOf(context)),
-                    ),
-                  ),
-                ],
-              ),
+  }) => showActionSheet(
+    context,
+    ActionSheet(
+      title: 'Move “$label” to',
+      label: 'Move to a section',
+      options: [
+        for (final target in others)
+          SheetOption.led(
+            leading: AppIconView(
+              target.icon,
+              size: 20,
+              color: AppColors.accentOf(context),
             ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(
-            'Cancel',
-            style: TextStyle(color: AppColors.accentOf(context)),
+            title: target.title,
+            onTap: () => _moveTo(item, target.id, street: street),
           ),
-        ),
-      ),
-    );
-    if (toId != null) _moveTo(item, toId, street: street);
-  }
+      ],
+    ),
+  );
 
   Widget _section<T extends Object>(
     QuickGroup<T> group, {

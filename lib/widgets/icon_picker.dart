@@ -69,8 +69,8 @@ class IconTile extends StatelessWidget {
 ///
 /// Whoever opens it names it and its button, and offers its own suggestions
 /// first: a favourite and a search-card section want different ones. It
-/// returns the picked icon's name, or null when left without picking.
-class IconPickerScreen extends StatefulWidget {
+/// answers with the picked icon's name.
+class IconPickerScreen extends StatefulWidget with Screen<String> {
   const IconPickerScreen({
     super.key,
     required this.title,
@@ -88,21 +88,6 @@ class IconPickerScreen extends StatefulWidget {
   /// Names listed above the categories; may include the app's composed
   /// icons, which the catalogue does not.
   final List<String> suggestions;
-
-  static Future<String?> open(
-    BuildContext context, {
-    required String title,
-    required String confirmLabel,
-    required String selected,
-    List<String> suggestions = const [],
-  }) => context.openScreen<String>(
-    IconPickerScreen(
-      title: title,
-      confirmLabel: confirmLabel,
-      selected: selected,
-      suggestions: suggestions,
-    ),
-  );
 
   @override
   State<IconPickerScreen> createState() => _IconPickerScreenState();
@@ -164,7 +149,7 @@ class _IconPickerScreenState extends State<IconPickerScreen> {
       footer: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
         child: PrimaryButton(
-          onTap: () => Navigator.of(context).pop(_selected),
+          onTap: () => widget.answer(context, _selected),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Text(

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../navigation/routes.dart';
 import '../services/logcat_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
@@ -14,7 +15,7 @@ import '../widgets/warning_notice.dart';
 
 /// What the app wrote to logcat, shown before it is copied or shared: the
 /// lines can hold searched places and coordinates.
-class AppLogsScreen extends StatefulWidget {
+class AppLogsScreen extends StatefulWidget with Screen<Never> {
   const AppLogsScreen({
     super.key,
     this.readLogs = LogcatService.read,

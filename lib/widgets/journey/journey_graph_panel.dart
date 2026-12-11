@@ -14,7 +14,6 @@ import '../buttons/primary_button.dart';
 import '../empty_state.dart';
 import 'journey_graph_view.dart';
 import '../../models/saved_trip.dart';
-import '../../providers/save_target.dart';
 import '../../services/saved_trips_service.dart';
 import '../../utils/time_utils.dart';
 import '../save_trip_button.dart';
@@ -45,7 +44,6 @@ class JourneyGraphPanel extends StatefulWidget {
     this.loadingLater = false,
     this.showCopyData = false,
     this.overlay,
-    this.saveTarget,
     this.savedPlans = false,
     this.fromName,
     this.toName,
@@ -53,9 +51,6 @@ class JourneyGraphPanel extends StatefulWidget {
   });
 
   final JourneyLocksController controller;
-
-  /// Where the Save button's saves go; see [SaveTarget].
-  final SaveTarget? saveTarget;
 
   /// The journeys are a saved trip's own plans: the bar names the chosen
   /// one's letter rather than offering to save or remove it.
@@ -192,50 +187,49 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
     unawaited(
       showActionSheet(
         context,
-        leading: SheetLineBadge(leg),
-        title: towards,
-        subtitle:
-            '${formatTime(leg.startTime)} ${shortStationName(leg.from.name)}'
-            ' – ${formatTime(leg.endTime)} $alighting',
-        label: 'Ride actions',
-        options: (close) => [
-          SheetOption(
-            icon: LucideIcons.lock,
-            title: 'Ways to catch $name',
-            subtitle:
-                'Keeps this ride and what comes after, finds other '
-                'ways to it',
-            onTap: () {
-              close();
-              _controller.catchRide(itinerary, leg);
-            },
-          ),
-          // Off the last ride only a walk is left: nothing to back up.
-          if (!isLastRide(itinerary, leg))
+        ActionSheet(
+          leading: SheetLineBadge(leg),
+          title: towards,
+          subtitle:
+              '${formatTime(leg.startTime)} ${shortStationName(leg.from.name)}'
+              ' – ${formatTime(leg.endTime)} $alighting',
+          label: 'Ride actions',
+          options: [
             SheetOption(
-              icon: LucideIcons.split,
-              turnIcon: true,
-              title: 'Backup from $alighting',
+              icon: LucideIcons.lock,
+              title: 'Ways to catch $name',
               subtitle:
-                  'Keeps this journey up to $alighting, finds other '
-                  'ways on',
+                  'Keeps this ride and what comes after, finds other '
+                  'ways to it',
               onTap: () {
-                close();
-                _controller.lockRide(itinerary, leg);
+                _controller.catchRide(itinerary, leg);
               },
             ),
-          if (widget.onRideDetails case final details?)
-            SheetOption(
-              icon: LucideIcons.info,
-              title: 'Ride details',
-              subtitle: 'Every stop, and what is known about it today',
-              onTap: () {
-                close();
-                AppLog.info(_kLog, 'Ride details');
-                details(leg);
-              },
-            ),
-        ],
+            // Off the last ride only a walk is left: nothing to back up.
+            if (!isLastRide(itinerary, leg))
+              SheetOption(
+                icon: LucideIcons.split,
+                turnIcon: true,
+                title: 'Backup from $alighting',
+                subtitle:
+                    'Keeps this journey up to $alighting, finds other '
+                    'ways on',
+                onTap: () {
+                  _controller.lockRide(itinerary, leg);
+                },
+              ),
+            if (widget.onRideDetails case final details?)
+              SheetOption(
+                icon: LucideIcons.info,
+                title: 'Ride details',
+                subtitle: 'Every stop, and what is known about it today',
+                onTap: () {
+                  AppLog.info(_kLog, 'Ride details');
+                  details(leg);
+                },
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -263,37 +257,37 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
     unawaited(
       showActionSheet(
         context,
-        // Short, as the actions under it name it.
-        title: name,
-        label: 'Station actions',
-        subtitle: arriving == null
-            ? null
-            : '${arriving.displayName ?? 'The ride'} gets in at '
-                  '${formatTime(arriving.endTime)}',
-        options: (close) => [
-          SheetOption(
-            icon: LucideIcons.mapPin,
-            title: 'Go via $name',
-            subtitle: 'Only journeys through this station',
-            onTap: () {
-              close();
-              _controller.toggleStation(station);
-            },
-          ),
-          if (backup != null)
+        ActionSheet(
+          // Short, as the actions under it name it.
+          title: name,
+          label: 'Station actions',
+          subtitle: arriving == null
+              ? null
+              : '${arriving.displayName ?? 'The ride'} gets in at '
+                    '${formatTime(arriving.endTime)}',
+          options: [
             SheetOption(
-              icon: LucideIcons.split,
-              turnIcon: true,
-              title: 'Backup from here',
-              subtitle:
-                  'Keeps this journey up to $name, finds other '
-                  'ways on',
+              icon: LucideIcons.mapPin,
+              title: 'Go via $name',
+              subtitle: 'Only journeys through this station',
               onTap: () {
-                close();
-                _controller.lockRide(itinerary, backup);
+                _controller.toggleStation(station);
               },
             ),
-        ],
+            if (backup != null)
+              SheetOption(
+                icon: LucideIcons.split,
+                turnIcon: true,
+                title: 'Backup from here',
+                subtitle:
+                    'Keeps this journey up to $name, finds other '
+                    'ways on',
+                onTap: () {
+                  _controller.lockRide(itinerary, backup);
+                },
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -306,8 +300,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
   Map<int, String> _planLetters(List<SavedTrip> saved) {
     if (saved.isEmpty) return const {};
     final ids = _savedIds ??= [
-      for (final itinerary in _graph.itineraries)
-        SaveTarget.savedIdOf(itinerary),
+      for (final itinerary in _graph.itineraries) SavedTrip.idOf(itinerary),
     ];
     final byId = {for (final trip in saved) trip.id: trip};
     final letters = <int, String>{};
@@ -417,7 +410,6 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
                           itinerary: chosen,
                           fromName: widget.fromName,
                           toName: widget.toName,
-                          saveTarget: widget.saveTarget,
                         ),
                 ),
                 const SizedBox(width: 10),

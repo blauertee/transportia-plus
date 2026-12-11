@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/models/saved_trip.dart';
@@ -26,30 +28,31 @@ TripGroup _group() {
   ]).single;
 }
 
-/// What the dialog was asked to do, in order: `rename:<name>`,
-/// `<action>:<letter>`, `delete`.
+/// What the dialog answered: `rename:<name>` first, then
+/// `<action>:<letter>`, `delete` or `mesh`.
 Future<List<String>> _open(WidgetTester tester, TripGroup group) async {
   final calls = <String>[];
-  ValueChanged<SavedTrip> record(String action) =>
-      (plan) => calls.add('$action:${plan.letter}');
   await pumpInAppShell(tester, const SizedBox.expand());
-  tester
-      .element(find.byType(SizedBox).first)
-      .openDialog<void>(
-        label: 'Edit saved trip',
-        builder: (_) => EditSavedTripOverlay.plans(
-          group: group,
-          onRename: (name) => calls.add('rename:$name'),
-          onDelete: () => calls.add('delete'),
-          onViewMesh: () => calls.add('mesh'),
-          planActions: PlanActions(
-            onOpen: record('open'),
-            onMakeMain: record('main'),
-            onKeepOnly: record('keep'),
-            onRemove: record('remove'),
-          ),
-        ),
-      );
+  unawaited(
+    tester
+        .element(find.byType(SizedBox).first)
+        .open(EditSavedTripOverlay.plans(group: group))
+        .then((edit) {
+          if (edit?.rename case final rename?) {
+            calls.add('rename:${rename.name}');
+          }
+          switch (edit?.action) {
+            case null:
+              break;
+            case RemoveTrip():
+              calls.add('delete');
+            case ViewTripInMesh():
+              calls.add('mesh');
+            case PlanAction(:final kind, :final plan):
+              calls.add('${kind.name}:${plan.letter}');
+          }
+        }),
+  );
   await tester.pumpAndSettle();
   return calls;
 }
@@ -67,7 +70,7 @@ void main() {
 
     await tester.tap(find.text('Make it Plan A'));
     await tester.pumpAndSettle();
-    expect(calls, ['main:B']);
+    expect(calls, ['makeMain:B']);
     expect(find.byType(OverlayDialogCard), findsNothing);
   });
 
@@ -107,6 +110,32 @@ void main() {
     await tester.tap(find.text('View in Mesh'));
     await tester.pumpAndSettle();
     expect(calls, ['mesh']);
+    expect(find.byType(OverlayDialogCard), findsNothing);
+  });
+
+  testWidgets('saving an unchanged name changes nothing; an emptied one goes '
+      'back to the destination', (tester) async {
+    var calls = await _open(tester, _group());
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(calls, isEmpty);
+
+    final named = TripGroup.fromTrips([
+      for (final plan in _group().plans) plan.withLabel('Concert'),
+    ]).single;
+    calls = await _open(tester, named);
+    await tester.enterText(find.byType(EditableText), '');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(calls, ['rename:null']);
+  });
+
+  testWidgets('cancel throws a typed name away', (tester) async {
+    final calls = await _open(tester, _group());
+    await tester.enterText(find.byType(EditableText), 'Concert');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(calls, isEmpty);
     expect(find.byType(OverlayDialogCard), findsNothing);
   });
 }

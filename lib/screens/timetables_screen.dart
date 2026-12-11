@@ -78,8 +78,6 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   final LayerLink _timeSelectionLayerLink = LayerLink();
 
   TimeSelection _timeSelection = TimeSelection.now();
-  bool _showTimeSelectionOverlay = false;
-  bool _suppressTimeSelectionReopen = false;
   LatLng? _lastUserLatLng;
   TransitousLocationSuggestion? _selectedStop;
   List<StopTime>? _stopTimes;
@@ -217,63 +215,16 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     }
   }
 
-  void _onTimeSelectionChanged(TimeSelection newSelection) {
-    setState(() {
-      _timeSelection = newSelection;
-    });
-  }
-
-  void _toggleTimeSelectionOverlay() {
-    if (_showTimeSelectionOverlay) {
-      _closeTimeSelectionOverlay();
-    } else {
-      _openTimeSelectionOverlay();
-    }
-  }
-
-  void _openTimeSelectionOverlay() {
-    if (_showTimeSelectionOverlay) return;
+  Future<void> _pickTime() async {
     _searchFocus.unfocus();
-    setState(() {
-      _showTimeSelectionOverlay = true;
-    });
-    showTimeSelectionOverlay(
-      context,
-      currentSelection: _timeSelection,
-      onSelectionChanged: _onTimeSelectionChanged,
-      onDismiss: _closeTimeSelectionOverlay,
-      // Timetables ask "departures from when", never "arrivals by when".
-      showDepartArriveToggle: false,
-    ).then((_) {
-      if (!mounted) return;
-      if (_showTimeSelectionOverlay) {
-        setState(() => _showTimeSelectionOverlay = false);
-      }
-    });
-  }
-
-  void _closeTimeSelectionOverlay() {
-    if (!_showTimeSelectionOverlay) return;
-    Navigator.of(context).maybePop();
-  }
-
-  void _handleTimeButtonTapDown() {
-    if (_showTimeSelectionOverlay) {
-      _suppressTimeSelectionReopen = true;
-      _closeTimeSelectionOverlay();
-    }
-  }
-
-  void _handleTimeButtonTapCancel() {
-    _suppressTimeSelectionReopen = false;
-  }
-
-  void _handleTimeButtonTap() {
-    if (_suppressTimeSelectionReopen) {
-      _suppressTimeSelectionReopen = false;
-      return;
-    }
-    _toggleTimeSelectionOverlay();
+    final picked = await context.open(
+      TimeSelectionOverlay(
+        currentSelection: _timeSelection,
+        // Timetables ask "departures from when", never "arrivals by when".
+        showDepartArriveToggle: false,
+      ),
+    );
+    if (picked != null && mounted) setState(() => _timeSelection = picked);
   }
 
   void _onSearchTextChanged() => setState(() {});
@@ -637,9 +588,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
             CompositedTransformTarget(
               link: _timeSelectionLayerLink,
               child: PillButton(
-                onTapDown: _handleTimeButtonTapDown,
-                onTapCancel: _handleTimeButtonTapCancel,
-                onTap: _handleTimeButtonTap,
+                onTap: () => unawaited(_pickTime()),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -689,7 +638,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   Widget _buildStopTimeTile(StopTime stopTime) {
     return GestureDetector(
       onTap: () {
-        context.openScreen(ConnectionInfoScreen(tripId: stopTime.tripId));
+        context.open(ConnectionInfoScreen(tripId: stopTime.tripId));
       },
       child: _StopTimeCard(stopTime: stopTime),
     );

@@ -11,6 +11,7 @@ import '../../api/nominatim_client.dart';
 import '../../models/place_details.dart';
 import '../../models/stop_time.dart';
 import '../../models/transit_mode_group.dart';
+import '../../navigation/routes.dart';
 import '../../providers/backend_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../services/favorites_service.dart';
@@ -40,8 +41,9 @@ const String _kLog = 'MapPlacePicker';
 /// Used both to keep a favourite and to answer a location search, because
 /// some places are easier to point at than to name. The two say different
 /// things about the same gesture, so each is its own constructor.
-class MapPlacePickerScreen extends StatefulWidget {
-  /// Keeps the place as a favourite, then closes with `true`.
+class MapPlacePickerScreen extends StatefulWidget
+    with Screen<TransitousLocationSuggestion> {
+  /// Keeps the place as a favourite, then answers with it.
   const MapPlacePickerScreen.favourite({super.key})
     : title = 'Add Favourite',
       confirmLabel = 'Save',
@@ -52,8 +54,7 @@ class MapPlacePickerScreen extends StatefulWidget {
       allowsPoint = true,
       _savesFavourite = true;
 
-  /// Hands the place back to the caller as a [TransitousLocationSuggestion],
-  /// with the caller naming what it is for: a route's origin is not saved
+  /// Answers with the place, with the caller naming what it is for: a route's origin is not saved
   /// anywhere, so "Save" would be a false promise.
   ///
   /// With [results], they are pins on the map, framed as the search found
@@ -749,26 +750,28 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
   Future<void> _confirm() async {
     final rank = _selectedResult;
     if (rank != null) {
-      Navigator.of(context).pop(_results[rank]);
+      widget.answer(context, _results[rank]);
       return;
     }
     final point = _point;
     if (point == null) return;
     final name = _pointName ?? _coordinateName(point);
+    if (widget._savesFavourite && !await _keep(name, point)) return;
+    if (!mounted) return;
+    widget.answer(
+      context,
+      TransitousLocationSuggestion(
+        id: 'map-${point.latitude}-${point.longitude}',
+        name: name,
+        lat: point.latitude,
+        lon: point.longitude,
+        type: 'PLACE',
+      ),
+    );
+  }
 
-    if (!widget._savesFavourite) {
-      Navigator.of(context).pop(
-        TransitousLocationSuggestion(
-          id: 'map-${point.latitude}-${point.longitude}',
-          name: name,
-          lat: point.latitude,
-          lon: point.longitude,
-          type: 'PLACE',
-        ),
-      );
-      return;
-    }
-
+  /// Saves [point] as a favourite, or says why not and returns false.
+  Future<bool> _keep(String name, LatLng point) async {
     try {
       await FavoritesService.saveFavorite(
         FavoritePlace(
@@ -779,14 +782,11 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
           addedAt: DateTime.now(),
         ),
       );
-      if (mounted) {
-        Navigator.of(context).pop(true);
-      }
+      return true;
     } catch (e, stackTrace) {
       logShownFailure(e, stackTrace, name: _kLog, context: 'confirm');
-      if (mounted) {
-        showValidationToast(context, "Failed to add favourite");
-      }
+      if (mounted) showValidationToast(context, "Failed to add favourite");
+      return false;
     }
   }
 

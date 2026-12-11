@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/models/itinerary.dart';
+import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/utils/app_log.dart';
 import 'package:transportia/utils/itinerary_calendar_event.dart';
@@ -22,7 +23,7 @@ class _Shared {
   final texts = <String>[];
   final subjects = <String?>[];
   final events = <CalendarEvent>[];
-  var dismissed = 0;
+  late VoidCallback open;
   var noCalendarApp = 0;
 
   /// What the fake calendar answers: whether an app took the entry.
@@ -56,17 +57,26 @@ Future<_Shared> _pump(
           DefaultWidgetsLocalizations.delegate,
           DefaultCupertinoLocalizations.delegate,
         ],
-        builder: (_, _) => ShareTripSheet(
-          itinerary: itinerary,
-          linkId: linkId,
-          onDismiss: () => shared.dismissed++,
-          share: shared.share,
-          addToCalendar: withCalendar ? shared.addToCalendar : null,
-          onNoCalendarApp: () => shared.noCalendarApp++,
+        onGenerateRoute: (settings) => PageRouteBuilder<void>(
+          settings: settings,
+          pageBuilder: (_, _, _) => const SizedBox.expand(),
         ),
       ),
     ),
   );
+  shared.open = () => tester
+      .element(find.byType(SizedBox).first)
+      .open(
+        ShareTripSheet(
+          itinerary: itinerary,
+          linkId: linkId,
+          share: shared.share,
+          addToCalendar: withCalendar ? shared.addToCalendar : null,
+          onNoCalendarApp: () => shared.noCalendarApp++,
+        ),
+      );
+  shared.open();
+  await tester.pump();
   await tester.pump(const Duration(milliseconds: 300));
   return shared;
 }
@@ -74,7 +84,10 @@ Future<_Shared> _pump(
 /// Taps, then lets the row's press highlight run out.
 Future<void> _tap(WidgetTester tester, String label) async {
   await tester.tap(find.text(label), warnIfMissed: false);
+  await tester.pump();
   await tester.pump(const Duration(seconds: 1));
+  // Once faded out, the sheet is gone.
+  await tester.pump();
 }
 
 void main() {
@@ -98,12 +111,14 @@ void main() {
     expect(link.path, '/fw/');
     expect(link.queryParameters['itineraryId'], _id);
     expect(link.queryParameters['host'], 'api.transitous.org');
-    expect(shared.dismissed, 1);
+    expect(find.byType(ShareTripSheet), findsNothing, reason: 'closed');
   });
 
   testWidgets('the app and web links are different links', (tester) async {
     final shared = await _pump(tester, _trip(id: _id));
     await _tap(tester, 'App link');
+    shared.open();
+    await tester.pump(const Duration(milliseconds: 300));
     await _tap(tester, 'Web link');
 
     expect(Uri.parse(shared.texts.first).host, 'blauertee.github.io');
@@ -189,7 +204,7 @@ void main() {
     // The share page, which opens the trip in the app with live times.
     expect(event.description, contains('https://blauertee.github.io/fw/'));
     expect(shared.texts, isEmpty);
-    expect(shared.dismissed, 1);
+    expect(find.byType(ShareTripSheet), findsNothing, reason: 'closed');
     expect(shared.noCalendarApp, 0);
   });
 

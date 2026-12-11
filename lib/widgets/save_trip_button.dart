@@ -5,16 +5,14 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
-import '../models/trip_group.dart';
-import '../providers/save_target.dart';
+import '../navigation/routes.dart';
+import '../providers/trip_task.dart';
 import '../services/saved_trips_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/haptics.dart';
-import '../utils/trip_match.dart';
 import '../utils/trip_plan_edits.dart';
-import 'add_to_trip_dialog.dart';
-import 'join_trip_flow.dart';
 import 'plan_letter_tag.dart';
+import 'save_trip_flow.dart';
 import 'validation_toast.dart';
 
 import '../utils/app_log.dart';
@@ -27,8 +25,8 @@ const String _kLog = 'SaveTripButton';
 /// both read the same stored state, so a trip saved from one immediately
 /// shows as saved in the other.
 ///
-/// A save goes to the screen's [saveTarget] trip as another plan of it,
-/// else asks when it looks like a trip already saved; removing offers Undo.
+/// What a save does is up to the [TripTask] its screen is part of; see
+/// [saveTrip]. Removing offers Undo.
 ///
 /// Renders nothing for an itinerary that cannot be stored — one built in
 /// code rather than parsed from the planner, or one with no legs.
@@ -38,7 +36,6 @@ class SaveTripButton extends StatefulWidget {
     required this.itinerary,
     this.fromName,
     this.toName,
-    this.saveTarget,
     this.now,
     this.onJoined,
     this.size = 20,
@@ -55,7 +52,6 @@ class SaveTripButton extends StatefulWidget {
     required this.itinerary,
     this.fromName,
     this.toName,
-    this.saveTarget,
     this.now,
   }) : labelled = true,
        readOnly = false,
@@ -72,7 +68,6 @@ class SaveTripButton extends StatefulWidget {
       readOnly = true,
       fromName = null,
       toName = null,
-      saveTarget = null,
       now = null,
       onJoined = null,
       size = 18,
@@ -84,9 +79,6 @@ class SaveTripButton extends StatefulWidget {
   final bool readOnly;
 
   final Itinerary itinerary;
-
-  /// The trip saves from this screen go to; see [SaveTarget].
-  final SaveTarget? saveTarget;
 
   /// The places the user searched for, when the caller knows them. Without
   /// these the trip is named after the stops it boards and leaves from.
@@ -110,6 +102,9 @@ class SaveTripButton extends StatefulWidget {
 class _SaveTripButtonState extends State<SaveTripButton> {
   SavedTrip? _trip;
   bool _isBusy = false;
+
+  /// What the screen this is on is part of, which decides where a save goes.
+  TripTask? get _task => context.task<TripTask>();
 
   @override
   void initState() {
@@ -154,7 +149,13 @@ class _SaveTripButtonState extends State<SaveTripButton> {
       if (isSaved) {
         await _remove(trip);
       } else {
-        await _save(trip);
+        final joined = await saveTrip(
+          context,
+          trip,
+          task: _task,
+          now: widget.now,
+        );
+        if (joined != null && mounted) widget.onJoined?.call(joined);
       }
     } catch (e, stackTrace) {
       AppLog.error(_kLog, 'Failed: toggle', error: e, stackTrace: stackTrace);
@@ -163,99 +164,6 @@ class _SaveTripButtonState extends State<SaveTripButton> {
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
-  }
-
-  Future<void> _save(SavedTrip trip) async {
-    final groups = TripGroup.fromTrips(
-      SavedTripsService.savedTripsListenable.value,
-    );
-    String? into = widget.saveTarget?.value;
-    // The trip saves went to may have been removed meanwhile.
-    if (into != null && !groups.any((g) => g.id == into)) into = null;
-    var savedWithBackup = false;
-    final backupFor = widget.saveTarget?.backupFor;
-    if (into == null &&
-        backupFor != null &&
-        backupFor.id != trip.id &&
-        !groups.any((g) => g.plans.any((p) => p.id == backupFor.id))) {
-      // A backup for a journey not saved yet: keep that journey too, as
-      // Plan A, so the backup has something to be a backup of.
-      AppLog.info(_kLog, 'Saving the journey this is a backup for as well');
-      await SavedTripsService.saveTrip(backupFor);
-      into = SavedTripsService.savedTripsListenable.value
-          .firstWhere((t) => t.id == backupFor.id)
-          .group;
-      savedWithBackup = true;
-    }
-    if (into == null) {
-      final joined = await joinOnSave(
-        context,
-        trip,
-        target: widget.saveTarget,
-        now: widget.now,
-        onJoined: widget.onJoined,
-      );
-      if (joined == JoinOutcome.done) return;
-      if (!mounted) return;
-      final matches = joined == JoinOutcome.newTrip
-          ? const <TripGroup>[]
-          : matchingTrips(trip, groups, now: widget.now ?? DateTime.now());
-      if (matches.isNotEmpty) {
-        final choice = await showAddToTripDialog(
-          context,
-          candidate: trip,
-          matches: matches,
-        );
-        AppLog.info(
-          _kLog,
-          'Looks like ${matches.length} saved trip(s): '
-          '${switch (choice) {
-            null => 'not saved',
-            AddAsPlan() => 'added as a plan',
-            AddAsNewTrip() => 'saved as a trip of its own',
-          }}',
-        );
-        if (choice == null) return;
-        into = switch (choice) {
-          AddAsPlan(:final group) => group,
-          AddAsNewTrip() => null,
-        };
-      }
-    }
-
-    await SavedTripsService.saveTrip(trip, into: into);
-    final stored = SavedTripsService.savedTripsListenable.value
-        .where((t) => t.id == trip.id)
-        .firstOrNull;
-    widget.saveTarget?.value = stored?.group;
-    if (!mounted) return;
-    final letter = stored?.letter;
-    if (into == null || stored == null || letter == null) {
-      showConfirmationToast(context, 'Trip saved');
-      return;
-    }
-    if (savedWithBackup) {
-      showConfirmationToast(
-        context,
-        'Saved with a backup: Plans A and $letter',
-        actionLabel: 'Undo',
-        onAction: () {
-          AppLog.info(_kLog, 'Undo: save with a backup');
-          unawaited(SavedTripsService.removeGroup(stored.group));
-        },
-      );
-      return;
-    }
-    showConfirmationToast(
-      context,
-      'Added to your trip to ${stored.toName} as Plan $letter',
-      actionLabel: 'Not this trip',
-      onAction: () {
-        AppLog.info(_kLog, 'Not this trip: moved to a trip of its own');
-        widget.saveTarget?.value = null;
-        unawaited(SavedTripsService.moveTrip(trip.id));
-      },
-    );
   }
 
   /// Removes [trip] (one plan, when its trip has others) and offers to put
@@ -295,7 +203,7 @@ class _SaveTripButtonState extends State<SaveTripButton> {
   /// The letter a save would get in the target trip, or null when it would
   /// be a trip of its own (or no trip is chosen yet).
   String? _nextLetter(List<SavedTrip> saved) {
-    final target = widget.saveTarget?.value;
+    final target = _task?.savesInto.value;
     if (target == null) return null;
     final plans = saved.where((t) => t.group == target).toList();
     if (plans.isEmpty) return null;
@@ -310,10 +218,11 @@ class _SaveTripButtonState extends State<SaveTripButton> {
 
     // The label says which trip a save goes to, which can change without a
     // save: results that show a saved plan adopt its trip.
+    final task = _task;
     return ListenableBuilder(
       listenable: Listenable.merge([
         SavedTripsService.savedTripsListenable,
-        ?widget.saveTarget,
+        ?task?.savesInto,
       ]),
       builder: (context, _) {
         final savedTrips = SavedTripsService.savedTripsListenable.value;
@@ -330,7 +239,7 @@ class _SaveTripButtonState extends State<SaveTripButton> {
             child: _SaveLabel(
               saved: saved,
               nextLetter: _nextLetter(savedTrips),
-              joinsOn: widget.saveTarget?.extending != null,
+              joinsOn: task is ExtendTrip,
             ),
           );
         }

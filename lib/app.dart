@@ -10,17 +10,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'environment.dart';
 import 'constants/prefs_keys.dart';
 import 'models/my_location.dart';
+import 'models/routing_params.dart';
 import 'models/time_selection.dart';
 import 'navigation/navigation_log.dart';
 import 'navigation/routes.dart';
 import 'providers/backend_provider.dart';
 import 'providers/theme_provider.dart';
+import 'providers/trip_task.dart';
 import 'screens/itinerary_list_screen.dart';
 import 'screens/main_navigation_screen.dart';
 import 'screens/shared_trip_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'services/backend_reload_service.dart';
-import 'services/location_service.dart';
 import 'services/transitous_geocode_service.dart';
 import 'theme/system_bars.dart';
 import 'utils/trip_link.dart';
@@ -216,7 +217,7 @@ class _RootGateState extends State<_RootGate> {
       return;
     }
     AppLog.info(_kLog, 'Trip link: opening the shared trip');
-    context.openScreen(SharedTripScreen(link: link));
+    context.open(SharedTripScreen(link: link));
   }
 
   void _handleGeoLink(Uri uri) {
@@ -227,30 +228,19 @@ class _RootGateState extends State<_RootGate> {
       return;
     }
 
+    final params = RoutingParams(
+      from: myLocationSuggestion,
+      to: TransitousLocationSuggestion.fromLatLon(destination),
+      time: TimeSelection.now(),
+    );
     if (_seen != true) {
       AppLog.info(_kLog, 'Geo link: routes from here, without the tabs');
       // No routing screen behind the welcome flow to land on.
-      final currentPosition = LocationService.currentPosition();
-      context.openScreen(
-        ItineraryListScreen(
-          fromLat: currentPosition.then((position) => position.latitude),
-          fromLon: currentPosition.then((position) => position.longitude),
-          toLat: destination.latitude,
-          toLon: destination.longitude,
-          timeSelection: TimeSelection.now(),
-        ),
-      );
+      context.start(PlanTrip(), ItineraryListScreen(params: params));
       return;
     }
     AppLog.info(_kLog, 'Geo link: routes from here, over the routing tab');
-    unawaited(
-      ItineraryListScreen.openOverRoutingScreen(
-        Navigator.of(context),
-        from: myLocationSuggestion,
-        to: TransitousLocationSuggestion.fromLatLon(destination),
-        time: TimeSelection.now(),
-      ),
-    );
+    unawaited(ItineraryListScreen.searchOverRouting(context, params));
   }
 
   /// Parses `geo:lat,lon` and `geo:0,0?q=lat,lon(label)` URIs, the two

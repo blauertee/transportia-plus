@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/models/itinerary_response.dart';
+import 'package:transportia/models/routing_params.dart';
 import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
@@ -83,20 +84,25 @@ void main() {
         create: (_) => ThemeProvider(),
         child: CupertinoApp(
           home: ItineraryListScreen(
-            fromLat: origin.lat,
-            fromLon: origin.lon,
-            toLat: destination.lat,
-            toLon: destination.lon,
-            timeSelection: TimeSelection(
-              dateTime: viaIngolstadt.startTime,
-              isArriveBy: false,
-            ),
-            fromSelection: TransitousLocationSuggestion(
-              id: 'from',
-              name: 'Wildau',
-              lat: origin.lat,
-              lon: origin.lon,
-              type: 'PLACE',
+            params: RoutingParams(
+              from: TransitousLocationSuggestion(
+                id: 'from',
+                name: 'Wildau',
+                lat: origin.lat,
+                lon: origin.lon,
+                type: 'PLACE',
+              ),
+              to: TransitousLocationSuggestion(
+                id: 'to',
+                name: 'Destination',
+                lat: destination.lat,
+                lon: destination.lon,
+                type: 'PLACE',
+              ),
+              time: TimeSelection(
+                dateTime: viaIngolstadt.startTime,
+                isArriveBy: false,
+              ),
             ),
             lockedUpTo: RideLock(viaIngolstadt, ice1009),
           ),

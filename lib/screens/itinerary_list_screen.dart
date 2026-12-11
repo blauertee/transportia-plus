@@ -5,6 +5,7 @@ import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/utils/leg_helper.dart';
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 import 'package:provider/provider.dart';
 import '../models/trip_group.dart';
 import '../models/time_selection.dart';
@@ -15,11 +16,13 @@ import '../models/itinerary_response.dart';
 import '../models/my_location.dart';
 import '../models/routing_options.dart';
 import '../providers/journey_locks_controller.dart';
-import '../providers/save_target.dart';
+import '../providers/trip_task.dart';
+import '../models/routing_params.dart';
+import '../models/saved_trip.dart';
+import '../navigation/tabs.dart';
 import '../services/saved_trips_service.dart';
 import '../providers/theme_provider.dart';
 import '../services/location_service.dart';
-import '../services/plan_request.dart';
 import '../services/journey_graph_service.dart';
 import '../services/recent_trips_service.dart';
 import '../services/routing_options_service.dart';
@@ -55,22 +58,17 @@ const Duration _kDepartsInTick = Duration(minutes: 1);
 /// The two ways the results can be shown.
 enum ResultsView { list, graph }
 
-class ItineraryListScreen extends StatefulWidget {
-  final FutureOr<double> fromLat;
-  final FutureOr<double> fromLon;
-  final double toLat;
-  final double toLon;
-  final TimeSelection timeSelection;
-  final TransitousLocationSuggestion? fromSelection;
-  final TransitousLocationSuggestion? toSelection;
-
-  /// The options this search was configured with.
+class ItineraryListScreen extends StatefulWidget with Screen<Never> {
+  /// The search these are the results of, with both ends known.
   ///
-  /// Null for journeys nobody configured — a deep link, or a second opinion
-  /// on a saved trip — which fall back to the stored defaults. Either way the
-  /// value is resolved once and reused for every page, so a later edit to the
-  /// defaults cannot make the next page a different search from the first.
-  final RoutingOptions? options;
+  /// Its options are resolved once and reused for every page, so a later
+  /// edit to the defaults cannot make the next page a different search from
+  /// the first.
+  final RoutingParams params;
+
+  /// Where My Location is, when the caller has just found out; looked up
+  /// here otherwise.
+  final LatLng? here;
 
   final ResultsView initialView;
 
@@ -78,62 +76,51 @@ class ItineraryListScreen extends StatefulWidget {
   /// when a change on an itinerary is to be replaced.
   final RideLock? lockedUpTo;
 
-  /// Where saves from these results go; see [SaveTarget]. Null for a fresh
-  /// search, which gets one of its own.
-  final SaveTarget? saveTarget;
-
+  /// The results of searching for [params]. Opened as the start of a
+  /// [TripTask], which says what saving one of them means.
   const ItineraryListScreen({
     super.key,
-    required this.fromLat,
-    required this.fromLon,
-    required this.toLat,
-    required this.toLon,
-    required this.timeSelection,
-    this.options,
-    this.fromSelection,
-    this.toSelection,
+    required this.params,
+    this.here,
     this.initialView = ResultsView.list,
     this.lockedUpTo,
-    this.saveTarget,
-  }) : plans = null,
-       plansGroup = null;
+  }) : plans = null;
 
   /// The plans of the saved trip [group] side by side in the Mesh, as they
   /// are saved, rather than a search: how a trip whose every plan was just
   /// joined on to a further destination or an earlier start is shown.
   ItineraryListScreen.plansOf(TripGroup group, {super.key})
-    : fromLat = group.main.fromLat,
-      fromLon = group.main.fromLon,
-      toLat = group.main.toLat,
-      toLon = group.main.toLon,
-      timeSelection = group.main.timeSelection,
-      options = null,
-      fromSelection = TransitousLocationSuggestion(
-        id: 'saved-from-${group.main.id}',
-        name: group.main.fromName,
-        lat: group.main.fromLat,
-        lon: group.main.fromLon,
-        type: 'PLACE',
+    : params = RoutingParams(
+        from: _startOf(group.main),
+        to: _endOf(group.main),
+        time: group.main.timeSelection,
       ),
-      toSelection = TransitousLocationSuggestion(
-        id: 'saved-to-${group.main.id}',
-        name: group.main.toName,
-        lat: group.main.toLat,
-        lon: group.main.toLon,
-        type: 'PLACE',
-      ),
+      here = null,
       initialView = ResultsView.graph,
       lockedUpTo = null,
-      saveTarget = null,
-      plans = [for (final plan in group.plans) plan.itinerary],
-      plansGroup = group.id;
+      plans = [for (final plan in group.plans) plan.itinerary];
 
   /// Shown instead of a search's results: a saved trip's plans. Null for a
   /// search.
   final List<Itinerary>? plans;
 
-  /// The trip [plans] are of, which saves from here go to.
-  final String? plansGroup;
+  static TransitousLocationSuggestion _startOf(SavedTrip trip) =>
+      TransitousLocationSuggestion(
+        id: 'saved-from-${trip.id}',
+        name: trip.fromName,
+        lat: trip.fromLat,
+        lon: trip.fromLon,
+        type: 'PLACE',
+      );
+
+  static TransitousLocationSuggestion _endOf(SavedTrip trip) =>
+      TransitousLocationSuggestion(
+        id: 'saved-to-${trip.id}',
+        name: trip.toName,
+        lat: trip.toLat,
+        lon: trip.toLon,
+        type: 'PLACE',
+      );
 
   /// The way out when a plan of [group] breaks, as a link's words and
   /// action: before the trip is near, the trip searched again at its time;
@@ -145,94 +132,69 @@ class ItineraryListScreen extends StatefulWidget {
     DateTime now,
   ) {
     final main = group.main;
-    final to = TransitousLocationSuggestion(
-      id: 'saved-to-${main.id}',
-      name: main.toName,
-      lat: main.toLat,
-      lon: main.toLon,
-      type: 'PLACE',
-    );
-    void open(TransitousLocationSuggestion from, TimeSelection time) =>
-        unawaited(
-          openOverRoutingScreen(
-            Navigator.of(context),
-            from: from,
-            to: to,
-            time: time,
-            saveTarget: SaveTarget(group.id),
-          ),
-        );
     if (recoversFromHere(main.departureTime, now)) {
       return (
         label: 'Other ways from where you are',
-        onTap: () => open(
-          myLocationSuggestion,
-          TimeSelection(dateTime: now, isArriveBy: false),
+        onTap: () => unawaited(
+          searchOverRouting(
+            context,
+            RoutingParams(
+              from: myLocationSuggestion,
+              to: _endOf(main),
+              time: TimeSelection(dateTime: now, isArriveBy: false),
+            ),
+            task: AddPlan.to(group.id),
+          ),
         ),
       );
     }
     return (
       label: 'Search this trip again',
-      onTap: () => open(
-        TransitousLocationSuggestion(
-          id: 'saved-from-${main.id}',
-          name: main.fromName,
-          lat: main.fromLat,
-          lon: main.fromLon,
-          type: 'PLACE',
+      onTap: () => unawaited(
+        searchAgain(
+          context,
+          main,
+          time: main.timeSelection,
+          task: AddPlan.to(group.id),
         ),
-        main.timeSelection,
       ),
     );
   }
 
-  /// Shows results for a journey the routing screen did not search for, with
-  /// the routing screen underneath holding the same journey — so Back lands
-  /// where the search can be changed, not on whatever was open before.
-  ///
-  /// A [from] of My Location is resolved to the rider's position here.
-  static Future<void> openOverRoutingScreen(
-    NavigatorState navigator, {
-    required TransitousLocationSuggestion from,
-    required TransitousLocationSuggestion to,
+  /// Searches [trip] again at [time], as [searchOverRouting] does.
+  static Future<void> searchAgain(
+    BuildContext context,
+    SavedTrip trip, {
     required TimeSelection time,
-    SaveTarget? saveTarget,
+    TripTask? task,
+  }) => searchOverRouting(
+    context,
+    RoutingParams(from: _startOf(trip), to: _endOf(trip), time: time),
+    task: task,
+  );
+
+  /// Shows results for a search the routing screen did not make, with the
+  /// routing screen underneath holding the same search, so back lands where
+  /// it can be changed and not on whatever was open before.
+  static Future<void> searchOverRouting(
+    BuildContext context,
+    RoutingParams params, {
+    TripTask? task,
   }) async {
     // Resolved once and handed to both, so the fields and the results
     // describe the same search.
-    final options = await RoutingOptionsService.load();
-    if (!navigator.mounted) return;
-
-    // Asked before the tabs are uncovered: the shell brings the routing tab
-    // forward for it and the routing screen takes it from there.
-    PlanRequests.ask(
-      PlanRequest(from: from, to: to, time: time, options: options),
-    );
-    navigator.popUntil((route) => route.isFirst);
-
-    final FutureOr<double> fromLat;
-    final FutureOr<double> fromLon;
-    if (from.isMyLocation) {
-      final position = LocationService.currentPosition();
-      fromLat = position.then((p) => p.latitude);
-      fromLon = position.then((p) => p.longitude);
-    } else {
-      fromLat = from.lat;
-      fromLon = from.lon;
-    }
-    unawaited(
-      navigator.openScreen(
-        ItineraryListScreen(
-          fromLat: fromLat,
-          fromLon: fromLon,
-          toLat: to.lat,
-          toLon: to.lon,
-          timeSelection: time,
+    final options = params.options ?? await RoutingOptionsService.load();
+    if (!context.mounted) return;
+    context.goToTab(
+      PlanJourney(
+        RoutingParams(
+          from: params.from,
+          to: params.to,
+          time: params.time,
           options: options,
-          fromSelection: from.isMyLocation ? null : from,
-          toSelection: to,
-          saveTarget: saveTarget,
         ),
+        task: task,
+        search: true,
       ),
     );
   }
@@ -301,17 +263,18 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   bool _isLoading = true;
   bool _isLoadingMore = false;
   bool _isLoadingPrevious = false;
-  double? _fromLat;
-  double? _fromLon;
+
+  /// The ends of the search, once My Location is looked up.
+  LatLng? _from;
+  LatLng? _to;
   RoutingOptions? _options;
   late final ScrollController _scrollController;
   bool _appliedInitialPreviousOffset = false;
   late ResultsView _view = widget.initialView;
 
-  /// Where saves from these results go, shared with the detail screens they
-  /// open.
-  late final SaveTarget _saveTarget =
-      widget.saveTarget ?? SaveTarget(widget.plansGroup);
+  /// What saving one of these results means, for them and the detail
+  /// screens they open.
+  TripTask? get _task => context.task<TripTask>();
 
   /// What is locked, shared by the list and the graph.
   late final JourneyLocksController _locks = JourneyLocksController(
@@ -333,7 +296,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   void initState() {
     super.initState();
     _scrollController = ScrollController();
-    SavedTripsService.savedTripsListenable.addListener(_adoptSaveTarget);
+    SavedTripsService.savedTripsListenable.addListener(_adoptTrip);
     _loadInitial();
   }
 
@@ -341,13 +304,12 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   void dispose() {
     _scrollController.dispose();
     _locks.dispose();
-    SavedTripsService.savedTripsListenable.removeListener(_adoptSaveTarget);
-    if (widget.saveTarget == null) _saveTarget.dispose();
+    SavedTripsService.savedTripsListenable.removeListener(_adoptTrip);
     super.dispose();
   }
 
   /// Results that show a plan of exactly one saved trip save into it.
-  void _adoptSaveTarget() => _saveTarget.adoptFromResults(
+  void _adoptTrip() => _task?.adoptFromResults(
     _shown,
     SavedTripsService.savedTripsListenable.value,
   );
@@ -358,24 +320,26 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   /// that is known, and until then from where a journey fixed in advance
   /// starts.
   JourneyQuery _query() {
+    final params = widget.params;
     final origin = widget.lockedUpTo?.itinerary.legs.first.from;
+    final to = _to ?? params.to!.latLng;
     return JourneyQuery(
-      fromLat: _fromLat ?? origin!.lat,
-      fromLon: _fromLon ?? origin!.lon,
-      toLat: widget.toLat,
-      toLon: widget.toLon,
-      time: widget.timeSelection,
-      options: _options ?? widget.options,
+      fromLat: _from?.latitude ?? origin!.lat,
+      fromLon: _from?.longitude ?? origin!.lon,
+      toLat: to.latitude,
+      toLon: to.longitude,
+      time: params.time,
+      options: _options ?? params.options,
     );
   }
 
   Future<ItineraryResponse> _search({String? cursor, bool wider = false}) =>
       RoutingService.findRoutesPaginated(
-        fromLat: _fromLat!,
-        fromLon: _fromLon!,
-        toLat: widget.toLat,
-        toLon: widget.toLon,
-        timeSelection: widget.timeSelection,
+        fromLat: _from!.latitude,
+        fromLon: _from!.longitude,
+        toLat: _to!.latitude,
+        toLon: _to!.longitude,
+        timeSelection: widget.params.time,
         options: _options,
         pageCursor: cursor,
         streetLegFloor: wider ? kWiderStreetLegLimit : null,
@@ -400,9 +364,15 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   Future<void> _loadInitial() async {
     setState(() => _isLoading = true);
     try {
-      _fromLat = await Future<double>.value(widget.fromLat);
-      _fromLon = await Future<double>.value(widget.fromLon);
-      final options = widget.options ?? await RoutingOptionsService.load();
+      final params = widget.params;
+      final from = params.from!;
+      final to = params.to!;
+      final here = from.isMyLocation || to.isMyLocation
+          ? widget.here ?? await _whereIAm()
+          : null;
+      _from = from.isMyLocation ? here : from.latLng;
+      _to = to.isMyLocation ? here : to.latLng;
+      final options = params.options ?? await RoutingOptionsService.load();
       _options = options;
       if (widget.plans case final plans?) {
         if (!mounted) return;
@@ -466,6 +436,11 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       if (!mounted) return;
       setState(() => _isLoading = false);
     }
+  }
+
+  static Future<LatLng> _whereIAm() async {
+    final position = await LocationService.currentPosition();
+    return LatLng(position.latitude, position.longitude);
   }
 
   /// Works out [_shown] and [_faster] from the searches as they stand.
@@ -613,7 +588,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     // After the frame: adopting tells the save buttons, which mustn't be
     // rebuilt in the middle of this build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _adoptSaveTarget();
+      if (mounted) _adoptTrip();
     });
     return Container(
       color: AppColors.white,
@@ -634,7 +609,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
             if (_view == ResultsView.list && _locks.isLocked)
               _LockedJourneyHint(
                 controller: _locks,
-                originName: widget.fromSelection?.name,
+                originName: widget.params.fromName,
               ),
             if (_view == ResultsView.list)
               if (_streetLegNotice() case final notice?)
@@ -678,16 +653,15 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     unawaited(
       RecentTripsService.record(
         itinerary,
-        fromName: widget.fromSelection?.name,
-        toName: widget.toSelection?.name,
+        fromName: widget.params.fromName,
+        toName: widget.params.toName,
       ),
     );
-    context.openScreen(
+    context.open(
       ItineraryDetailScreen(
         itinerary: itinerary,
-        fromName: widget.fromSelection?.name,
-        toName: widget.toSelection?.name,
-        saveTarget: _saveTarget,
+        fromName: widget.params.fromName,
+        toName: widget.params.toName,
       ),
     );
   }
@@ -703,14 +677,13 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       controller: _locks,
       results: _shown,
       onOpen: _openItinerary,
-      saveTarget: _saveTarget,
       savedPlans: widget.plans != null,
-      fromName: widget.fromSelection?.name,
-      toName: widget.toSelection?.name,
+      fromName: widget.params.fromName,
+      toName: widget.params.toName,
       onRideDetails: (leg) {
         final tripId = leg.tripId;
         if (tripId == null) return;
-        context.openScreen(ConnectionInfoScreen(tripId: tripId));
+        context.open(ConnectionInfoScreen(tripId: tripId));
       },
       onLoadEarlier: _listed?.previous == null ? null : _loadPrevious,
       onLoadLater: _listed?.next == null ? null : _loadMore,
@@ -761,9 +734,8 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       onTap: () => _openItinerary(itinerary),
       child: ItineraryCard(
         itinerary: itinerary,
-        fromName: widget.fromSelection?.name,
-        toName: widget.toSelection?.name,
-        saveTarget: _saveTarget,
+        fromName: widget.params.fromName,
+        toName: widget.params.toName,
       ),
     );
     // Only the routes Show added: in a list of nothing else, the warning at
@@ -795,15 +767,11 @@ class ItineraryCard extends StatefulWidget {
   final String? fromName;
   final String? toName;
 
-  /// Where its save goes; see [SaveTarget].
-  final SaveTarget? saveTarget;
-
   const ItineraryCard({
     super.key,
     required this.itinerary,
     this.fromName,
     this.toName,
-    this.saveTarget,
   });
 
   @override
@@ -911,7 +879,6 @@ class _ItineraryCardState extends State<ItineraryCard>
                     itinerary: itinerary,
                     fromName: widget.fromName,
                     toName: widget.toName,
-                    saveTarget: widget.saveTarget,
                     size: 18,
                     padding: const EdgeInsets.only(left: 10),
                   ),

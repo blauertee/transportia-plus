@@ -35,7 +35,7 @@ String _took(Duration duration) => duration.inMilliseconds < 1000
     : '${(duration.inMilliseconds / 1000).toStringAsFixed(1)} s';
 
 /// The MOTIS requests the app sent while logging was on, newest first.
-class RequestLogScreen extends StatefulWidget {
+class RequestLogScreen extends StatefulWidget with Screen<Never> {
   const RequestLogScreen({super.key});
 
   @override
@@ -90,7 +90,7 @@ class _RequestLogScreenState extends State<RequestLogScreen> {
                               const SizedBox(height: 10),
                           itemBuilder: (context, i) => _RequestCard(
                             record: shown[i],
-                            onPressed: () => context.openScreen(
+                            onPressed: () => context.open(
                               RequestDetailScreen(record: shown[i]),
                             ),
                           ),
@@ -363,7 +363,7 @@ class _StatusTag extends StatelessWidget {
 }
 
 /// Everything about one request, with a button that copies it whole.
-class RequestDetailScreen extends StatefulWidget {
+class RequestDetailScreen extends StatefulWidget with Screen<Never> {
   const RequestDetailScreen({super.key, required this.record});
 
   final MotisRequestRecord record;

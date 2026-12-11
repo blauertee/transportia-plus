@@ -14,6 +14,7 @@ import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
 import '../theme/app_colors.dart';
 import '../navigation/routes.dart';
+import '../providers/trip_task.dart';
 import '../widgets/app_screen.dart';
 import '../widgets/edit_saved_trip_overlay.dart';
 import '../widgets/empty_state.dart';
@@ -121,7 +122,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
   }
 
   void _openTrip(SavedTrip trip) {
-    context.openScreen(
+    context.open(
       ItineraryDetailScreen(
         itinerary: trip.itinerary,
         savedTrip: trip,
@@ -132,47 +133,61 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
 
   Future<void> _editTrip(TripGroup group) async {
     final trip = group.main;
-    void rename(String? label) =>
-        unawaited(SavedTripsService.renameTrip(trip.id, label));
-    await context.openDialog<void>(
-      label: 'Edit saved trip',
-      builder: (_) => group.hasPlans
-          ? EditSavedTripOverlay.plans(
-              group: group,
-              onRename: rename,
-              onViewMesh: () => unawaited(
-                context.openScreen(ItineraryListScreen.plansOf(group)),
-              ),
-              onDelete: () => _withUndo(
-                group,
-                'Trip and its ${group.plans.length} plans removed',
-                () => SavedTripsService.removeGroup(group.id),
-              ),
-              planActions: PlanActions(
-                onOpen: _openTrip,
-                onMakeMain: (plan) => _withUndo(
-                  group,
-                  'Plan ${plan.letter} is now Plan A',
-                  () => SavedTripsService.makeMain(plan.id),
-                ),
-                onKeepOnly: (plan) => _withUndo(
-                  group,
-                  'Kept Plan ${plan.letter} only',
-                  () => SavedTripsService.keepOnly(plan.id),
-                ),
-                onRemove: (plan) => _withUndo(
-                  group,
-                  'Plan ${plan.letter} removed',
-                  () => SavedTripsService.removeTrip(plan.id),
-                ),
-              ),
-            )
-          : EditSavedTripOverlay(
-              trip: trip,
-              onRename: rename,
-              onDelete: () => unawaited(SavedTripsService.removeTrip(trip.id)),
-            ),
+    final edit = await context.open(
+      group.hasPlans
+          ? EditSavedTripOverlay.plans(group: group)
+          : EditSavedTripOverlay(trip: trip),
     );
+    if (edit == null || !mounted) return;
+    if (edit.rename case final rename?) {
+      unawaited(SavedTripsService.renameTrip(trip.id, rename.name));
+    }
+    switch (edit.action) {
+      case null:
+        return;
+      case RemoveTrip() when !group.hasPlans:
+        unawaited(SavedTripsService.removeTrip(trip.id));
+      case RemoveTrip():
+        _withUndo(
+          group,
+          'Trip and its ${group.plans.length} plans removed',
+          () => SavedTripsService.removeGroup(group.id),
+        );
+      case ViewTripInMesh():
+        unawaited(
+          context.start(
+            AddPlan.to(group.id),
+            ItineraryListScreen.plansOf(group),
+          ),
+        );
+      case PlanAction(:final kind, :final plan):
+        _doToPlan(group, plan, kind);
+    }
+  }
+
+  void _doToPlan(TripGroup group, SavedTrip plan, PlanActionKind kind) {
+    switch (kind) {
+      case PlanActionKind.open:
+        _openTrip(plan);
+      case PlanActionKind.makeMain:
+        _withUndo(
+          group,
+          'Plan ${plan.letter} is now Plan A',
+          () => SavedTripsService.makeMain(plan.id),
+        );
+      case PlanActionKind.keepOnly:
+        _withUndo(
+          group,
+          'Kept Plan ${plan.letter} only',
+          () => SavedTripsService.keepOnly(plan.id),
+        );
+      case PlanActionKind.remove:
+        _withUndo(
+          group,
+          'Plan ${plan.letter} removed',
+          () => SavedTripsService.removeTrip(plan.id),
+        );
+    }
   }
 
   /// Runs an edit to [group]'s plans and offers to undo it: the trip comes

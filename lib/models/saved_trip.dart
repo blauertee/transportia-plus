@@ -194,6 +194,15 @@ class SavedTrip {
     return '${stored.substring(0, hash)}#${_rides(tripIds)}';
   }
 
+  /// The id [itinerary] would be saved under, or null when it can't be.
+  static String? idOf(Itinerary itinerary) {
+    try {
+      return SavedTrip.fromItinerary(itinerary: itinerary).id;
+    } on ArgumentError {
+      return null;
+    }
+  }
+
   /// Builds a saved trip from a chosen [itinerary].
   ///
   /// The itinerary must have come from the API — [Itinerary.sourceJson] is

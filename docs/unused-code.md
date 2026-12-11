@@ -117,7 +117,7 @@ not get one. The developer info screen already enumerates
 
 ### `MapPlacePickerScreen.favourite` — `lib/screens/map_place_picker/map_place_picker_screen.dart:38`
 
-Keeps a point pointed at on the map as a favourite. Unused on master before
+Keeps a point pointed at on the map as a favourite, and answers with it. Unused on master before
 the search rework too; the rework moved the file and left this constructor
 as it was. Only its test calls it.
 

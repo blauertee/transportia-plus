@@ -39,9 +39,8 @@ void showShareTripSheet(
   ShareText share = _shareWithSystem,
   AddToCalendar? addToCalendar,
 }) {
-  context.openSheet<void>(
-    label: ShareTripSheet.titleFor(planLetter),
-    builder: (sheetContext) => ShareTripSheet(
+  context.open(
+    ShareTripSheet(
       itinerary: itinerary,
       linkId: linkId,
       fromName: fromName,
@@ -55,7 +54,6 @@ void showShareTripSheet(
         if (!context.mounted) return;
         showValidationToast(context, 'No calendar app found');
       },
-      onDismiss: () => Navigator.of(sheetContext).pop(),
     ),
   );
 }
@@ -63,11 +61,10 @@ void showShareTripSheet(
 /// Three ways to share a trip, one at a time: they suit different people,
 /// and a message holding all three is mostly a two-kilobyte link. Below them,
 /// where the platform allows, the trip goes into the rider's own calendar.
-class ShareTripSheet extends StatelessWidget {
+class ShareTripSheet extends StatelessWidget with Sheet<Never> {
   const ShareTripSheet({
     super.key,
     required this.itinerary,
-    required this.onDismiss,
     required this.share,
     this.addToCalendar,
     this.onNoCalendarApp,
@@ -97,7 +94,6 @@ class ShareTripSheet extends StatelessWidget {
 
   final String? fromName;
   final String? toName;
-  final VoidCallback onDismiss;
   final ShareText share;
 
   /// Null where there is no calendar to add to; the row is left out then.
@@ -105,6 +101,9 @@ class ShareTripSheet extends StatelessWidget {
 
   /// Called when no calendar app took the entry.
   final VoidCallback? onNoCalendarApp;
+
+  @override
+  String get routeLabel => titleFor(planLetter);
 
   /// The link for this trip, or null when the planner gave it no id — a trip
   /// saved before the app kept ids, or one rebuilt from its legs.
@@ -129,15 +128,15 @@ class ShareTripSheet extends StatelessWidget {
     return text.substring(0, text.indexOf('\n'));
   }
 
-  void _send(String how, String text) {
+  void _send(BuildContext context, String how, String text) {
     AppLog.info('ShareTrip', 'Shared as $how');
-    onDismiss();
+    context.goBack();
     share(text, subject: _subject);
   }
 
-  Future<void> _addToCalendar(AddToCalendar add) async {
+  Future<void> _addToCalendar(BuildContext context, AddToCalendar add) async {
     AppLog.info('ShareTrip', 'Shared to the calendar');
-    onDismiss();
+    context.goBack();
     final event = itineraryAsCalendarEvent(
       itinerary,
       fromName: fromName,
@@ -157,7 +156,6 @@ class ShareTripSheet extends StatelessWidget {
     return ActionSheetCard(
       title: ShareTripSheet.titleFor(planLetter),
       subtitle: _summary,
-      onDismiss: onDismiss,
       options: [
         SheetOption(
           icon: LucideIcons.smartphone,
@@ -167,7 +165,7 @@ class ShareTripSheet extends StatelessWidget {
               : 'Opens in Transportia+ or another MOTIS app',
           onTap: link == null
               ? null
-              : () => _send('app link', link.shareLink.toString()),
+              : () => _send(context, 'app link', link.shareLink.toString()),
         ),
         SheetOption(
           icon: LucideIcons.globe,
@@ -177,13 +175,14 @@ class ShareTripSheet extends StatelessWidget {
               : 'Opens in a browser, on ${link.host}',
           onTap: link == null
               ? null
-              : () => _send('web link', link.webLink.toString()),
+              : () => _send(context, 'web link', link.webLink.toString()),
         ),
         SheetOption(
           icon: LucideIcons.listOrdered,
           title: 'Text',
           subtitle: 'The trip written out, step by step',
           onTap: () => _send(
+            context,
             'text',
             itineraryAsText(itinerary, fromName: fromName, toName: toName),
           ),
@@ -193,7 +192,7 @@ class ShareTripSheet extends StatelessWidget {
             icon: LucideIcons.calendarPlus,
             title: 'Add to calendar',
             subtitle: 'A filled-in event in your calendar app',
-            onTap: () => _addToCalendar(addToCalendar),
+            onTap: () => _addToCalendar(context, addToCalendar),
           ),
       ],
     );

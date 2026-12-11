@@ -28,9 +28,7 @@ Future<List<RoutingOptions>> _open(WidgetTester tester) async {
   );
   tester
       .state<NavigatorState>(find.byType(Navigator))
-      .openScreen<void>(
-        ViaStopsScreen(options: _kTwoStops, onChanged: changes.add),
-      );
+      .open(ViaStopsScreen(options: _kTwoStops, onChanged: changes.add));
   await tester.pumpAndSettle();
   return changes;
 }

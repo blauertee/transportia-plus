@@ -1,6 +1,9 @@
-import 'package:flutter/widgets.dart';
+import 'dart:async';
+
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/models/time_selection.dart';
+import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/widgets/time_selection_overlay.dart';
 
 /// Thursday afternoon; tomorrow is Friday the 25th.
@@ -13,20 +16,24 @@ Future<List<TimeSelection>> _pumpOverlay(
   DateTime? now,
 }) async {
   final confirmed = <TimeSelection>[];
-  await tester.pumpWidget(
-    Directionality(
-      textDirection: TextDirection.ltr,
-      child: MediaQuery(
-        data: const MediaQueryData(size: Size(400, 800)),
-        child: TimeSelectionOverlay(
-          currentSelection: selection,
-          onSelectionChanged: confirmed.add,
-          onDismiss: () {},
-          showDepartArriveToggle: showDepartArriveToggle,
-          now: now ?? _now,
-        ),
-      ),
-    ),
+  tester.view.physicalSize = const Size(400, 800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(const CupertinoApp(home: SizedBox.expand()));
+  unawaited(
+    tester
+        .element(find.byType(SizedBox).first)
+        .open(
+          TimeSelectionOverlay(
+            currentSelection: selection,
+            showDepartArriveToggle: showDepartArriveToggle,
+            now: now ?? _now,
+          ),
+        )
+        .then((picked) {
+          if (picked != null) confirmed.add(picked);
+        }),
   );
   await tester.pumpAndSettle();
   return confirmed;

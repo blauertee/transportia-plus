@@ -7,9 +7,6 @@ class PillButton extends StatefulWidget {
     super.key,
     required this.onTap,
     required this.child,
-    this.onTapDown,
-    this.onTapUp,
-    this.onTapCancel,
     this.restingColor,
     this.pressedColor,
     this.borderRadius = const BorderRadius.all(Radius.circular(12)),
@@ -17,9 +14,6 @@ class PillButton extends StatefulWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
   });
   final VoidCallback onTap;
-  final VoidCallback? onTapDown;
-  final VoidCallback? onTapUp;
-  final VoidCallback? onTapCancel;
   final Widget child;
   final Color? restingColor;
   final Color? pressedColor;
@@ -44,18 +38,9 @@ class _PillButtonState extends State<PillButton> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onTap,
-      onTapDown: (_) {
-        widget.onTapDown?.call();
-        setState(() => _pressed = true);
-      },
-      onTapUp: (_) {
-        widget.onTapUp?.call();
-        setState(() => _pressed = false);
-      },
-      onTapCancel: () {
-        widget.onTapCancel?.call();
-        setState(() => _pressed = false);
-      },
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
       child: AnimatedScale(
         duration: const Duration(milliseconds: 90),
         scale: _pressed ? 0.97 : 1.0,

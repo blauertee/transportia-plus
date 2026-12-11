@@ -5,11 +5,38 @@ import 'package:transportia/navigation/navigation_log.dart';
 import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/utils/app_log.dart';
 
-class _DetailScreen extends StatelessWidget {
+class _DetailScreen extends StatelessWidget with Screen<Never> {
   const _DetailScreen();
 
   @override
   Widget build(BuildContext context) => const Text('Detail');
+}
+
+class _LoadingScreen extends StatelessWidget with Screen<Never> {
+  const _LoadingScreen();
+
+  @override
+  Widget build(BuildContext context) => const Text('Loading');
+}
+
+class _DeparturesSheet extends StatelessWidget with Sheet<Never> {
+  const _DeparturesSheet();
+
+  @override
+  String get routeLabel => 'Stop departures';
+
+  @override
+  Widget build(BuildContext context) => const Text('sheet');
+}
+
+class _EditDialog extends StatelessWidget with Dialog<Never> {
+  const _EditDialog();
+
+  @override
+  String get routeLabel => 'Edit favourite';
+
+  @override
+  Widget build(BuildContext context) => const Text('dialog');
 }
 
 void main() {
@@ -39,7 +66,7 @@ void main() {
     final navigator = await pumpHome(tester);
     logged.clear();
 
-    navigator.openScreen<void>(const _DetailScreen());
+    navigator.open(const _DetailScreen());
     await tester.pumpAndSettle();
     navigator.pop();
     await tester.pumpAndSettle();
@@ -55,15 +82,9 @@ void main() {
     final navigator = await pumpHome(tester);
     logged.clear();
 
-    navigator.openSheet<void>(
-      label: 'Stop departures',
-      builder: (_) => const Text('sheet'),
-    );
+    navigator.open(const _DeparturesSheet());
     await tester.pumpAndSettle();
-    navigator.openDialog<void>(
-      label: 'Edit favourite',
-      builder: (_) => const Text('dialog'),
-    );
+    navigator.open(const _EditDialog());
     await tester.pumpAndSettle();
 
     expect(messages(), [
@@ -74,14 +95,19 @@ void main() {
 
   testWidgets('logs a replaced screen', (tester) async {
     final navigator = await pumpHome(tester);
-    navigator.openScreen<void>(const Text('Loading'));
+    navigator.open(const _LoadingScreen());
     await tester.pumpAndSettle();
     logged.clear();
 
-    navigator.replaceScreen<void>(const _DetailScreen());
+    tester
+        .widget<_LoadingScreen>(find.byType(_LoadingScreen))
+        .replaceWith(
+          tester.element(find.text('Loading')),
+          const _DetailScreen(),
+        );
     await tester.pumpAndSettle();
 
-    expect(messages(), ['replace Text with _DetailScreen']);
+    expect(messages(), ['replace _LoadingScreen with _DetailScreen']);
   });
 
   testWidgets('a back step is logged at debug, the screen stays', (

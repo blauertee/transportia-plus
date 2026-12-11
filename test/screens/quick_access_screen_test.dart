@@ -7,6 +7,7 @@ import 'package:transportia/models/street_leg_choice.dart';
 import 'package:transportia/models/transitous/enums.dart';
 import 'package:transportia/screens/quick_access_screen.dart';
 import 'package:transportia/services/quick_access_service.dart';
+import 'package:transportia/widgets/sheet_option.dart';
 
 import '../support/app_shell.dart';
 
@@ -117,7 +118,7 @@ void main() {
 
       expect(find.text('Move “Moped” to'), findsOneWidget);
       // The sheet's own entries, not the headings behind it.
-      final sheet = find.byType(CupertinoActionSheet);
+      final sheet = find.byType(ActionSheetCard);
       Finder entry(String title) =>
           find.descendant(of: sheet, matching: find.text(title));
       expect(entry('Own car'), findsOneWidget);
@@ -138,7 +139,7 @@ void main() {
       final before = _layout.toJson();
       await tester.tap(find.text('Moped'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.bySemanticsLabel('Close'));
       await tester.pumpAndSettle();
       expect(_layout.toJson(), before);
     });

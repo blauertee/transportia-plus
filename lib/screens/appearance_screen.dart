@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../navigation/routes.dart';
 import '../providers/theme_provider.dart';
 import '../theme/dark_accent.dart';
 import '../theme/app_colors.dart';
@@ -11,7 +12,7 @@ import '../widgets/section_title.dart';
 import '../widgets/toggle_card.dart';
 import '../theme/app_text.dart';
 
-class AppearanceScreen extends StatefulWidget {
+class AppearanceScreen extends StatefulWidget with Screen<Never> {
   const AppearanceScreen({super.key});
 
   @override

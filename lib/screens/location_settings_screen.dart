@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
+import '../navigation/routes.dart';
 import '../providers/backend_provider.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_colors.dart';
@@ -19,7 +20,7 @@ import '../theme/app_text.dart';
 import '../services/location_service.dart';
 import '../utils/log_caught.dart';
 
-class LocationSettingsScreen extends StatefulWidget {
+class LocationSettingsScreen extends StatefulWidget with Screen<Never> {
   const LocationSettingsScreen({super.key});
 
   @override

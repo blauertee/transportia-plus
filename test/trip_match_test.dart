@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/models/trip_group.dart';
-import 'package:transportia/providers/save_target.dart';
+import 'package:transportia/providers/trip_task.dart';
 import 'package:transportia/utils/trip_match.dart';
 
 import 'support/plan_fixtures.dart';
@@ -107,10 +107,10 @@ void main() {
     });
   });
 
-  group('SaveTarget', () {
+  group('a trip task', () {
     test('takes the one trip whose plan the results show', () {
       final a = _trip('a');
-      final target = SaveTarget()
+      final task = PlanTrip()
         ..adoptFromResults(
           [
             _itinerary('a', Duration.zero),
@@ -119,13 +119,13 @@ void main() {
           [a],
         );
 
-      expect(target.value, a.group);
+      expect(task.savesInto.value, a.group);
     });
 
     test('takes none when the results show plans of two trips', () {
       final a = _trip('a');
       final other = _trip('other', after: const Duration(hours: 1));
-      final target = SaveTarget()
+      final task = PlanTrip()
         ..adoptFromResults(
           [
             _itinerary('a', Duration.zero),
@@ -134,13 +134,13 @@ void main() {
           [a, other],
         );
 
-      expect(target.value, isNull);
+      expect(task.savesInto.value, isNull);
     });
 
     test('keeps a trip it already has', () {
-      final target = SaveTarget('chosen')
+      final task = AddPlan.to('chosen')
         ..adoptFromResults([_itinerary('a', Duration.zero)], [_trip('a')]);
-      expect(target.value, 'chosen');
+      expect(task.savesInto.value, 'chosen');
     });
   });
 }

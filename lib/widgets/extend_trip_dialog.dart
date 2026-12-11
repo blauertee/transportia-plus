@@ -12,7 +12,7 @@ import '../utils/trip_match.dart';
 import 'overlay_dialog.dart';
 import 'plan_letter_tag.dart';
 
-/// What the rider picked in [showExtendTripDialog].
+/// What the rider picked in [ExtendTripDialog].
 sealed class ExtendTripChoice {
   const ExtendTripChoice();
 }
@@ -41,34 +41,25 @@ class ExtendAsNewTrip extends ExtendTripChoice {
 /// rider asked to extend, when they did. A trip of one plan is only asked
 /// whether it takes the journey or the journey is a trip of its own. Null
 /// when the rider cancels, and then nothing is saved.
-Future<ExtendTripChoice?> showExtendTripDialog(
-  BuildContext context, {
-  required SavedTrip candidate,
-  required TripGroup group,
-  required List<PlanStitch> extending,
-  String? first,
-}) => context.openDialog<ExtendTripChoice>(
-  label: group.hasPlans ? 'Add to which plans?' : 'Extend this trip?',
-  builder: (_) => _ExtendTripDialog(
-    candidate: candidate,
-    group: group,
-    extending: [
-      ...extending.where((s) => s.plan.id == first),
-      ...extending.where((s) => s.plan.id != first),
-    ],
-  ),
-);
-
-class _ExtendTripDialog extends StatelessWidget {
-  const _ExtendTripDialog({
+class ExtendTripDialog extends StatelessWidget with Dialog<ExtendTripChoice> {
+  ExtendTripDialog({
+    super.key,
     required this.candidate,
     required this.group,
-    required this.extending,
-  });
+    required List<PlanStitch> extending,
+    String? first,
+  }) : extending = [
+         ...extending.where((s) => s.plan.id == first),
+         ...extending.where((s) => s.plan.id != first),
+       ];
 
   final SavedTrip candidate;
   final TripGroup group;
   final List<PlanStitch> extending;
+
+  @override
+  String get routeLabel =>
+      group.hasPlans ? 'Add to which plans?' : 'Extend this trip?';
 
   bool get _onward => extending.first.end == TripEnd.destination;
 
@@ -122,7 +113,7 @@ class _ExtendTripDialog extends StatelessWidget {
                     ? 'Both plans'
                     : 'All ${group.plans.length} plans',
                 subtitle: _allPlansLine(),
-                onTap: () => Navigator.of(context).pop(const ExtendAllPlans()),
+                onTap: () => answer(context, const ExtendAllPlans()),
               ),
             for (final stitch in extending)
               OverlayRow.answer(
@@ -133,20 +124,20 @@ class _ExtendTripDialog extends StatelessWidget {
                     ? 'Only Plan ${stitch.plan.letter ?? ''}'
                     : 'Add to your trip to $trip',
                 subtitle: _planLine(stitch),
-                onTap: () => Navigator.of(context).pop(ExtendOnePlan(stitch)),
+                onTap: () => answer(context, ExtendOnePlan(stitch)),
               ),
             OverlayRow.answer(
               leading: Icon(LucideIcons.bookmarkPlus, size: 20, color: accent),
               title: 'A new trip',
               subtitle: 'Keep your trip as it is',
-              onTap: () => Navigator.of(context).pop(const ExtendAsNewTrip()),
+              onTap: () => answer(context, const ExtendAsNewTrip()),
             ),
           ],
         ),
       ],
       actions: OverlayDialogActions.cancelOnly(
         cancelLabel: 'Cancel, save nothing',
-        onCancel: () => Navigator.of(context).pop(),
+        onCancel: () => context.goBack(),
       ),
     );
   }
@@ -207,7 +198,7 @@ class _ExtendTripDialog extends StatelessWidget {
   }
 }
 
-/// What the rider picked in [showBranchTripDialog].
+/// What the rider picked in [BranchTripDialog].
 enum BranchTripChoice {
   /// Another plan of the trip: the plan up to the change, then this.
   addAsPlan,
@@ -221,19 +212,9 @@ enum BranchTripChoice {
 /// [group]: that plan up to the change, then the journey. Asked, not
 /// assumed: the journey may go somewhere else entirely. Null when the
 /// rider cancels, and then nothing is saved.
-Future<BranchTripChoice?> showBranchTripDialog(
-  BuildContext context, {
-  required SavedTrip candidate,
-  required TripGroup group,
-  required PlanStitch stitch,
-}) => context.openDialog<BranchTripChoice>(
-  label: 'Add as another plan?',
-  builder: (_) =>
-      _BranchTripDialog(candidate: candidate, group: group, stitch: stitch),
-);
-
-class _BranchTripDialog extends StatelessWidget {
-  const _BranchTripDialog({
+class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
+  const BranchTripDialog({
+    super.key,
     required this.candidate,
     required this.group,
     required this.stitch,
@@ -242,6 +223,9 @@ class _BranchTripDialog extends StatelessWidget {
   final SavedTrip candidate;
   final TripGroup group;
   final PlanStitch stitch;
+
+  @override
+  String get routeLabel => 'Add as another plan?';
 
   /// The letter the new plan gets.
   String get _letter => group.plans.length == 1
@@ -283,21 +267,20 @@ class _BranchTripDialog extends StatelessWidget {
               subtitle: off
                   ? 'With $plan up to $place'
                   : 'Then $plan on from $place',
-              onTap: () =>
-                  Navigator.of(context).pop(BranchTripChoice.addAsPlan),
+              onTap: () => answer(context, BranchTripChoice.addAsPlan),
             ),
             OverlayRow.answer(
               leading: Icon(LucideIcons.bookmarkPlus, size: 20, color: accent),
               title: 'A new trip',
               subtitle: 'Keep your trip as it is',
-              onTap: () => Navigator.of(context).pop(BranchTripChoice.newTrip),
+              onTap: () => answer(context, BranchTripChoice.newTrip),
             ),
           ],
         ),
       ],
       actions: OverlayDialogActions.cancelOnly(
         cancelLabel: 'Cancel, save nothing',
-        onCancel: () => Navigator.of(context).pop(),
+        onCancel: () => context.goBack(),
       ),
     );
   }

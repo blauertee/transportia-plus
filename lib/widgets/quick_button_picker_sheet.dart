@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
 import 'bottom_overlay_card.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -19,28 +20,29 @@ class QuickButtonPickerOption<T> {
   final bool enabled;
 }
 
-class QuickButtonPickerSheet<T> extends StatelessWidget {
+/// Answers with the option picked.
+class QuickButtonPickerSheet<T extends Object> extends StatelessWidget
+    with Sheet<T> {
   const QuickButtonPickerSheet({
     super.key,
     required this.selected,
     required this.options,
-    required this.onSelected,
     this.title = 'Quick button',
   });
 
   final T selected;
   final List<QuickButtonPickerOption<T>> options;
-  final ValueChanged<T> onSelected;
   final String title;
 
   @override
-  Widget build(BuildContext context) {
-    void dismiss() => Navigator.of(context).pop();
+  String get routeLabel => 'Quick button';
 
+  @override
+  Widget build(BuildContext context) {
     return BottomOverlayCard(
       title: title,
       maxHeightFactor: 0.6,
-      onDismiss: dismiss,
+      onDismiss: context.goBack,
       child: Flexible(
         child: SingleChildScrollView(
           child: Column(
@@ -50,10 +52,7 @@ class QuickButtonPickerSheet<T> extends StatelessWidget {
                   option: options[i],
                   selected: options[i].value == selected,
                   onTap: options[i].enabled
-                      ? () {
-                          dismiss();
-                          onSelected(options[i].value);
-                        }
+                      ? () => answer(context, options[i].value)
                       : null,
                 ),
                 if (i != options.length - 1) const SizedBox(height: 10),

@@ -1,9 +1,29 @@
 import 'package:flutter/cupertino.dart';
 
+import '../navigation/routes.dart';
 import '../utils/app_icons.dart';
 import 'app_icon_view.dart';
 import 'icon_picker.dart';
 import 'overlay_dialog.dart';
+
+/// What was done in a [NameIconDialog].
+sealed class NameIconEdit {
+  const NameIconEdit();
+}
+
+/// Saved: the trimmed name and the picked icon's name, already in the form
+/// it is saved in.
+class NameIconSaved extends NameIconEdit {
+  const NameIconSaved(this.name, this.iconName);
+
+  final String name;
+  final String iconName;
+}
+
+/// To be removed.
+class NameIconRemoved extends NameIconEdit {
+  const NameIconRemoved();
+}
 
 /// A name and an icon to set together: a favourite's, a search-card
 /// section's.
@@ -11,7 +31,7 @@ import 'overlay_dialog.dart';
 /// The caller decides what it is called, which icons come first, how the
 /// full picker behind them is labelled, and whether the thing can be
 /// removed from here at all.
-class NameIconDialog extends StatefulWidget {
+class NameIconDialog extends StatefulWidget with Dialog<NameIconEdit> {
   const NameIconDialog({
     super.key,
     required this.title,
@@ -19,17 +39,12 @@ class NameIconDialog extends StatefulWidget {
     required this.iconName,
     required this.suggestions,
     required this.pickerTitle,
-    required this.onSaved,
     this.subtitle,
     this.namePlaceholder = 'Enter name',
     this.nameHint,
     this.pickerConfirmLabel = 'Use icon',
     this.deleteLabel,
-    this.onDeleted,
-  }) : assert(
-         (deleteLabel == null) == (onDeleted == null),
-         'A removable thing needs both the label and the action.',
-       );
+  });
 
   final String title;
 
@@ -51,13 +66,11 @@ class NameIconDialog extends StatefulWidget {
   /// Under the field: what leaving it empty does.
   final String? nameHint;
 
-  /// Given the trimmed name and the picked icon's name, already in the form
-  /// it is saved in.
-  final void Function(String name, String iconName) onSaved;
-
-  /// Both null for something that cannot be removed.
+  /// Null for something that cannot be removed.
   final String? deleteLabel;
-  final VoidCallback? onDeleted;
+
+  @override
+  String get routeLabel => title;
 
   @override
   State<NameIconDialog> createState() => _NameIconDialogState();
@@ -95,25 +108,21 @@ class _NameIconDialogState extends State<NameIconDialog> {
   }
 
   Future<void> _openPicker() async {
-    final picked = await IconPickerScreen.open(
-      context,
-      title: widget.pickerTitle,
-      confirmLabel: widget.pickerConfirmLabel,
-      selected: _icon,
-      suggestions: widget.suggestions,
+    final picked = await context.open(
+      IconPickerScreen(
+        title: widget.pickerTitle,
+        confirmLabel: widget.pickerConfirmLabel,
+        selected: _icon,
+        suggestions: widget.suggestions,
+      ),
     );
     if (picked != null && mounted) setState(() => _icon = picked);
   }
 
-  void _save() {
-    widget.onSaved(_name.text.trim(), _icon);
-    Navigator.of(context).pop();
-  }
+  void _save() =>
+      widget.answer(context, NameIconSaved(_name.text.trim(), _icon));
 
-  void _delete() {
-    widget.onDeleted!();
-    Navigator.of(context).pop();
-  }
+  void _delete() => widget.answer(context, const NameIconRemoved());
 
   @override
   Widget build(BuildContext context) {
@@ -159,10 +168,7 @@ class _NameIconDialogState extends State<NameIconDialog> {
           ),
         ),
       ],
-      actions: OverlayDialogActions(
-        onCancel: () => Navigator.of(context).pop(),
-        onConfirm: _save,
-      ),
+      actions: OverlayDialogActions(onCancel: context.goBack, onConfirm: _save),
       destructive: switch (widget.deleteLabel) {
         final label? => OverlayDestructiveAction(label: label, onTap: _delete),
         null => null,

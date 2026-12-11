@@ -13,10 +13,11 @@ import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import '../models/time_selection.dart';
 import '../providers/theme_provider.dart';
-import '../providers/save_target.dart';
+import '../providers/trip_task.dart';
+import '../models/routing_params.dart';
+import '../navigation/tabs.dart';
 import '../services/journey_graph_service.dart';
 import '../services/itinerary_refresh_service.dart';
-import '../services/plan_request.dart';
 import '../services/saved_trips_service.dart';
 import '../models/trip_group.dart';
 import '../widgets/journey/trip_day_notice.dart';
@@ -375,7 +376,7 @@ const Duration _kAgoTick = Duration(seconds: 30);
 
 const String _kLog = 'ItineraryDetail';
 
-class ItineraryDetailScreen extends StatefulWidget {
+class ItineraryDetailScreen extends StatefulWidget with Screen<Never> {
   final Itinerary itinerary;
 
   /// Set when this screen is showing a stored connection rather than a
@@ -390,10 +391,6 @@ class ItineraryDetailScreen extends StatefulWidget {
   final String? fromName;
   final String? toName;
 
-  /// Where saves from here go, shared with the results this was opened
-  /// from; see [SaveTarget].
-  final SaveTarget? saveTarget;
-
   /// The time the screen works out what still works and where the rider
   /// is by; the real clock when null. For tests and renders.
   final DateTime? now;
@@ -404,7 +401,6 @@ class ItineraryDetailScreen extends StatefulWidget {
     this.savedTrip,
     this.fromName,
     this.toName,
-    this.saveTarget,
     this.now,
   });
 
@@ -477,7 +473,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// for expanding the stops they call at.
   void _showLegOnMap(int displayLegIndex) {
     Haptics.lightTick();
-    context.openScreen(
+    context.open(
       ItineraryMapScreen(
         itinerary: _itinerary,
         initialLegIndex: displayLegIndex,
@@ -566,22 +562,9 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   void _findAlternatives(SavedTrip trip, {required DateTime departAt}) {
     AppLog.info(_kLog, 'Searching the saved trip again');
     unawaited(
-      ItineraryListScreen.openOverRoutingScreen(
-        Navigator.of(context),
-        from: TransitousLocationSuggestion(
-          id: 'saved-from-${trip.id}',
-          name: trip.fromName,
-          lat: trip.fromLat,
-          lon: trip.fromLon,
-          type: 'PLACE',
-        ),
-        to: TransitousLocationSuggestion(
-          id: 'saved-to-${trip.id}',
-          name: trip.toName,
-          lat: trip.toLat,
-          lon: trip.toLon,
-          type: 'PLACE',
-        ),
+      ItineraryListScreen.searchAgain(
+        context,
+        trip,
         time: TimeSelection(dateTime: departAt, isArriveBy: false),
       ),
     );
@@ -608,33 +591,31 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       'graph-to',
       name: widget.toName ?? widget.savedTrip?.toName,
     );
-    context.openScreen(
+    context.start(
+      _backupTask(),
       ItineraryListScreen(
-        fromLat: origin.lat,
-        fromLon: origin.lon,
-        toLat: destination.lat,
-        toLon: destination.lon,
-        timeSelection: TimeSelection(
-          dateTime: _itinerary.startTime,
-          isArriveBy: false,
+        params: RoutingParams(
+          from: from,
+          to: to,
+          time: TimeSelection(
+            dateTime: _itinerary.startTime,
+            isArriveBy: false,
+          ),
         ),
-        fromSelection: from,
-        toSelection: to,
         initialView: ResultsView.graph,
         lockedUpTo: RideLock(_itinerary, ride),
-        saveTarget: _backupTarget(),
       ),
     );
   }
 
   /// Saves from a search for a backup go into this journey's trip; for a
   /// journey not saved yet, the first save keeps it as Plan A.
-  SaveTarget _backupTarget() {
+  TripTask _backupTask() {
     final saved = SavedTripsService.savedTripsListenable.value;
     final stored = saved.where((t) => t.id == _savedId).firstOrNull;
-    if (stored != null) return SaveTarget(stored.group);
+    if (stored != null) return AddPlan.to(stored.group);
     try {
-      return SaveTarget.backupFor(
+      return AddPlan.asBackupFor(
         SavedTrip.fromItinerary(
           itinerary: _itinerary,
           fromName: widget.fromName,
@@ -642,7 +623,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         ),
       );
     } on ArgumentError {
-      return SaveTarget();
+      return PlanTrip();
     }
   }
 
@@ -669,15 +650,15 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     final replan = replanFor(_itinerary.legs, DateTime.now());
     if (replan == null) return;
 
-    PlanRequests.ask(
-      PlanRequest(
-        from: _suggestionFor(replan.from, 'replan-from'),
-        to: _suggestionFor(replan.to, 'replan-to'),
-        time: TimeSelection(dateTime: replan.departAt, isArriveBy: false),
+    context.goToTab(
+      PlanJourney(
+        RoutingParams(
+          from: _suggestionFor(replan.from, 'replan-from'),
+          to: _suggestionFor(replan.to, 'replan-to'),
+          time: TimeSelection(dateTime: replan.departAt, isArriveBy: false),
+        ),
       ),
     );
-    // Back to the tabs, where the routing screen is waiting with it.
-    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   /// This journey as a trip to join another on to: as saved, or as it
@@ -734,24 +715,22 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     final TransitousLocationSuggestion place = onward
         ? _suggestionFor(legs.last.to, 'extend-from', name: trip.toName)
         : _suggestionFor(legs.first.from, 'extend-to', name: trip.fromName);
-    // Back to the tabs first: the routing screen answers the request at once,
-    // by opening the empty field's search over itself, and clearing down
-    // after that would close the search too.
-    Navigator.of(context).popUntil((route) => route.isFirst);
-    PlanRequests.ask(
-      PlanRequest(
-        from: onward ? place : null,
-        to: onward ? null : place,
-        time: onward
-            ? TimeSelection(
-                dateTime: _itinerary.endTime.add(margin),
-                isArriveBy: false,
-              )
-            : TimeSelection(
-                dateTime: _itinerary.startTime.subtract(margin),
-                isArriveBy: true,
-              ),
-        saveTarget: SaveTarget.extending(trip),
+    context.goToTab(
+      PlanJourney(
+        RoutingParams(
+          from: onward ? place : null,
+          to: onward ? null : place,
+          time: onward
+              ? TimeSelection(
+                  dateTime: _itinerary.endTime.add(margin),
+                  isArriveBy: false,
+                )
+              : TimeSelection(
+                  dateTime: _itinerary.startTime.subtract(margin),
+                  isArriveBy: true,
+                ),
+        ),
+        task: ExtendTrip(trip),
       ),
     );
   }
@@ -853,7 +832,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// The id this connection is (or would be) saved under. Kept from the
   /// start: a refresh moves the times, not the connection.
   late final String? _savedId =
-      widget.savedTrip?.id ?? SaveTarget.savedIdOf(widget.itinerary);
+      widget.savedTrip?.id ?? SavedTrip.idOf(widget.itinerary);
 
   /// This connection's trip, when it is saved as a plan of one with others.
   ({SavedTrip plan, TripGroup group})? _tripOf(List<SavedTrip> saved) {
@@ -944,28 +923,24 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       'to Plan ${plan.letter ?? '?'}',
     );
     Haptics.lightTick();
-    context.swapScreen(
-      ItineraryDetailScreen(
-        itinerary: plan.itinerary,
-        savedTrip: plan,
-        saveTarget: widget.saveTarget,
-        now: widget.now,
-      ),
-    );
+    _showInstead(plan);
   }
+
+  void _showInstead(SavedTrip plan) => widget.replaceWith(
+    context,
+    ItineraryDetailScreen(
+      itinerary: plan.itinerary,
+      savedTrip: plan,
+      now: widget.now,
+    ),
+    atOnce: true,
+  );
 
   /// Once this journey is saved joined on to a trip, that trip's plan in
   /// its place: the rider sees what they now have, not the stretch alone.
   void _openJoined(SavedTrip plan) {
     AppLog.info(_kLog, 'Opened the trip it was joined on to');
-    context.swapScreen(
-      ItineraryDetailScreen(
-        itinerary: plan.itinerary,
-        savedTrip: plan,
-        saveTarget: widget.saveTarget,
-        now: widget.now,
-      ),
-    );
+    _showInstead(plan);
   }
 
   /// Every other plan of [trip], as a branch card at its place in this
@@ -1116,7 +1091,6 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
                     const SizedBox(width: 16),
                   ],
                   SaveTripButton(
-                    saveTarget: widget.saveTarget,
                     itinerary: _itinerary,
                     fromName: widget.fromName ?? widget.savedTrip?.fromName,
                     toName: widget.toName ?? widget.savedTrip?.toName,
@@ -1663,7 +1637,7 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
               const SizedBox(width: 16),
               GestureDetector(
                 onTap: () {
-                  context.openScreen(ItineraryMapScreen(itinerary: itinerary));
+                  context.open(ItineraryMapScreen(itinerary: itinerary));
                 },
                 child: Semantics(
                   button: true,
@@ -2422,7 +2396,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
       if (isWalkLeg || tripId == null || tripId.isEmpty) return badge;
       return GestureDetector(
         onTap: () {
-          context.openScreen(ConnectionInfoScreen(tripId: tripId));
+          context.open(ConnectionInfoScreen(tripId: tripId));
         },
         child: badge,
       );
@@ -2684,7 +2658,12 @@ class TripMeshButton extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: () {
           AppLog.info(_kLog, 'Trip Mesh View from the detail');
-          unawaited(context.openScreen(ItineraryListScreen.plansOf(group)));
+          unawaited(
+            context.start(
+              AddPlan.to(group.id),
+              ItineraryListScreen.plansOf(group),
+            ),
+          );
         },
         child: Padding(
           padding: const EdgeInsets.all(6),

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../models/device_calendar.dart';
+import '../navigation/routes.dart';
 import 'overlay_dialog.dart';
 
 /// "no trips", "1 trip", "3 trips".
@@ -16,12 +17,13 @@ String _trips(int count) => switch (count) {
 ///
 /// The app's own calendar holds nothing but trips, so it goes as a whole;
 /// in any other calendar each event is checked before it is removed.
-class RemoveTripsDialog extends StatelessWidget {
+///
+/// Answers true to remove them.
+class RemoveTripsDialog extends StatelessWidget with Dialog<bool> {
   RemoveTripsDialog({
     super.key,
     required int count,
     required DeviceCalendar calendar,
-    required this.onAnswer,
   }) : title = calendar.isOwn ? 'Remove the calendar?' : 'Remove added trips?',
        subtitle = calendar.name,
        body = calendar.isOwn
@@ -35,8 +37,8 @@ class RemoveTripsDialog extends StatelessWidget {
   final String subtitle;
   final String body;
 
-  /// True to remove them.
-  final ValueChanged<bool> onAnswer;
+  @override
+  String get routeLabel => 'Remove trips from the calendar';
 
   @override
   Widget build(BuildContext context) {
@@ -50,8 +52,8 @@ class RemoveTripsDialog extends StatelessWidget {
       actions: OverlayDialogActions.destructive(
         cancelLabel: 'Keep',
         confirmLabel: 'Remove',
-        onCancel: () => onAnswer(false),
-        onConfirm: () => onAnswer(true),
+        onCancel: () => answer(context, false),
+        onConfirm: () => answer(context, true),
       ),
     );
   }

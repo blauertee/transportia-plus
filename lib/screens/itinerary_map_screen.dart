@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:provider/provider.dart';
 
+import '../navigation/routes.dart';
 import '../models/itinerary.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_colors.dart';
@@ -32,7 +33,7 @@ import '../utils/log_caught.dart';
 
 const String _kLog = 'ItineraryMap';
 
-class ItineraryMapScreen extends StatefulWidget {
+class ItineraryMapScreen extends StatefulWidget with Screen<Never> {
   final Itinerary itinerary;
   final bool showCarousel;
 
