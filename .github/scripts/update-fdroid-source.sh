@@ -2,13 +2,21 @@
 # Point blauertee/fdroid at this release by rewriting its source file.
 # Pushes over SSH with the FDROID_DEPLOY_KEY deploy key: a push made with
 # GITHUB_TOKEN would not start fdroid's Publish workflow.
-# Usage: update-fdroid-source.sh <tag> <commit> <apk>...
+# $CHANGELOG optionally names a text file saying what is new.
+# Usage: update-fdroid-source.sh <nightly|stable> <tag> <commit> <apk>...
 set -euo pipefail
 
-tag=$1
-commit=$2
-shift 2
-source_file=sources/io.github.blauertee.transportia.yml
+channel=$1
+tag=$2
+commit=$3
+shift 3
+# fdroid reads older versions from each file's git history, so neither path
+# may change.
+case "$channel" in
+  nightly) source_file=sources/io.github.blauertee.transportia.yml ;;
+  stable) source_file=sources/stable/io.github.blauertee.transportia.yml ;;
+  *) echo "::error::unknown channel '$channel'" >&2; exit 1 ;;
+esac
 
 if [[ -z "${FDROID_DEPLOY_KEY:-}" ]]; then
   echo "::error::secret FDROID_DEPLOY_KEY is not set; the F-Droid repo was not updated" >&2
@@ -27,6 +35,7 @@ export GIT_SSH_COMMAND="ssh -i $ssh_dir/key -o IdentitiesOnly=yes -o UserKnownHo
 repo=$ssh_dir/fdroid
 git clone --quiet --branch main git@github.com:blauertee/fdroid.git "$repo"
 
+mkdir -p "$(dirname "$repo/$source_file")"
 {
   echo "# Written by blauertee/transportia's nightly workflow. Do not edit by hand."
   echo "repo: blauertee/transportia"
@@ -37,6 +46,10 @@ git clone --quiet --branch main git@github.com:blauertee/fdroid.git "$repo"
     echo "  - name: \"$(basename "$apk")\""
     echo "    sha256: \"$(sha256sum "$apk" | cut -d' ' -f1)\""
   done
+  if [[ -n "${CHANGELOG:-}" ]]; then
+    echo "changelog: |2"
+    sed 's/^/  /' "$CHANGELOG"
+  fi
 } > "$repo/$source_file"
 
 cd "$repo"
