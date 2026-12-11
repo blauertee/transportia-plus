@@ -391,6 +391,39 @@ void main() {
       expect(find.byType(_Screen, skipOffstage: false), findsOneWidget);
     });
 
+    testWidgets('they close as one: the first never shows on the way out', (
+      tester,
+    ) async {
+      final navigator = await _pumpHome(tester);
+      navigator.open(chain());
+      await tester.pumpAndSettle();
+      await _answer(tester, 'Origin', 'Alexanderplatz');
+
+      Finder screen(String name) => find.byWidgetPredicate(
+        (widget) => widget is _Screen && widget.name == name,
+        skipOffstage: false,
+      );
+      final origin = screen('Origin');
+      final destination = screen('Destination');
+      tester
+          .widget<_Screen>(destination)
+          .answer(_contextOf(tester, 'Destination'), 'Hauptbahnhof');
+      var frames = 0;
+      await tester.pump();
+      while (destination.evaluate().isNotEmpty) {
+        // Covered by the second all the way out, or gone.
+        expect(
+          tester.getTopLeft(origin).dx,
+          tester.getTopLeft(destination).dx,
+          reason: 'frame $frames',
+        );
+        await tester.pump(const Duration(milliseconds: 16));
+        frames++;
+      }
+      expect(frames, greaterThan(10), reason: 'it slid out');
+      expect(find.text('Home'), findsOneWidget);
+    });
+
     testWidgets('back goes to the first as it was left, and can go on again', (
       tester,
     ) async {

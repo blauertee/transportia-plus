@@ -327,12 +327,13 @@ mixin _OpenedRoute<T> on ModalRoute<T> {
       if (!isActive) return;
     }
     final navigator = this.navigator!;
-    // What followed this in a chain is already sliding out on top of it;
-    // this goes without a slide of its own, uncovering the caller.
-    if (asker.isChained || !isCurrent) {
-      navigator.removeRoute<T>(this, answer as T);
-    } else {
+    // Popped even when what followed this in a chain has just started to
+    // slide out on top of it: the two then slide as one. Taken out instead,
+    // this would stay in view under the other until that is gone.
+    if (isCurrent) {
       navigator.pop<T>(answer as T);
+    } else {
+      navigator.removeRoute<T>(this, answer as T);
     }
   }
 
