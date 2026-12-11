@@ -330,9 +330,11 @@ Future<Map<String, SavedTrip>> _extendEvery(
   await SavedTripsService.replacePlans(replacements);
   if (!context.mounted) return replacements;
   final all = replacements.length == group.plans.length;
-  final plans = all
-      ? 'All ${group.plans.length} plans'
-      : '${replacements.length} of ${group.plans.length} plans';
+  final plans = switch ((all, group.plans.length)) {
+    (true, 2) => 'Both plans',
+    (true, final count) => 'All $count plans',
+    (false, final count) => '${replacements.length} of $count plans',
+  };
   showConfirmationToast(
     context,
     '$plans now ${_extendedTo(candidate, end, plural: true)}',

@@ -1223,9 +1223,14 @@ class _SearchLine extends StatelessWidget {
     final end = fixed == RouteFieldKind.from
         ? 'From ${params.fromName ?? 'your trip'}'
         : 'To ${params.toName ?? 'your trip'}';
-    final when =
-        '${params.time.isArriveBy ? 'by' : 'after'} '
-        '${formatRelativeDay(time).toLowerCase()} ${formatTime(time)}';
+    final day = formatRelativeDay(time);
+    final when = [
+      params.time.isArriveBy ? 'by' : 'after',
+      // "tomorrow" mid-sentence; a weekday or a date keeps its capital.
+      if (day != 'Today')
+        day == 'Tomorrow' || day == 'Yesterday' ? day.toLowerCase() : day,
+      formatTime(time),
+    ].join(' ');
     final options =
         params.options == null ||
             params.options == RoutingOptionsService.optionsListenable.value

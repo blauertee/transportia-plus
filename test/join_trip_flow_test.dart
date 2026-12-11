@@ -460,6 +460,10 @@ void main() {
       expect(stored.map((t) => t.toName), [potsdam.name, potsdam.name]);
       expect(stored.map((t) => t.letter), ['A', 'B']);
       expect((await _finished)?.letter, 'A');
+      expect(
+        find.text('Both plans now go on to Potsdam Hauptbahnhof'),
+        findsOneWidget,
+      );
       // The task's own screen shows them, not the Mesh.
       expect(find.text('Trip Mesh View'), findsNothing);
       await _letToastExpire(tester);

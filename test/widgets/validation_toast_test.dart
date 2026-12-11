@@ -51,6 +51,31 @@ void main() {
     await _letToastExpire(tester);
   });
 
+  testWidgets('a toast taken away before its time keeps no later one out', (
+    tester,
+  ) async {
+    final context = await _pumpHost(tester);
+    showValidationToast(context, 'First');
+    // Gone without closing itself, as one never built is.
+    dismissAllToast();
+    await tester.pump(const Duration(seconds: 3));
+
+    showValidationToast(context, 'Second');
+    await tester.pump();
+    expect(find.text('Second'), findsOneWidget);
+    await _letToastExpire(tester);
+  });
+
+  testWidgets('a warning waits for the toast that is up', (tester) async {
+    final context = await _pumpHost(tester);
+    showValidationToast(context, 'First');
+    await tester.pump();
+    showValidationToast(context, 'Second');
+    await tester.pump();
+    expect(find.text('Second'), findsNothing);
+    await _letToastExpire(tester);
+  });
+
   testWidgets('a confirmation shows a tick, not the warning icon', (
     tester,
   ) async {
