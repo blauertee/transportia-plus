@@ -180,7 +180,7 @@ void main() {
     await search();
     expect(results().task<TripTask>(), isA<PlanTrip>());
 
-    // As Plan to get further does, while the results it was opened from are
+    // As a broken plan's way out does, while the results it was opened from are
     // still closing.
     final trip = AddPlan.to('trip');
     results().goToTab(plan(task: trip));

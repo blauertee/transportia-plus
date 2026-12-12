@@ -11,6 +11,7 @@ import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/providers/trip_task.dart';
 import 'package:transportia/services/saved_trips_service.dart';
+import 'package:transportia/utils/trip_match.dart' show TripEnd;
 import 'package:transportia/widgets/save_trip_button.dart';
 
 import 'support/opened.dart';
@@ -258,7 +259,7 @@ void main() {
       await pumpApp(
         tester,
         SaveTripButton.labelled(itinerary: itinerary(), now: now),
-        task: ExtendTrip(journey),
+        task: ExtendTrip(journey, TripEnd.destination),
       );
       await tester.pumpAndSettle();
 

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import '../navigation/routes.dart';
+import '../utils/trip_match.dart' show TripEnd;
 
 /// What the rider is doing with trips on a results screen and the screens
 /// opened from it, and so what a save from any of them means.
@@ -52,11 +53,21 @@ class AddPlan extends TripTask {
   final SavedTrip? backupFor;
 }
 
-/// Looking for a further destination or an earlier start for [journey], a
-/// saved plan or a journey not saved yet: a save joins on to it, rather
-/// than becoming another plan.
+/// Taking [journey] further: on from where it ends ([TripEnd.destination]),
+/// or from somewhere before it starts. [journey] is a saved plan or a
+/// journey not saved yet.
+///
+/// The rider said so by asking, so a save joins on to it without asking
+/// again, and the task finishes with the plan as it now is. Which plans
+/// take the journey was settled when they asked: [everyPlan], or [journey]
+/// alone.
 class ExtendTrip extends TripTask {
-  ExtendTrip(this.journey);
+  ExtendTrip(this.journey, this.end, {this.everyPlan = false});
 
   final SavedTrip journey;
+  final TripEnd end;
+
+  /// Every plan of [journey]'s trip takes the journey, each by its own way
+  /// where it can't make the connection picked.
+  final bool everyPlan;
 }

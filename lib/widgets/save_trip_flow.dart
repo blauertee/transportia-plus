@@ -18,6 +18,8 @@ const String _kLog = 'SaveTrip';
 /// Saves [trip] the way [task] means it, asks where that leaves something
 /// open, and says what was done with a way back:
 ///
+/// * joined on to the journey an [ExtendTrip] takes further, asking
+///   nothing, and that task then finishes (see [extendOnSave]);
 /// * as another plan of the trip the task saves into, if it has one;
 /// * for a backup of a journey not saved yet, with that journey as Plan A;
 /// * joined on to a saved trip it goes together with (see [joinOnSave]);
@@ -32,6 +34,12 @@ Future<SavedTrip?> saveTrip(
   required TripTask? task,
   DateTime? now,
 }) async {
+  if (task is ExtendTrip) {
+    final joined = await extendOnSave(context, trip, task);
+    // Its screen is the one the rider asked from: it shows the trip.
+    if (joined != null && context.mounted) task.finish(context, joined);
+    return null;
+  }
   final groups = TripGroup.fromTrips(
     SavedTripsService.savedTripsListenable.value,
   );
@@ -55,7 +63,7 @@ Future<SavedTrip?> saveTrip(
   }
   if (into == null) {
     if (!context.mounted) return null;
-    final outcome = await joinOnSave(context, trip, task: task, now: now);
+    final outcome = await joinOnSave(context, trip, now: now);
     if (outcome is JoinDone) return outcome.plan;
     if (!context.mounted) return null;
     final matches = outcome is JoinAsNewTrip
