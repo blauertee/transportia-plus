@@ -410,6 +410,10 @@ class ItineraryDetailScreen extends StatefulWidget with Screen<Never> {
   final String? fromLabel;
   final String? toLabel;
 
+  /// Whether this was searched from My Location: the rider is already
+  /// where it starts, so there is nowhere to plan getting there from.
+  final bool fromMyLocation;
+
   /// The time the screen works out what still works and where the rider
   /// is by; the real clock when null. For tests and renders.
   final DateTime? now;
@@ -422,6 +426,7 @@ class ItineraryDetailScreen extends StatefulWidget with Screen<Never> {
     this.toName,
     this.fromLabel,
     this.toLabel,
+    this.fromMyLocation = false,
     this.now,
   });
 
@@ -704,13 +709,15 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   bool get _canExtend => _savedId != null && _itinerary.legs.isNotEmpty;
 
   /// Somewhere to come from is planned only while there is time to get
-  /// there ([_kGetHereLead]), and somewhere to go on to only before it gets
+  /// there ([_kGetHereLead]), and not from where the rider already is
+  /// ([ItineraryDetailScreen.fromMyLocation]); and somewhere to go on to only before it gets
   /// in: a save joins on only to
   /// a trip not yet over. And only from a station: a trip ending at a place
   /// of its own can't go on as one journey MOTIS takes yet (see
   /// [meetsAtStation]).
   bool get _canExtendStart =>
       _canExtend &&
+      !widget.fromMyLocation &&
       _now.isBefore(_itinerary.startTime.subtract(_kGetHereLead)) &&
       startsAtStation(_itinerary);
   bool get _canExtendDestination =>

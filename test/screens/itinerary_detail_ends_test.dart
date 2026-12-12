@@ -76,6 +76,32 @@ void main() {
     expect(find.text('Destination'), findsNothing);
   });
 
+  testWidgets('from My Location there is no planning to get there; '
+      'going further still is', (tester) async {
+    // Starting at a station, as the rider stood there when searching.
+    final itinerary = journey(
+      departure: _nine,
+      rides: const [FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's1')],
+      start: hauptbahnhof.north(12, 'x'),
+    );
+    Future<void> open({required bool fromMyLocation}) => _open(
+      tester,
+      ItineraryDetailScreen(
+        itinerary: itinerary,
+        fromLabel: 'My Location',
+        fromMyLocation: fromMyLocation,
+        now: _nine.subtract(const Duration(hours: 1)),
+      ),
+    );
+
+    await open(fromMyLocation: false);
+    expect(find.text('Plan to get here'), findsOneWidget);
+
+    await open(fromMyLocation: true);
+    expect(find.text('Plan to get here'), findsNothing);
+    expect(find.text('Plan to get further'), findsOneWidget);
+  });
+
   testWidgets('a name to save it under wins over the label', (tester) async {
     await _open(
       tester,
