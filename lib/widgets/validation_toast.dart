@@ -4,6 +4,9 @@ import 'package:oktoast/oktoast.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/app_colors.dart';
 import 'floating_nav_bar.dart';
+import '../utils/app_log.dart';
+
+const String _kLog = 'Toast';
 
 /// The toast up now, until its timer closes it. Its own close clears it;
 /// failing that its timer does, so a toast that was never built (no frames
@@ -65,9 +68,13 @@ void _showToast(
 }) {
   if (_openToast != null) {
     // A toast with an action must not be lost behind an earlier one.
-    if (actionLabel == null) return;
+    if (actionLabel == null) {
+      AppLog.info(_kLog, 'Left out a ${kind.name}: another toast is up');
+      return;
+    }
     dismissAllToast();
   }
+  AppLog.info(_kLog, 'Showing a ${kind.name}');
 
   final screenReaderOn =
       MediaQuery.maybeAccessibleNavigationOf(context) ?? false;
@@ -122,6 +129,7 @@ void _showToast(
     if (toast != null) {
       toast.close();
     } else if (_openToast == toastKey) {
+      AppLog.info(_kLog, 'A toast went without closing');
       _openToast = null;
     }
   });
