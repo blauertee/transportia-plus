@@ -128,10 +128,8 @@ abstract final class TripStitchService {
       final page = await searcher(
         JourneyGraphSearch(
           query: JourneyQuery(
-            fromLat: plan.fromLat,
-            fromLon: plan.fromLon,
-            toLat: candidate.toLat,
-            toLon: candidate.toLon,
+            from: plan.start,
+            to: candidate.end,
             time: plan.timeSelection,
           ),
           lock: RideLock(plan.itinerary, rides.last),
@@ -146,10 +144,8 @@ abstract final class TripStitchService {
     final page = await searcher(
       JourneyGraphSearch(
         query: JourneyQuery(
-          fromLat: candidate.fromLat,
-          fromLon: candidate.fromLon,
-          toLat: plan.toLat,
-          toLon: plan.toLon,
+          from: candidate.start,
+          to: plan.end,
           time: TimeSelection(dateTime: first.startTime, isArriveBy: true),
         ),
         catchRide: RideLock(plan.itinerary, first),

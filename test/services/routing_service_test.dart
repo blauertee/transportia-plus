@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/api/transitous_client.dart';
+import 'package:transportia/models/planner_place.dart';
 import 'package:transportia/models/routing_options.dart';
 import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/models/transitous/enums.dart';
@@ -43,15 +44,15 @@ void main() {
   tearDown(() => TransitousClient.instance = original);
 
   Future<Map<String, String>> plan({
+    PlannerPlace from = const PlannerPlace.at(52.52, 13.405),
+    PlannerPlace to = const PlannerPlace.at(53.5511, 9.9937),
     TimeSelection? timeSelection,
     RoutingOptions? options,
     String? pageCursor,
   }) async {
     await RoutingService.findRoutesPaginated(
-      fromLat: 52.52,
-      fromLon: 13.405,
-      toLat: 53.5511,
-      toLon: 9.9937,
+      from: from,
+      to: to,
       timeSelection: timeSelection,
       options: options,
       pageCursor: pageCursor,
@@ -69,6 +70,28 @@ void main() {
     final query = await plan();
     expect(query['fromPlace'], '52.520000,13.405000');
     expect(query['toPlace'], '53.551100,9.993700');
+  });
+
+  test('sends a stop by its id, not its coordinates', () async {
+    final query = await plan(
+      from: const PlannerPlace.stop(
+        'de-DELFI_de:11000:900003201',
+        52.52,
+        13.37,
+      ),
+      to: const PlannerPlace.stop('de-DELFI_de:11000:900100003', 52.52, 13.41),
+    );
+    expect(query['fromPlace'], 'de-DELFI_de:11000:900003201');
+    expect(query['toPlace'], 'de-DELFI_de:11000:900100003');
+  });
+
+  test('mixes a stop at one end with a point at the other', () async {
+    final query = await plan(
+      from: const PlannerPlace.at(52.52, 13.405),
+      to: const PlannerPlace.stop('de-DELFI_de:11000:900100003', 52.52, 13.41),
+    );
+    expect(query['fromPlace'], '52.520000,13.405000');
+    expect(query['toPlace'], 'de-DELFI_de:11000:900100003');
   });
 
   test('asks for fares and routed transfers', () async {

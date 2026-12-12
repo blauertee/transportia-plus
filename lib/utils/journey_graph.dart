@@ -768,11 +768,13 @@ Itinerary? joinAt(Itinerary head, Leg upTo, Itinerary tail, Leg from) {
 ///
 /// Joined where [first]'s last ride gets off and [then]'s first boards,
 /// by [joinAt], so the planner can plan and refresh the whole as one
-/// journey: it refuses two street legs in a row, as a walk to where
-/// [first] ends and one on from there would be. Where that place is a stop
-/// of its own, beyond [kStopoverMeters] of both stations, joining at them
-/// would skip it, so every leg of both is kept instead, and the whole is
-/// left to the rides' own refreshes. As it is where either rides nothing.
+/// journey, working out the walk between the two rides itself: it refuses
+/// two street legs in a row, as a walk to where [first] ends and one on
+/// from there would be, and reads two rides back to back as staying
+/// seated. Where that place is one of its own (see [_passesThrough]),
+/// joining at the rides would skip it, so every leg of both is kept
+/// instead, and the whole is left to the rides' own refreshes. As it is
+/// where either rides nothing.
 ///
 /// The planner names a place it was given as coordinates "END" in [first]
 /// and "START" in [then]; kept between, it is called [placeName] instead.
@@ -784,15 +786,7 @@ Itinerary? joinAt(Itinerary head, Leg upTo, Itinerary tail, Leg from) {
   final off = first.legs.where((leg) => leg.isRide).lastOrNull;
   final on = then.legs.where((leg) => leg.isRide).firstOrNull;
   final place = first.legs.last.to;
-  bool atStation(TransitPlace station) =>
-      coordinateDistanceInMeters(
-        place.lat,
-        place.lon,
-        station.lat,
-        station.lon,
-      ) <=
-      kStopoverMeters;
-  if (off != null && on != null && atStation(off.to) && atStation(on.from)) {
+  if (off != null && on != null && _passesThrough(place, [off.to, on.from])) {
     if (joinAt(first, off, then, on) case final joined?) {
       return (journey: joined, upTo: off);
     }
@@ -836,56 +830,55 @@ Itinerary _namePlace(Itinerary journey, int at, String name) {
   }, isDirect: journey.isDirect);
 }
 
+/// Whether a journey only passes through [place] on its way between
+/// [stations], so joining at them skips nothing the rider goes there for.
+///
+/// A stop does: a journey searched to or from a station by its id ends or
+/// starts there, and going on from it is a change, whose walk the planner
+/// works out between the rides, even to a stop nearby that serves better.
+/// A point on the street (an address, a pin) does only within
+/// [kStopoverMeters] of every station: further, it is a place of its own.
+bool _passesThrough(TransitPlace place, List<TransitPlace> stations) {
+  if (place.isStop) return true;
+  return stations.every(
+    (station) =>
+        coordinateDistanceInMeters(
+          place.lat,
+          place.lon,
+          station.lat,
+          station.lon,
+        ) <=
+        kStopoverMeters,
+  );
+}
+
 /// Whether [then] goes on from the station [first] gets off its last ride
 /// at: where the two can be one journey MOTIS takes. Ending at a place of
-/// its own (beyond [kStopoverMeters] of the station), [first] could only go
-/// on with a walk there and one back, which MOTIS refuses until Transitous
-/// runs a release with motis-project/motis#1671 (the
-/// awaiting-transitous-update label, #122).
+/// its own (see [_passesThrough]), [first] could only go on with a walk
+/// there and one back, which MOTIS refuses until Transitous runs a release
+/// with motis-project/motis#1671 (the awaiting-transitous-update label,
+/// #122).
 bool meetsAtStation(Itinerary first, Itinerary then) {
   final off = first.legs.where((leg) => leg.isRide).lastOrNull;
   final on = then.legs.where((leg) => leg.isRide).firstOrNull;
   if (off == null || on == null || first.legs.isEmpty) return false;
-  final place = first.legs.last.to;
-  bool near(TransitPlace station) =>
-      coordinateDistanceInMeters(
-        place.lat,
-        place.lon,
-        station.lat,
-        station.lon,
-      ) <=
-      kStopoverMeters;
-  return near(off.to) && near(on.from);
+  return _passesThrough(first.legs.last.to, [off.to, on.from]);
 }
 
-/// Whether [journey] ends at the station its last ride gets in at, and so
-/// can go on from there (see [meetsAtStation]).
+/// Whether [journey] ends at the station its last ride gets in at, or at
+/// a stop, and so can go on from there (see [meetsAtStation]).
 bool endsAtStation(Itinerary journey) {
   final off = journey.legs.where((leg) => leg.isRide).lastOrNull;
   if (off == null) return false;
-  final place = journey.legs.last.to;
-  return coordinateDistanceInMeters(
-        place.lat,
-        place.lon,
-        off.to.lat,
-        off.to.lon,
-      ) <=
-      kStopoverMeters;
+  return _passesThrough(journey.legs.last.to, [off.to]);
 }
 
-/// Whether [journey] starts at the station its first ride leaves from, and
-/// so can be got to from elsewhere (see [meetsAtStation]).
+/// Whether [journey] starts at the station its first ride leaves from, or
+/// at a stop, and so can be got to from elsewhere (see [meetsAtStation]).
 bool startsAtStation(Itinerary journey) {
   final on = journey.legs.where((leg) => leg.isRide).firstOrNull;
   if (on == null) return false;
-  final place = journey.legs.first.from;
-  return coordinateDistanceInMeters(
-        place.lat,
-        place.lon,
-        on.from.lat,
-        on.from.lon,
-      ) <=
-      kStopoverMeters;
+  return _passesThrough(journey.legs.first.from, [on.from]);
 }
 
 /// Whether [journey] stops somewhere between two rides, as [appendJourney]

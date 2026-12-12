@@ -2,7 +2,7 @@ name: "transportia"
 description: "A public transportation app for Europe and beyond."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
-version: 1.0.5+6
+version: 1.0.6+7
 
 environment:
   sdk: ^3.9.2

@@ -6,6 +6,7 @@ import '../constants/prefs_keys.dart';
 import '../utils/app_version.dart';
 import 'migrate_1_0_3_to_1_0_4.dart';
 import 'migrate_1_0_4_to_1_0_5.dart';
+import 'migrate_1_0_5_to_1_0_6.dart';
 
 /// One step from the storage one version wrote to the next's.
 typedef _Step = ({
@@ -37,6 +38,11 @@ class StorageMigrations {
       from: MigrateV104ToV105.from,
       to: MigrateV104ToV105.to,
       run: MigrateV104ToV105.run,
+    ),
+    (
+      from: MigrateV105ToV106.from,
+      to: MigrateV105ToV106.to,
+      run: MigrateV105ToV106.run,
     ),
   ];
 
