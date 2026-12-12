@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -7,6 +5,9 @@ import 'package:oktoast/oktoast.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/models/trip_group.dart';
@@ -16,6 +17,7 @@ import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/saved_trips_service.dart';
 import 'package:transportia/utils/time_utils.dart';
+import 'package:transportia/utils/trip_match.dart' show TripEnd;
 import 'package:transportia/widgets/save_trip_button.dart';
 
 import 'support/journey_fixtures.dart';
@@ -58,6 +60,9 @@ Itinerary _onToPotsdam(Duration after) => journey(
   start: _cafe,
 );
 
+/// What came of the task [_pump] last started.
+late Future<SavedTrip?> _finished;
+
 /// [child] on a screen that is part of [task], as a search's results are.
 Future<void> _pump(WidgetTester tester, Widget child, {TripTask? task}) async {
   tester.view.physicalSize = const Size(400, 860);
@@ -72,11 +77,9 @@ Future<void> _pump(WidgetTester tester, Widget child, {TripTask? task}) async {
       ),
     ),
   );
-  unawaited(
-    tester
-        .element(find.byType(SizedBox).first)
-        .start(task ?? PlanTrip(), HostScreen(child: Center(child: child))),
-  );
+  _finished = tester
+      .element(find.byType(SizedBox).first)
+      .start(task ?? PlanTrip(), HostScreen(child: Center(child: child)));
   await tester.pumpAndSettle();
 }
 
@@ -355,7 +358,11 @@ void main() {
     final base = _toCafe();
     final on = _onToPotsdam(const Duration(hours: 1));
 
-    await _pump(tester, SaveTripButton(itinerary: on), task: ExtendTrip(base));
+    await _pump(
+      tester,
+      SaveTripButton(itinerary: on),
+      task: ExtendTrip(base, TripEnd.destination),
+    );
     await tester.tap(find.byType(SaveTripButton));
     await tester.pumpAndSettle();
 
@@ -368,6 +375,121 @@ void main() {
       findsOneWidget,
     );
     await _letToastExpire(tester);
+  });
+
+  group('asked to take a trip further', () {
+    setUp(
+      () => TransitousClient.instance = TransitousClient(
+        httpClient: MockClient(
+          (_) async => throw http.ClientException('offline'),
+        ),
+      ),
+    );
+    tearDown(() => TransitousClient.instance = TransitousClient());
+
+    /// A trip of two plans to the café, A at nine and B half an hour on.
+    Future<List<SavedTrip>> twoPlans() async {
+      final a = _toCafe();
+      final b = _toCafe(after: const Duration(minutes: 30), tripId: 's2');
+      await SavedTripsService.saveTrip(a);
+      await SavedTripsService.saveTrip(b, into: a.group);
+      return SavedTripsService.getSavedTrips();
+    }
+
+    testWidgets('a trip of one plan takes it unasked, and the task ends '
+        'with it', (tester) async {
+      final trip = _toCafe();
+      await SavedTripsService.saveTrip(trip);
+      final on = _onToPotsdam(const Duration(hours: 1));
+
+      await _pump(
+        tester,
+        SaveTripButton(itinerary: on),
+        task: ExtendTrip(trip, TripEnd.destination),
+      );
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HostScreen), findsNothing, reason: 'task over');
+      expect(
+        find.text('Your trip now goes on to Potsdam Hauptbahnhof'),
+        findsOneWidget,
+      );
+      final stored = await SavedTripsService.getSavedTrips();
+      expect(stored.single.group, trip.group);
+      expect(stored.single.toName, potsdam.name);
+      expect((await _finished)?.id, stored.single.id);
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('only the plan picked takes it, unasked', (tester) async {
+      final plans = await twoPlans();
+      final on = _onToPotsdam(const Duration(hours: 2));
+
+      await _pump(
+        tester,
+        SaveTripButton(itinerary: on),
+        task: ExtendTrip(plans.last, TripEnd.destination),
+      );
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Plan B now goes on to Potsdam Hauptbahnhof'),
+        findsOneWidget,
+      );
+      final stored = await SavedTripsService.getSavedTrips();
+      expect(stored.map((t) => t.toName), [plans.first.toName, potsdam.name]);
+      expect((await _finished)?.letter, 'B');
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('every plan takes it when that was picked', (tester) async {
+      final plans = await twoPlans();
+      final on = _onToPotsdam(const Duration(hours: 2));
+
+      await _pump(
+        tester,
+        SaveTripButton(itinerary: on),
+        task: ExtendTrip(plans.first, TripEnd.destination, everyPlan: true),
+      );
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+
+      final stored = await SavedTripsService.getSavedTrips();
+      expect(stored.map((t) => t.toName), [potsdam.name, potsdam.name]);
+      expect(stored.map((t) => t.letter), ['A', 'B']);
+      expect((await _finished)?.letter, 'A');
+      expect(
+        find.text('Both plans now go on to Potsdam Hauptbahnhof'),
+        findsOneWidget,
+      );
+      // The task's own screen shows them, not the Mesh.
+      expect(find.text('Trip Mesh View'), findsNothing);
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('joining nothing, it says so and the rider stays', (
+      tester,
+    ) async {
+      final trip = _toCafe();
+      await SavedTripsService.saveTrip(trip);
+      // Leaves before the trip gets in, and the planner can't be reached.
+      final early = _onToPotsdam(Duration.zero);
+
+      await _pump(
+        tester,
+        SaveTripButton(itinerary: early),
+        task: ExtendTrip(trip, TripEnd.destination),
+      );
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No way on from your trip to there.'), findsOneWidget);
+      expect(find.byType(HostScreen), findsOneWidget);
+      expect((await SavedTripsService.getSavedTrips()).single.id, trip.id);
+      await _letToastExpire(tester);
+    });
   });
 
   testWidgets('the way back joins only when asked for', (tester) async {

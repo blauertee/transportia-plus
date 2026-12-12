@@ -2,7 +2,7 @@ import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import 'geo_utils.dart';
-import 'journey_graph.dart' show kChangeMargin, meetsAtStation;
+import 'journey_graph.dart' show kChangeMargin, kStopoverMeters, meetsAtStation;
 
 /// Ends of two journeys this close count as the same place.
 const double kSameEndMeters = 1000;
@@ -78,6 +78,28 @@ enum TripEnd {
 
   /// The trip starts further back: an earlier start.
   start,
+}
+
+/// Whether every one of [plans] ends at the same station
+/// ([TripEnd.destination]), or starts at the same one: a journey on from
+/// there, or to there, fits each of them, and none needs asking about.
+bool shareEnd(Iterable<SavedTrip> plans, TripEnd end) {
+  final places = [
+    for (final plan in plans)
+      if (plan.itinerary.legs case final legs when legs.isNotEmpty)
+        end == TripEnd.destination ? legs.last.to : legs.first.from,
+  ];
+  if (places.length < plans.length) return false;
+  return places.every(
+    (place) =>
+        coordinateDistanceInMeters(
+          place.lat,
+          place.lon,
+          places.first.lat,
+          places.first.lon,
+        ) <=
+        kStopoverMeters,
+  );
 }
 
 /// How a journey goes together with one plan of a saved trip, so the two

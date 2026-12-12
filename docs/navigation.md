@@ -52,8 +52,8 @@ save button leaves it to `saveTrip` (`lib/widgets/save_trip_flow.dart`).
 | Task | Started from | A save |
 |---|---|---|
 | `PlanTrip` | a search on the routing tab, a geo link | a trip of its own, or asks where it goes together with a saved one |
-| `AddPlan` | Backup from here, a trip's Mesh, searching a trip again | another plan of that trip |
-| `ExtendTrip` | Plan to get further / here, through the routing tab | joins on to that trip |
+| `AddPlan` | Other ways to …, a trip's Mesh, searching a trip again | another plan of that trip |
+| `ExtendTrip` | Plan to get further / here, on an itinerary | joins on to that trip, asking nothing; finishes with the plan as it now is, which the itinerary then shows |
 
 Screens outside of any task, such as a saved trip's detail, save as
 `PlanTrip` does.
@@ -99,7 +99,7 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
       - Stop departures sheet → Connection info
       - Itinerary list, graph from a ride → Itinerary detail → … (no end, on
         purpose: every level may be the one the rider wants back to). The
-        change rows' "Backup from here ›" opens it; saves there go into
+        changes' "Other ways to … ›" opens it; saves there go into
         this journey's trip
       - Another plan of the same trip (switcher segment or branch card) —
         *replaces this screen at once, with no slide: switching plans is
@@ -121,10 +121,20 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
         - The new plan (Add as Plan B) — *replaces this screen at once*
       - Trip Mesh View (the Mesh button, on a trip of several plans): the
         trip's plans in the Mesh, as Itinerary list → …
-      - Routing, with the trip's end (Plan to get further ›) or start (Plan
-        to get here ›) filled in and the other field's search open — *clears down to
-        Routing first, as find alternatives does; saves from that search join
-        on to this journey*
+      - "Which plans go further?" / "Which plans start earlier?" dialog
+        (Plan to get further › / Plan to get here ›, on a trip whose plans
+        end, or start, at different stations) — back cancels
+      - Destination search (Plan to get further ›) or origin search (Plan
+        to get here ›), after the dialog if there was one
+        - Itinerary list for the ways on from the trip's end (or to its
+          start), at once, with the stored default options — back returns to
+          the place search, then to this itinerary
+          - Change search (the line above the results): the search card on
+            a page, the trip's own end fixed — back returns to the results;
+            Search *replaces the results at once with the new search's*
+          - Itinerary detail → … ; a save there or in the list joins on to
+            this trip without asking, *closes everything back to this
+            itinerary, and replaces it at once with the trip as it now is*
       - Itinerary list, find alternatives — *clears down to Routing first, so
         back lands where the search can be changed*
       - Share sheet

@@ -17,6 +17,7 @@ import '../models/my_location.dart';
 import '../models/routing_options.dart';
 import '../providers/journey_locks_controller.dart';
 import '../providers/trip_task.dart';
+import '../models/route_field_kind.dart';
 import '../models/routing_params.dart';
 import '../models/saved_trip.dart';
 import '../navigation/tabs.dart';
@@ -40,6 +41,7 @@ import '../utils/log_caught.dart';
 import '../utils/street_leg_limits.dart';
 import '../utils/time_utils.dart';
 import 'connection_info_screen.dart';
+import 'search_card_screen.dart';
 import 'itinerary_detail_screen.dart';
 import '../widgets/bidirectional_paged_list.dart';
 import '../widgets/journey/journey_graph_panel.dart';
@@ -76,6 +78,12 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
   /// when a change on an itinerary is to be replaced.
   final RideLock? lockedUpTo;
 
+  /// The end of [params] that is a trip's own, for a search taking that
+  /// trip further: no routing screen holds this search, so a line above
+  /// the results opens the search card to change the rest. Null for any
+  /// other search.
+  final RouteFieldKind? fixedEnd;
+
   /// The results of searching for [params]. Opened as the start of a
   /// [TripTask], which says what saving one of them means.
   const ItineraryListScreen({
@@ -84,6 +92,7 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
     this.here,
     this.initialView = ResultsView.list,
     this.lockedUpTo,
+    this.fixedEnd,
   }) : plans = null;
 
   /// The plans of the saved trip [group] side by side in the Mesh, as they
@@ -98,6 +107,7 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
       here = null,
       initialView = ResultsView.graph,
       lockedUpTo = null,
+      fixedEnd = null,
       plans = [for (final plan in group.plans) plan.itinerary];
 
   /// Shown instead of a search's results: a saved trip's plans. Null for a
@@ -606,6 +616,12 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
                 setState(() => _view = view);
               },
             ),
+            if (widget.fixedEnd case final fixed?)
+              _SearchLine(
+                params: widget.params,
+                fixed: fixed,
+                onTap: () => unawaited(_changeSearch(fixed)),
+              ),
             if (_view == ResultsView.list && _locks.isLocked)
               _LockedJourneyHint(
                 controller: _locks,
@@ -644,6 +660,27 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  /// The search card for this search; changed there, the results of the
+  /// new search take these ones' place, so back still goes to where the
+  /// rider came from.
+  Future<void> _changeSearch(RouteFieldKind fixed) async {
+    AppLog.info(_kLog, 'Changing the search');
+    final changed = await context.open(
+      SearchCardScreen(params: widget.params, fixedEnd: fixed),
+    );
+    if (changed == null || !mounted) return;
+    widget.replaceWith(
+      context,
+      ItineraryListScreen(
+        params: changed,
+        here: widget.here,
+        initialView: _view,
+        fixedEnd: fixed,
+      ),
+      atOnce: true,
     );
   }
 
@@ -1166,6 +1203,79 @@ class _LockedJourneyHint extends StatelessWidget {
 
 /// List and Graph as tabs across the screen, the selected one underlined in
 /// the accent.
+/// What a search taking a trip further is, in a line: from (or to) the
+/// trip's end, when, and with which options; tapped, the search card.
+class _SearchLine extends StatelessWidget {
+  const _SearchLine({
+    required this.params,
+    required this.fixed,
+    required this.onTap,
+  });
+
+  final RoutingParams params;
+  final RouteFieldKind fixed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
+    final time = params.time.localDateTime;
+    final end = fixed == RouteFieldKind.from
+        ? 'From ${params.fromName ?? 'your trip'}'
+        : 'To ${params.toName ?? 'your trip'}';
+    final day = formatRelativeDay(time);
+    final when = [
+      params.time.isArriveBy ? 'by' : 'after',
+      // "tomorrow" mid-sentence; a weekday or a date keeps its capital.
+      if (day != 'Today')
+        day == 'Tomorrow' || day == 'Yesterday' ? day.toLowerCase() : day,
+      formatTime(time),
+    ].join(' ');
+    final options =
+        params.options == null ||
+            params.options == RoutingOptionsService.optionsListenable.value
+        ? 'your default options'
+        : 'options changed';
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Semantics(
+        button: true,
+        label: '$end, $when, $options. Change the search',
+        excludeSemantics: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 12, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '$end · $when · $options',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.black.withValues(alpha: 0.6),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Change',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: accent,
+                ),
+              ),
+              Icon(LucideIcons.chevronRight, size: 14, color: accent),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class ResultsViewTabs extends StatelessWidget {
   const ResultsViewTabs({
     super.key,

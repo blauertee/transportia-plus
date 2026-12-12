@@ -2649,8 +2649,7 @@ class _MapScreenState extends State<MapScreen>
     // Fields nobody can see are not filled in as far as the rider is
     // concerned, and the card may have been left down over the map.
     _expandSheetToCard();
-    // A field left empty is the one the rider is asked for: where a trip
-    // goes on to, or starts from.
+    // A field left empty is the one the rider is asked for, right away.
     final empty = params.to == null
         ? RouteFieldKind.to
         : params.from == null

@@ -37,21 +37,19 @@ class ExtendAsNewTrip extends ExtendTripChoice {
 
 /// Asks which plans of [group] a journey that goes on from where they end
 /// (or leads to where they start) joins: all of them, or one of
-/// [extending], the plans it fits. [first] is listed first: the plan the
-/// rider asked to extend, when they did. A trip of one plan is only asked
+/// [extending], the plans it fits. A trip of one plan is only asked
 /// whether it takes the journey or the journey is a trip of its own. Null
 /// when the rider cancels, and then nothing is saved.
+///
+/// For a save that merely turns out to fit a trip: one the rider asked to
+/// take further asks [WhichPlansDialog] up front instead.
 class ExtendTripDialog extends StatelessWidget with Dialog<ExtendTripChoice> {
-  ExtendTripDialog({
+  const ExtendTripDialog({
     super.key,
     required this.candidate,
     required this.group,
-    required List<PlanStitch> extending,
-    String? first,
-  }) : extending = [
-         ...extending.where((s) => s.plan.id == first),
-         ...extending.where((s) => s.plan.id != first),
-       ];
+    required this.extending,
+  });
 
   final SavedTrip candidate;
   final TripGroup group;
@@ -195,6 +193,77 @@ class ExtendTripDialog extends StatelessWidget with Dialog<ExtendTripChoice> {
     return _onward
         ? 'Arrives ${formatTime(plan.arrivalTime)} · $wait to wait'
         : 'Leaves ${formatTime(plan.departureTime)} · $wait to wait';
+  }
+}
+
+/// Asks, as the rider sets out to take [plan] further, whether every plan
+/// of [group] goes along: asked only when they end at different stations
+/// ([TripEnd.destination]), or start at different ones, so one place to go
+/// on to may suit some and not others. True for every plan, false for
+/// [plan] alone; null when the rider cancels.
+class WhichPlansDialog extends StatelessWidget with Dialog<bool> {
+  const WhichPlansDialog({
+    super.key,
+    required this.group,
+    required this.plan,
+    required this.end,
+  });
+
+  final TripGroup group;
+  final SavedTrip plan;
+  final TripEnd end;
+
+  @override
+  String get routeLabel => 'Which plans?';
+
+  bool get _onward => end == TripEnd.destination;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
+    final letter = plan.letter ?? '';
+    final count = group.plans.length;
+    return OverlayDialogCard(
+      header: OverlayDialogHeader(
+        icon: _onward ? LucideIcons.mapPinPlus : LucideIcons.flag,
+        title: _onward
+            ? 'Which plans go further?'
+            : 'Which plans start earlier?',
+      ),
+      body: [
+        OverlayDialogText(
+          _onward
+              ? 'Your plans end at different stations. Each can go on '
+                    'to where you pick next, or just Plan $letter.'
+              : 'Your plans start at different stations. Each can start '
+                    'from where you pick next, or just Plan $letter.',
+        ),
+        OverlayRowGroup(
+          rows: [
+            OverlayRow.answer(
+              leading: Icon(LucideIcons.layers, size: 20, color: accent),
+              title: count == 2 ? 'Both plans' : 'All $count plans',
+              subtitle: _onward
+                  ? 'Each finds its own way on from where it ends'
+                  : 'Each finds its own way to where it starts',
+              onTap: () => answer(context, true),
+            ),
+            OverlayRow.answer(
+              leading: PlanLetterTag(letter: letter, size: 20),
+              title: 'Only Plan $letter',
+              subtitle: _onward
+                  ? 'Ends at ${plan.itinerary.legs.last.to.name}'
+                  : 'Starts at ${plan.itinerary.legs.first.from.name}',
+              onTap: () => answer(context, false),
+            ),
+          ],
+        ),
+      ],
+      actions: OverlayDialogActions.cancelOnly(
+        cancelLabel: 'Cancel',
+        onCancel: () => context.goBack(),
+      ),
+    );
   }
 }
 
