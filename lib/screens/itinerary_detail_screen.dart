@@ -385,6 +385,10 @@ const Duration _kAgoTick = Duration(seconds: 30);
 
 const String _kLog = 'ItineraryDetail';
 
+/// How long before a trip leaves it still offers to plan getting to it:
+/// any later, there is no time left to search, pick and make a way there.
+const Duration _kGetHereLead = Duration(minutes: 10);
+
 class ItineraryDetailScreen extends StatefulWidget with Screen<Never> {
   final Itinerary itinerary;
 
@@ -699,14 +703,15 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// Whether the trip can be made longer: it is one that can be saved.
   bool get _canExtend => _savedId != null && _itinerary.legs.isNotEmpty;
 
-  /// Somewhere to come from is planned only before the trip leaves, and
-  /// somewhere to go on to only before it gets in: a save joins on only to
+  /// Somewhere to come from is planned only while there is time to get
+  /// there ([_kGetHereLead]), and somewhere to go on to only before it gets
+  /// in: a save joins on only to
   /// a trip not yet over. And only from a station: a trip ending at a place
   /// of its own can't go on as one journey MOTIS takes yet (see
   /// [meetsAtStation]).
   bool get _canExtendStart =>
       _canExtend &&
-      _now.isBefore(_itinerary.startTime) &&
+      _now.isBefore(_itinerary.startTime.subtract(_kGetHereLead)) &&
       startsAtStation(_itinerary);
   bool get _canExtendDestination =>
       _canExtend &&

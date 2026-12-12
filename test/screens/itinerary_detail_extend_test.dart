@@ -178,6 +178,21 @@ void main() {
     expect(find.bySemanticsLabel(_further), findsOneWidget);
   });
 
+  testWidgets('getting here is offered only while there is time to', (
+    tester,
+  ) async {
+    final trip = _trip();
+    await SavedTripsService.saveTrip(trip);
+
+    await _open(tester, trip, sinceNine: const Duration(minutes: -11));
+    expect(find.bySemanticsLabel(_earlier), findsOneWidget);
+
+    // Ten minutes before it leaves is too late to find a way there.
+    await _open(tester, trip, sinceNine: const Duration(minutes: -10));
+    expect(find.bySemanticsLabel(_earlier), findsNothing);
+    expect(find.bySemanticsLabel(_further), findsOneWidget);
+  });
+
   testWidgets('under way, only going further is left; once in, neither', (
     tester,
   ) async {
