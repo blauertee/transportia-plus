@@ -93,9 +93,10 @@ class TripEndStep extends StatelessWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      // As big as the other links on the line.
                       style: TextStyle(
-                        fontSize: 14,
-                        height: _labelHeight / 14,
+                        fontSize: 13,
+                        height: _labelHeight / 13,
                         fontWeight: FontWeight.w600,
                         color: accent,
                       ),
