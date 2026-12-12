@@ -745,6 +745,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     String? name,
   }) => TransitousLocationSuggestion(
     id: place.stopId ?? '$tag-${place.lat},${place.lon}',
+    stopId: place.stopId,
     name: name ?? place.name,
     lat: place.lat,
     lon: place.lon,
@@ -1274,7 +1275,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     return LegDetailsWidget(
       leg: entry.leg,
       // The planner calls a start that was a coordinate "START".
-      placeName: entry.originalIndex == 0
+      placeName: legIndex == 0
           ? endpointLabel(
               entry.leg.fromName,
               searched: widget.fromName ?? widget.savedTrip?.fromName,
@@ -1290,7 +1291,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
           withBackupLink && entry.leg.isRide && next != null && next.isRide
           ? () => _openGraphUpTo(entry.leg)
           : null,
-      onAddFurtherStart: entry.originalIndex == 0 && _canExtendStart
+      onAddFurtherStart: legIndex == 0 && _canExtendStart
           ? () => _extendTrip(TripEnd.start)
           : null,
     );

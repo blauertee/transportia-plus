@@ -20,17 +20,6 @@ double coordinateDistanceInMeters(
   return _earthRadiusMeters * c;
 }
 
-bool areCoordsClose(
-  double lat1,
-  double lon1,
-  double lat2,
-  double lon2, {
-  double thresholdInMeters = 10,
-}) {
-  return coordinateDistanceInMeters(lat1, lon1, lat2, lon2) <=
-      thresholdInMeters;
-}
-
 double _degreesToRadians(double degrees) => degrees * (math.pi / 180.0);
 
 /// A coordinate pair as a fixed-precision string, for identity: cache keys,

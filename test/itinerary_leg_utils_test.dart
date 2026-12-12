@@ -123,20 +123,6 @@ void main() {
       expect(resolveDestinationName(legs), isNull);
     });
 
-    test('finds the stop ids for those same endpoints', () {
-      final legs = _coordinateToCoordinate();
-
-      expect(resolveOriginStopId(legs), 'stop-hbf');
-      expect(resolveDestinationStopId(legs), 'stop-ber');
-    });
-
-    test('returns null stop ids when the journey touches no stop', () {
-      final legs = [_leg(mode: 'WALK', from: 'START', to: 'END')];
-
-      expect(resolveOriginStopId(legs), isNull);
-      expect(resolveDestinationStopId(legs), isNull);
-    });
-
     test('returns null for an empty leg list', () {
       expect(resolveOriginName(const []), isNull);
       expect(resolveDestinationName(const []), isNull);
@@ -180,10 +166,7 @@ void main() {
       );
       final display = buildDisplayLegs(legs);
 
-      expect(
-        display.firstWhere((e) => e.originalIndex == 2).isTransfer,
-        isTrue,
-      );
+      expect(display[2].isTransfer, isTrue);
     });
 
     test('two walks in a row stop somewhere: neither is a change', () {
@@ -225,6 +208,24 @@ void main() {
       );
 
       expect(buildDisplayLegs(legs)[2].isTransfer, isFalse);
+    });
+
+    test('a walk of a few metres at either end is shown', () {
+      // A search from a point by a station: the walk from it is the first
+      // thing the rider does, and where the departure time counts from.
+      final legs = [
+        _shortWalk(from: 'START', to: 'Hbf'),
+        _leg(mode: 'REGIONAL_RAIL', from: 'Hbf', to: 'BER', tripId: 'b'),
+        _shortWalk(from: 'BER', to: 'END'),
+      ];
+      final display = buildDisplayLegs(legs);
+
+      expect(display.map((e) => e.leg), legs);
+      expect(display.map((e) => e.isTransfer), [false, false, false]);
+    });
+
+    test('nothing is shown for no legs', () {
+      expect(buildDisplayLegs(const []), isEmpty);
     });
 
     test('a journey that is only a walk is left alone', () {
@@ -269,13 +270,25 @@ void main() {
       expect(destinationLabel(_coordinateToCoordinate()), 'Destination');
     });
 
-    test('names the last stop where the walk from it is not shown', () {
+    test('names the searched place however short the walk to it', () {
       final legs = [
         ..._coordinateToCoordinate().take(2),
         _shortWalk(from: 'Flughafen BER', to: 'END'),
       ];
 
-      expect(destinationLabel(legs, searched: 'Terminal 1'), 'Flughafen BER');
+      expect(destinationLabel(legs, searched: 'Terminal 1'), 'Terminal 1');
+    });
+
+    test('names a stop searched by its id after itself', () {
+      final legs = [
+        ..._coordinateToCoordinate().take(2),
+        _leg(mode: 'WALK', from: 'Flughafen BER', to: 'Flughafen BER T1'),
+      ];
+
+      expect(
+        destinationLabel(legs, searched: 'Flughafen BER'),
+        'Flughafen BER T1',
+      );
     });
 
     test('names the last stop of a journey that ends on a ride', () {

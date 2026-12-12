@@ -81,18 +81,7 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
   static const double _nonWalkLineWidth = 3.4;
   static const Color _walkLegColor = Color(0xFF9E9E9E);
 
-  List<DisplayLegInfo> get _mapLegs {
-    if (_displayLegs.isNotEmpty) return _displayLegs;
-    return List<DisplayLegInfo>.generate(
-      widget.itinerary.legs.length,
-      (index) => DisplayLegInfo(
-        leg: widget.itinerary.legs[index],
-        originalIndex: index,
-      ),
-    );
-  }
-
-  List<Leg> _cameraLegs() => _mapLegs.map((entry) => entry.leg).toList();
+  List<Leg> _cameraLegs() => widget.itinerary.legs;
 
   @override
   void initState() {
@@ -258,7 +247,7 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
       final legIndex = index - 1;
       final entry = _displayLegs[legIndex];
       final leg = entry.leg;
-      final accentColor = _getLegColorFromLeg(leg, entry.originalIndex);
+      final accentColor = _getLegColorFromLeg(leg, legIndex);
       final changeover = entry.isTransfer
           ? _changeovers.where((c) => identical(c.transfer, leg)).firstOrNull
           : null;
@@ -419,14 +408,14 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
       }
     }
     _lines.clear();
-    final displayLegs = _mapLegs;
+    final displayLegs = _displayLegs;
     if (displayLegs.isEmpty) return;
 
     final geometries = <List<LatLng>>[];
 
     for (int i = 0; i < displayLegs.length; i++) {
       final leg = displayLegs[i].leg;
-      final color = _getLegColorFromLeg(leg, displayLegs[i].originalIndex);
+      final color = _getLegColorFromLeg(leg, i);
 
       List<LatLng> geometry;
       if (leg.legGeometry != null && leg.legGeometry!.points.isNotEmpty) {
@@ -529,10 +518,10 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
       );
     }
 
-    for (final entry in _mapLegs) {
+    for (final (i, entry) in _displayLegs.indexed) {
       final leg = entry.leg;
       final isWalk = leg.mode == 'WALK';
-      final color = _getLegColorFromLeg(leg, entry.originalIndex);
+      final color = _getLegColorFromLeg(leg, i);
       addStop(
         leg.fromLat,
         leg.fromLon,

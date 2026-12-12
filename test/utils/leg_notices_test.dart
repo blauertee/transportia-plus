@@ -436,14 +436,13 @@ void main() {
       expect(_titles(notices), ['One stop on the way is skipped.', 'Lift out']);
     });
 
-    test('a walk the itinerary leaves out is not counted', () {
-      // A few metres to the first stop is dropped from the screen, so an
-      // alert on it is never a block.
+    test('a walk of a few metres to the first stop is counted', () {
+      // Every leg is shown, however short, so an alert on it is a block.
       final notices = journeyNotices([
-        walk(from: -1, to: 0, alerts: [_alert('Hidden')]),
+        walk(from: -1, to: 0, alerts: [_alert('Lift out')]),
         _leg(),
       ]);
-      expect(notices, isEmpty);
+      expect(_titles(notices), ['Lift out']);
     });
 
     test('an empty journey has nothing to count', () {
