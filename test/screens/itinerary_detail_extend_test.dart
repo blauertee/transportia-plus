@@ -115,7 +115,7 @@ void main() {
     tester,
   ) async {
     // Searched from the station's own coordinates: the planner walks the
-    // few metres to the platform first, a walk the list leaves out.
+    // few metres to the platform first.
     final trip = savedJourney(
       journey(
         departure: _nine,

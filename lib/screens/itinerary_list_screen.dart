@@ -707,6 +707,8 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
         itinerary: itinerary,
         fromName: widget.params.fromName,
         toName: widget.params.toName,
+        fromLabel: widget.params.from?.name,
+        toLabel: widget.params.to?.name,
       ),
     );
   }

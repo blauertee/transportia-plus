@@ -400,6 +400,12 @@ class ItineraryDetailScreen extends StatefulWidget with Screen<Never> {
   final String? fromName;
   final String? toName;
 
+  /// What the trip's ends are called on its rows where the planner only has
+  /// "START" or "END" and nothing above names them: My Location, which
+  /// is not saved under that name (see [RoutingParams.fromName]).
+  final String? fromLabel;
+  final String? toLabel;
+
   /// The time the screen works out what still works and where the rider
   /// is by; the real clock when null. For tests and renders.
   final DateTime? now;
@@ -410,6 +416,8 @@ class ItineraryDetailScreen extends StatefulWidget with Screen<Never> {
     this.savedTrip,
     this.fromName,
     this.toName,
+    this.fromLabel,
+    this.toLabel,
     this.now,
   });
 
@@ -724,7 +732,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// planner only has "END".
   String get _destinationName => destinationLabel(
     _itinerary.legs,
-    searched: widget.toName ?? widget.savedTrip?.toName,
+    searched: widget.toName ?? widget.savedTrip?.toName ?? widget.toLabel,
   );
 
   /// Asks where this trip goes on to ([TripEnd.destination]), or where it
@@ -1363,7 +1371,10 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       placeName: legIndex == 0
           ? endpointLabel(
               entry.leg.fromName,
-              searched: widget.fromName ?? widget.savedTrip?.fromName,
+              searched:
+                  widget.fromName ??
+                  widget.savedTrip?.fromName ??
+                  widget.fromLabel,
               fallback: 'Start',
             )
           : null,
