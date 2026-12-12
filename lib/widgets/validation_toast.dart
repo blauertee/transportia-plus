@@ -4,14 +4,8 @@ import 'package:oktoast/oktoast.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/app_colors.dart';
 import 'floating_nav_bar.dart';
-import '../utils/app_log.dart';
 
-const String _kLog = 'Toast';
-
-/// The toast up now, until its timer closes it. Its own close clears it;
-/// failing that its timer does, so a toast that was never built (no frames
-/// while the app was hidden) can't keep every later warning out.
-GlobalKey? _openToast;
+bool _globalToastOpen = false;
 
 /// How long a toast stays up.
 const Duration _kToastShown = Duration(milliseconds: 2400);
@@ -66,15 +60,12 @@ void _showToast(
   String? actionLabel,
   VoidCallback? onAction,
 }) {
-  if (_openToast != null) {
+  if (_globalToastOpen) {
     // A toast with an action must not be lost behind an earlier one.
-    if (actionLabel == null) {
-      AppLog.info(_kLog, 'Left out a ${kind.name}: another toast is up');
-      return;
-    }
+    if (actionLabel == null) return;
     dismissAllToast();
   }
-  AppLog.info(_kLog, 'Showing a ${kind.name}');
+  _globalToastOpen = true;
 
   final screenReaderOn =
       MediaQuery.maybeAccessibleNavigationOf(context) ?? false;
@@ -93,7 +84,6 @@ void _showToast(
 
   final position = _positionClearOf(context);
   final toastKey = GlobalKey<_DismissableToastState>();
-  _openToast = toastKey;
   showToastWidget(
     _DismissableToast(
       key: toastKey,
@@ -109,9 +99,8 @@ void _showToast(
       actionLabel: actionLabel,
       onAction: onAction,
       onRequestClose: () {
-        // Takes every toast with it, so none is up any more.
         dismissAllToast();
-        _openToast = null;
+        _globalToastOpen = false;
       },
     ),
     position: position,
@@ -125,13 +114,7 @@ void _showToast(
     (true, true) => _kAccessibleActionToastShown,
   };
   Future.delayed(shown, () {
-    final toast = toastKey.currentState;
-    if (toast != null) {
-      toast.close();
-    } else if (_openToast == toastKey) {
-      AppLog.info(_kLog, 'A toast went without closing');
-      _openToast = null;
-    }
+    toastKey.currentState?.close();
   });
 }
 
