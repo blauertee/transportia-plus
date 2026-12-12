@@ -25,6 +25,8 @@ final DateTime _t0 = DateTime(2026, 6, 1, 14, 30);
 
 String _at(Duration offset) => _t0.add(offset).toUtc().toIso8601String();
 
+const _otherWays = 'Other ways to Ostkreuz: other ways on from this change';
+
 Leg _ride() => Leg.fromJson({
   'mode': 'HIGHSPEED_RAIL',
   'startTime': _at(const Duration(minutes: 10)),
@@ -464,15 +466,11 @@ void main() {
           leg: _change(),
           openStopSheet: _noop,
           onShowOnMap: () => map++,
-          onFindOnward: () => onward++,
+          otherWays: (to: 'Ostkreuz', onTap: () => onward++),
         ),
       );
 
-      await tester.tap(
-        find.bySemanticsLabel(
-          'Backup from here: other ways on from this change',
-        ),
-      );
+      await tester.tap(find.bySemanticsLabel(_otherWays));
       expect(onward, 1);
       expect(map, 0);
       expect(
@@ -493,23 +491,26 @@ void main() {
           leg: _change(),
           openStopSheet: _noop,
           onShowOnMap: () => map++,
-          onFindOnward: () {},
+          otherWays: (to: 'Ostkreuz', onTap: () {}),
         ),
       );
 
-      final link = tester.getRect(
-        find.bySemanticsLabel(
-          'Backup from here: other ways on from this change',
-        ),
-      );
+      final link = tester.getRect(find.bySemanticsLabel(_otherWays));
       final mapIcon = tester.getRect(
         find.bySemanticsLabel('Show this change on the map'),
       );
       final name = tester.getRect(find.text(_change().fromName));
+      final change = tester.getRect(find.textContaining('Change'));
       expect(link.left, closeTo(name.left, 0.5));
       expect(link.top, greaterThanOrEqualTo(mapIcon.bottom));
-      // A band the width of the text column; taller left a hole under it.
+      // Under the station's name, before what is known about the change:
+      // where it sits on a change with no walk too.
+      expect(link.top, greaterThanOrEqualTo(name.bottom));
+      expect(link.bottom, lessThanOrEqualTo(change.top));
       expect(link.height, greaterThanOrEqualTo(32));
+      // The words in the middle of the band, not a hole under them.
+      final words = tester.getRect(find.text('Other ways to Ostkreuz'));
+      expect(words.top - link.top, closeTo(link.bottom - words.bottom, 1));
 
       // A tap at the far end of the link's band is still the link.
       await tester.tapAt(Offset(link.right - 1, link.center.dy));
@@ -526,39 +527,36 @@ void main() {
         ),
       );
 
-      expect(
-        find.bySemanticsLabel(
-          'Backup from here: other ways on from this change',
-        ),
-        findsNothing,
-      );
+      expect(find.bySemanticsLabel(_otherWays), findsNothing);
     });
   });
 
-  group('a ride left straight for another, with no walk', () {
+  group('a ride boarded straight off another, with no walk', () {
     Future<void> pumpRide(WidgetTester tester, VoidCallback? onward) => _pump(
       tester,
       LegDetailsWidget(
         leg: _ride(),
         openStopSheet: _noop,
         onShowOnMap: () {},
-        onFindOnward: onward,
+        otherWays: onward == null ? null : (to: 'Ostkreuz', onTap: onward),
       ),
     );
 
-    testWidgets('offers the ways on at its foot, under Show stops', (
+    testWidgets('offers the ways on under the station it is boarded at', (
       tester,
     ) async {
       var onward = 0;
       await pumpRide(tester, () => onward++);
 
-      final link = find.bySemanticsLabel(
-        'Backup from here: other ways on from this change',
-      );
+      final link = find.bySemanticsLabel(_otherWays);
       expect(link, findsOneWidget);
+      // Between the station's name and the ride: the station's, not the
+      // ride's, which a link at the ride's foot read as.
+      final name = tester.getRect(find.text(_ride().fromName));
       final stops = tester.getRect(find.text('Show stops'));
-      expect(tester.getRect(link).top, greaterThanOrEqualTo(stops.bottom));
-      expect(tester.getRect(link).left, closeTo(stops.left, 0.5));
+      expect(tester.getRect(link).top, greaterThanOrEqualTo(name.bottom));
+      expect(tester.getRect(link).bottom, lessThan(stops.top));
+      expect(tester.getRect(link).left, closeTo(name.left, 0.5));
 
       await tester.tap(link);
       await tester.pumpAndSettle();
@@ -567,17 +565,12 @@ void main() {
       expect(find.text('Show stops'), findsOneWidget);
     });
 
-    testWidgets('a ride with a walk after it leaves that to the change', (
+    testWidgets('a ride boarded after a walk leaves that to the change', (
       tester,
     ) async {
       await pumpRide(tester, null);
 
-      expect(
-        find.bySemanticsLabel(
-          'Backup from here: other ways on from this change',
-        ),
-        findsNothing,
-      );
+      expect(find.bySemanticsLabel(_otherWays), findsNothing);
     });
   });
 

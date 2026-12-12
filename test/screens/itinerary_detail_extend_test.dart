@@ -27,6 +27,7 @@ import 'package:transportia/services/transitous_geocode_service.dart';
 import 'package:transportia/utils/trip_match.dart' show TripEnd;
 import 'package:transportia/services/saved_trips_service.dart';
 import 'package:transportia/utils/journey_graph.dart' show kChangeMargin;
+import 'package:transportia/utils/time_utils.dart';
 
 import '../support/journey_fixtures.dart';
 import '../support/opened.dart';
@@ -108,6 +109,42 @@ void main() {
     );
   });
   tearDown(() => TransitousClient.instance = TransitousClient());
+
+  testWidgets('a trip from a few metres off the platform offers both, '
+      'as steps on the line before its start and after its end', (
+    tester,
+  ) async {
+    // Searched from the station's own coordinates: the planner walks the
+    // few metres to the platform first, a walk the list leaves out.
+    final trip = savedJourney(
+      journey(
+        departure: _nine,
+        rides: const [FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's1')],
+        start: hauptbahnhof.north(12, 'Berlin Hauptbahnhof'),
+      ),
+    );
+    await _open(tester, trip);
+
+    final earlier = tester.getRect(find.bySemanticsLabel(_earlier));
+    final further = tester.getRect(find.bySemanticsLabel(_further));
+    final start = tester.getRect(find.text('Berlin Hauptbahnhof').first);
+    final end = tester.getRect(find.text('Alexanderplatz').last);
+    expect(earlier.bottom, lessThanOrEqualTo(start.top));
+    expect(further.top, greaterThan(end.bottom));
+    // In time for the walk the trip starts with; on after a change's
+    // worth of time off its last ride.
+    final legs = trip.itinerary.legs;
+    expect(
+      find.text('Arrive by ${formatTime(legs.first.startTime)}'),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'Leave after ${formatTime(legs.last.endTime.add(kChangeMargin))}',
+      ),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('a trip from and to places of their own offers neither', (
     tester,

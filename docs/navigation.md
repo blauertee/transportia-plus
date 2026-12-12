@@ -52,7 +52,7 @@ save button leaves it to `saveTrip` (`lib/widgets/save_trip_flow.dart`).
 | Task | Started from | A save |
 |---|---|---|
 | `PlanTrip` | a search on the routing tab, a geo link | a trip of its own, or asks where it goes together with a saved one |
-| `AddPlan` | Backup from here, a trip's Mesh, searching a trip again | another plan of that trip |
+| `AddPlan` | Other ways to …, a trip's Mesh, searching a trip again | another plan of that trip |
 | `ExtendTrip` | Plan to get further / here, on an itinerary | joins on to that trip, asking nothing; finishes with the plan as it now is, which the itinerary then shows |
 
 Screens outside of any task, such as a saved trip's detail, save as
@@ -99,7 +99,7 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
       - Stop departures sheet → Connection info
       - Itinerary list, graph from a ride → Itinerary detail → … (no end, on
         purpose: every level may be the one the rider wants back to). The
-        change rows' "Backup from here ›" opens it; saves there go into
+        changes' "Other ways to … ›" opens it; saves there go into
         this journey's trip
       - Another plan of the same trip (switcher segment or branch card) —
         *replaces this screen at once, with no slide: switching plans is
