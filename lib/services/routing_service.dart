@@ -1,8 +1,8 @@
 import '../api/endpoints/plan_endpoint.dart';
-import '../api/query.dart';
 import '../api/transitous_api_exception.dart';
 import '../models/itinerary.dart';
 import '../models/itinerary_response.dart';
+import '../models/planner_place.dart';
 import '../models/routing_options.dart';
 import '../models/time_selection.dart';
 import 'rental_providers_service.dart';
@@ -13,18 +13,14 @@ const String _kLog = 'RoutingService';
 
 class RoutingService {
   static Future<List<Itinerary>> findRoutes({
-    required double fromLat,
-    required double fromLon,
-    required double toLat,
-    required double toLon,
+    required PlannerPlace from,
+    required PlannerPlace to,
     TimeSelection? timeSelection,
     RoutingOptions? options,
   }) async {
     final response = await findRoutesPaginated(
-      fromLat: fromLat,
-      fromLon: fromLon,
-      toLat: toLat,
-      toLon: toLon,
+      from: from,
+      to: to,
       timeSelection: timeSelection,
       options: options,
     );
@@ -35,31 +31,26 @@ class RoutingService {
   /// stored defaults is for journeys nobody configured — a deep link, or a
   /// second opinion on an itinerary opened from history.
   ///
-  /// [fromStopId] starts the search at that stop rather than at the
-  /// coordinates, for going on from a station partway through a journey:
-  /// the results then board there instead of walking in from its centre.
-  /// [toStopId] ends it at a stop the same way: getting to a train.
+  /// A [from] or [to] that is a stop is searched by its id, so the results
+  /// board there, or walk to a better stop nearby, rather than walking in
+  /// from its coordinate first.
   ///
   /// [streetLegFloor] makes it the wider search: see
   /// [RoutingOptions.toPlanParams].
   static Future<ItineraryResponse> findRoutesPaginated({
-    required double fromLat,
-    required double fromLon,
-    required double toLat,
-    required double toLon,
+    required PlannerPlace from,
+    required PlannerPlace to,
     TimeSelection? timeSelection,
     String? pageCursor,
     RoutingOptions? options,
-    String? fromStopId,
-    String? toStopId,
     Duration? streetLegFloor,
   }) async {
     final resolved = options ?? await RoutingOptionsService.load();
     final providerGroups = await RentalProvidersService.activeGroupIds();
 
     final params = resolved.toPlanParams(
-      fromPlace: fromStopId ?? Q.latLonComma(fromLat, fromLon),
-      toPlace: toStopId ?? Q.latLonComma(toLat, toLon),
+      fromPlace: from.query,
+      toPlace: to.query,
       pageCursor: pageCursor,
       rentalProviderGroups: providerGroups,
       time: timeSelection == null || timeSelection.isNow
@@ -76,7 +67,8 @@ class RoutingService {
       [
         'Route search: ${_timeLogLine(timeSelection)}',
         if (pageCursor != null) 'another page',
-        if (fromStopId != null) 'from a stop',
+        if (from is PlannerStop) 'from a stop',
+        if (to is PlannerStop) 'to a stop',
         if (streetLegFloor != null)
           'wider search (${streetLegFloor.inMinutes} min)',
       ].join(', '),

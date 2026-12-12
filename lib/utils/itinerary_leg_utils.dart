@@ -1,60 +1,32 @@
 import '../models/itinerary.dart';
-import 'geo_utils.dart';
 import 'journey_colors.dart' show isStreetLeg;
-
-const double kSmallWalkSegmentThresholdMeters = 35.0;
 
 enum DisplayLegType { normal, transfer }
 
 class DisplayLegInfo {
   final Leg leg;
-  final int originalIndex;
   final DisplayLegType type;
 
-  const DisplayLegInfo({
-    required this.leg,
-    required this.originalIndex,
-    this.type = DisplayLegType.normal,
-  });
+  const DisplayLegInfo({required this.leg, this.type = DisplayLegType.normal});
 
   bool get isTransfer => type == DisplayLegType.transfer;
 }
 
-List<DisplayLegInfo> buildDisplayLegs(List<Leg> legs) {
-  final result = <DisplayLegInfo>[];
-  for (int i = 0; i < legs.length; i++) {
-    final leg = legs[i];
-    if (_shouldHideEdgeWalk(leg, i, legs.length)) continue;
-
-    final type = _shouldShowAsTransfer(legs, i)
-        ? DisplayLegType.transfer
-        : DisplayLegType.normal;
-
-    result.add(DisplayLegInfo(leg: leg, originalIndex: i, type: type));
-  }
-  return result;
-}
-
-bool isShortWalkLeg(
-  Leg leg, {
-  double thresholdMeters = kSmallWalkSegmentThresholdMeters,
-}) {
-  if (leg.mode != 'WALK') return false;
-  return areCoordsClose(
-    leg.fromLat,
-    leg.fromLon,
-    leg.toLat,
-    leg.toLon,
-    thresholdInMeters: thresholdMeters,
-  );
-}
-
-bool _shouldHideEdgeWalk(Leg leg, int index, int total) {
-  if (leg.mode != 'WALK') return false;
-  final isEdge = index == 0 || index == total - 1;
-  if (!isEdge) return false;
-  return isShortWalkLeg(leg);
-}
+/// Every leg of [legs], in order, each marked as a change or not.
+///
+/// None is left out, however short: a station searched by its stop id
+/// starts on the platform, and a walk from a point on the street, however
+/// short, is the first thing the rider does and what the journey's
+/// departure time counts from.
+List<DisplayLegInfo> buildDisplayLegs(List<Leg> legs) => [
+  for (final (i, leg) in legs.indexed)
+    DisplayLegInfo(
+      leg: leg,
+      type: _shouldShowAsTransfer(legs, i)
+          ? DisplayLegType.transfer
+          : DisplayLegType.normal,
+    ),
+];
 
 /// A street leg with a ride on either side of it is a change, whatever the
 /// distance.
@@ -110,22 +82,10 @@ String endpointLabel(
 }
 
 /// What the end of [legs] is called on the journey's last row.
-///
-/// Where the walk from the last stop is too short to show, the journey
-/// visibly ends at that stop, so that is its name; [searched] would name a
-/// place nobody is seen to walk to.
 String destinationLabel(List<Leg> legs, {String? searched}) {
   if (legs.isEmpty) return searched ?? 'Destination';
-  final last = legs.last;
-  if (_shouldHideEdgeWalk(last, legs.length - 1, legs.length)) {
-    return endpointLabel(
-      last.fromName,
-      searched: searched,
-      fallback: 'Destination',
-    );
-  }
   return endpointLabel(
-    last.toName,
+    legs.last.toName,
     searched: searched,
     fallback: 'Destination',
   );
@@ -152,28 +112,6 @@ String? resolveDestinationName(List<Leg> legs) {
   for (final leg in legs.reversed) {
     for (final name in [leg.toName, leg.fromName]) {
       if (!isPlaceholderEndpointName(name)) return name.trim();
-    }
-  }
-  return null;
-}
-
-/// The stop id matching [resolveOriginName] — the first real stop the
-/// journey touches. Null when it never touches one, since the coordinate
-/// the journey starts from has no id.
-String? resolveOriginStopId(List<Leg> legs) {
-  for (final leg in legs) {
-    for (final stopId in [leg.fromStopId, leg.toStopId]) {
-      if (stopId != null && stopId.isNotEmpty) return stopId;
-    }
-  }
-  return null;
-}
-
-/// The stop id matching [resolveDestinationName].
-String? resolveDestinationStopId(List<Leg> legs) {
-  for (final leg in legs.reversed) {
-    for (final stopId in [leg.toStopId, leg.fromStopId]) {
-      if (stopId != null && stopId.isNotEmpty) return stopId;
     }
   }
   return null;

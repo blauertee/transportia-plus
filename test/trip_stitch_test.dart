@@ -298,6 +298,105 @@ void main() {
         'REGIONAL_RAIL',
       ]);
     });
+    test('two rides at two stops nearby are joined at the rides', () {
+      // Each searched by its stop: one gets in at Alexanderplatz, the
+      // other leaves from a stop up the road. Nothing is between them to
+      // keep, so the planner is asked for the walk from one to the other.
+      final upTheRoad = FixturePlace(
+        'Alexanderplatz (Tram)',
+        alexanderplatz.lat + 400 / 111320,
+        alexanderplatz.lon,
+        stopId: 'alex-tram',
+      );
+      final plan = _toAlex();
+      final on = savedJourney(
+        journey(
+          departure: _nine.add(const Duration(hours: 1)),
+          rides: [FixtureRide(upTheRoad, potsdam, tripId: 'm4')],
+        ),
+      );
+
+      final (journey: joined, :upTo) = appendJourney(
+        plan.itinerary,
+        on.itinerary,
+      );
+
+      expect(upTo?.tripId, 's1');
+      expect(_rides(joined), ['s1', 'm4']);
+      final asked = joinedItineraryId(joined, upTo!)!;
+      expect(asked.legs.map((l) => l.mode), [
+        'REGIONAL_RAIL',
+        'WALK',
+        'REGIONAL_RAIL',
+      ]);
+      expect(asked.legs[1].fromId, 'alex');
+      expect(asked.legs[1].toId, 'alex-tram');
+    });
+
+    test('a stop searched by its id is passed through, however far', () {
+      // Searched to and from a stop the planner walks to from a better one
+      // nearby: the two walks become the one change the planner works out.
+      final searched = FixturePlace(
+        'Alexanderplatz (Bus)',
+        alexanderplatz.lat + 400 / 111320,
+        alexanderplatz.lon,
+        stopId: 'alex-bus',
+      );
+      final plan = _toAlex(end: searched);
+      final on = _alexToPotsdam(
+        _nine.add(const Duration(hours: 1)),
+        start: searched,
+      );
+
+      final (journey: joined, :upTo) = appendJourney(
+        plan.itinerary,
+        on.itinerary,
+      );
+
+      expect(upTo?.tripId, 's1');
+      expect(joined.legs.map((l) => l.mode), [
+        'REGIONAL_RAIL',
+        'REGIONAL_RAIL',
+      ]);
+      expect(joinedItineraryId(joined, upTo!)!.legs.map((l) => l.mode), [
+        'REGIONAL_RAIL',
+        'WALK',
+        'REGIONAL_RAIL',
+      ]);
+    });
+  });
+
+  group('startsAtStation / endsAtStation', () {
+    final nearbyStop = FixturePlace(
+      'Alexanderplatz (Bus)',
+      alexanderplatz.lat + 400 / 111320,
+      alexanderplatz.lon,
+      stopId: 'alex-bus',
+    );
+    final nearbyPoint = alexanderplatz.north(400, 'Café');
+
+    test('a journey on the ride from end to end', () {
+      final it = _toAlex().itinerary;
+
+      expect(startsAtStation(it), isTrue);
+      expect(endsAtStation(it), isTrue);
+    });
+
+    test('a stop searched by its id, with a walk to a better one', () {
+      expect(endsAtStation(_toAlex(end: nearbyStop).itinerary), isTrue);
+      expect(
+        startsAtStation(_alexToPotsdam(_nine, start: nearbyStop).itinerary),
+        isTrue,
+      );
+    });
+
+    test('a point of its own is not a station', () {
+      expect(endsAtStation(_toAlex(end: nearbyPoint).itinerary), isFalse);
+      expect(
+        startsAtStation(_alexToPotsdam(_nine, start: nearbyPoint).itinerary),
+        isFalse,
+      );
+    });
   });
 
   group('TripStitchService.join', () {
@@ -350,6 +449,39 @@ void main() {
         expect(joined?.itinerary.id, 'whole');
       },
     );
+
+    test('a change between two stops is asked of the planner', () async {
+      final upTheRoad = FixturePlace(
+        'Alexanderplatz (Tram)',
+        alexanderplatz.lat + 400 / 111320,
+        alexanderplatz.lon,
+        stopId: 'alex-tram',
+      );
+      final plan = _toAlex();
+      final on = savedJourney(
+        journey(
+          departure: _nine.add(const Duration(hours: 1)),
+          rides: [FixtureRide(upTheRoad, potsdam, tripId: 'm4')],
+        ),
+      );
+      final stitch = stitchWith(on, plan)!;
+      ItineraryId? asked;
+
+      await TripStitchService.join(
+        on,
+        stitch,
+        fetch: (id) async {
+          asked = id;
+          throw StateError('offline');
+        },
+      );
+
+      expect(asked?.legs.map((l) => l.mode), [
+        'REGIONAL_RAIL',
+        'WALK',
+        'REGIONAL_RAIL',
+      ]);
+    });
 
     test('branching off keeps the plan up to the change', () async {
       final plan = savedJourney(
@@ -417,7 +549,7 @@ void main() {
       );
 
       expect(asked?.lock?.upTo.tripId, 's1');
-      expect(asked?.query.toLat, on.toLat);
+      expect(asked?.query.to, on.end);
       // The one that gets in first.
       expect(extended?.arrivalTime, found.endTime);
       expect(extended?.toName, on.toName);
