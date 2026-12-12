@@ -70,8 +70,9 @@ void main() {
       expect(restored.label, 'Airport run');
       expect(restored.fromName, 'S+U Berlin Hauptbahnhof');
       expect(restored.toName, 'Flughafen BER');
-      expect(restored.fromStopId, 'stop-from');
-      expect(restored.toStopId, 'stop-to');
+      // Searched between two points: no stops to search it again by.
+      expect(restored.fromStopId, isNull);
+      expect(restored.toStopId, isNull);
       expect(restored.departureTime, original.departureTime);
       expect(restored.arrivalTime, original.arrivalTime);
       expect(restored.timeSelection.dateTime, original.timeSelection.dateTime);

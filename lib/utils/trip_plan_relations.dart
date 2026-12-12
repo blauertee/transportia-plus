@@ -375,8 +375,8 @@ JoiningPoint? rejoinPoint(Itinerary base, Itinerary other) {
 int branchSlot(List<DisplayLegInfo> display, JoiningPoint? point) {
   if (point == null)
     return display.isNotEmpty && !display.first.leg.isRide ? 0 : -1;
-  final at = display.indexWhere((d) => d.originalIndex == point.legIndex);
-  if (at == -1) return -1;
+  final at = point.legIndex;
+  if (at < 0 || at >= display.length) return -1;
   if (!point.onArrival) return at - 1;
   final next = at + 1;
   return next < display.length && display[next].isTransfer ? next : at;

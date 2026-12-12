@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:oktoast/oktoast.dart';
+import 'package:transportia/models/planner_place.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/itinerary_response.dart';
 import 'package:transportia/models/time_selection.dart';
@@ -29,10 +30,8 @@ List<Itinerary> _load(String name) => ItineraryResponse.fromJson(
 ).itineraries;
 
 final _query = JourneyQuery(
-  fromLat: 52.29,
-  fromLon: 13.63,
-  toLat: 47.54,
-  toLon: 9.68,
+  from: const PlannerPlace.at(52.29, 13.63),
+  to: const PlannerPlace.at(47.54, 9.68),
   time: TimeSelection(
     dateTime: DateTime.utc(2026, 10, 27, 9, 40),
     isArriveBy: false,

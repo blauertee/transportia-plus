@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../api/endpoints/trip_endpoint.dart';
 import '../models/itinerary.dart';
+import '../models/planner_place.dart';
 import '../models/routing_options.dart';
 import '../models/time_selection.dart';
 import '../models/transitous/itinerary_id.dart';
@@ -19,18 +20,14 @@ const String _kLog = 'JourneyGraph';
 /// searches again with whatever has been locked.
 class JourneyQuery {
   const JourneyQuery({
-    required this.fromLat,
-    required this.fromLon,
-    required this.toLat,
-    required this.toLon,
+    required this.from,
+    required this.to,
     required this.time,
     this.options,
   });
 
-  final double fromLat;
-  final double fromLon;
-  final double toLat;
-  final double toLon;
+  final PlannerPlace from;
+  final PlannerPlace to;
   final TimeSelection time;
 
   /// Null for the stored defaults.
@@ -114,10 +111,8 @@ class JourneyGraphService {
     final lock = search.lock;
     if (lock == null) {
       final response = await RoutingService.findRoutesPaginated(
-        fromLat: query.fromLat,
-        fromLon: query.fromLon,
-        toLat: query.toLat,
-        toLon: query.toLon,
+        from: query.from,
+        to: query.to,
         timeSelection: query.time,
         options: options,
         pageCursor: search.pageCursor,
@@ -131,11 +126,8 @@ class JourneyGraphService {
 
     final getOff = lock.upTo.to;
     final response = await RoutingService.findRoutesPaginated(
-      fromLat: getOff.lat,
-      fromLon: getOff.lon,
-      fromStopId: getOff.stopId,
-      toLat: query.toLat,
-      toLon: query.toLon,
+      from: PlannerPlace.ofTransit(getOff),
+      to: query.to,
       timeSelection: TimeSelection(
         dateTime: (getOff.arrival ?? lock.upTo.endTime).add(changeMargin),
         isArriveBy: false,
@@ -160,11 +152,8 @@ class JourneyGraphService {
             detailedLegs: false,
           )).legs.firstWhere((leg) => leg.isRide),
           plan: (from, at) async => (await RoutingService.findRoutesPaginated(
-            fromLat: from.lat,
-            fromLon: from.lon,
-            fromStopId: from.stopId,
-            toLat: query.toLat,
-            toLon: query.toLon,
+            from: PlannerPlace.ofTransit(from),
+            to: query.to,
             timeSelection: TimeSelection(dateTime: at, isArriveBy: false),
             options: options,
           )).itineraries,
@@ -207,11 +196,8 @@ class JourneyGraphService {
     final ride = target.upTo;
     final board = ride.from;
     final waysTo = await RoutingService.findRoutesPaginated(
-      fromLat: query.fromLat,
-      fromLon: query.fromLon,
-      toLat: board.lat,
-      toLon: board.lon,
-      toStopId: board.stopId,
+      from: query.from,
+      to: PlannerPlace.ofTransit(board),
       timeSelection: TimeSelection(
         dateTime: (board.departure ?? ride.startTime).subtract(changeMargin),
         isArriveBy: true,

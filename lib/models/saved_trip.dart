@@ -1,4 +1,5 @@
 import 'itinerary.dart';
+import 'planner_place.dart';
 import 'time_selection.dart';
 import '../utils/geo_utils.dart';
 import '../utils/itinerary_leg_utils.dart';
@@ -92,12 +93,39 @@ class SavedTrip {
   final String fromName;
   final double fromLat;
   final double fromLon;
+
+  /// The stop the journey was searched from; null where that was a point
+  /// on the street (an address, a pin, My Location), even when the
+  /// journey goes on to board somewhere: searched again, it starts from
+  /// that point and not from the stop. See [stopIdsOf].
   final String? fromStopId;
 
   final String toName;
   final double toLat;
   final double toLon;
+
+  /// The stop the journey was searched to, as [fromStopId].
   final String? toStopId;
+
+  /// Where the journey starts, as the planner is asked for it again.
+  PlannerPlace get start => PlannerPlace.of(fromStopId, fromLat, fromLon);
+
+  /// Where it ends, as [start].
+  PlannerPlace get end => PlannerPlace.of(toStopId, toLat, toLon);
+
+  /// The stops a journey of [legs] was searched from and to.
+  ///
+  /// The planner names its query's own ends on the outermost legs: a stop
+  /// it was given by id with that id, a point with none ("START", "END").
+  /// So the ends are stops exactly when those places carry an id; the
+  /// first stop boarded at is another place.
+  static ({String? from, String? to}) stopIdsOf(List<Leg> legs) {
+    String? idOf(String? id) => id == null || id.isEmpty ? null : id;
+    return (
+      from: idOf(legs.firstOrNull?.fromStopId),
+      to: idOf(legs.lastOrNull?.toStopId),
+    );
+  }
 
   /// What the user searched for. Used to re-plan when the snapshot dies.
   final TimeSelection timeSelection;
@@ -252,6 +280,7 @@ class SavedTrip {
     final resolvedFromLon = fromLon ?? firstLeg.fromLon;
     final resolvedToLat = toLat ?? lastLeg.toLat;
     final resolvedToLon = toLon ?? lastLeg.toLon;
+    final stops = stopIdsOf(snapshot.legs);
 
     return SavedTrip(
       id: buildId(
@@ -270,7 +299,7 @@ class SavedTrip {
       ),
       fromLat: resolvedFromLat,
       fromLon: resolvedFromLon,
-      fromStopId: resolveOriginStopId(snapshot.legs),
+      fromStopId: stops.from,
       toName: _resolveEndpointName(
         searched: toName,
         derived: resolveDestinationName(snapshot.legs),
@@ -279,7 +308,7 @@ class SavedTrip {
       ),
       toLat: resolvedToLat,
       toLon: resolvedToLon,
-      toStopId: resolveDestinationStopId(snapshot.legs),
+      toStopId: stops.to,
       timeSelection:
           timeSelection ??
           TimeSelection(dateTime: snapshot.startTime, isArriveBy: false),

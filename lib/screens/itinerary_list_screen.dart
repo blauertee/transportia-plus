@@ -14,6 +14,7 @@ import '../widgets/empty_state.dart';
 import '../models/itinerary.dart';
 import '../models/itinerary_response.dart';
 import '../models/my_location.dart';
+import '../models/planner_place.dart';
 import '../models/routing_options.dart';
 import '../providers/journey_locks_controller.dart';
 import '../providers/trip_task.dart';
@@ -104,22 +105,25 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
   /// search.
   final List<Itinerary>? plans;
 
+  /// Where [trip] was searched from, by its stop where that was one.
   static TransitousLocationSuggestion _startOf(SavedTrip trip) =>
       TransitousLocationSuggestion(
         id: 'saved-from-${trip.id}',
+        stopId: trip.fromStopId,
         name: trip.fromName,
         lat: trip.fromLat,
         lon: trip.fromLon,
-        type: 'PLACE',
+        type: trip.fromStopId == null ? 'PLACE' : 'STOP',
       );
 
   static TransitousLocationSuggestion _endOf(SavedTrip trip) =>
       TransitousLocationSuggestion(
         id: 'saved-to-${trip.id}',
+        stopId: trip.toStopId,
         name: trip.toName,
         lat: trip.toLat,
         lon: trip.toLon,
-        type: 'PLACE',
+        type: trip.toStopId == null ? 'PLACE' : 'STOP',
       );
 
   /// The way out when a plan of [group] breaks, as a link's words and
@@ -265,8 +269,8 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   bool _isLoadingPrevious = false;
 
   /// The ends of the search, once My Location is looked up.
-  LatLng? _from;
-  LatLng? _to;
+  PlannerPlace? _from;
+  PlannerPlace? _to;
   RoutingOptions? _options;
   late final ScrollController _scrollController;
   bool _appliedInitialPreviousOffset = false;
@@ -322,12 +326,9 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   JourneyQuery _query() {
     final params = widget.params;
     final origin = widget.lockedUpTo?.itinerary.legs.first.from;
-    final to = _to ?? params.to!.latLng;
     return JourneyQuery(
-      fromLat: _from?.latitude ?? origin!.lat,
-      fromLon: _from?.longitude ?? origin!.lon,
-      toLat: to.latitude,
-      toLon: to.longitude,
+      from: _from ?? PlannerPlace.ofTransit(origin!),
+      to: _to ?? PlannerPlace.ofSuggestion(params.to!),
       time: params.time,
       options: _options ?? params.options,
     );
@@ -335,10 +336,8 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
 
   Future<ItineraryResponse> _search({String? cursor, bool wider = false}) =>
       RoutingService.findRoutesPaginated(
-        fromLat: _from!.latitude,
-        fromLon: _from!.longitude,
-        toLat: _to!.latitude,
-        toLon: _to!.longitude,
+        from: _from!,
+        to: _to!,
         timeSelection: widget.params.time,
         options: _options,
         pageCursor: cursor,
@@ -370,8 +369,8 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       final here = from.isMyLocation || to.isMyLocation
           ? widget.here ?? await _whereIAm()
           : null;
-      _from = from.isMyLocation ? here : from.latLng;
-      _to = to.isMyLocation ? here : to.latLng;
+      _from = _plannerPlace(from, here);
+      _to = _plannerPlace(to, here);
       final options = params.options ?? await RoutingOptionsService.load();
       _options = options;
       if (widget.plans case final plans?) {
@@ -437,6 +436,15 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       setState(() => _isLoading = false);
     }
   }
+
+  /// [place] as the planner is asked for it: My Location as the point
+  /// [here], a stop by its id, anywhere else as its point.
+  static PlannerPlace _plannerPlace(
+    TransitousLocationSuggestion place,
+    LatLng? here,
+  ) => place.isMyLocation
+      ? PlannerPlace.at(here!.latitude, here.longitude)
+      : PlannerPlace.ofSuggestion(place);
 
   static Future<LatLng> _whereIAm() async {
     final position = await LocationService.currentPosition();
