@@ -2044,7 +2044,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final isStreet = isStreetLeg(widget.leg.mode);
+    final isStreet = widget.leg.isStreet;
     final color = _legColor(context);
     final point = _point;
     final previous = widget.previousLeg;
@@ -2091,7 +2091,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
                   background: AppColors.white,
                   accent: AppColors.accentOf(context),
                 ),
-          railAboveDashed: previous != null && isStreetLeg(previous.mode),
+          railAboveDashed: previous != null && previous.isStreet,
           firstLineHeight: kSpineNameLineHeight,
           time: SpineTimes(point: point),
           meta: _buildMeta(context, isStreet: isStreet, point: point),
@@ -2297,7 +2297,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
   String? _buildSubtitle() {
     final headsign = widget.leg.headsign?.trim();
     if (headsign != null && headsign.isNotEmpty) return headsign;
-    if (isStreetLeg(widget.leg.mode)) return null;
+    if (widget.leg.isStreet) return null;
     return null;
   }
 
@@ -2617,7 +2617,7 @@ class TransferLegCard extends StatelessWidget {
               background: AppColors.white,
               accent: AppColors.accentOf(context),
             ),
-      railAboveDashed: previousLeg != null && isStreetLeg(previousLeg!.mode),
+      railAboveDashed: previousLeg != null && previousLeg!.isStreet,
       firstLineHeight: kSpineNameLineHeight,
       time: SpineTimes(point: point),
       meta: _actions(context),
