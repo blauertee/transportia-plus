@@ -156,7 +156,8 @@ void main() {
       await _open(tester, journey, saved: false);
 
       final mesh = await openMesh(tester);
-      expect(mesh.plans, [same(journey.itinerary)]);
+      expect(mesh.plans, hasLength(1));
+      expect(SavedTrip.idOf(mesh.plans!.single), journey.id);
       final task = tester
           .element(find.byType(ItineraryListScreen))
           .task<TripTask>();
