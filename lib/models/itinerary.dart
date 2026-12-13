@@ -17,6 +17,10 @@ export 'transitous/step_instruction.dart' show StepInstruction;
 
 /// Modes the traveller covers under their own power or in their own vehicle,
 /// as opposed to riding a service.
+///
+/// The mode alone does not settle it: `ODM` is also what MOTIS calls a
+/// timetabled demand-responsive bus (GTFS route type 715), which has a trip,
+/// stops and a line like any other ride. [Leg.isStreet] tells them apart.
 const Set<String> kStreetModes = {
   'WALK',
   'BIKE',
@@ -605,8 +609,15 @@ class Leg {
   /// legs and shared vehicles have none.
   bool get isRide => tripId?.isNotEmpty ?? false;
 
-  /// Covered on foot, by bike, by car or on a shared vehicle.
-  bool get isStreet => kStreetModes.contains(mode);
+  /// Covered on foot, by bike, by car, on a shared vehicle or in an on-demand
+  /// taxi: a street mode with no trip to ride. A timetabled on-demand bus is
+  /// `ODM` too, but its trip id makes it a ride.
+  bool get isStreet => kStreetModes.contains(mode) && !isRide;
+
+  /// A timetabled ride that only runs when booked ahead, such as a German
+  /// Rufbus or Anruf-Sammel-Taxi. MOTIS sends no booking rules for these, so
+  /// the mode is all there is to go on.
+  bool get runsOnDemand => isRide && transitMode == TransitMode.odm;
 
   String get fromName => from.name;
   String get toName => to.name;

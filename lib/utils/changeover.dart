@@ -1,6 +1,5 @@
 import '../models/itinerary.dart';
 import 'itinerary_leg_utils.dart';
-import 'journey_colors.dart' show isStreetLeg;
 
 /// How long before the search a replanned journey should leave.
 ///
@@ -252,7 +251,7 @@ Replan? replanFor(List<Leg> legs, DateTime now) {
   for (final leg in legs) {
     // A street leg ends on a doorstep or on the platform you are walking to,
     // neither of which a search can leave from. The ride names the stop.
-    if (isStreetLeg(leg.mode)) continue;
+    if (leg.isStreet) continue;
     final arrival = leg.to.arrival ?? leg.endTime;
     if (arrival.isBefore(now)) continue;
     return Replan(
