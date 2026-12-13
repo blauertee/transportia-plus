@@ -1,7 +1,17 @@
 name: "Nightly Build"
 
-# Every push to nightly publishes a GitHub Release whose APKs anyone can
-# download without a GitHub account, and points the F-Droid repo at it.
+# Builds both release channels. Each publishes a GitHub Release whose APKs
+# anyone can download without a GitHub account, and points the F-Droid repo
+# at it:
+# - nightly: every push to nightly. F-Droid offers it to phones that allow
+#   beta updates.
+# - stable: started by hand with the tag of a published nightly, whose commit
+#   is built again as the stable version. F-Droid offers it to everyone.
+#
+# Never rename this file or split the channels over two: the versionCode comes
+# from the run number, which both must share and which restarts at 1 with a new
+# file name. Phones refuse an update with a lower versionCode.
+#
 # The file also lives on master, so the job checks the branch: a manual run
 # started on any other branch must not publish a release.
 on:
@@ -9,23 +19,49 @@ on:
     branches:
       - nightly
   workflow_dispatch:
+    inputs:
+      nightly_tag:
+        description: "STABLE release: tag of the nightly to release, e.g. v1.0.5-dev.41. Empty builds a nightly."
+        required: false
+        type: string
 
 permissions:
   contents: write
 
+# A push to nightly must not cancel a stable release halfway.
 concurrency:
-  group: nightly
-  cancel-in-progress: true
+  group: ${{ inputs.nightly_tag && 'stable' || 'nightly' }}
+  cancel-in-progress: ${{ !inputs.nightly_tag }}
 
 jobs:
   release:
     name: Build and Release
     if: github.ref == 'refs/heads/nightly'
     runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.plan.outputs.CHANNEL }}
+      tag: ${{ steps.plan.outputs.RELEASE_TAG }}
+      commit: ${{ steps.plan.outputs.BUILD_COMMIT }}
+      changelog: ${{ steps.plan.outputs.CHANGELOG }}
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v6
+
+      - name: Plan release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY_TAG: ${{ inputs.nightly_tag }}
+        run: .github/scripts/plan-release.sh "${{ github.run_number }}" "$NIGHTLY_TAG"
+
+      # A stable release builds an older commit, but with today's scripts and
+      # changelog.
+      - name: Check out the commit to build
+        run: |
+          cp -r .github/scripts "$RUNNER_TEMP/scripts"
+          [[ -z "$CHANGELOG" ]] || cp "$CHANGELOG" "$RUNNER_TEMP/changelog.txt"
+          git checkout --quiet --detach "$BUILD_COMMIT"
 
       - name: Set Up Java
         uses: actions/setup-java@v5
@@ -53,51 +89,64 @@ jobs:
           echo "keyAlias=${{ secrets.KEY_ALIAS }}" >> android/key.properties
           echo "storeFile=keystore.jks" >> android/key.properties
 
-      # The versionCode is the run number, not the pubspec build number, so
-      # every nightly build installs over the previous one. It restarts at 1 if
-      # this file is renamed; phones would then refuse the update.
-      - name: Get version
-        run: |
-          APP_VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //' | tr -d '[:space:]')
-          APP_VERSION_NAME="${APP_VERSION%%+*}-dev.${{ github.run_number }}"
-          echo "APP_VERSION_NAME=$APP_VERSION_NAME" >> $GITHUB_ENV
-          echo "APP_VERSION_CODE=${{ github.run_number }}" >> $GITHUB_ENV
-          echo "RELEASE_TAG=v$APP_VERSION_NAME" >> $GITHUB_ENV
-
       - name: Build APKs
-        run: |
-          flutter build apk --release --split-per-abi \
-            --target-platform android-arm,android-arm64 \
-            --build-name "$APP_VERSION_NAME" \
-            --build-number "$APP_VERSION_CODE" \
-            --split-debug-info=build/symbols \
-            --dart-define=CONTACT_EMAIL="$CONTACT_EMAIL"
+        run: '"$RUNNER_TEMP/scripts/build-release-apks.sh" "$VERSION_NAME" "${{ github.run_number }}"'
         env:
           CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
 
       # Fixed asset names keep
-      # releases/latest/download/transportia-arm64-v8a.apk a stable link.
-      - name: Rename APK files
-        run: |
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk transportia-armeabi-v7a.apk
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk transportia-arm64-v8a.apk
-
+      # releases/latest/download/transportia-arm64-v8a.apk a working link. It
+      # follows stable, and nightly only while no stable release exists.
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          NIGHTLY_TAG: ${{ inputs.nightly_tag }}
         run: |
+          notes=$RUNNER_TEMP/notes.md
+          flags=(--latest)
+          if [[ "$CHANNEL" == stable ]]; then
+            cat "$RUNNER_TEMP/changelog.txt" > "$notes"
+            printf '\n\nBuilt from nightly %s at commit %s.\n' "$NIGHTLY_TAG" "$BUILD_COMMIT" >> "$notes"
+          else
+            echo "Dev build from branch '${{ github.ref_name }}' at commit $BUILD_COMMIT." > "$notes"
+            stable_tags=$(git ls-remote --tags origin 'refs/tags/v*' | grep -vE -- '-dev\.' || true)
+            [[ -z "$stable_tags" ]] || flags=(--prerelease --latest=false)
+          fi
+          # A stable tag pushed by hand is used as it is; see plan-release.sh.
+          existing=$(git ls-remote --tags origin "refs/tags/$RELEASE_TAG")
+          if [[ -n "$existing" ]]; then
+            flags+=(--verify-tag)
+          else
+            flags+=(--target "$BUILD_COMMIT")
+          fi
           gh release create "$RELEASE_TAG" \
             transportia-arm64-v8a.apk \
             transportia-armeabi-v7a.apk \
-            --title "Transportia+ $APP_VERSION_NAME" \
-            --notes "Dev build from branch '${{ github.ref_name }}' at commit ${{ github.sha }}." \
-            --target "${{ github.sha }}" \
-            --latest
+            --title "Transportia+ $VERSION_NAME" \
+            --notes-file "$notes" \
+            "${flags[@]}"
 
-      # Runs after the release exists, so fdroid's Publish can download it.
+  # Its own job, so that "Re-run failed jobs" can retry it: the release above
+  # exists by then, and a version cannot be released twice. Runs after the
+  # release, so fdroid's Publish can download it.
+  fdroid:
+    name: Update F-Droid repo
+    needs: release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
       - name: Update F-Droid repo
         env:
+          GH_TOKEN: ${{ github.token }}
           FDROID_DEPLOY_KEY: ${{ secrets.FDROID_DEPLOY_KEY }}
+          CHANNEL: ${{ needs.release.outputs.channel }}
+          RELEASE_TAG: ${{ needs.release.outputs.tag }}
+          BUILD_COMMIT: ${{ needs.release.outputs.commit }}
+          CHANGELOG: ${{ needs.release.outputs.changelog }}
         run: |
-          .github/scripts/update-fdroid-source.sh "$RELEASE_TAG" "${{ github.sha }}" \
+          gh release download "$RELEASE_TAG" --pattern 'transportia-*.apk'
+          .github/scripts/update-fdroid-source.sh "$CHANNEL" "$RELEASE_TAG" "$BUILD_COMMIT" \
             transportia-arm64-v8a.apk transportia-armeabi-v7a.apk

@@ -18,6 +18,7 @@ on:
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - '.github/workflows/build.yml'
+      - '.github/scripts/build-release-apks.sh'
   push:
     branches:
       - main
@@ -29,6 +30,7 @@ on:
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - '.github/workflows/build.yml'
+      - '.github/scripts/build-release-apks.sh'
 
 permissions:
   contents: read
@@ -72,13 +74,13 @@ jobs:
           echo "keyAlias=${{ secrets.KEY_ALIAS }}" >> android/key.properties
           echo "storeFile=keystore.jks" >> android/key.properties
 
-      - name: Build APK arm
-        run: flutter build apk --release --split-per-abi --target-platform android-arm --split-debug-info=build/symbols --dart-define=CONTACT_EMAIL="$CONTACT_EMAIL"
-        env:
-          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
-
-      - name: Build APK arm64
-        run: flutter build apk --release --split-per-abi --target-platform android-arm64 --split-debug-info=build/symbols --dart-define=CONTACT_EMAIL="$CONTACT_EMAIL"
+      # The script the releases are built with, so a PR that breaks it fails
+      # here and not on nightly.
+      - name: Build APKs
+        run: |
+          .github/scripts/build-release-apks.sh \
+            "$(sed -nE 's/^version:[[:space:]]*([0-9.]+).*/\1/p' pubspec.yaml)" \
+            "${{ github.run_number }}"
         env:
           CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
 
