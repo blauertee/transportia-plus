@@ -210,6 +210,30 @@ void main() {
       expect(buildDisplayLegs(legs)[2].isTransfer, isFalse);
     });
 
+    test('an on-demand bus with a timetable is a ride, not a change', () {
+      // MOTIS calls a demand-responsive bus (GTFS route type 715) ODM, the
+      // same as its on-demand taxi; this one drew as a second change, its
+      // ride as a walk.
+      final rufbus = _leg(
+        mode: 'ODM',
+        from: 'Hbf',
+        to: 'Hbf (S)',
+        tripId: 'rufbus-1',
+      );
+
+      expect(rufbus.isStreet, isFalse);
+      expect(rufbus.runsOnDemand, isTrue);
+      expect(buildDisplayLegs(journey(middle: rufbus))[2].isTransfer, isFalse);
+    });
+
+    test('an on-demand taxi between two rides is a change', () {
+      final taxi = _leg(mode: 'ODM', from: 'Hbf', to: 'Hbf (S)');
+
+      expect(taxi.isStreet, isTrue);
+      expect(taxi.runsOnDemand, isFalse);
+      expect(buildDisplayLegs(journey(middle: taxi))[2].isTransfer, isTrue);
+    });
+
     test('a walk of a few metres at either end is shown', () {
       // A search from a point by a station: the walk from it is the first
       // thing the rider does, and where the departure time counts from.

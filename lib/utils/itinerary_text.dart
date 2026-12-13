@@ -1,7 +1,6 @@
 import '../models/itinerary.dart';
 import 'duration_formatter.dart';
 import 'itinerary_leg_utils.dart';
-import 'journey_colors.dart';
 import 'leg_helper.dart';
 import 'planned_times.dart';
 import 'time_utils.dart';
@@ -97,7 +96,7 @@ List<String> _legLines(
       ? times.end.difference(times.start).inSeconds
       : leg.duration;
 
-  if (isStreetLeg(leg.mode)) {
+  if (leg.isStreet) {
     final target = isLast ? to : _named(leg.toName) ?? 'the next stop';
     return [
       '$time  ${getTransitModeName(leg.mode)} ${formatDuration(leg.duration)} '

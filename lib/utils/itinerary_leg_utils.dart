@@ -1,5 +1,4 @@
 import '../models/itinerary.dart';
-import 'journey_colors.dart' show isStreetLeg;
 
 enum DisplayLegType { normal, transfer }
 
@@ -44,7 +43,7 @@ List<DisplayLegInfo> buildDisplayLegs(List<Leg> legs) => [
 /// own.
 bool _shouldShowAsTransfer(List<Leg> legs, int index) {
   final leg = legs[index];
-  if (!isStreetLeg(leg.mode)) return false;
+  if (!leg.isStreet) return false;
   final isEdge = index == 0 || index == legs.length - 1;
   if (isEdge) return false;
   bool walks(int i) => legs[i].mode == 'WALK';
