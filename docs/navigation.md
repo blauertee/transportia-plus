@@ -119,19 +119,23 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
         a change of a saved plan while it is under way, or gets to one after
         it left) — back cancels and saves nothing
         - The new plan (Add as Plan B) — *replaces this screen at once*
-      - Trip Mesh View (the Mesh button, on a trip of several plans): the
-        trip's plans in the Mesh, as Itinerary list → …
+      - Trip Mesh View (the Mesh button, on any trip that can be saved):
+        the trip's plans in the Mesh, or the journey alone, as Itinerary
+        list → … ; a save there is another plan of the trip (for a journey
+        not saved yet, which becomes Plan A)
       - "Which plans go further?" / "Which plans start earlier?" dialog
         (Plan to get further › / Plan to get here ›, on a trip whose plans
         end, or start, at different stations) — back cancels
       - Destination search (Plan to get further ›) or origin search (Plan
         to get here ›), after the dialog if there was one
-        - Itinerary list for the ways on from the trip's end (or to its
-          start), at once, with the stored default options — back returns to
-          the place search, then to this itinerary
+        - Itinerary list in the Mesh for the ways on from the trip's end (or
+          to its start), at once, with the stored default options: the trip
+          is in it, locked from its last ride on (or ways to catch its
+          first) — back returns to the place search, then to this itinerary
           - Change search (the line above the results): the search card on
             a page, the trip's own end fixed — back returns to the results;
-            Search *replaces the results at once with the new search's*
+            Search *replaces the results at once with the new search's*,
+            the trip still locked
           - Itinerary detail → … ; a save there or in the list joins on to
             this trip without asking, *closes everything back to this
             itinerary, and replaces it at once with the trip as it now is*
