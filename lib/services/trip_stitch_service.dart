@@ -89,6 +89,18 @@ abstract final class TripStitchService {
     JourneyGraphSearcher? search,
     JoinedJourneyFetcher? fetch,
   }) async {
+    final destination = end == TripEnd.destination;
+    if (takesFurther(plan, candidate, end)) {
+      // Found in the Mesh with the plan locked: the plan and the way on
+      // already, planned whole there.
+      return _saved(
+        candidate.itinerary,
+        head: destination ? plan : candidate,
+        tail: destination ? candidate : plan,
+        label: plan.label,
+        parts: plan.parts,
+      );
+    }
     final fit = stitchWith(candidate, plan, allowReturn: true);
     final wanted = end == TripEnd.destination ? PlanFit.after : PlanFit.before;
     if (fit != null && fit.fit == wanted) {
@@ -97,7 +109,6 @@ abstract final class TripStitchService {
     try {
       final found = await _search(plan, candidate, end, search, fetch);
       if (found == null) return null;
-      final destination = end == TripEnd.destination;
       return _saved(
         found,
         head: destination ? plan : candidate,
@@ -107,6 +118,51 @@ abstract final class TripStitchService {
       );
     } catch (e, stackTrace) {
       logCaught(e, stackTrace, name: _kLog, context: 'extending a plan');
+      return null;
+    }
+  }
+
+  /// Whether [candidate] is [plan] taken further already: every ride of
+  /// it, and more after ([TripEnd.destination]) or before, as the Mesh
+  /// finds with the plan locked (see [heldIn]).
+  static bool takesFurther(SavedTrip plan, SavedTrip candidate, TripEnd end) =>
+      heldIn(
+        candidate.itinerary,
+        plan.itinerary,
+        onward: end == TripEnd.destination,
+      ) !=
+      null;
+
+  /// What [candidate] adds to [plan] where it takes it further (see
+  /// [takesFurther]), as a journey of its own to join the trip's other
+  /// plans to. Null where it does not take [plan] further, or stays on the
+  /// plan's last ride past where it got off.
+  static SavedTrip? addedTo(SavedTrip plan, SavedTrip candidate, TripEnd end) {
+    final destination = end == TripEnd.destination;
+    final added = heldIn(
+      candidate.itinerary,
+      plan.itinerary,
+      onward: destination,
+    )?.added;
+    if (added == null) return null;
+    try {
+      return destination
+          ? SavedTrip.fromItinerary(
+              itinerary: added,
+              fromName: plan.toName,
+              toName: candidate.toName,
+              toLat: candidate.toLat,
+              toLon: candidate.toLon,
+            )
+          : SavedTrip.fromItinerary(
+              itinerary: added,
+              fromName: candidate.fromName,
+              fromLat: candidate.fromLat,
+              fromLon: candidate.fromLon,
+              toName: plan.fromName,
+            );
+    } on ArgumentError catch (e) {
+      AppLog.warning(_kLog, 'What the journey adds cannot be saved: $e');
       return null;
     }
   }

@@ -308,9 +308,21 @@ Future<Map<String, SavedTrip>> _extendEvery(
   TripEnd end,
 ) async {
   showConfirmationToast(context, 'Finding the way for every plan…');
+  // Found in the Mesh with one plan locked, [candidate] takes that plan
+  // further whole; the others join on to what it adds to it.
+  final added = [
+    for (final plan in group.plans)
+      TripStitchService.addedTo(plan, candidate, end),
+  ].nonNulls.firstOrNull;
   final results = await Future.wait([
     for (final plan in group.plans)
-      TripStitchService.extend(plan, candidate, end),
+      TripStitchService.extend(
+        plan,
+        TripStitchService.takesFurther(plan, candidate, end)
+            ? candidate
+            : added ?? candidate,
+        end,
+      ),
   ]);
   final replacements = {
     for (final (i, plan) in group.plans.indexed)

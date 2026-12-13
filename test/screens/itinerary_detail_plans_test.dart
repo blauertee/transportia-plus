@@ -7,8 +7,11 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/models/saved_trip.dart';
+import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/providers/theme_provider.dart';
+import 'package:transportia/providers/trip_task.dart';
 import 'package:transportia/screens/itinerary_detail_screen.dart';
+import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/saved_trips_service.dart';
 import 'package:transportia/utils/duration_formatter.dart';
 import 'package:transportia/utils/time_utils.dart';
@@ -32,7 +35,12 @@ Future<List<SavedTrip>> _saveTrip() async {
   return SavedTripsService.getSavedTrips();
 }
 
-Future<void> _open(WidgetTester tester, SavedTrip plan, {DateTime? now}) async {
+Future<void> _open(
+  WidgetTester tester,
+  SavedTrip plan, {
+  DateTime? now,
+  bool saved = true,
+}) async {
   tester.view.physicalSize = const Size(400, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -43,7 +51,7 @@ Future<void> _open(WidgetTester tester, SavedTrip plan, {DateTime? now}) async {
       child: CupertinoApp(
         home: ItineraryDetailScreen(
           itinerary: plan.itinerary,
-          savedTrip: plan,
+          savedTrip: saved ? plan : null,
           now: now,
         ),
       ),
@@ -112,6 +120,49 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
     expect(find.text('Trip Mesh View'), findsOneWidget);
+  });
+
+  group('a trip of one plan in the Mesh, to look round it for others:', () {
+    Future<ItineraryListScreen> openMesh(WidgetTester tester) async {
+      await tester.tap(
+        find.bySemanticsLabel('View the whole trip in the Mesh'),
+      );
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(find.text('Trip Mesh View'), findsOneWidget);
+      return tester.widget(find.byType(ItineraryListScreen));
+    }
+
+    testWidgets('saved, its saves are plans of it', (tester) async {
+      final journey = SavedTrip.fromItinerary(itinerary: tripPlanA());
+      await SavedTripsService.saveTrip(journey);
+      final saved = (await SavedTripsService.getSavedTrips()).single;
+      await _open(tester, saved);
+
+      final mesh = await openMesh(tester);
+      expect(mesh.plans, hasLength(1));
+      final task = tester
+          .element(find.byType(ItineraryListScreen))
+          .task<TripTask>();
+      expect(task, isA<AddPlan>());
+      expect(task!.savesInto.value, saved.group);
+    });
+
+    testWidgets('not saved, a save from there keeps it as Plan A', (
+      tester,
+    ) async {
+      final journey = SavedTrip.fromItinerary(itinerary: tripPlanA());
+      await _open(tester, journey, saved: false);
+
+      final mesh = await openMesh(tester);
+      expect(mesh.plans, [same(journey.itinerary)]);
+      final task = tester
+          .element(find.byType(ItineraryListScreen))
+          .task<TripTask>();
+      expect((task! as AddPlan).backupFor?.id, journey.id);
+      expect(task.savesInto.value, isNull);
+    });
   });
 
   testWidgets('the switcher names every plan, by letter', (tester) async {

@@ -585,4 +585,132 @@ void main() {
       expect(extended, isNull);
     });
   });
+
+  group('a journey found in the Mesh with the plan locked', () {
+    /// The plan's ride, Hauptbahnhof → Alexanderplatz on s1, then [then].
+    Itinerary onFrom(List<FixtureRide> then) => journey(
+      departure: _nine,
+      rides: [
+        const FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's1'),
+        ...then,
+      ],
+    );
+
+    test('going on, it is held at the start, and adds what comes after', () {
+      final plan = _toAlex();
+      final whole = onFrom(const [
+        FixtureRide(alexanderplatz, potsdam, tripId: 's7'),
+      ]);
+
+      final held = heldIn(whole, plan.itinerary, onward: true);
+      expect(held, isNotNull);
+      expect(held!.staysOn, isFalse);
+      expect(_rides(held.added!), ['s7']);
+      // Not as the way to it: the plan's rides are not its last.
+      expect(heldIn(whole, plan.itinerary, onward: false), isNull);
+    });
+
+    test(
+      'getting there, it is held at the end, and adds what comes before',
+      () {
+        final plan = _toAlex(at: _nine.add(const Duration(hours: 1)));
+        final whole = journey(
+          departure: _nine,
+          rides: const [
+            FixtureRide(zoo, hauptbahnhof, tripId: 's0'),
+            FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's1'),
+          ],
+        );
+
+        final held = heldIn(whole, plan.itinerary, onward: false);
+        expect(_rides(held!.added!), ['s0']);
+        expect(heldIn(whole, plan.itinerary, onward: true), isNull);
+      },
+    );
+
+    test('the plan alone, or other rides, are not held', () {
+      final plan = _toAlex();
+      expect(heldIn(plan.itinerary, plan.itinerary, onward: true), isNull);
+      expect(
+        heldIn(_alexToPotsdam(_nine).itinerary, plan.itinerary, onward: true),
+        isNull,
+      );
+      // Another train between the same stations.
+      final other = journey(
+        departure: _nine,
+        rides: const [
+          FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's2'),
+          FixtureRide(alexanderplatz, potsdam, tripId: 's7'),
+        ],
+      );
+      expect(heldIn(other, plan.itinerary, onward: true), isNull);
+    });
+
+    test('staying on the last ride past where the plan gets off is held, '
+        'with nothing to cut off', () {
+      final plan = _toAlex();
+      final whole = journey(
+        departure: _nine,
+        rides: const [FixtureRide(hauptbahnhof, ostkreuz, tripId: 's1')],
+      );
+
+      final held = heldIn(whole, plan.itinerary, onward: true);
+      expect(held?.staysOn, isTrue);
+      expect(held?.added, isNull);
+    });
+
+    test(
+      'extending the plan with it takes it as it is, without a search',
+      () async {
+        final plan = _toAlex();
+        final whole = savedJourney(
+          onFrom(const [FixtureRide(alexanderplatz, potsdam, tripId: 's7')]),
+        );
+
+        final extended = await TripStitchService.extend(
+          plan,
+          whole,
+          TripEnd.destination,
+          search: (_) => throw StateError('no search'),
+          fetch: (_) => throw StateError('offline'),
+        );
+
+        expect(_rides(extended!.itinerary), ['s1', 's7']);
+        expect(extended.fromName, plan.fromName);
+        expect(extended.toName, whole.toName);
+      },
+    );
+
+    test('what it adds joins another plan ending there', () async {
+      final plan = _toAlex();
+      final whole = savedJourney(
+        onFrom(const [FixtureRide(alexanderplatz, potsdam, tripId: 's7')]),
+      );
+      final added = TripStitchService.addedTo(plan, whole, TripEnd.destination);
+      expect(_rides(added!.itinerary), ['s7']);
+      expect(added.toName, whole.toName);
+
+      // Plan B: an earlier train to Alexanderplatz.
+      final planB = savedJourney(
+        journey(
+          departure: _nine.subtract(const Duration(minutes: 30)),
+          rides: const [
+            FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's2'),
+          ],
+        ),
+      );
+      expect(
+        TripStitchService.takesFurther(planB, whole, TripEnd.destination),
+        isFalse,
+      );
+      final extended = await TripStitchService.extend(
+        planB,
+        added,
+        TripEnd.destination,
+        search: (_) => throw StateError('no search'),
+        fetch: (_) => throw StateError('offline'),
+      );
+      expect(_rides(extended!.itinerary), ['s2', 's7']);
+    });
+  });
 }
