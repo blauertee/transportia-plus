@@ -136,6 +136,24 @@
 - Never push or merge to `master` or `nightly` yourself; open a PR and leave
   merging to the owner.
 
+## Worktrees
+- Several agents work on this repo at once, each in its own git worktree.
+  Reuse a free one before making a new one; every extra checkout is another
+  folder and another set of Flutter build caches.
+- A worktree is free when `git worktree list --porcelain` does not mark it
+  `locked`, `git status` shows no changes, and its branch has nothing left
+  to land: its PR is merged or closed, or `git status -sb` shows its
+  upstream `[gone]`. If unsure, it is not free.
+- To take one: `git worktree lock --reason "<what you're doing>" <path>`,
+  then `git fetch` and `git switch -c <new-branch> origin/master` there, and
+  `flutter pub get`. Unlock it when your work is pushed.
+- Only when none is free, add one beside the main checkout,
+  `../transportia-plus-<topic>`, and lock it the same way.
+- Never touch a locked worktree or one with changes, and don't work in the
+  main checkout unless you were started there; it cannot be locked.
+- Leave worktrees outside the main checkout's parent folder alone; the tool
+  that made them manages them.
+
 ## Commit & Pull Request Guidelines
 - Commits: concise, imperative subject (e.g., “Improve welcome transition”).
 - Group related changes; keep diffs focused. Reference issues if applicable.
