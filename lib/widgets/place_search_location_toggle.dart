@@ -48,10 +48,9 @@ class _PlaceSearchLocationToggleState extends State<PlaceSearchLocationToggle> {
           icon: on ? LucideIcons.locateFixed : LucideIcons.locateOff,
           title: 'Use my location for search',
           subtitle: on
-              ? 'Places near you are ranked first, which sends your '
+              ? 'Places near you rank higher, which sends your '
                     'position when you search for a place'
-              : 'Your location is not sent when you search for a place; '
-                    'results are ranked by name alone',
+              : 'Your location is not sent when you search for a place',
           value: on,
           onChanged: _onChanged,
         );

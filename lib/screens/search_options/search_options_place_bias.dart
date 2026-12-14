@@ -34,8 +34,7 @@ class SearchOptionsPlaceBiasGroup extends StatelessWidget {
               : '${value.toStringAsFixed(1)}${isDefault ? ' · default' : ''}',
           muted: off,
           description: off
-              ? 'Your location is not sent when you search for a place; '
-                    'results are ranked by name alone.'
+              ? 'Your location is not sent when you search for a place.'
               : null,
           below: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

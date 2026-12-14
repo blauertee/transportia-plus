@@ -2,66 +2,82 @@ import 'package:flutter/cupertino.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/app_colors.dart';
-import '../../widgets/custom_card.dart';
-import '../../widgets/options/icon_controls.dart';
+import '../../theme/app_text.dart';
+import '../../widgets/section_title.dart';
+import '../../widgets/settings_card.dart';
+import '../../widgets/settings_tile.dart';
 
-/// One titled group of the options screen: a small heading over a card whose
-/// rows are split by hairlines.
+/// One titled group of the options screen, drawn as every settings page
+/// draws a section: a title, what the group is about, then its settings.
 ///
-/// Built to the search screen's scale rather than the settings list's, so
-/// the whole screen reads in a scroll or two instead of one control per
-/// screenful.
+/// Each [OptionsRow] or [ChoiceCard] brings its own card;
+/// [OptionsGroup.joined] puts the children on one card instead.
 class OptionsGroup extends StatelessWidget {
   const OptionsGroup({
     super.key,
     required this.title,
     required this.children,
-    this.footnote,
-  });
+    this.description,
+  }) : joined = false;
+
+  /// The children on one card, split by hairlines: for fields read
+  /// together, as a server's host and version are.
+  const OptionsGroup.joined({
+    super.key,
+    required this.title,
+    required this.children,
+    this.description,
+  }) : joined = true;
 
   final String title;
   final List<Widget> children;
 
-  /// A line under the card, for what applies to the group as a whole.
-  final String? footnote;
+  /// A line under the title, for what applies to the group as a whole.
+  final String? description;
+  final bool joined;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 6),
-          child: OptionGroupHeading(title),
-        ),
-        CustomCard(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          margin: EdgeInsets.zero,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0)
-                  Container(
-                    height: 1,
-                    color: AppColors.black.withValues(alpha: 0.06),
-                  ),
-                children[i],
-              ],
-            ],
-          ),
-        ),
-        if (footnote != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
-            child: OptionsNote(footnote!),
-          ),
+        SectionTitle(text: title),
+        if (description case final description?) ...[
+          const SizedBox(height: 8),
+          Text(description, style: AppText.bodyFaint),
+        ],
+        const SizedBox(height: 16),
+        if (joined)
+          SettingsCard(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: _separated(
+                Container(
+                  height: 1,
+                  color: AppColors.black.withValues(alpha: 0.06),
+                ),
+              ),
+            ),
+          )
+        else
+          _separated(const SizedBox(height: 12)),
       ],
     );
   }
+
+  Widget _separated(Widget separator) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (i, child) in children.indexed) ...[
+        if (i > 0) separator,
+        child,
+      ],
+    ],
+  );
 }
 
-/// A row of an [OptionsGroup]: icon, label, and what it is set to, with the
+/// One setting of an [OptionsGroup], on its own card as the other settings
+/// pages draw one: icon, name, what it does, and what it is set to, with the
 /// control that changes it underneath when it needs more room than a
 /// trailing value.
 class OptionsRow extends StatelessWidget {
@@ -96,67 +112,55 @@ class OptionsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
     final quiet = AppColors.black.withValues(alpha: 0.45);
-    final row = Row(
-      children: [
-        Icon(icon, size: 16, color: muted ? quiet : accent),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(fontSize: 14.5, color: AppColors.black),
-          ),
-        ),
-        if (value != null)
-          Text(
-            value!,
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-              color: muted ? quiet : accent,
-            ),
-          ),
-        ?trailing,
-      ],
+    final value = this.value;
+    final tile = SettingsTile(
+      icon: icon,
+      iconColor: muted ? quiet : null,
+      title: label,
+      subtitle: description,
+      trailingIcon: null,
+      trailing:
+          trailing ??
+          (value == null
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child: Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: muted ? quiet : accent,
+                    ),
+                  ),
+                )),
     );
 
-    final head = Padding(
-      padding: EdgeInsets.only(top: 11, bottom: below == null ? 11 : 0),
+    return SettingsCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          row,
-          if (description != null)
+          // The tile is one target: a rider taps the card, not the switch
+          // at its end. What is [below] is left out, since it holds
+          // controls of its own.
+          if (onTap case final onTap?)
+            Semantics(
+              button: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onTap,
+                child: tile,
+              ),
+            )
+          else
+            tile,
+          if (below case final below?)
             Padding(
-              padding: const EdgeInsets.only(left: 26, top: 3),
-              child: OptionsNote(description!),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              child: below,
             ),
         ],
       ),
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // The row, its description and the space around them are one
-        // target: a rider taps the card, not the arrow at its end. What is
-        // [below] is left out, since it holds controls of its own.
-        if (onTap case final onTap?)
-          Semantics(
-            button: true,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onTap,
-              child: head,
-            ),
-          )
-        else
-          head,
-        if (below != null)
-          Padding(
-            padding: const EdgeInsets.only(left: 26, top: 8, bottom: 11),
-            child: below,
-          ),
-      ],
     );
   }
 }

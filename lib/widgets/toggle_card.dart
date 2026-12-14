@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
-import '../theme/app_colors.dart';
 import 'app_toggle_switch.dart';
+import 'settings_card.dart';
 import 'settings_tile.dart';
 
 /// A setting that is simply on or off, on the page's faint card.
@@ -23,12 +23,7 @@ class ToggleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.black.withValues(alpha: 0.02),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.black.withValues(alpha: 0.04)),
-      ),
+    return SettingsCard(
       child: SettingsTile(
         icon: icon,
         title: title,
