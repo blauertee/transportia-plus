@@ -81,13 +81,8 @@ Color legSpineColor({
   bool isTransfer = false,
 }) {
   // A change between two services is not itself a service.
-  if (isTransfer || isStreetLeg(leg.mode)) return kStreetLegColor;
+  if (isTransfer || leg.isStreet) return kStreetLegColor;
   final routeColor = lineColor(leg.routeColor);
   if (routeColor == null) return accent;
   return ensureContrast(routeColor, background);
 }
-
-/// Modes the traveller covers under their own power or in their own vehicle.
-///
-/// These get a dotted, neutral stretch: no timetable, no line, no colour.
-bool isStreetLeg(String mode) => kStreetModes.contains(mode);

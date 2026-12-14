@@ -56,6 +56,11 @@ String? _shortRideName(Leg? ride) {
 String atRiskChangeMessage(Duration gap) =>
     'Only ${gap.inMinutes < 0 ? 0 : gap.inMinutes} min left to change.';
 
+/// Said on a ride that runs only when booked. Feeds give no booking rules
+/// for these, so there is no phone number or deadline to add.
+const String kOnDemandMessage =
+    'On demand: runs only if booked ahead with the operator.';
+
 const String kPlatformUnknownMessage =
     'Platform unknown: walking route and time may be off.';
 
@@ -86,7 +91,8 @@ class LegNotice {
 ///
 /// A ride, a walk and a change all go through here: the notices come from
 /// what the leg carries (cancellations, the operator's alerts on it and on
-/// its stops) and from the change it belongs to, not from its mode.
+/// its stops, a ride that has to be booked) and from the change it belongs
+/// to, not from what kind of leg it is.
 ///
 /// With [now], a missed change whose ride on has already left says when
 /// each ride came and went ([changeGoneMessage]), not that it will likely
@@ -115,6 +121,10 @@ List<LegNotice> legNotices(Leg leg, {Changeover? changeover, DateTime? now}) {
             ? 'One stop on the way is skipped.'
             : '$skipped stops on the way are skipped.',
       ),
+    // A booking is something the rider has to do, so it is no mere aside;
+    // on a cancelled ride there is nothing left to book.
+    if (leg.runsOnDemand && !leg.cancelled)
+      const LegNotice(NoticeSeverity.caution, kOnDemandMessage),
     ..._alertNotices(leg),
   ];
   // Stable, so notices of one severity keep the order they were found in.

@@ -635,6 +635,36 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     );
   }
 
+  /// This journey's trip in the Mesh, with what a save from there means:
+  /// another plan of it. Null for a journey that can't be saved.
+  ({TripTask task, ItineraryListScreen screen})? _meshTask() {
+    final saved = SavedTripsService.savedTripsListenable.value;
+    final stored = saved.where((t) => t.id == _savedId).firstOrNull;
+    if (stored != null) {
+      final group = TripGroup.fromTrips(
+        saved,
+      ).firstWhere((g) => g.id == stored.group);
+      return (
+        task: AddPlan.to(group.id),
+        screen: ItineraryListScreen.plansOf(group),
+      );
+    }
+    final journey = _asTrip();
+    if (journey == null) return null;
+    return (
+      task: AddPlan.asBackupFor(journey),
+      screen: ItineraryListScreen.journey(journey),
+    );
+  }
+
+  void _openMesh() {
+    final mesh = _meshTask();
+    if (mesh == null) return;
+    AppLog.info(_kLog, 'Trip Mesh View from the detail');
+    Haptics.lightTick();
+    unawaited(context.start(mesh.task, mesh.screen));
+  }
+
   /// Saves from a search for a backup go into this journey's trip; for a
   /// journey not saved yet, the first save keeps it as Plan A.
   TripTask _backupTask() {
@@ -749,10 +779,11 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   );
 
   /// Asks where this trip goes on to ([TripEnd.destination]), or where it
-  /// starts from, then shows the ways between there and this trip's end,
-  /// and saves the one picked joined on to it (#95, #126). Back steps out
-  /// one screen at a time, to here; a save comes back here, showing the
-  /// trip as it now is.
+  /// starts from, then shows the ways between there and this trip's end in
+  /// the Mesh, with the trip in them, locked: on from its last ride, or to
+  /// its first. The one picked is saved as the trip taken further (#95,
+  /// #126). Back steps out one screen at a time, to here; a save comes
+  /// back here, showing the trip as it now is.
   ///
   /// Which plans go along is asked now, if at all, not on saving.
   Future<void> _extendTrip(TripEnd end) async {
@@ -764,6 +795,12 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     if (everyPlan == null || !mounted) return;
     final legs = _itinerary.legs;
     final onward = end == TripEnd.destination;
+    final rides = [
+      for (final leg in legs)
+        if (leg.isRide) leg,
+    ];
+    if (rides.isEmpty) return;
+    final fixed = RideLock(_itinerary, onward ? rides.last : rides.first);
     final TransitousLocationSuggestion here = onward
         ? _suggestionFor(legs.last.to, 'extend-from', name: trip.toName)
         : _suggestionFor(legs.first.from, 'extend-to', name: trip.fromName);
@@ -800,6 +837,9 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
             time: time,
             options: options,
           ),
+          initialView: ResultsView.graph,
+          lockedUpTo: onward ? fixed : null,
+          catching: onward ? null : fixed,
           fixedEnd: onward ? RouteFieldKind.from : RouteFieldKind.to,
         );
       }),
@@ -1182,8 +1222,9 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (trip != null) ...[
-                    TripMeshButton(group: trip.group),
+                  // Any journey that can be saved: the Mesh saves from it.
+                  if (_savedId != null) ...[
+                    TripMeshButton(onTap: _openMesh),
                     // Apart enough that a thumb aimed at one never takes the
                     // other.
                     const SizedBox(width: 16),
@@ -2045,7 +2086,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final isStreet = isStreetLeg(widget.leg.mode);
+    final isStreet = widget.leg.isStreet;
     final color = _legColor(context);
     final point = _point;
     final previous = widget.previousLeg;
@@ -2092,7 +2133,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
                   background: AppColors.white,
                   accent: AppColors.accentOf(context),
                 ),
-          railAboveDashed: previous != null && isStreetLeg(previous.mode),
+          railAboveDashed: previous != null && previous.isStreet,
           firstLineHeight: kSpineNameLineHeight,
           time: SpineTimes(point: point),
           meta: _buildMeta(context, isStreet: isStreet, point: point),
@@ -2298,7 +2339,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
   String? _buildSubtitle() {
     final headsign = widget.leg.headsign?.trim();
     if (headsign != null && headsign.isNotEmpty) return headsign;
-    if (isStreetLeg(widget.leg.mode)) return null;
+    if (widget.leg.isStreet) return null;
     return null;
   }
 
@@ -2618,7 +2659,7 @@ class TransferLegCard extends StatelessWidget {
               background: AppColors.white,
               accent: AppColors.accentOf(context),
             ),
-      railAboveDashed: previousLeg != null && isStreetLeg(previousLeg!.mode),
+      railAboveDashed: previousLeg != null && previousLeg!.isStreet,
       firstLineHeight: kSpineNameLineHeight,
       time: SpineTimes(point: point),
       meta: _actions(context),
@@ -2727,12 +2768,12 @@ class TransferLegCard extends StatelessWidget {
   }
 }
 
-/// Opens every plan of [group] side by side in the Mesh: the whole trip at
-/// a glance, for a trip of several plans.
+/// Opens the trip in the Mesh: every plan of it side by side, or the one
+/// journey there is, to look round for other ways.
 class TripMeshButton extends StatelessWidget {
-  const TripMeshButton({super.key, required this.group});
+  const TripMeshButton({super.key, required this.onTap});
 
-  final TripGroup group;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -2742,15 +2783,7 @@ class TripMeshButton extends StatelessWidget {
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () {
-          AppLog.info(_kLog, 'Trip Mesh View from the detail');
-          unawaited(
-            context.start(
-              AddPlan.to(group.id),
-              ItineraryListScreen.plansOf(group),
-            ),
-          );
-        },
+        onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(6),
           child: Icon(

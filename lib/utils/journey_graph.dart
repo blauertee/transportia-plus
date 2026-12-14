@@ -881,6 +881,73 @@ bool startsAtStation(Itinerary journey) {
   return _passesThrough(journey.legs.first.from, [on.from]);
 }
 
+/// Where [whole] takes every ride of [held] and goes further: on after them
+/// ([onward]), as a search with [held]'s last ride locked finds, or to them
+/// from before, as ways to catch its first ride do. Null when [whole] does
+/// not.
+///
+/// The rides of [held] come first in [whole] (or last), in order. Going on,
+/// the last of them may run further in [whole]: a journey staying on it
+/// past where [held] got off.
+HeldRides? heldIn(Itinerary whole, Itinerary held, {required bool onward}) {
+  final own = [
+    for (final (i, leg) in whole.legs.indexed)
+      if (leg.isRide) (i, leg),
+  ];
+  final rides = [
+    for (final leg in held.legs)
+      if (leg.isRide) leg,
+  ];
+  if (rides.isEmpty || own.length < rides.length) return null;
+  final offset = onward ? 0 : own.length - rides.length;
+  for (final (i, ride) in rides.indexed) {
+    final (_, leg) = own[offset + i];
+    final staysOn = onward && i == rides.length - 1 && _sameBoarding(leg, ride);
+    if (GraphRide.keyOf(leg) != GraphRide.keyOf(ride) && !staysOn) return null;
+  }
+  final (first, _) = own[offset];
+  final (last, lastRide) = own[offset + rides.length - 1];
+  final staysOn = GraphRide.keyOf(lastRide) != GraphRide.keyOf(rides.last);
+  if (own.length == rides.length && !staysOn) return null;
+  return HeldRides._(whole, onward ? last : first, onward, staysOn: staysOn);
+}
+
+/// The same vehicle, boarded at the same stop.
+bool _sameBoarding(Leg a, Leg b) {
+  final trip = a.tripId;
+  return trip != null &&
+      trip.isNotEmpty &&
+      trip == b.tripId &&
+      a.from.stopId == b.from.stopId;
+}
+
+/// A journey that takes a held one's rides, as [heldIn] finds them.
+class HeldRides {
+  const HeldRides._(
+    this._whole,
+    this._at,
+    this._onward, {
+    required this.staysOn,
+  });
+
+  final Itinerary _whole;
+
+  /// The leg of [_whole] the held rides end at (onward) or start at.
+  final int _at;
+  final bool _onward;
+
+  /// The held journey's last ride runs on past where it got off, so there
+  /// is no change there to cut at.
+  final bool staysOn;
+
+  /// What the journey adds to the held one: its legs after the held rides,
+  /// or before them. Null where it stays on the last of them.
+  Itinerary? get added {
+    if (staysOn) return null;
+    return _onward ? _tailOf(_whole, _at) : _upTo(_whole, _at - 1);
+  }
+}
+
 /// Whether [journey] stops somewhere between two rides, as [appendJourney]
 /// keeps a place of its own: two street legs in a row between them, which
 /// the planner will not refresh as one journey. A change is one walk.

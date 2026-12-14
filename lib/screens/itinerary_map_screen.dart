@@ -15,7 +15,6 @@ import '../utils/duration_formatter.dart';
 import '../utils/geo_utils.dart';
 import '../utils/map_framing.dart';
 import '../utils/itinerary_leg_utils.dart';
-import '../utils/journey_colors.dart' show isStreetLeg;
 import '../utils/leg_helper.dart';
 import '../utils/map_marker_utils.dart';
 import '../utils/polyline_utils.dart';
@@ -815,7 +814,7 @@ class _JourneySummaryCard extends StatelessWidget {
     final lastLeg = itinerary.legs.isNotEmpty ? itinerary.legs.last : null;
     // A walk at either end has no real-time of its own; its times move with
     // the ride next to it, so that ride says whether they are reported.
-    final rides = itinerary.legs.where((leg) => !isStreetLeg(leg.mode));
+    final rides = itinerary.legs.where((leg) => !leg.isStreet);
     return _CarouselCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

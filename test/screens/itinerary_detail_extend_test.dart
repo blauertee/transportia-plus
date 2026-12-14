@@ -209,7 +209,7 @@ void main() {
   });
 
   testWidgets('Plan to get further asks where to, then shows the ways on '
-      'from where the trip ends', (tester) async {
+      'from where the trip ends in the Mesh, the trip locked', (tester) async {
     final trip = _trip();
     await SavedTripsService.saveTrip(trip);
     final asked = await _open(tester, trip);
@@ -229,6 +229,10 @@ void main() {
     // The rider's defaults, not the routing screen's last search.
     expect(params.options, RoutingOptions.defaults);
     expect(results.fixedEnd, RouteFieldKind.from);
+    expect(results.initialView, ResultsView.graph);
+    expect(results.lockedUpTo?.itinerary, same(trip.itinerary));
+    expect(results.lockedUpTo?.upTo, trip.itinerary.legs.last);
+    expect(results.catching, isNull);
     final task = _task(tester);
     expect(task.journey.id, trip.id);
     expect(task.end, TripEnd.destination);
@@ -236,9 +240,8 @@ void main() {
     expect(asked, isEmpty);
   });
 
-  testWidgets('Plan to get here asks from where, to arrive before it leaves', (
-    tester,
-  ) async {
+  testWidgets('Plan to get here asks from where, then shows the ways to '
+      'catch its first ride in the Mesh', (tester) async {
     final trip = _trip();
     await _open(tester, trip);
 
@@ -256,6 +259,10 @@ void main() {
       trip.departureTime.subtract(kChangeMargin),
     );
     expect(results.fixedEnd, RouteFieldKind.to);
+    expect(results.initialView, ResultsView.graph);
+    expect(results.catching?.itinerary, same(trip.itinerary));
+    expect(results.catching?.upTo, trip.itinerary.legs.first);
+    expect(results.lockedUpTo, isNull);
     // Not saved yet: a save from there keeps the two as one trip.
     expect(_task(tester).journey.id, trip.id);
     expect(_task(tester).end, TripEnd.start);
@@ -347,6 +354,7 @@ void main() {
     expect(results.params.from?.name, trip.toName);
     expect(results.params.to?.name, 'Ostkreuz');
     expect(results.fixedEnd, RouteFieldKind.from);
+    expect(results.lockedUpTo?.itinerary, same(trip.itinerary));
     expect(_task(tester), same(task));
 
     // In the old results' place: back is the destination search still.

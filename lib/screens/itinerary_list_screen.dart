@@ -79,6 +79,10 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
   /// when a change on an itinerary is to be replaced.
   final RideLock? lockedUpTo;
 
+  /// A journey fixed from a ride on, for the graph to find ways to that
+  /// ride: set when a trip is to be got to from somewhere before it.
+  final RideLock? catching;
+
   /// The end of [params] that is a trip's own, for a search taking that
   /// trip further: no routing screen holds this search, so a line above
   /// the results opens the search card to change the rest. Null for any
@@ -93,23 +97,42 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
     this.here,
     this.initialView,
     this.lockedUpTo,
+    this.catching,
     this.fixedEnd,
-  }) : plans = null;
+  }) : assert(
+         lockedUpTo == null || catching == null,
+         'A ride is locked or caught, not both',
+       ),
+       plans = null;
 
   /// The plans of the saved trip [group] side by side in the Mesh, as they
-  /// are saved, rather than a search: how a trip whose every plan was just
-  /// joined on to a further destination or an earlier start is shown.
-  ItineraryListScreen.plansOf(TripGroup group, {super.key})
-    : params = RoutingParams(
-        from: _startOf(group.main),
-        to: _endOf(group.main),
-        time: group.main.timeSelection,
-      ),
-      here = null,
-      initialView = ResultsView.graph,
-      lockedUpTo = null,
-      fixedEnd = null,
-      plans = [for (final plan in group.plans) plan.itinerary];
+  /// are saved, rather than a search: the whole trip at a glance, and how a
+  /// trip whose every plan was just joined on to a further destination or
+  /// an earlier start is shown.
+  ItineraryListScreen.plansOf(TripGroup group, {Key? key})
+    : this._saved(group.main, [
+        for (final plan in group.plans) plan.itinerary,
+      ], key: key);
+
+  /// [journey] on its own in the Mesh, saved or not: to look round it for
+  /// other ways.
+  ItineraryListScreen.journey(SavedTrip journey, {Key? key})
+    : this._saved(journey, [journey.itinerary], key: key);
+
+  ItineraryListScreen._saved(
+    SavedTrip main,
+    List<Itinerary> this.plans, {
+    super.key,
+  }) : params = RoutingParams(
+         from: _startOf(main),
+         to: _endOf(main),
+         time: main.timeSelection,
+       ),
+       here = null,
+       initialView = ResultsView.graph,
+       lockedUpTo = null,
+       catching = null,
+       fixedEnd = null;
 
   /// Shown instead of a search's results: a saved trip's plans. Null for a
   /// search.
@@ -293,7 +316,8 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   /// What is locked, shared by the list and the graph.
   late final JourneyLocksController _locks = JourneyLocksController(
     query: _query,
-    initialLock: widget.lockedUpTo,
+    initialLock: _endsGiven ? widget.lockedUpTo : null,
+    initialCatch: _endsGiven ? widget.catching : null,
   )..addListener(_locksChanged);
   static const Key _centerKey = ValueKey('itineraries-center');
 
@@ -332,15 +356,33 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
 
   void _locksChanged() => setState(() {});
 
-  /// This search, for the locks to search again: from where it starts once
-  /// that is known, and until then from where a journey fixed in advance
-  /// starts.
+  /// Whether the search's ends are known before anything is looked up:
+  /// neither is My Location, or the caller said where that is. A journey
+  /// fixed in advance searches at once then, and otherwise once it is
+  /// found ([_fixJourney]).
+  bool get _endsGiven {
+    final params = widget.params;
+    return widget.here != null ||
+        !(params.from.isMyLocation || params.to.isMyLocation);
+  }
+
+  /// Fixes the journey given in advance, once [_endsGiven] was not.
+  void _fixJourney() {
+    if (widget.lockedUpTo case final lock?) {
+      _locks.lockRide(lock.itinerary, lock.upTo);
+    } else if (widget.catching case final target?) {
+      _locks.catchRide(target.itinerary, target.upTo);
+    }
+  }
+
+  /// This search, for the locks to search again: its ends as looked up
+  /// once the first page loads, and until then as given (see
+  /// [_endsGiven]).
   JourneyQuery _query() {
     final params = widget.params;
-    final origin = widget.lockedUpTo?.itinerary.legs.first.from;
     return JourneyQuery(
-      from: _from ?? PlannerPlace.ofTransit(origin!),
-      to: _to ?? PlannerPlace.ofSuggestion(params.to!),
+      from: _from ?? _plannerPlace(params.from!, widget.here),
+      to: _to ?? _plannerPlace(params.to!, widget.here),
       time: params.time,
       options: _options ?? params.options,
     );
@@ -383,6 +425,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
           : null;
       _from = _plannerPlace(from, here);
       _to = _plannerPlace(to, here);
+      if (!_endsGiven) _fixJourney();
       final options = params.options ?? await RoutingOptionsService.load();
       _options = options;
       if (widget.plans case final plans?) {
@@ -689,6 +732,10 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
         params: changed,
         here: widget.here,
         initialView: _view,
+        // The trip being taken further stays fixed; locks set here since
+        // were on this search's results.
+        lockedUpTo: widget.lockedUpTo,
+        catching: widget.catching,
         fixedEnd: fixed,
       ),
       atOnce: true,

@@ -43,8 +43,10 @@ Leg _leg({
   Map<String, dynamic>? from,
   Map<String, dynamic>? to,
   List<Map<String, dynamic>> stops = const [],
+  String? tripId,
 }) => Leg.fromJson({
   'mode': mode,
+  'tripId': ?tripId,
   'startTime': _at(0),
   'endTime': _at(20),
   'duration': 1200,
@@ -148,6 +150,33 @@ void main() {
       ),
     );
     expect(_titles(two), ['2 stops on the way are skipped.']);
+  });
+
+  group('a ride that runs on demand', () {
+    // A timetabled demand-responsive bus (GTFS route type 715): MOTIS calls
+    // it ODM, like its on-demand taxi, but it has a trip to ride.
+    test('says it has to be booked, as a caution', () {
+      final notices = legNotices(_leg(mode: 'ODM', tripId: 'rufbus-1'));
+      expect(_titles(notices), [kOnDemandMessage]);
+      expect(notices.single.severity, NoticeSeverity.caution);
+    });
+
+    test('says nothing about booking once cancelled', () {
+      final notices = legNotices(
+        _leg(mode: 'ODM', tripId: 'rufbus-1', cancelled: true),
+      );
+      expect(_titles(notices), ['This service is cancelled.']);
+    });
+
+    test('is not an on-demand taxi to the station, which has no trip', () {
+      expect(legNotices(_leg(mode: 'ODM')), isEmpty);
+    });
+
+    test('is counted in the journey\'s summary', () {
+      expect(_titles(journeyNotices([_leg(mode: 'ODM', tripId: 'r')])), [
+        kOnDemandMessage,
+      ]);
+    });
   });
 
   group('the operator\'s alerts', () {

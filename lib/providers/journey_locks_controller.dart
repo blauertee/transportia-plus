@@ -21,16 +21,26 @@ class JourneyLocksController extends ChangeNotifier {
   JourneyLocksController({
     required this.query,
     RideLock? initialLock,
+    RideLock? initialCatch,
     this.search = JourneyGraphService.search,
-  }) {
+  }) : assert(
+         initialLock == null || initialCatch == null,
+         'A ride is locked or caught, not both',
+       ) {
     if (initialLock != null) {
       AppLog.info(_kLog, 'Opened as a backup from ${_rideOf(initialLock)}');
       _lock = initialLock;
       _locks = JourneyLocks(rideKeys: {initialLock.key});
-      // Until the search answers, the fixed journey on its own.
-      _results = [initialLock.itinerary];
-      unawaited(_search());
+    } else if (initialCatch != null) {
+      AppLog.info(_kLog, 'Opened catching ${_rideOf(initialCatch)}');
+      _catching = initialCatch;
+      _locks = JourneyLocks(rideKeys: {initialCatch.key}, keepsAfter: true);
+    } else {
+      return;
     }
+    // Until the search answers, the fixed journey on its own.
+    _results = [(initialLock ?? initialCatch)!.itinerary];
+    unawaited(_search());
   }
 
   /// The search being locked, read when a lock is set: the screen may only
