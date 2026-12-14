@@ -14,6 +14,7 @@ import '../widgets/empty_state.dart';
 import '../models/itinerary.dart';
 import '../models/itinerary_response.dart';
 import '../models/my_location.dart';
+import '../models/results_view.dart';
 import '../models/planner_place.dart';
 import '../models/routing_options.dart';
 import '../providers/journey_locks_controller.dart';
@@ -58,9 +59,6 @@ const String _kLog = 'ItineraryListScreen';
 /// the resolution the countdown itself is printed at.
 const Duration _kDepartsInTick = Duration(minutes: 1);
 
-/// The two ways the results can be shown.
-enum ResultsView { list, graph }
-
 class ItineraryListScreen extends StatefulWidget with Screen<Never> {
   /// The search these are the results of, with both ends known.
   ///
@@ -73,7 +71,9 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
   /// here otherwise.
   final LatLng? here;
 
-  final ResultsView initialView;
+  /// The view the results open on; null for the rider's default view, set
+  /// in Appearance.
+  final ResultsView? initialView;
 
   /// A journey fixed up to a ride, for the graph to search on from: set
   /// when a change on an itinerary is to be replaced.
@@ -91,7 +91,7 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
     super.key,
     required this.params,
     this.here,
-    this.initialView = ResultsView.list,
+    this.initialView,
     this.lockedUpTo,
     this.fixedEnd,
   }) : plans = null;
@@ -284,7 +284,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   RoutingOptions? _options;
   late final ScrollController _scrollController;
   bool _appliedInitialPreviousOffset = false;
-  late ResultsView _view = widget.initialView;
+  late ResultsView _view;
 
   /// What saving one of these results means, for them and the detail
   /// screens they open.
@@ -309,6 +309,8 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   @override
   void initState() {
     super.initState();
+    _view =
+        widget.initialView ?? context.read<ThemeProvider>().defaultResultsView;
     _scrollController = ScrollController();
     SavedTripsService.savedTripsListenable.addListener(_adoptTrip);
     _loadInitial();
@@ -602,7 +604,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    context.watch<ThemeProvider>();
+    final theme = context.watch<ThemeProvider>();
     // After the frame: adopting tells the save buttons, which mustn't be
     // rebuilt in the middle of this build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -618,6 +620,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
             ),
             ResultsViewTabs(
               selected: _view,
+              first: theme.defaultResultsView,
               onSelect: (view) {
                 if (view == _view) return;
                 AppLog.info(_kLog, 'Showing the ${view.name}');
@@ -1212,8 +1215,6 @@ class _LockedJourneyHint extends StatelessWidget {
   }
 }
 
-/// List and Graph as tabs across the screen, the selected one underlined in
-/// the accent.
 /// What a search taking a trip further is, in a line: from (or to) the
 /// trip's end, when, and with which options; tapped, the search card.
 class _SearchLine extends StatelessWidget {
@@ -1287,14 +1288,20 @@ class _SearchLine extends StatelessWidget {
   }
 }
 
+/// List and Mesh as tabs across the screen, the selected one underlined in
+/// the accent.
 class ResultsViewTabs extends StatelessWidget {
   const ResultsViewTabs({
     super.key,
     required this.selected,
+    required this.first,
     required this.onSelect,
   });
 
   final ResultsView selected;
+
+  /// The tab on the left: the rider's default view.
+  final ResultsView first;
   final ValueChanged<ResultsView> onSelect;
 
   @override
@@ -1305,8 +1312,19 @@ class ResultsViewTabs extends StatelessWidget {
       ),
       child: Row(
         children: [
-          _tab(context, ResultsView.list, 'List', LucideIcons.list),
-          _tab(context, ResultsView.graph, 'Mesh', LucideIcons.route),
+          for (final view in [
+            first,
+            ...ResultsView.values.where((v) => v != first),
+          ])
+            switch (view) {
+              ResultsView.list => _tab(context, view, 'List', LucideIcons.list),
+              ResultsView.graph => _tab(
+                context,
+                view,
+                'Mesh',
+                LucideIcons.route,
+              ),
+            },
         ],
       ),
     );
