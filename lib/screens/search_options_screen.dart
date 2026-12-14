@@ -170,7 +170,7 @@ class _SearchOptionsScreenState extends State<SearchOptionsScreen> {
     ];
     return [
       for (var i = 0; i < sections.length; i++) ...[
-        if (i > 0) const SizedBox(height: 20),
+        if (i > 0) const SizedBox(height: 32),
         sections[i],
       ],
     ];
@@ -187,21 +187,8 @@ class _AdvancedSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 12),
         Container(height: 1, color: AppColors.black.withValues(alpha: 0.08)),
-        const SizedBox(height: 16),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(
-            'Advanced',
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              color: AppColors.black,
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 24),
         const SearchOptionsBackendGroups(),
       ],
     );

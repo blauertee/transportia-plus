@@ -4,8 +4,10 @@ import '../theme/app_colors.dart';
 import 'bottom_overlay_card.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-class QuickButtonPickerOption<T> {
-  const QuickButtonPickerOption({
+/// One of the choices a [ChoiceSheet] offers: its name, an icon, and a line
+/// saying what picking it means.
+class ChoiceOption<T> {
+  const ChoiceOption({
     required this.value,
     required this.label,
     required this.icon,
@@ -20,22 +22,23 @@ class QuickButtonPickerOption<T> {
   final bool enabled;
 }
 
-/// Answers with the option picked.
-class QuickButtonPickerSheet<T extends Object> extends StatelessWidget
-    with Sheet<T> {
-  const QuickButtonPickerSheet({
+/// Every choice of a setting with its icon and what it means, the picked
+/// one marked. Answers with the option picked.
+class ChoiceSheet<T extends Object> extends StatelessWidget with Sheet<T> {
+  const ChoiceSheet({
     super.key,
+    required this.title,
     required this.selected,
     required this.options,
-    this.title = 'Quick button',
   });
 
-  final T selected;
-  final List<QuickButtonPickerOption<T>> options;
+  /// The setting's name: a fixed text, so it also names the sheet.
   final String title;
+  final T selected;
+  final List<ChoiceOption<T>> options;
 
   @override
-  String get routeLabel => 'Quick button';
+  String get routeLabel => title;
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +51,7 @@ class QuickButtonPickerSheet<T extends Object> extends StatelessWidget
           child: Column(
             children: [
               for (int i = 0; i < options.length; i++) ...[
-                _QuickButtonOptionTile(
+                _ChoiceTile(
                   option: options[i],
                   selected: options[i].value == selected,
                   onTap: options[i].enabled
@@ -65,14 +68,14 @@ class QuickButtonPickerSheet<T extends Object> extends StatelessWidget
   }
 }
 
-class _QuickButtonOptionTile<T> extends StatelessWidget {
-  const _QuickButtonOptionTile({
+class _ChoiceTile<T> extends StatelessWidget {
+  const _ChoiceTile({
     required this.option,
     required this.selected,
     required this.onTap,
   });
 
-  final QuickButtonPickerOption<T> option;
+  final ChoiceOption<T> option;
   final bool selected;
   final VoidCallback? onTap;
 
@@ -132,7 +135,7 @@ class _QuickButtonOptionTile<T> extends StatelessWidget {
                   if (option.subtitle != null)
                     Text(
                       option.subtitle!,
-                      maxLines: 1,
+                      maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
@@ -161,9 +164,9 @@ class _QuickButtonOptionTile<T> extends StatelessWidget {
               )
             else
               Icon(
-                selected ? LucideIcons.check : LucideIcons.plus,
+                LucideIcons.check,
                 size: 16,
-                color: selected ? accent : const Color(0x33000000),
+                color: selected ? accent : const Color(0x00000000),
               ),
           ],
         ),
