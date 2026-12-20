@@ -243,14 +243,16 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                 value: ResultsView.list,
                 label: 'List',
                 icon: LucideIcons.list,
-                subtitle: 'One journey under the other. The Mesh is one tap '
+                subtitle:
+                    'One journey under the other. The Mesh is one tap '
                     'away.',
               ),
               ChoiceOption(
                 value: ResultsView.graph,
                 label: 'Mesh',
                 icon: LucideIcons.route,
-                subtitle: 'Every journey drawn together. The list is one tap '
+                subtitle:
+                    'Every journey drawn together. The list is one tap '
                     'away.',
               ),
             ],
