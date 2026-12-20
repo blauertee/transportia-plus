@@ -18,9 +18,7 @@ import 'package:transportia/utils/time_utils.dart';
 
 import '../support/trip_plans_fixture.dart';
 
-final _backupLink = RegExp(
-  r'^Other ways to .*: other ways on from this change$',
-);
+const _backupLink = 'Backup from here: other ways on from this change';
 
 /// A, B and C of one trip, saved in that order so they get those letters.
 Future<List<SavedTrip>> _saveTrip() async {
