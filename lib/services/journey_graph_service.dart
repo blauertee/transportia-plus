@@ -32,6 +32,10 @@ class JourneyQuery {
 
   /// Null for the stored defaults.
   final RoutingOptions? options;
+
+  /// This search from [from] instead.
+  JourneyQuery startingAt(PlannerPlace from) =>
+      JourneyQuery(from: from, to: to, time: time, options: options);
 }
 
 /// One search for the graph: [query] again, through [via], and from where

@@ -91,6 +91,9 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
     - Mesh: ride sheet (Ways to catch it, Backup from where it gets off,
       Ride details → Connection info) and station sheet (Go via, Backup from here) — back
       closes the sheet
+      - "From where?" sheet (Ways to catch it, when the journeys shown start
+        from more than one place) — *the ride sheet closes first*; back
+        closes it and searches nothing
     - Itinerary detail
       - Itinerary map (a leg, or the whole trip)
         - Stop departures sheet → Connection info
