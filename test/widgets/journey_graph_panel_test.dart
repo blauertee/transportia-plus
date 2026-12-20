@@ -567,6 +567,33 @@ void main() {
     expect(find.text('Ways to catch ICE 1507'), findsOneWidget);
   });
 
+  testWidgets('a train boarded apart is caught where the selected one boards', (
+    tester,
+  ) async {
+    // Alexanderplatz → München Hbf: ICE 371 from Berlin Hbf in one result,
+    // from Südkreuz in the other, drawn as one bar.
+    final oneTrain = _load('plan_one_train');
+    await pumpPanel(tester, first: oneTrain);
+    final viaSuedkreuz = oneTrain.indexWhere(
+      (it) => it.legs.any(
+        (leg) =>
+            leg.displayName == 'ICE 371' && leg.from.name.contains('Südkreuz'),
+      ),
+    );
+    expect(rideBar('ICE 371'), findsOneWidget);
+
+    await tester.tap(
+      find.text(formatDuration(oneTrain[viaSuedkreuz].duration)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(rideBar('ICE 371'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ways to catch ICE 371'));
+    await tester.pumpAndSettle();
+
+    expect(searches.single.catchRide?.upTo.from.name, contains('Südkreuz'));
+  });
+
   testWidgets('catching a ride marks what it keeps: the ride and after it', (
     tester,
   ) async {

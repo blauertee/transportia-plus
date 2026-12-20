@@ -655,8 +655,8 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
             'name': ride.leg.displayName,
             'itineraries': ride.itineraries,
             'x': g.x(ride),
-            'top': g.y(ride.leg.startTime),
-            'bottom': g.y(ride.leg.endTime),
+            'top': g.y(ride.start),
+            'bottom': g.y(ride.end),
           },
       ],
       'itineraries': [
@@ -731,7 +731,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
 
     final boxes = <GraphBox>[];
     for (final ride in graph.rides) {
-      final top = y(ride.leg.startTime), bottom = y(ride.leg.endTime);
+      final top = y(ride.start), bottom = y(ride.end);
       boxes.add(
         GraphBox(
           ride,
@@ -754,11 +754,16 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         );
       }
     }
-    void label(GraphStation station, GraphRide ride, {required bool above}) {
+    void label(
+      GraphStation station,
+      GraphRide ride,
+      DateTime time, {
+      required bool above,
+    }) {
       final half = _stationWidth(context, station) / 2;
       final at = above
-          ? y(ride.leg.startTime) - _StationMarker.labelHeight - 1
-          : y(ride.leg.endTime) +
+          ? y(time) - _StationMarker.labelHeight - 1
+          : y(time) +
                 1 +
                 (badges.keys.contains(ride.key) ? _LockBadge.overhang : 0);
       boxes.add(
@@ -774,17 +779,14 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
 
     for (final change in graph.changes) {
       if (!_namedAtBoarding(change)) {
-        label(change.from.alighting, change.from, above: false);
+        label(change.alighting, change.from, change.off.endTime, above: false);
       }
       if (change.changesStation) {
-        label(change.to.boarding, change.to, above: true);
+        label(change.boarding, change.to, change.on.startTime, above: true);
       }
     }
-    for (final departure in graph.departures) {
-      label(departure.ride.boarding, departure.ride, above: true);
-    }
-    for (final arrival in graph.arrivals) {
-      label(arrival.ride.alighting, arrival.ride, above: false);
+    for (final end in [...graph.departures, ...graph.arrivals]) {
+      label(end.station, end.ride, end.rideTime, above: end is GraphDeparture);
     }
     for (final arrival in graph.arrivals) {
       final at = y(arrival.time) + 2 + _arrivalDrop(arrival, badges.keys);
@@ -878,16 +880,14 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   Set<String> get _implicitlyLocked {
     final implicit = <String>{};
     for (final locked in graph.rides) {
-      if (!locks.rideKeys.contains(locked.key)) continue;
+      if (!_isLocked(locked)) continue;
       for (final ride in graph.rides) {
         // The side the lock keeps: after the ride when catching it, else
         // up to it.
         final otherSide = locks.keepsAfter
-            ? ride.leg.startTime.isBefore(locked.leg.endTime)
-            : ride.leg.endTime.isAfter(locked.leg.startTime);
-        if (ride.key == locked.key ||
-            locks.rideKeys.contains(ride.key) ||
-            otherSide) {
+            ? ride.start.isBefore(locked.end)
+            : ride.end.isAfter(locked.start);
+        if (ride == locked || _isLocked(ride) || otherSide) {
           continue;
         }
         if (locked.itineraries.every(ride.itineraries.contains)) {
@@ -960,8 +960,10 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     );
   }
 
-  _Lock? _lockOf(GraphRide ride, Set<String> implicit) =>
-      locks.rideKeys.contains(ride.key)
+  /// Whether a ride drawn as [ride]'s bar is locked: any one result's.
+  bool _isLocked(GraphRide ride) => ride.keys.any(locks.rideKeys.contains);
+
+  _Lock? _lockOf(GraphRide ride, Set<String> implicit) => _isLocked(ride)
       ? _Lock.explicit
       : implicit.contains(ride.key)
       ? _Lock.implicit
@@ -970,7 +972,11 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   /// Every locked ride carries a badge on its bottom corner, which the
   /// scale makes room for.
   RideBadges get _badges => RideBadges(
-    keys: {...locks.rideKeys, ..._implicitlyLocked},
+    keys: {
+      for (final ride in graph.rides)
+        if (_isLocked(ride)) ride.key,
+      ..._implicitlyLocked,
+    },
     rideHeight: _kLockedRideHeight,
     overhang: _LockBadge.overhang,
     heights: _nameHeights,
@@ -1008,9 +1014,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         main: breakLines(name, fitsName),
         note: note == null ? const <String>[] : breakLines(note, fitsNote),
         time: breakLines(
-          formatDuration(
-            ride.leg.endTime.difference(ride.leg.startTime).inSeconds,
-          ),
+          formatDuration(ride.end.difference(ride.start).inSeconds),
           fitsTime,
         ),
       );
@@ -1025,7 +1029,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   Widget _lockBadge(_Geometry g, GraphRide ride, _Lock lock, Color accent) {
     return Positioned(
       left: g.x(ride) + _kBarWidth / 2 - _LockBadge.inside,
-      top: g.y(ride.leg.endTime) - _LockBadge.inside,
+      top: g.y(ride.end) - _LockBadge.inside,
       child: IgnorePointer(
         child: _LockBadge(
           color: legSpineColor(
@@ -1045,8 +1049,8 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     Color accent, {
     required bool badged,
   }) {
-    final top = g.y(ride.leg.startTime);
-    final height = g.y(ride.leg.endTime) - top;
+    final top = g.y(ride.start);
+    final height = g.y(ride.end) - top;
     final color = legSpineColor(
       leg: ride.leg,
       background: AppColors.white,
@@ -1064,16 +1068,56 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         ),
         child: _fade(
           ride.itineraries.contains(selected),
-          _RideBar(
-            ride: ride,
-            name: _names[ride.key]!,
-            color: color,
-            height: height,
-            badged: badged,
+          Stack(
+            children: [
+              _RideBar(
+                ride: ride,
+                name: _names[ride.key]!,
+                color: color,
+                height: height,
+                badged: badged,
+              ),
+              ..._unridden(g, ride, top, height),
+            ],
           ),
         ),
       ),
     );
+  }
+
+  /// Where the selected result is not on [ride]'s train, though others
+  /// are: before it gets on and after it gets off, veiled as a ride of
+  /// another result is.
+  List<Widget> _unridden(
+    _Geometry g,
+    GraphRide ride,
+    double top,
+    double height,
+  ) {
+    if (!ride.itineraries.contains(selected)) return const [];
+    final own = ride.legOf(selected);
+    final on = g.y(own.startTime) - top, off = g.y(own.endTime) - top;
+    final veil = AppColors.white.withValues(alpha: 1 - _kUnselectedOpacity);
+    Widget veiled(double from, double to, {required bool atTop}) => Positioned(
+      left: 0,
+      right: 0,
+      top: from,
+      height: to - from,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: veil,
+          borderRadius: atTop
+              ? const BorderRadius.vertical(top: Radius.circular(_kBarRadius))
+              : const BorderRadius.vertical(
+                  bottom: Radius.circular(_kBarRadius),
+                ),
+        ),
+      ),
+    );
+    return [
+      if (on > 0) veiled(0, on, atTop: true),
+      if (off < height) veiled(off, height, atTop: false),
+    ];
   }
 
   /// Where each station is named: where each change gets off, and where
@@ -1108,29 +1152,14 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
 
     for (final change in graph.changes) {
       if (!_namedAtBoarding(change)) {
-        add(
-          change.from.alighting,
-          change.from,
-          change.from.leg.endTime,
-          above: false,
-        );
+        add(change.alighting, change.from, change.off.endTime, above: false);
       }
       if (change.changesStation) {
-        add(
-          change.to.boarding,
-          change.to,
-          change.to.leg.startTime,
-          above: true,
-        );
+        add(change.boarding, change.to, change.on.startTime, above: true);
       }
     }
-    for (final departure in graph.departures) {
-      final ride = departure.ride;
-      add(ride.boarding, ride, ride.leg.startTime, above: true);
-    }
-    for (final arrival in graph.arrivals) {
-      final ride = arrival.ride;
-      add(ride.alighting, ride, ride.leg.endTime, above: false);
+    for (final end in [...graph.departures, ...graph.arrivals]) {
+      add(end.station, end.ride, end.rideTime, above: end is GraphDeparture);
     }
     return names;
   }
@@ -1153,12 +1182,16 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
           ),
       ];
 
-  /// Whether [change] stays at a station already named over the ride it
-  /// changes onto, because some result sets off on that ride: the name
-  /// under the ride it changes from would say the same again.
+  /// Whether [change] stays at a station already named where it gets on,
+  /// because some result sets off on that ride there: the name under the
+  /// ride it changes from would say the same again.
   bool _namedAtBoarding(GraphChange change) =>
       !change.changesStation &&
-      graph.departures.any((departure) => departure.ride == change.to);
+      graph.departures.any(
+        (departure) =>
+            departure.ride == change.to &&
+            departure.rideTime == change.on.startTime,
+      );
 
   /// How far the departure time sits above the time it marks: clear of the
   /// start node, or of the station name over the first ride.
@@ -1244,16 +1277,12 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     const node = _kStartNodeSize / 2;
     const name = _StationMarker.labelHeight + 1;
     if (end is GraphDeparture) {
-      return (y(end.time) + node + y(_rideTimeAt(end)) - name) / 2;
+      return (y(end.time) + node + y(end.rideTime) - name) / 2;
     }
     // Under a locked ride, the name hangs below its badge.
     final badge = badged.contains(end.ride.key) ? _LockBadge.overhang : 0.0;
-    return (y(_rideTimeAt(end)) + badge + name + y(end.time) - node) / 2;
+    return (y(end.rideTime) + badge + name + y(end.time) - node) / 2;
   }
-
-  /// When the street leg at [end] meets its ride.
-  static DateTime _rideTimeAt(GraphEnd end) =>
-      end is GraphDeparture ? end.ride.leg.startTime : end.ride.leg.endTime;
 
   /// How long the street leg at [end] takes, in whole minutes; null with
   /// no street leg, or one too short to say.
@@ -1324,7 +1353,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       if (badged.contains(ride.key))
         Rect.fromLTWH(
           g.x(ride) + _kBarWidth / 2 - _LockBadge.inside,
-          g.y(ride.leg.endTime) - _LockBadge.inside,
+          g.y(ride.end) - _LockBadge.inside,
           _LockBadge.size,
           _LockBadge.size,
         ),
@@ -1760,8 +1789,8 @@ class _GraphPainter extends CustomPainter {
         ..strokeWidth = 2
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round;
-      final from = Offset(g.x(change.from), g.y(change.from.leg.endTime));
-      final to = Offset(g.x(change.to), g.y(change.to.leg.startTime));
+      final from = Offset(g.x(change.from), g.y(change.off.endTime));
+      final to = Offset(g.x(change.to), g.y(change.on.startTime));
       final bend = (to.dy - from.dy) / 2;
       final path = Path()
         ..moveTo(from.dx, from.dy)
@@ -1778,12 +1807,7 @@ class _GraphPainter extends CustomPainter {
   void _paintStreetLeg(Canvas canvas, GraphEnd end) {
     if (!end.hasStreetLeg) return;
     final at = Offset(g.x(end), g.y(end.time));
-    final ride = Offset(
-      g.x(end.ride),
-      g.y(
-        end is GraphDeparture ? end.ride.leg.startTime : end.ride.leg.endTime,
-      ),
-    );
+    final ride = Offset(g.x(end.ride), g.y(end.rideTime));
     final bend = (ride.dy - at.dy) / 2;
     final path = Path()
       ..moveTo(at.dx, at.dy)

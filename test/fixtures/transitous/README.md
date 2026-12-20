@@ -38,15 +38,16 @@ than against hand-written JSON that agrees with our assumptions.
 | `plan_split_ride.json` | four itineraries from `/api/v5/plan` Köln Hbf → Amsterdam Centraal, 28 Oct 2026 17:00, `detailedTransfers=false`, from the first pages merged: all four on one coach to Rotterdam; two go on by Intercity to Amsterdam Centraal and two change at Leiden, and by departure the two that change sit between the other two (2026-10-27) |
 | `plan_shared_after_first_mile.json` | `/api/v6/plan` Pankow (52.573,13.412) → Potsdam Hbf, 9 Nov 2026 10:00: one result walks to S+U Pankow and another takes tram 50 there, both for the same S2, S42 and S7, with a result over U2 leaving between them (2026-11-08) |
 | `plan_trip_plans.json` | `/api/v6/plan` Alexanderplatz (52.5219,13.4132) → Augustusplatz, Leipzig (51.3397,12.3810), 5 Dec 2026 09:00, `detailedTransfers`, `detailedLegs`: three of six itineraries, S5 with a 3 min change to ICE 597 at Berlin Hbf; U5 to ICE 91 half an hour later; S3, ICE 373 from Berlin Hbf and IC 2235 via Halle (2026-12-03) |
+| `plan_one_train.json` | `/api/v5/plan` Alexanderplatz (52.5219,13.4132) → München Hbf (48.1402,11.5600), arriving by 21 Dec 2026 14:40, two of six itineraries: ICE 371 boarded at Berlin Hbf in one and at Südkreuz in the other, the same trip (2026-12-20) |
 
 ## Trimming
 
-Seven files were shortened after capture, because the endpoints return far
+Eight files were shortened after capture, because the endpoints return far
 more than a parser test needs: `map_routes.json` keeps 1 route, 3 polylines
 and 5 stops; `one_to_all.json` keeps 30 reachable places; `map_stops.json`
 keeps 20 stops; `debug_transfers.json` keeps 5 equivalences and 15
 transfers; the two `plan_journey_graph` files and
-`plan_same_departure.json` keep the itineraries named above, and `plan_split_ride.json` keeps only its four itineraries, without the page cursors. Nothing else was edited, and no field was removed — array
+`plan_same_departure.json` and `plan_one_train.json` keep the itineraries named above, and `plan_split_ride.json` keeps only its four itineraries, without the page cursors. Nothing else was edited, and no field was removed — array
 lengths are the only thing that differs from the wire.
 
 Because of that, do not assert cross-references in `map_routes.json`: its

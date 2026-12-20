@@ -77,17 +77,26 @@ abstract interface class GraphSpan {
   double get slot;
 }
 
-/// One ride, drawn once across the results side by side that take it.
+/// One train, drawn once across the results side by side that take it,
+/// from where the first of them gets on to where the last gets off.
 ///
 /// Results that take it with others in between get a bar each: a bar
 /// across them would run through the columns between, over their own rides.
 class GraphRide implements GraphSpan {
-  GraphRide._(this.key, this.leg);
+  GraphRide._(this.train, this.leg) : key = keyOf(leg);
 
-  /// Same trip between the same stops: the same ride, whichever bar it is
-  /// drawn as. What locks and badges go by.
-  final String key;
+  /// [trainOf] the rides drawn as this bar.
+  final String train;
+
+  /// The first result's ride on it: what the bar is named and coloured by.
   final Leg leg;
+
+  /// [keyOf] [leg]: what the bar is known by, for badges and names.
+  final String key;
+
+  /// Each result's own ride on it, by index into
+  /// [JourneyGraph.itineraries]: where that result gets on and off.
+  final Map<int, Leg> _legs = {};
 
   /// Indexes into [JourneyGraph.itineraries] of the results it is drawn
   /// for: neighbouring columns.
@@ -104,19 +113,49 @@ class GraphRide implements GraphSpan {
   @override
   int get lastColumn => itineraries.reduce(math.max);
 
-  GraphStation get boarding => GraphStation.of(leg, arriving: false);
-  GraphStation get alighting => GraphStation.of(leg, arriving: true);
+  /// Result [itinerary]'s ride on it.
+  Leg legOf(int itinerary) => _legs[itinerary]!;
+
+  /// The rides drawn as this bar, one per result.
+  Iterable<Leg> get legs => _legs.values;
+
+  /// [keyOf] every ride drawn as this bar: a lock on any of them is a lock
+  /// on the bar.
+  Set<String> get keys => {for (final leg in legs) keyOf(leg)};
+
+  /// Where the first of its results gets on, and the last gets off: the
+  /// bar's top and bottom.
+  DateTime get start =>
+      legs.map((leg) => leg.startTime).reduce((a, b) => a.isBefore(b) ? a : b);
+  DateTime get end =>
+      legs.map((leg) => leg.endTime).reduce((a, b) => a.isAfter(b) ? a : b);
+
+  void _add(int itinerary, Leg leg) {
+    itineraries.add(itinerary);
+    _legs[itinerary] = leg;
+  }
 
   static String keyOf(Leg leg) =>
       '${leg.tripId}|${leg.from.stopId}|${leg.to.stopId}';
+
+  /// The train [leg] is a stretch of, wherever it is boarded: its trip.
+  /// A ride without a trip id is only ever itself.
+  static String trainOf(Leg leg) => leg.tripId ?? keyOf(leg);
 }
 
-/// Getting off one ride and onto the next.
+/// Getting off one ride and onto the next, in the results that do.
 class GraphChange {
-  const GraphChange(this.from, this.to);
+  const GraphChange(this.from, this.to, this.off, this.on);
 
   final GraphRide from;
   final GraphRide to;
+
+  /// The rides themselves: where [from] is got off, and [to] got on.
+  final Leg off;
+  final Leg on;
+
+  GraphStation get alighting => GraphStation.of(off, arriving: true);
+  GraphStation get boarding => GraphStation.of(on, arriving: false);
 
   /// A walk to another station, rather than a change of platform.
   ///
@@ -124,8 +163,7 @@ class GraphChange {
   /// can carry an unrelated id in each (Ulm Hbf from Bavaria and from
   /// Baden-Württemberg).
   bool get changesStation =>
-      from.alighting.key != to.boarding.key &&
-      from.alighting.name != to.boarding.name;
+      alighting.key != boarding.key && alighting.name != boarding.name;
 }
 
 /// One end of a result: where it leaves from or gets to, and the way on
@@ -135,11 +173,14 @@ class GraphChange {
 /// leave or arrive, so that time reads off the axis, and joined to the ride
 /// by a street spline when the way there takes any time at all.
 sealed class GraphEnd implements GraphSpan {
-  GraphEnd._(this.ride, this.time, this.streetLegs);
+  GraphEnd._(this.ride, this.leg, this.time, this.streetLegs);
 
   /// The first ride of the results leaving here, or the last of those
   /// arriving.
   final GraphRide ride;
+
+  /// Their own ride on it: where they get on or off it.
+  final Leg leg;
   final DateTime time;
 
   /// Indexes into [JourneyGraph.itineraries] of the results that end here.
@@ -167,6 +208,12 @@ sealed class GraphEnd implements GraphSpan {
   @override
   double get slot => (firstColumn + lastColumn) / 2;
 
+  /// When the results get on [ride] here, or off it.
+  DateTime get rideTime;
+
+  /// The station they get on at, or off at.
+  GraphStation get station;
+
   /// Whether there is a way between this end and [ride] that takes time:
   /// a walk to the first station, or from the last.
   bool get hasStreetLeg;
@@ -174,19 +221,33 @@ sealed class GraphEnd implements GraphSpan {
 
 /// Where a result starts: above its first ride, at the time it leaves.
 final class GraphDeparture extends GraphEnd {
-  GraphDeparture._(super.ride, super.time, super.streetLegs) : super._();
+  GraphDeparture._(super.ride, super.leg, super.time, super.streetLegs)
+    : super._();
 
   @override
-  bool get hasStreetLeg => time.isBefore(ride.leg.startTime);
+  DateTime get rideTime => leg.startTime;
+
+  @override
+  GraphStation get station => GraphStation.of(leg, arriving: false);
+
+  @override
+  bool get hasStreetLeg => time.isBefore(rideTime);
 }
 
 /// Where a result ends: under its last ride, at the time it reaches the
 /// destination.
 final class GraphArrival extends GraphEnd {
-  GraphArrival._(super.ride, super.time, super.streetLegs) : super._();
+  GraphArrival._(super.ride, super.leg, super.time, super.streetLegs)
+    : super._();
 
   @override
-  bool get hasStreetLeg => time.isAfter(ride.leg.endTime);
+  DateTime get rideTime => leg.endTime;
+
+  @override
+  GraphStation get station => GraphStation.of(leg, arriving: true);
+
+  @override
+  bool get hasStreetLeg => time.isAfter(rideTime);
 }
 
 /// The results of one search as a single graph: every ride once, laid out
@@ -225,48 +286,63 @@ class JourneyGraph {
       results.where((it) => it.hasTransit).toList(),
     );
 
-    // A ride carries on from the column before when that result takes it
-    // too; otherwise it starts a bar of its own.
-    final byKey = <String, GraphRide>{};
+    // A train carries on from the column before when that result takes
+    // it too, wherever it gets on; otherwise it starts a bar of its own.
+    final byTrain = <String, GraphRide>{};
     final rides = <GraphRide>[];
-    final changes = <(GraphRide, GraphRide), GraphChange>{};
-    final departures = <(GraphRide, DateTime), GraphDeparture>{};
-    final arrivals = <(GraphRide, DateTime), GraphArrival>{};
+    final changes = <(GraphRide, GraphRide, String, String), GraphChange>{};
+    final departures = <(GraphRide, DateTime, DateTime), GraphDeparture>{};
+    final arrivals = <(GraphRide, DateTime, DateTime), GraphArrival>{};
     for (var i = 0; i < itineraries.length; i++) {
+      final legs = itineraries[i].legs.where((leg) => leg.isRide).toList();
       GraphRide? previous;
-      GraphRide? first;
-      for (final leg in itineraries[i].legs.where((leg) => leg.isRide)) {
-        final key = GraphRide.keyOf(leg);
-        var ride = byKey[key];
+      final onto = <GraphRide>[];
+      for (final leg in legs) {
+        final train = GraphRide.trainOf(leg);
+        var ride = byTrain[train];
         if (ride == null || ride.lastColumn != i - 1) {
-          ride = byKey[key] = GraphRide._(key, leg);
+          ride = byTrain[train] = GraphRide._(train, leg);
           rides.add(ride);
         }
-        ride.itineraries.add(i);
-        first ??= ride;
+        ride._add(i, leg);
+        onto.add(ride);
         if (previous != null) {
+          final off = previous.legOf(i);
           changes.putIfAbsent((
             previous,
             ride,
-          ), () => GraphChange(previous!, ride!));
+            GraphRide.keyOf(off),
+            GraphRide.keyOf(leg),
+          ), () => GraphChange(previous!, ride!, off, leg));
         }
         previous = ride;
       }
+      final (first, last) = (onto.first, onto.last);
+      final (boards, alights) = (legs.first, legs.last);
       final start = itineraries[i].startTime;
       departures
           .putIfAbsent(
-            (first!, start),
-            () => GraphDeparture._(first!, start, itineraries[i].firstMileLegs),
+            (first, boards.startTime, start),
+            () => GraphDeparture._(
+              first,
+              boards,
+              start,
+              itineraries[i].firstMileLegs,
+            ),
           )
           .itineraries
           .add(i);
-      final last = previous!;
       final arrival = itineraries[i].endTime;
       arrivals
-          .putIfAbsent((
-            last,
-            arrival,
-          ), () => GraphArrival._(last, arrival, itineraries[i].lastMileLegs))
+          .putIfAbsent(
+            (last, alights.endTime, arrival),
+            () => GraphArrival._(
+              last,
+              alights,
+              arrival,
+              itineraries[i].lastMileLegs,
+            ),
+          )
           .itineraries
           .add(i);
     }
@@ -276,7 +352,8 @@ class JourneyGraph {
     }
 
     final events = <DateTime>{
-      for (final ride in rides) ...[ride.leg.startTime, ride.leg.endTime],
+      for (final ride in rides)
+        for (final leg in ride.legs) ...[leg.startTime, leg.endTime],
       for (final departure in departures.values) departure.time,
       for (final arrival in arrivals.values) arrival.time,
     }.toList()..sort();
@@ -292,14 +369,15 @@ class JourneyGraph {
   }
 
   /// [results] in departure order, except that each result goes next to
-  /// the one placed before it that it shares the most rides with: a shared
-  /// ride is drawn once across the columns side by side that take it, and
-  /// once more past each column between them that does not. A result that
-  /// shares nothing with the last one placed is the earliest left.
+  /// the one placed before it that it shares the most trains with: a
+  /// shared train is drawn once across the columns side by side that take
+  /// it, and once more past each column between them that does not. A
+  /// result that shares nothing with the last one placed is the earliest
+  /// left.
   static List<Itinerary> _byDeparture(List<Itinerary> results) {
     Set<String> rides(Itinerary it) => {
       for (final leg in it.legs)
-        if (leg.isRide) GraphRide.keyOf(leg),
+        if (leg.isRide) GraphRide.trainOf(leg),
     };
     final left = [...results]
       ..sort((a, b) => a.startTime.compareTo(b.startTime));
@@ -502,8 +580,8 @@ class GraphScale {
     for (final ride in graph.rides) {
       final name = badges.heights[ride.key] ?? _kMinRideHeight;
       need(
-        ride.leg.startTime,
-        ride.leg.endTime,
+        ride.start,
+        ride.end,
         badges.keys.contains(ride.key)
             ? name + badges.rideHeight - _kMinRideHeight
             : name,
@@ -516,18 +594,18 @@ class GraphScale {
       final room =
           (change.changesStation ? 2 * _kMinChangeHeight : _kMinChangeHeight) +
           (badges.keys.contains(change.from.key) ? badges.overhang : 0);
-      need(change.from.leg.endTime, change.to.leg.startTime, room);
+      need(change.off.endTime, change.on.startTime, room);
     }
 
     // A street leg leaves room between its end and the ride for the
     // station name there, the node at its end, and how long it takes.
     for (final departure in graph.departures) {
       if (!departure.hasStreetLeg) continue;
-      need(departure.time, departure.ride.leg.startTime, 3 * _kMinChangeHeight);
+      need(departure.time, departure.rideTime, 3 * _kMinChangeHeight);
     }
     for (final arrival in graph.arrivals) {
       if (!arrival.hasStreetLeg) continue;
-      need(arrival.ride.leg.endTime, arrival.time, 3 * _kMinChangeHeight);
+      need(arrival.rideTime, arrival.time, 3 * _kMinChangeHeight);
     }
 
     final ys = <double>[];
