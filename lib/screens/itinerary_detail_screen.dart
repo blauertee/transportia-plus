@@ -1403,11 +1403,11 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         leg: entry.leg,
         previousLeg: previous,
         // A plan that branches off here shows its own way on.
-        otherWays:
+        onBackup:
             !branchedAfter.contains(legIndex) &&
                 previous != null &&
                 previous.isRide
-            ? (to: _destinationName, onTap: () => _openGraphUpTo(previous))
+            ? () => _openGraphUpTo(previous)
             : null,
         changeover: changeovers
             .where((c) => identical(c.transfer, entry.leg))
@@ -1437,12 +1437,12 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       progress: progress,
       // Boarded straight off another ride: a change with no walk to carry
       // it. A plan branching off there, under that ride, shows its own.
-      otherWays:
+      onBackup:
           !branchedAfter.contains(legIndex - 1) &&
               entry.leg.isRide &&
               previous != null &&
               previous.isRide
-          ? (to: _destinationName, onTap: () => _openGraphUpTo(previous))
+          ? () => _openGraphUpTo(previous)
           : null,
     );
   }
@@ -2063,7 +2063,7 @@ class LegDetailsWidget extends StatefulWidget {
   /// off the ride before. That is a change too, but with no walk between
   /// there is no change card to offer it on, so this card does, under the
   /// name of the station it is about.
-  final OtherWays? otherWays;
+  final VoidCallback? onBackup;
 
   const LegDetailsWidget({
     super.key,
@@ -2073,7 +2073,7 @@ class LegDetailsWidget extends StatefulWidget {
     this.onShowOnMap,
     this.previousLeg,
     this.progress = JourneyProgress.never,
-    this.otherWays,
+    this.onBackup,
   });
 
   @override
@@ -2229,8 +2229,8 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
           ),
         ),
         if (buildSpineDelay(point) case final delay?) delay,
-        if (widget.otherWays case final ways?)
-          SpineLink.otherWays(ways)
+        if (widget.onBackup case final onTap?)
+          SpineLink.backup(onTap: onTap)
         else
           const SizedBox(height: 6),
         LayoutBuilder(
@@ -2568,7 +2568,7 @@ class TransferLegCard extends StatelessWidget {
 
   /// The journey graph fixed up to the ride arriving here, for the other
   /// ways on from this change.
-  final OtherWays? otherWays;
+  final VoidCallback? onBackup;
 
   /// The leg that arrives at this change. See [LegDetailsWidget.previousLeg].
   final Leg? previousLeg;
@@ -2589,7 +2589,7 @@ class TransferLegCard extends StatelessWidget {
     required this.leg,
     required this.openStopSheet,
     this.onShowOnMap,
-    this.otherWays,
+    this.onBackup,
     this.previousLeg,
     this.changeover,
     this.progress = JourneyProgress.never,
@@ -2687,8 +2687,8 @@ class TransferLegCard extends StatelessWidget {
           if (buildSpineDelay(point) case final delay?) delay,
           // Under the station's name, as on a change with no walk: the same
           // place on every change, whatever follows it.
-          if (otherWays case final ways?)
-            SpineLink.otherWays(ways)
+          if (onBackup case final onTap?)
+            SpineLink.backup(onTap: onTap)
           else
             const SizedBox(height: 6),
           Text(
@@ -2796,23 +2796,20 @@ class TripMeshButton extends StatelessWidget {
   }
 }
 
-/// Where the other ways on from a change lead, and how to open them.
-typedef OtherWays = ({String to, VoidCallback onTap});
-
 /// A link under a station's name on the timeline, styled like "Show stops",
 /// with a full-height target of its own in the text column, so the map keeps
 /// the row's right edge.
 ///
-/// "Other ways to …" at a change: a way on if this one fails. Under the
+/// "Backup from here" at a change: a way on if this one fails. Under the
 /// change station's name, on a change with a walk and one without alike: at
 /// a ride's foot it read as belonging to the ride. It used to be a 16 px
 /// fork stacked over the map icon, and riders kept hitting the map.
 class SpineLink extends StatelessWidget {
-  SpineLink.otherWays(OtherWays ways, {super.key})
-    : label = 'Other ways to ${ways.to}',
-      semanticLabel =
-          'Other ways to ${ways.to}: other ways on from this change',
-      onTap = ways.onTap;
+  /// Not "Other ways to <destination>": this keeps the journey up to the
+  /// change and finds a way on from it, which "from here" says.
+  const SpineLink.backup({super.key, required this.onTap})
+    : label = 'Backup from here',
+      semanticLabel = 'Backup from here: other ways on from this change';
 
   final VoidCallback onTap;
   final String label;
