@@ -172,6 +172,29 @@ void main() {
 
     test('is the name the journey was saved from', () {
       expect(startName(atPoint, journeys, savedName: (_) => 'Work'), 'Work');
+      expect(
+        startName(
+          atPoint,
+          journeys,
+          savedName: (_) => 'Karl-Marx-Allee, Mitte',
+        ),
+        'Karl-Marx-Allee, Mitte',
+      );
+    });
+
+    test('is shortened when saved under the station\'s own name', () {
+      expect(
+        startName(atStop, journeys, savedName: (_) => 'Berlin Hauptbahnhof'),
+        'Berlin Hbf',
+      );
+      // A point on the street, saved by where it first boards.
+      expect(
+        startName(atPoint, [
+          _from(hauptbahnhof),
+          _from(hauptbahnhof, start: home),
+        ], savedName: (_) => 'Berlin Hauptbahnhof'),
+        'Berlin Hbf',
+      );
     });
 
     test("is the stop's, shortened, when not saved", () {
@@ -208,10 +231,18 @@ void main() {
       );
     });
 
-    test('counts journeys when one is not a lettered plan', () {
+    test('names the plans among journeys that are not lettered plans', () {
       expect(
         startNote(at([0, 1]), selected: 0, letters: {0: 'A', 1: ''}),
-        'Where this journey and another start',
+        'Where Plan A and another start',
+      );
+      expect(
+        startNote(at([0, 1, 2]), selected: 0, letters: {1: 'B'}),
+        'Where this journey, Plan B and another start',
+      );
+      expect(
+        startNote(at([1, 2, 3]), selected: 0, letters: {2: 'C', 3: 'D'}),
+        'Where Plan C, Plan D and another start',
       );
     });
 

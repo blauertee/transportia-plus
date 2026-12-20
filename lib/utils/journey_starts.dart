@@ -89,14 +89,19 @@ String startName(
   List<Itinerary> journeys, {
   String? Function(int journey)? savedName,
 }) {
+  final first = journeys[start.journeys.first].legs;
+  final boards = first.where((leg) => leg.isRide).firstOrNull?.from.name;
   for (final i in start.journeys) {
-    final name = savedName?.call(i);
-    if (!isPlaceholderEndpointName(name)) return name!.trim();
+    final name = savedName?.call(i)?.trim();
+    if (isPlaceholderEndpointName(name)) continue;
+    // Saved under a station's own name, as when nothing better was
+    // searched for, it is shortened as the graph shortens stations; a
+    // name the rider gave, an address say, is kept as it is.
+    final isStation = name == start.place.name.trim() || name == boards?.trim();
+    return isStation ? shortStationName(name!) : name!;
   }
   final own = start.place.name;
   if (!isPlaceholderEndpointName(own)) return shortStationName(own.trim());
-  final first = journeys[start.journeys.first].legs;
-  final boards = first.where((leg) => leg.isRide).firstOrNull?.from.name;
   if (isPlaceholderEndpointName(boards)) return 'Start';
   return '$_kNear${shortStationName(boards!.trim())}';
 }
@@ -109,29 +114,47 @@ String fromPlace(String name) => name.startsWith(_kNear)
     ? 'from near ${name.substring(_kNear.length)}'
     : 'from $name';
 
-/// Which journeys start at [start], to tell it from the others: by their
-/// plan letters when every one of them is a lettered plan ([letters], by
-/// journey), else as the [selected] journey or other journeys.
+/// Which journeys start at [start], to tell it from the others: each
+/// lettered plan by its letter ([letters], by journey), the rest as the
+/// [selected] journey or other journeys.
 String startNote(
   JourneyStart start, {
   required int selected,
   Map<int, String> letters = const {},
 }) {
-  final lettered = [
-    for (final i in start.journeys)
-      if (letters[i] case final letter? when letter.isNotEmpty) letter,
+  final lettered = <String>[];
+  var isSelected = false;
+  var others = 0;
+  for (final i in start.journeys) {
+    if (letters[i] case final letter? when letter.isNotEmpty) {
+      lettered.add(letter);
+    } else if (i == selected) {
+      isSelected = true;
+    } else {
+      others++;
+    }
+  }
+  final onlyPlans = !isSelected && others == 0;
+  final named = [
+    if (isSelected) 'this journey',
+    // "Plans A and B", but "Plan A, Plan B and another": one "and" only.
+    if (onlyPlans && lettered.length > 1)
+      'Plans ${_andList(lettered)}'
+    else
+      for (final letter in lettered) 'Plan $letter',
+    if (others > 0)
+      switch ((isSelected || lettered.isNotEmpty, others)) {
+        (true, 1) => 'another',
+        (true, _) => '$others others',
+        (false, 1) => 'another journey',
+        (false, _) => '$others other journeys',
+      },
   ];
-  if (lettered.length == start.journeys.length) {
-    if (lettered.length == 1) return 'Where Plan ${lettered.single} starts';
-    final last = lettered.removeLast();
-    return 'Where Plans ${lettered.join(', ')} and $last start';
-  }
-  final others = start.journeys.where((i) => i != selected).length;
-  if (others == 0) return 'Where this journey starts';
-  if (others < start.journeys.length) {
-    return 'Where this journey and ${others == 1 ? 'another' : '$others others'} start';
-  }
-  return others == 1
-      ? 'Where another journey starts'
-      : 'Where $others other journeys start';
+  final verb = start.journeys.length == 1 ? 'starts' : 'start';
+  return 'Where ${_andList(named)} $verb';
 }
+
+/// "A", "A and B", "A, B and C".
+String _andList(List<String> items) => items.length == 1
+    ? items.single
+    : '${items.sublist(0, items.length - 1).join(', ')} and ${items.last}';

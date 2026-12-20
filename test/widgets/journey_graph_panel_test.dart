@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:oktoast/oktoast.dart';
 import 'package:transportia/models/planner_place.dart';
+import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/itinerary_response.dart';
 import 'package:transportia/models/time_selection.dart';
@@ -653,6 +654,21 @@ void main() {
       expect(alexRow.dy, lessThan(hbfRow.dy));
       expect(find.text('Where this journey starts'), findsOneWidget);
       expect(find.text('Where another journey starts'), findsOneWidget);
+    });
+
+    testWidgets('names a trip\'s plans by their letters', (tester) async {
+      await pumpApart(tester);
+      final planA = SavedTrip.fromItinerary(itinerary: fromAlex);
+      await SavedTripsService.saveTrip(planA);
+      await SavedTripsService.saveTrip(
+        SavedTrip.fromItinerary(itinerary: fromHbf),
+        into: planA.group,
+      );
+      await tester.pumpAndSettle();
+      await catchTram(tester);
+
+      expect(asked('Where Plan A starts'), findsOneWidget);
+      expect(asked('Where Plan B starts'), findsOneWidget);
     });
 
     testWidgets('searches from the start picked, and the chip names it', (
