@@ -6,6 +6,8 @@ import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/itinerary_response.dart';
 import 'package:transportia/utils/journey_graph.dart';
 
+import '../support/plan_fixtures.dart';
+
 List<Itinerary> _load(String name) => ItineraryResponse.fromJson(
   jsonDecode(File('test/fixtures/transitous/$name.json').readAsStringSync())
       as Map<String, dynamic>,
@@ -88,41 +90,151 @@ void main() {
     });
   });
 
-  group('JourneyGraph.build, results that share rides apart', () {
+  group('JourneyGraph.build, results that get off one train apart', () {
     // Köln → Amsterdam: four results by coach over Rotterdam, all on the
-    // same coach. The first and last take the Intercity on to Amsterdam
-    // Centraal; the two between change at Leiden.
+    // same coach and then the same Intercity. The first and last stay on
+    // it to Amsterdam Centraal; the two between get off at Leiden.
     final graph = JourneyGraph.build(_load('plan_split_ride'));
-    Iterable<GraphRide> rides(String to) => graph.rides.where(
-      (ride) => ride.leg.mode == 'REGIONAL_RAIL' && ride.leg.to.name == to,
+    final intercity = graph.rides.singleWhere(
+      (ride) =>
+          ride.leg.mode == 'REGIONAL_RAIL' &&
+          ride.leg.from.name == 'Rotterdam Centraal',
     );
 
-    test('draws a ride once across the results side by side on it', () {
-      expect(rides('Leiden Centraal').single.itineraries, [1, 2]);
+    test('draws the train once, across every result on it', () {
+      expect(intercity.itineraries, [0, 1, 2, 3]);
+      expect(intercity.end, intercity.legOf(0).endTime);
     });
 
-    test('draws a ride again for results with others between them', () {
-      final intercity = rides('Amsterdam Centraal').toList();
+    test('knows where each result gets off it', () {
+      final offAt = {
+        for (final i in intercity.itineraries) intercity.legOf(i).to.name,
+      };
+
+      expect(offAt, {'Amsterdam Centraal', 'Leiden Centraal'});
+    });
+
+    test('changes off it where the results changing get off', () {
+      final off = graph.changes.where((change) => change.from == intercity);
+
+      expect(off.map((change) => change.alighting.name).toSet(), {
+        'Leiden Centraal',
+      });
+      for (final change in off) {
+        expect(change.off.endTime.isBefore(intercity.end), isTrue);
+      }
+    });
+  });
+
+  group('JourneyGraph.build, results boarding one train apart', () {
+    // Alexanderplatz → München Hbf: one result boards ICE 371 at Berlin
+    // Hbf, the other at Südkreuz eight minutes later.
+    final results = _load('plan_one_train');
+    ({GraphRide ice, int hbf, int suedkreuz}) ice371(JourneyGraph graph) {
+      final ice = graph.rides.singleWhere(
+        (ride) => ride.leg.displayName == 'ICE 371',
+      );
+      int boardsAt(String name) => ice.itineraries.singleWhere(
+        (i) => ice.legOf(i).from.name.contains(name),
+      );
+      return (
+        ice: ice,
+        hbf: boardsAt('Hauptbahnhof'),
+        suedkreuz: boardsAt('Südkreuz'),
+      );
+    }
+
+    test('draws the train once, from where the first gets on', () {
+      final graph = JourneyGraph.build(results);
+      final (:ice, :hbf, :suedkreuz) = ice371(graph);
+
+      expect(ice.itineraries, [0, 1]);
+      expect(ice.start, ice.legOf(hbf).startTime);
+      expect(ice.legOf(suedkreuz).startTime.isAfter(ice.start), isTrue);
+      expect(ice.keys, hasLength(2));
+    });
+
+    test('changes onto it where each result gets on', () {
+      final graph = JourneyGraph.build(results);
+      final (:ice, :hbf, :suedkreuz) = ice371(graph);
+      final onto = {
+        for (final change in graph.changes)
+          if (change.to == ice) change.boarding.name: change.on,
+      };
+
+      expect(onto.values.toSet(), {ice.legOf(hbf), ice.legOf(suedkreuz)});
+      // Getting on midway is on the scale, for the change to end at.
+      expect(graph.events, contains(ice.legOf(suedkreuz).startTime));
+    });
+
+    test('is another train under another trip id', () {
+      // The second result's ICE 371 under an id of its own: the graph goes
+      // by trip, not by name.
+      final json =
+          jsonDecode(
+                File(
+                  'test/fixtures/transitous/plan_one_train.json',
+                ).readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      final legs = ((json['itineraries'] as List)[1] as Map)['legs'] as List;
+      legs.cast<Map<String, dynamic>>().firstWhere(
+        (leg) => leg['displayName'] == 'ICE 371',
+      )['tripId'] = 'another-trip';
+      final graph = JourneyGraph.build(
+        ItineraryResponse.fromJson(json).itineraries,
+      );
 
       expect(
-        [for (final ride in intercity) ride.itineraries],
+        graph.rides.where((ride) => ride.leg.displayName == 'ICE 371'),
+        hasLength(2),
+      );
+    });
+  });
+
+  group('JourneyGraph.build, results that share a ride apart', () {
+    // A takes rides P, Q and R; B only P and Q; C only R. B goes next to
+    // A, which it shares more with, so C, also on R, is one further on.
+    Map<String, dynamic> journey(List<(String, int)> rides) {
+      final legs = [
+        for (final (trip, hour) in rides)
+          ...planItineraryJson(
+                departure: DateTime.utc(2026, 12, 21, hour),
+                tripId: trip,
+                routeName: trip,
+                withEdgeWalks: false,
+              )['legs']
+              as List,
+      ];
+      return {
+        ...planItineraryJson(departure: DateTime.utc(2026, 12, 21, 8)),
+        'startTime': (legs.first as Map)['startTime'],
+        'endTime': (legs.last as Map)['endTime'],
+        'legs': legs,
+      };
+    }
+
+    final graph = JourneyGraph.build([
+      for (final rides in [
+        [('P', 8), ('Q', 9), ('R', 10)],
+        [('P', 8), ('Q', 9)],
+        [('R', 10)],
+      ])
+        Itinerary.fromJson(journey(rides)),
+    ]);
+
+    test('draws it again for results with others between them', () {
+      final r = graph.rides.where((ride) => ride.leg.displayName == 'R');
+
+      expect(
+        [for (final ride in r) ride.itineraries],
         [
           [0],
-          [3],
+          [2],
         ],
       );
       // Still one ride, to lock.
-      expect(intercity.map((ride) => ride.key).toSet(), hasLength(1));
-    });
-
-    test('changes onto each of its bars from its own results', () {
-      final [first, last] = rides('Amsterdam Centraal').toList();
-      final onto = graph.changes.where(
-        (change) => change.to == first || change.to == last,
-      );
-
-      expect(onto.map((change) => change.to), [first, last]);
-      expect(onto.map((change) => change.from).toSet(), hasLength(1));
+      expect(r.map((ride) => ride.key).toSet(), hasLength(1));
     });
   });
 
