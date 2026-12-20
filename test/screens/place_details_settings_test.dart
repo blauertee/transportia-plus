@@ -77,7 +77,7 @@ void main() {
     expect(find.textContaining('Off: a tapped result'), findsOne);
   });
 
-  testWidgets('another Nominatim server can be set under Advanced', (
+  testWidgets('another Nominatim server can be set under the server settings', (
     tester,
   ) async {
     final backend = await _pump(
@@ -87,10 +87,7 @@ void main() {
       ),
     );
 
-    expect(
-      find.text('Place details server · Nominatim'.toUpperCase()),
-      findsOne,
-    );
+    expect(find.text('Place details server · Nominatim'), findsOne);
 
     final field = find.byWidgetPredicate(
       (w) =>
