@@ -639,6 +639,10 @@ class Leg {
   /// cancellation, track, intermediate stops, alerts) refreshed from
   /// [fresh], while keeping itinerary-specific context (fare indices,
   /// geometry) from this leg. [cancelled] overrides the fresh leg's own.
+  ///
+  /// The trip id comes from [fresh] when it has one: a ride the server
+  /// found again after its timetable was renumbered is only reachable by
+  /// its new id. See `utils/trip_repair.dart`.
   Leg withRealTimeFrom(Leg fresh, {bool? cancelled}) {
     final isCancelled = cancelled ?? fresh.cancelled;
     final takesStops = fresh.intermediateStops.isNotEmpty;
@@ -673,7 +677,7 @@ class Leg {
       agencyUrl: agencyUrl,
       agencyFareUrl: agencyFareUrl,
       agencyId: agencyId,
-      tripId: tripId,
+      tripId: fresh.isRide ? fresh.tripId : tripId,
       tripShortName: tripShortName,
       tripFrom: fresh.tripFrom ?? tripFrom,
       tripTo: fresh.tripTo ?? tripTo,
@@ -748,6 +752,7 @@ class Leg {
       'to': place('to'),
       for (final key in _liveKeys) key: live[key],
       for (final key in _liveWhenGivenKeys) key: live[key] ?? planned[key],
+      if (fresh.isRide) 'tripId': fresh.tripId,
       'cancelled': cancelled,
       'intermediateStops': pick('intermediateStops', fromFresh: takesStops),
       'alerts': pick('alerts', fromFresh: takesAlerts),

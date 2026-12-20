@@ -572,6 +572,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
             refreshed: result.itinerary,
             didRefresh: result.didRefresh,
             freshness: result.freshness,
+            renumbered: result.renumbered,
             at: now,
           ),
         );
@@ -2533,11 +2534,10 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
         fontSize: 16,
         fontWeight: FontWeight.bold,
       );
-      final tripId = widget.leg.tripId;
-      if (isWalkLeg || tripId == null || tripId.isEmpty) return badge;
+      if (isWalkLeg || !widget.leg.isRide) return badge;
       return GestureDetector(
         onTap: () {
-          context.open(ConnectionInfoScreen(tripId: tripId));
+          context.open(ConnectionInfoScreen.ofRide(widget.leg));
         },
         child: badge,
       );

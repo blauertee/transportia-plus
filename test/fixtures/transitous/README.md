@@ -38,6 +38,9 @@ than against hand-written JSON that agrees with our assumptions.
 | `plan_split_ride.json` | four itineraries from `/api/v5/plan` Köln Hbf → Amsterdam Centraal, 28 Oct 2026 17:00, `detailedTransfers=false`, from the first pages merged: all four on one coach to Rotterdam; two go on by Intercity to Amsterdam Centraal and two change at Leiden, and by departure the two that change sit between the other two (2026-10-27) |
 | `plan_shared_after_first_mile.json` | `/api/v6/plan` Pankow (52.573,13.412) → Potsdam Hbf, 9 Nov 2026 10:00: one result walks to S+U Pankow and another takes tram 50 there, both for the same S2, S42 and S7, with a result over U2 leaving between them (2026-11-08) |
 | `plan_trip_plans.json` | `/api/v6/plan` Alexanderplatz (52.5219,13.4132) → Augustusplatz, Leipzig (51.3397,12.3810), 5 Dec 2026 09:00, `detailedTransfers`, `detailedLegs`: three of six itineraries, S5 with a 3 min change to ICE 597 at Berlin Hbf; U5 to ICE 91 half an hour later; S3, ICE 373 from Berlin Hbf and IC 2235 via Halle (2026-12-03) |
+| `refresh_itinerary_renumbered.json` | `/api/v6/refresh-itinerary` for the first itinerary of `plan_trip_plans.json`, by its opaque id, after DELFI had renumbered its trips: ICE 597 and tram 4 come back under new trip ids, the S5 as a cancelled stand-in without one (2026-12-20) |
+| `refresh_itinerary_ride.json` | `/api/v6/refresh-itinerary` POST with ICE 597 from `plan_trip_plans.json` alone as the structured id, its old trip id and all: the ride under its new id (2026-12-20) |
+| `trip_not_found.json` | `/api/v6/trip` for ICE 597's old trip id: 404, `trip not found` (2026-12-20) |
 
 ## Trimming
 

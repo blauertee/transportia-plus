@@ -210,16 +210,35 @@ class SavedTrip {
   /// alone. Read back unchanged, a saved journey would no longer match
   /// itself and could be saved twice; with only one ride there is nothing
   /// to change.
+  ///
+  /// An id naming every ride stays as it is, even where the snapshot's
+  /// trip ids have changed since: those rides were renumbered (see
+  /// [withRenumberedRides]), and the trip is still known by its id.
   static String _currentId(String stored, Map<String, dynamic> itinerary) {
     final hash = stored.indexOf('#');
     if (hash < 0) return stored;
+    final tripIds = _tripIdsOf(itinerary);
+    if (tripIds == null) return stored;
+    final named = stored.substring(hash + 1).split('#').length;
+    if (named >= tripIds.length) return stored;
+    return _withRides(stored, tripIds);
+  }
+
+  /// The trip ids [itinerary] rides, in order; null when it has no legs.
+  static List<String>? _tripIdsOf(Map<String, dynamic> itinerary) {
     final legs = itinerary['legs'];
-    if (legs is! List) return stored;
-    final tripIds = [
+    if (legs is! List) return null;
+    return [
       for (final leg in legs)
         if (leg is Map && leg['tripId'] is String) leg['tripId'] as String,
     ];
-    return '${stored.substring(0, hash)}#${_rides(tripIds)}';
+  }
+
+  /// [id] with its rides named [tripIds] instead.
+  static String _withRides(String id, Iterable<String?> tripIds) {
+    final hash = id.indexOf('#');
+    if (hash < 0) return id;
+    return '${id.substring(0, hash)}#${_rides(tripIds)}';
   }
 
   /// The id [itinerary] would be saved under, or null when it can't be.
@@ -413,6 +432,54 @@ class SavedTrip {
       group: group,
       letter: letter,
       parts: parts,
+    );
+  }
+
+  /// This connection with the rides the server knows by another trip id
+  /// now (old id to new, see `utils/trip_repair.dart`) under their new
+  /// ones, so it can be refreshed and looked into again.
+  ///
+  /// It keeps its [id]: its group, its other plans and the calendar know it
+  /// by that. It covers the id it would be saved under now, so the same
+  /// connection found in a search shows as saved rather than saved twice.
+  SavedTrip withRenumberedRides(Map<String, String> renumbered) {
+    final legs = itineraryJson['legs'];
+    if (renumbered.isEmpty || legs is! List) return this;
+    var repaired = false;
+    Object? repair(Object? leg) {
+      if (leg is! Map<String, dynamic>) return leg;
+      final newId = renumbered[leg['tripId']];
+      if (newId == null) return leg;
+      repaired = true;
+      return {...leg, 'tripId': newId};
+    }
+
+    final json = {...itineraryJson, 'legs': legs.map(repair).toList()};
+    final asNow = _withRides(id, _tripIdsOf(json) ?? const []);
+    final covered = covers(asNow) ? parts : [...parts, asNow];
+    if (!repaired && identical(covered, parts)) return this;
+
+    return SavedTrip(
+      id: id,
+      label: label,
+      fromName: fromName,
+      fromLat: fromLat,
+      fromLon: fromLon,
+      fromStopId: fromStopId,
+      toName: toName,
+      toLat: toLat,
+      toLon: toLon,
+      toStopId: toStopId,
+      timeSelection: timeSelection,
+      departureTime: departureTime,
+      arrivalTime: arrivalTime,
+      savedAt: savedAt,
+      isDirect: isDirect,
+      itineraryJson: repaired ? json : itineraryJson,
+      liveUpdatedAt: liveUpdatedAt,
+      group: group,
+      letter: letter,
+      parts: covered,
     );
   }
 
