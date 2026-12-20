@@ -4,8 +4,10 @@ import '../models/itinerary.dart';
 import '../models/routing_options.dart';
 import '../models/transitous/itinerary_id.dart';
 import '../utils/journey_graph.dart' show hasStopover;
+import '../utils/trip_repair.dart';
 import 'rental_providers_service.dart';
 import 'server_capabilities_service.dart';
+import 'trip_repair_service.dart';
 import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
 
@@ -38,10 +40,16 @@ class ItineraryRefreshResult {
   const ItineraryRefreshResult({
     required this.itinerary,
     required this.freshness,
+    this.renumbered = const {},
   });
 
   final Itinerary itinerary;
   final ItineraryFreshness freshness;
+
+  /// The rides the server knows by another trip id now, old id to new;
+  /// [itinerary] already carries the new ones. A saved trip keeps them even
+  /// when the rest of the result is not stored: its old ids lead nowhere.
+  final Map<String, String> renumbered;
 
   /// Whether live data actually arrived. Only then has anything been
   /// "updated" — callers use this to decide whether to move a
@@ -81,10 +89,14 @@ class ItineraryRefreshService {
   /// The returned itinerary is [itinerary] itself when nothing could be
   /// refreshed; read [ItineraryRefreshResult.freshness] to tell the cases
   /// apart rather than inferring it from the itinerary.
+  ///
+  /// A ride whose trip id the server no longer knows is found again by
+  /// [findAgain]; tests that pin only [fetchTripDetails] find nothing again.
   static Future<ItineraryRefreshResult> refresh(
     Itinerary itinerary, {
     TripDetailsFetcher? fetchTripDetails,
     ItineraryFetcher? fetchItinerary,
+    RideFinder? findAgain,
     RoutingOptions? options,
   }) async {
     final stopwatch = Stopwatch()..start();
@@ -92,6 +104,9 @@ class ItineraryRefreshService {
       itinerary,
       fetchTripDetails: fetchTripDetails,
       fetchItinerary: fetchItinerary,
+      findAgain:
+          findAgain ??
+          (fetchTripDetails == null ? TripRepairService.findAgain : null),
       options: options,
     );
     AppLog.info(
@@ -106,6 +121,7 @@ class ItineraryRefreshService {
     Itinerary itinerary, {
     TripDetailsFetcher? fetchTripDetails,
     ItineraryFetcher? fetchItinerary,
+    RideFinder? findAgain,
     RoutingOptions? options,
   }) async {
     if (!itinerary.hasTransit) {
@@ -135,7 +151,11 @@ class ItineraryRefreshService {
       AppLog.debug(_kLog, 'Falling back to one /trip per ride');
     }
 
-    return _refreshPerTrip(itinerary, fetchTripDetails ?? _fetchTripTimes);
+    return _refreshPerTrip(
+      itinerary,
+      fetchTripDetails ?? _fetchTripTimes,
+      findAgain,
+    );
   }
 
   /// `/trip` without the line's shape: the merge keeps the shape the leg
@@ -172,6 +192,7 @@ class ItineraryRefreshService {
       freshness: merged.legs.any((leg) => leg.cancelled)
           ? ItineraryFreshness.changed
           : ItineraryFreshness.live,
+      renumbered: renumberedRides(itinerary.rideLegs, fresh.rideLegs),
     );
   }
 
@@ -203,12 +224,14 @@ class ItineraryRefreshService {
 
   /// The same ride, or the same change. A ride the server could not find
   /// again comes back as a cancelled placeholder without its trip id, which
-  /// is news about this ride rather than a different one.
+  /// is news about this ride rather than a different one; one it found
+  /// again after its timetable was renumbered comes back under a new id.
   static bool _isSameLeg(Leg planned, Leg refreshed) {
     if (planned.mode != refreshed.mode) return false;
     final plannedTrip = planned.tripId ?? '';
     final refreshedTrip = refreshed.tripId ?? '';
     if (plannedTrip == refreshedTrip) return true;
+    if (isRenumberedRide(planned, refreshed)) return true;
     return refreshed.cancelled && refreshedTrip.isEmpty;
   }
 
@@ -292,6 +315,7 @@ class ItineraryRefreshService {
   static Future<ItineraryRefreshResult> _refreshPerTrip(
     Itinerary itinerary,
     TripDetailsFetcher fetch,
+    RideFinder? findAgain,
   ) async {
     final tripIds = itinerary.legs
         .map((leg) => leg.tripId)
@@ -300,6 +324,7 @@ class ItineraryRefreshService {
         .toSet();
 
     final updates = <String, Leg>{};
+    final renumbered = <String, String>{};
     // Whether the server answered at all. An error it sent back (the trip
     // is not in the feed) is an answer; no response is not.
     var answered = false;
@@ -320,6 +345,15 @@ class ItineraryRefreshService {
         } on TransitousApiException catch (e) {
           // The client has logged the request.
           if (e.statusCode != null) answered = true;
+          if (findAgain == null || !TripRepairService.isTripGone(e)) return;
+          // Renumbered since: the server answers for the ride by its name
+          // and times, cut to this journey's stops already.
+          final ride = itinerary.legs.firstWhere((l) => l.tripId == tripId);
+          final found = await findAgain(ride);
+          final newId = found?.tripId;
+          if (found == null || newId == null || newId.isEmpty) return;
+          updates[tripId] = found;
+          renumbered[tripId] = newId;
         } catch (e, stackTrace) {
           // [answered] stays as it was, which is the report.
           logCaught(e, stackTrace, name: _kLog, context: 'trip $tripId');
@@ -355,6 +389,7 @@ class ItineraryRefreshService {
       freshness: newLegs.any((leg) => leg.cancelled)
           ? ItineraryFreshness.changed
           : ItineraryFreshness.live,
+      renumbered: renumbered,
     );
   }
 }

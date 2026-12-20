@@ -192,17 +192,22 @@ class SavedTripsService {
   /// the trip was saved under.
   ///
   /// A no-op when the trip is not saved, or when [shouldStoreLiveResult] says
-  /// this result has no business overwriting it.
+  /// this result has no business overwriting it. Rides the check found
+  /// [renumbered] (old trip id to new) are stored either way: by the old
+  /// ids they can't be looked up at all.
   static Future<void> storeLiveItinerary({
     required String id,
     required Itinerary refreshed,
     required bool didRefresh,
     required ItineraryFreshness freshness,
+    Map<String, String> renumbered = const {},
     DateTime? at,
   }) async {
-    if (!shouldStoreLiveResult(didRefresh: didRefresh, freshness: freshness)) {
-      return;
-    }
+    final storesLive = shouldStoreLiveResult(
+      didRefresh: didRefresh,
+      freshness: freshness,
+    );
+    if (!storesLive && renumbered.isEmpty) return;
 
     // Read inside the queue, so a rename made while the check was out
     // lands first and is kept, rather than written over with what the trip
@@ -212,11 +217,12 @@ class SavedTripsService {
         final index = trips.indexWhere((t) => t.id == id);
         if (index == -1) return false;
 
-        final updated = trips[index].withLiveItinerary(
-          refreshed,
-          at: at ?? DateTime.now(),
-        );
-        if (identical(updated, trips[index])) return false;
+        final stored = trips[index];
+        final live = storesLive
+            ? stored.withLiveItinerary(refreshed, at: at ?? DateTime.now())
+            : stored;
+        final updated = live.withRenumberedRides(renumbered);
+        if (identical(updated, stored)) return false;
 
         trips[index] = updated;
         return true;
