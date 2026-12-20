@@ -36,6 +36,10 @@ class PrefsKeys {
   /// sends their position. Absent means on.
   static const String showNearbyDepartures = 'show_nearby_departures';
 
+  /// Which view search results open on, its tab first, as a `ResultsView`
+  /// name. Absent means the list.
+  static const String defaultResultsView = 'default_results_view';
+
   static const String mapShowStops = 'map_show_stops';
   static const String mapQuickButton = 'map_quick_button';
   static const String mapShowVehicles = 'map_show_vehicles';

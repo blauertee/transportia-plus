@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../models/results_view.dart';
 import '../navigation/routes.dart';
 import '../providers/theme_provider.dart';
 import '../theme/dark_accent.dart';
@@ -66,6 +67,11 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     await themeProvider.setSearchOptionsOpening(opening);
   }
 
+  Future<void> _saveDefaultResultsView(ResultsView view) async {
+    final themeProvider = context.read<ThemeProvider>();
+    await themeProvider.setDefaultResultsView(view);
+  }
+
   Future<void> _saveShowCalories(bool show) async {
     final themeProvider = context.read<ThemeProvider>();
     await themeProvider.setShowCalories(show);
@@ -91,6 +97,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     final searchMapEnabled = themeProvider.searchMapEnabled;
     final searchOptionsOpening = themeProvider.searchOptionsOpening;
     final showCalories = themeProvider.showCalories;
+    final defaultResultsView = themeProvider.defaultResultsView;
 
     return AppScreen.page(
       icon: LucideIcons.palette,
@@ -332,6 +339,33 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             style: AppText.bodyFaint,
           ),
           const SizedBox(height: 32),
+          const SectionTitle(text: 'Default Search Result View'),
+          const SizedBox(height: 8),
+          Text(
+            'Which view a search opens on. Its tab comes first; the other '
+            'is one tap away.',
+            style: AppText.bodyFaint,
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              for (final (view, title, icon) in const [
+                (ResultsView.list, 'List', LucideIcons.list),
+                (ResultsView.graph, 'Mesh', LucideIcons.route),
+              ]) ...[
+                if (view != ResultsView.values.first) const SizedBox(width: 12),
+                Expanded(
+                  child: _buildChoiceCard(
+                    title,
+                    icon,
+                    isSelected: view == defaultResultsView,
+                    onTap: () => _saveDefaultResultsView(view),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 32),
           const SectionTitle(text: 'Trips'),
           const SizedBox(height: 8),
           Text(
@@ -460,15 +494,28 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     SearchOptionsOpening value,
     IconData icon,
     SearchOptionsOpening selected,
-  ) {
+  ) => _buildChoiceCard(
+    title,
+    icon,
+    isSelected: selected == value,
+    onTap: () => _saveSearchOptionsOpening(value),
+  );
+
+  /// One choice of a row of them: an icon over its name, outlined in the
+  /// accent when picked.
+  Widget _buildChoiceCard(
+    String title,
+    IconData icon, {
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
     final accent = context.watch<ThemeProvider>().accentColor;
-    final isSelected = selected == value;
 
     return Semantics(
       button: true,
       selected: isSelected,
       child: GestureDetector(
-        onTap: () => _saveSearchOptionsOpening(value),
+        onTap: onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
           decoration: BoxDecoration(
