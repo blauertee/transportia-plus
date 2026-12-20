@@ -160,10 +160,13 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
 - **Settings** (tab; back: to Routing)
   - Location
   - Appearance
+    - Choice sheet (App theme, Map style, Search options open)
   - Search options
     - Quick access → Name & icon dialog → Icon picker; a mode's “Move to”
       sheet
+    - Choice sheet (Hills)
   - Advanced
+    - Choice sheet (Log level)
     - Request log
       - Request detail
     - Runtime logs (Android only)

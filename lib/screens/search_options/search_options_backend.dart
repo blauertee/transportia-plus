@@ -120,9 +120,9 @@ class _SearchOptionsBackendGroupsState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        OptionsGroup(
+        OptionsGroup.joined(
           title: 'Routing server · MOTIS',
-          footnote:
+          description:
               'Hostname, optionally with a port; reached over https. The API '
               'version applies to '
               'routes, trips, stop times, stops and vehicles on the map; '
@@ -152,10 +152,10 @@ class _SearchOptionsBackendGroupsState
             _buildEndpointVersions(backend),
           ],
         ),
-        const SizedBox(height: 20),
-        OptionsGroup(
+        const SizedBox(height: 32),
+        OptionsGroup.joined(
           title: 'Place details server · Nominatim',
-          footnote:
+          description:
               'For the details of a result tapped on the map. Hostname only.',
           children: [
             OptionsTextRow(
