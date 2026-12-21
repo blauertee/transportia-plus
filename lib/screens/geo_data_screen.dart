@@ -185,6 +185,12 @@ class GeoDataView extends StatelessWidget {
 
   String get _places => placeCount == 1 ? '1 place' : '$placeCount places';
 
+  String get _exportDetail => switch (placeCount) {
+    0 => 'Save a place first to export it',
+    1 => 'Your saved place, then share or save the file',
+    _ => 'All $_places, then share or save the file',
+  };
+
   @override
   Widget build(BuildContext context) {
     context.watch<ThemeProvider>();
@@ -211,9 +217,7 @@ class GeoDataView extends StatelessWidget {
                 child: SettingsTile(
                   icon: LucideIcons.fileOutput,
                   title: 'Export places',
-                  subtitle: _hasPlaces
-                      ? 'All $_places, then share or save the file'
-                      : 'Save a place first to export it',
+                  subtitle: _exportDetail,
                   trailingIcon: LucideIcons.share2,
                   onPressed: onExport,
                 ),

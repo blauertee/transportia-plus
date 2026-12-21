@@ -104,6 +104,10 @@ void main() {
       await FavoritesService.saveFavorite(_hauptbahnhof);
       await _pump(tester, GeoDataScreen(files: files));
 
+      expect(
+        find.text('Your saved place, then share or save the file'),
+        findsOne,
+      );
       await _tap(tester, 'Export places');
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
