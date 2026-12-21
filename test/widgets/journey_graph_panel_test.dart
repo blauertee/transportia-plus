@@ -293,6 +293,37 @@ void main() {
     expect(rideBar('ICE 1507'), findsOneWidget);
   });
 
+  testWidgets('says how many ways it could not check, and retries', (
+    tester,
+  ) async {
+    // The planner could not plan two of the ways on whole: without their
+    // change walks they are left out, and the tip says so.
+    var checked = false;
+    await pumpPanel(
+      tester,
+      search: (search) async {
+        searches.add(search);
+        final lock = search.lock;
+        if (lock == null) return JourneyGraphPage(results);
+        final joined = continueAfter(lock.itinerary, lock.upTo, onward);
+        return checked
+            ? JourneyGraphPage(joined)
+            : JourneyGraphPage(joined.take(1).toList(), unchecked: 2);
+      },
+    );
+
+    await openBackupFrom(tester, 'ICE 1507');
+
+    expect(find.text('Could not check 2 more ways.'), findsOneWidget);
+    checked = true;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Could not check 2 more ways.'), findsNothing);
+    expect(find.text('Retry'), findsNothing);
+    expect(searches.where((s) => s.lock != null), hasLength(2));
+  });
+
   testWidgets('an answer to an older search is dropped', (tester) async {
     final slow = Completer<JourneyGraphPage>();
     var calls = 0;

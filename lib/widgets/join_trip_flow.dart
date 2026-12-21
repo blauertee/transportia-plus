@@ -226,7 +226,7 @@ Future<JoinOutcome> _extendOne(
   PlanStitch stitch,
 ) async {
   final joined = await TripStitchService.join(candidate, stitch);
-  if (joined == null) return const NotJoined();
+  if (joined == null) return _notPlanned(context);
   final before = _plansOf(group.id);
   await SavedTripsService.replacePlans({stitch.plan.id: joined});
   final stored = _stored(joined);
@@ -246,6 +246,20 @@ Future<JoinOutcome> _extendOne(
   return JoinDone(stored);
 }
 
+/// Says the join the rider picked could not be planned, and saves nothing:
+/// a trip of its own instead is not what they asked for, and a join
+/// without the change walk is no journey to keep.
+JoinOutcome _notPlanned(BuildContext context) {
+  AppLog.info(_kLog, 'Join picked, not planned: nothing saved');
+  if (context.mounted) {
+    showValidationToast(
+      context,
+      'Could not plan the change between them. Try again.',
+    );
+  }
+  return const JoinDone();
+}
+
 /// [joined] as it was stored, with its letter and group.
 SavedTrip? _stored(SavedTrip joined) => SavedTripsService
     .savedTripsListenable
@@ -260,7 +274,7 @@ Future<JoinOutcome> _branch(
   PlanStitch stitch,
 ) async {
   final joined = await TripStitchService.join(candidate, stitch);
-  if (joined == null) return const NotJoined();
+  if (joined == null) return _notPlanned(context);
   final before = _plansOf(group.id);
   await SavedTripsService.saveTrip(joined, into: group.id);
   final stored = _stored(joined);

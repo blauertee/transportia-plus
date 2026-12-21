@@ -40,8 +40,7 @@ class SaveTripButton extends StatefulWidget {
     this.onJoined,
     this.size = 20,
     this.padding = const EdgeInsets.all(6),
-  }) : labelled = false,
-       readOnly = false;
+  }) : labelled = false;
 
   /// A button that says where the save goes: "Save", "Save as Plan B",
   /// "Add to trip" when it joins on, and once saved "Plan B ✓". For the
@@ -54,29 +53,11 @@ class SaveTripButton extends StatefulWidget {
     this.toName,
     this.now,
   }) : labelled = true,
-       readOnly = false,
        onJoined = null,
        size = 18,
        padding = EdgeInsets.zero;
 
-  /// Not a button: which plan of its trip [itinerary] is, "Plan B", as
-  /// [SaveTripButton.labelled] looks. For a screen showing a trip's own
-  /// plans, where a tap removing one would be a surprise; plans are
-  /// removed from the trip sheet.
-  const SaveTripButton.planLabel({super.key, required this.itinerary})
-    : labelled = true,
-      readOnly = true,
-      fromName = null,
-      toName = null,
-      now = null,
-      onJoined = null,
-      size = 18,
-      padding = EdgeInsets.zero;
-
   final bool labelled;
-
-  /// See [SaveTripButton.planLabel].
-  final bool readOnly;
 
   final Itinerary itinerary;
 
@@ -229,9 +210,6 @@ class _SaveTripButtonState extends State<SaveTripButton> {
         final saved = savedTrips.where((t) => t.covers(trip.id)).firstOrNull;
         final isSaved = saved != null;
         final accent = AppColors.accentOf(context);
-        if (widget.readOnly) {
-          return _SaveLabel(saved: saved, nextLetter: null, readOnly: true);
-        }
         if (widget.labelled) {
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -274,15 +252,10 @@ class _SaveLabel extends StatelessWidget {
     required this.saved,
     required this.nextLetter,
     this.joinsOn = false,
-    this.readOnly = false,
   });
 
   final SavedTrip? saved;
   final String? nextLetter;
-
-  /// Says which plan, with nothing a tap would do: no check mark, and
-  /// "Not saved" for a plan removed meanwhile.
-  final bool readOnly;
 
   /// A save joins on to the journey these results were searched from.
   final bool joinsOn;
@@ -294,8 +267,6 @@ class _SaveLabel extends StatelessWidget {
     final letter = saved?.letter;
     final label = saved != null
         ? (letter == null ? 'Saved' : 'Plan $letter')
-        : readOnly
-        ? 'Not saved'
         : joinsOn
         ? 'Add to trip'
         : nextLetter == null
@@ -341,7 +312,7 @@ class _SaveLabel extends StatelessWidget {
               ),
             ),
           ),
-          if (saved != null && !readOnly) ...[
+          if (saved != null) ...[
             const SizedBox(width: 3),
             Icon(LucideIcons.check, size: 16, color: accent),
           ],

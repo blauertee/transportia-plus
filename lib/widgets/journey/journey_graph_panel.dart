@@ -20,6 +20,7 @@ import '../../models/saved_trip.dart';
 import '../../services/saved_trips_service.dart';
 import '../../utils/time_utils.dart';
 import '../save_trip_button.dart';
+import '../buttons/retry_link.dart';
 import '../sheet_option.dart';
 import '../../utils/app_log.dart';
 
@@ -47,17 +48,12 @@ class JourneyGraphPanel extends StatefulWidget {
     this.loadingLater = false,
     this.showCopyData = false,
     this.overlay,
-    this.savedPlans = false,
     this.fromName,
     this.toName,
     this.onRideDetails,
   });
 
   final JourneyLocksController controller;
-
-  /// The journeys are a saved trip's own plans: the bar names the chosen
-  /// one's letter rather than offering to save or remove it.
-  final bool savedPlans;
 
   /// The places searched for, to name saved trips by.
   final String? fromName;
@@ -421,6 +417,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             ],
             searching: controller.searching,
             problem: controller.problem,
+            onRetry: controller.canRetry ? controller.retry : null,
             note: _nothingNew(controller),
           ),
         Expanded(
@@ -458,19 +455,16 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
                 // between "Save", "Save as Plan D" and "Plan D ✓".
                 SizedBox(
                   width: 176,
-                  child: widget.savedPlans
-                      ? SaveTripButton.planLabel(
-                          key: ValueKey(chosen),
-                          itinerary: chosen,
-                        )
-                      : SaveTripButton.labelled(
-                          // One per journey, so a save in flight stays
-                          // with it.
-                          key: ValueKey(chosen),
-                          itinerary: chosen,
-                          fromName: widget.fromName,
-                          toName: widget.toName,
-                        ),
+                  // On a saved trip's plans too: a journey found there is
+                  // saved as another plan of it, and a plan is removed with
+                  // Undo, so every journey picked can be kept.
+                  child: SaveTripButton.labelled(
+                    // One per journey, so a save in flight stays with it.
+                    key: ValueKey(chosen),
+                    itinerary: chosen,
+                    fromName: widget.fromName,
+                    toName: widget.toName,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -561,12 +555,16 @@ class _LockRow extends StatelessWidget {
     required this.chips,
     required this.searching,
     required this.problem,
+    this.onRetry,
     this.note,
   });
 
   final List<Widget> chips;
   final bool searching;
   final String? problem;
+
+  /// Searches again, offered beside a [problem] that may pass.
+  final VoidCallback? onRetry;
 
   /// A quiet word on what the search found, when there is one to say.
   final String? note;
@@ -585,12 +583,13 @@ class _LockRow extends StatelessWidget {
           ...chips,
           if (searching)
             Text('Searching…', style: TextStyle(fontSize: 12, color: muted))
-          else if (problem != null)
+          else if (problem != null) ...[
             Text(
               problem,
               style: TextStyle(fontSize: 12, color: AppColors.disrupted),
-            )
-          else if (note case final note?)
+            ),
+            if (onRetry case final retry?) RetryLink(onTap: retry),
+          ] else if (note case final note?)
             Text(note, style: TextStyle(fontSize: 12, color: muted)),
         ],
       ),

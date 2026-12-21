@@ -6,7 +6,6 @@ import '../utils/journey_graph.dart';
 import '../utils/log_caught.dart';
 import '../utils/trip_match.dart';
 import 'journey_graph_service.dart';
-import 'routing_options_service.dart';
 
 const String _kLog = 'TripStitch';
 
@@ -19,8 +18,12 @@ const String _kLog = 'TripStitch';
 abstract final class TripStitchService {
   /// [candidate] and the plan of [stitch], as one connection to store in the
   /// plan's place ([PlanStitch.extendsPlan]) or as another plan of its trip.
+  /// Joined at a change, it is the planner's journey for the whole, with
+  /// the walk between worked out ([JourneyGraphService.planWhole]).
+  ///
   /// Null when the two can't be joined: one of them has no planner snapshot
-  /// to store.
+  /// to store, or the planner could not plan the whole. Nothing joined in
+  /// the app goes without its change walk.
   static Future<SavedTrip?> join(
     SavedTrip candidate,
     PlanStitch stitch, {
@@ -61,9 +64,17 @@ abstract final class TripStitchService {
       AppLog.warning(_kLog, 'Could not join at the ${stitch.fit.name} ride');
       return null;
     }
+    // A stopover keeps both journeys' own walks to and from the place.
     final whole = upTo == null
         ? joined
-        : await _plan(joined, upTo, fetch: fetch);
+        : await JourneyGraphService.planWhole(joined, fetch: fetch);
+    if (whole == null) {
+      AppLog.warning(
+        _kLog,
+        'Joined at the ${stitch.fit.name} ride, not planned',
+      );
+      return null;
+    }
     final startsWithPlan =
         stitch.fit == PlanFit.after || stitch.fit == PlanFit.branchesOff;
     return _saved(
@@ -210,34 +221,7 @@ abstract final class TripStitchService {
     // The default way to catch it comes first.
     final caught = page.itineraries.firstOrNull;
     if (caught == null) return null;
-    final key = GraphRide.keyOf(first);
-    final at = caught.legs.indexWhere(
-      (leg) => leg.isRide && GraphRide.keyOf(leg) == key,
-    );
-    final before = at <= 0
-        ? null
-        : caught.legs.sublist(0, at).where((leg) => leg.isRide).lastOrNull;
-    if (before == null) return caught;
-    return _plan(caught, before, fetch: fetch);
-  }
-
-  /// [joined] as the planner plans it whole, joined after [upTo].
-  static Future<Itinerary> _plan(
-    Itinerary joined,
-    Leg upTo, {
-    JoinedJourneyFetcher? fetch,
-  }) async {
-    final fetcher =
-        fetch ??
-        await JourneyGraphService.joinedFetcher(
-          await RoutingOptionsService.load(),
-        );
-    final [planned] = await JourneyGraphService.planJoined(
-      [joined],
-      upTo,
-      fetch: fetcher,
-    );
-    return planned;
+    return JourneyGraphService.planWhole(caught, fetch: fetch);
   }
 
   /// [journey] to store: from where [head] starts to where [tail] ends,

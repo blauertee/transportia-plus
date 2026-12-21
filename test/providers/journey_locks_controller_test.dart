@@ -105,6 +105,79 @@ void main() {
     );
   });
 
+  group('journeys the planner could not check', () {
+    /// A controller whose searches on from a lock find [found], and leave
+    /// out [unchecked] the planner could not plan whole.
+    JourneyLocksController withUnchecked(
+      int unchecked, {
+      List<Itinerary>? found,
+      List<JourneyGraphSearch>? asked,
+    }) => JourneyLocksController(
+      query: () => _query,
+      search: (search) async {
+        asked?.add(search);
+        return JourneyGraphPage(
+          found ?? continueAfter(search.lock!.itinerary, ice1009, onward),
+          unchecked: unchecked,
+        );
+      },
+    );
+
+    test('shows the rest and says how many were left out', () async {
+      final locks = withUnchecked(2);
+      addTearDown(locks.dispose);
+
+      locks.lockRide(viaIngolstadt, ice1009);
+      await pumpEventQueue();
+
+      expect(locks.results, hasLength(onward.length));
+      expect(locks.problem, 'Could not check 2 more ways.');
+      expect(locks.canRetry, isTrue);
+    });
+
+    test('says so when none could be checked', () async {
+      final locks = withUnchecked(3, found: const []);
+      addTearDown(locks.dispose);
+
+      locks.lockRide(viaIngolstadt, ice1009);
+      await pumpEventQueue();
+
+      expect(locks.problem, 'Could not check the ways found.');
+      expect(locks.canRetry, isTrue);
+    });
+
+    test('searches again as it was on retry', () async {
+      final asked = <JourneyGraphSearch>[];
+      final locks = withUnchecked(1, asked: asked);
+      addTearDown(locks.dispose);
+      locks.lockRide(viaIngolstadt, ice1009);
+      await pumpEventQueue();
+
+      locks.retry();
+      await pumpEventQueue();
+
+      expect(asked, hasLength(2));
+      expect(asked.last.lock?.key, asked.first.lock?.key);
+    });
+
+    test('offers no retry when every journey was checked', () async {
+      controller.lockRide(viaIngolstadt, ice1009);
+      await pumpEventQueue();
+
+      expect(controller.problem, isNull);
+      expect(controller.canRetry, isFalse);
+    });
+
+    test('offers no retry for a station too many', () async {
+      controller.toggleStation(_station('Ulm'));
+      controller.toggleStation(_station('Augsburg'));
+      await pumpEventQueue();
+      controller.toggleStation(_station('Kempten'));
+
+      expect(controller.canRetry, isFalse);
+    });
+  });
+
   group('catching a ride', () {
     const elsewhere = PlannerPlace.stop('alex', 52.5219, 13.4132);
 

@@ -243,6 +243,16 @@ class Itinerary {
   List<Leg> get rideLegs =>
       legs.sublist(firstMileLegs.length, legs.length - lastMileLegs.length);
 
+  /// Whether two rides follow each other here with no walk between: a change
+  /// the planner has not worked out, as in a journey joined in the app.
+  /// MOTIS reads it as staying seated, and the map has no walk to draw.
+  bool get hasBareChange {
+    for (var i = 1; i < legs.length; i++) {
+      if (Leg.isBareChange(legs[i - 1], legs[i])) return true;
+    }
+    return false;
+  }
+
   /// Returns a copy of this itinerary with [newLegs] substituted in,
   /// recomputing the fields derived from the leg list (e.g. after a
   /// real-time refresh updates individual legs).
@@ -613,6 +623,16 @@ class Leg {
   /// taxi: a street mode with no trip to ride. A timetabled on-demand bus is
   /// `ODM` too, but its trip id makes it a ride.
   bool get isStreet => kStreetModes.contains(mode) && !isRide;
+
+  /// Whether [after] follows [before] as a change with no walk between: two
+  /// rides on different trips. One trip in two legs, or a vehicle that
+  /// carries on as another trip ([interlineWithPreviousLeg]), is staying
+  /// seated.
+  static bool isBareChange(Leg before, Leg after) {
+    if (before.isStreet || after.isStreet) return false;
+    if (after.interlineWithPreviousLeg) return false;
+    return before.tripId == null || before.tripId != after.tripId;
+  }
 
   /// A timetabled ride that only runs when booked ahead, such as a German
   /// Rufbus or Anruf-Sammel-Taxi. MOTIS sends no booking rules for these, so
