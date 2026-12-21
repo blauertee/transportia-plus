@@ -567,6 +567,59 @@ void main() {
     expect(find.text('Ways to catch ICE 1507'), findsOneWidget);
   });
 
+  testWidgets('a train boarded apart is caught where the selected one boards', (
+    tester,
+  ) async {
+    // Alexanderplatz → München Hbf: ICE 371 from Berlin Hbf in one result,
+    // from Südkreuz in the other, drawn as one bar.
+    final oneTrain = _load('plan_one_train');
+    await pumpPanel(tester, first: oneTrain);
+    final viaSuedkreuz = oneTrain.indexWhere(
+      (it) => it.legs.any(
+        (leg) =>
+            leg.displayName == 'ICE 371' && leg.from.name.contains('Südkreuz'),
+      ),
+    );
+    expect(rideBar('ICE 371'), findsOneWidget);
+
+    await tester.tap(
+      find.text(formatDuration(oneTrain[viaSuedkreuz].duration)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(rideBar('ICE 371'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ways to catch ICE 371'));
+    await tester.pumpAndSettle();
+
+    expect(searches.single.catchRide?.upTo.from.name, contains('Südkreuz'));
+  });
+
+  testWidgets(
+    'a journey starting on a shared train midway is named beside it',
+    (tester) async {
+      // Plan B gets on ICE 371 at Südkreuz, where it starts; Plan A at Berlin
+      // Hbf, before it. The bar starts at Berlin Hbf.
+      final [fromHbf, fromSuedkreuz] = _load('plan_one_train');
+      await pumpPanel(
+        tester,
+        first: [
+          fromHbf,
+          fromSuedkreuz.withLegs([
+            ...fromSuedkreuz.legs.skipWhile(
+              (leg) => leg.displayName != 'ICE 371',
+            ),
+          ]),
+        ],
+      );
+      final bar = tester.getRect(rideBar('ICE 371'));
+      final name = tester.getRect(find.text('Südkreuz'));
+
+      // In its own column, clear of the bar and the name written on it.
+      expect(name.overlaps(bar), isFalse);
+      expect(name.center.dy, closeTo(bar.top, bar.height / 2));
+    },
+  );
+
   testWidgets('catching a ride marks what it keeps: the ride and after it', (
     tester,
   ) async {

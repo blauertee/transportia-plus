@@ -176,11 +176,13 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
   /// itself, so focusing a journey and acting on it are two separate taps.
   void _tapRide(GraphRide ride) {
     Haptics.lightTick();
-    if (_controller.locks.rideKeys.contains(ride.key)) {
+    if (ride.keys.any(_controller.locks.rideKeys.contains)) {
       return _controller.unlockRide();
     }
     final itinerary = _graph.itineraries[_selected];
-    final leg = ride.leg;
+    // The selected result's own ride: the bar may be the same train
+    // boarded elsewhere by the results beside it.
+    final leg = ride.legOf(_selected);
     final name = leg.displayName ?? leg.routeShortName ?? 'Ride';
     final alighting = shortStationName(leg.to.name);
     final towards = 'to ${leg.headsign ?? alighting}';
