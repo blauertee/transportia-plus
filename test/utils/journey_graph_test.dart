@@ -167,6 +167,33 @@ void main() {
       expect(graph.events, contains(ice.legOf(suedkreuz).startTime));
     });
 
+    test(
+      'a result starting on it midway, on foot to nowhere, is beside it',
+      () {
+        // The Südkreuz result as a plan from Südkreuz itself: no walk and no
+        // ride before ICE 371, so nothing leads from its column to the bar.
+        final trimmed = results[1].withLegs([
+          ...results[1].legs.skipWhile((leg) => leg.displayName != 'ICE 371'),
+        ]);
+        final graph = JourneyGraph.build([results.first, trimmed]);
+        final ice = graph.rides.singleWhere(
+          (ride) => ride.leg.displayName == 'ICE 371',
+        );
+        final fromSuedkreuz = graph.departures.singleWhere(
+          (end) => end.ride == ice,
+        );
+
+        expect(ice.itineraries, hasLength(2));
+        expect(fromSuedkreuz.hasStreetLeg, isFalse);
+        expect(fromSuedkreuz.slot, isNot(ice.slot));
+        expect(fromSuedkreuz.besideRide, isTrue);
+        // Every other end sits on its ride, or walks to it.
+        for (final end in [...graph.departures, ...graph.arrivals]) {
+          if (end != fromSuedkreuz) expect(end.besideRide, isFalse);
+        }
+      },
+    );
+
     test('is another train under another trip id', () {
       // The second result's ICE 371 under an id of its own: the graph goes
       // by trip, not by name.

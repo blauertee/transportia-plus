@@ -217,6 +217,12 @@ sealed class GraphEnd implements GraphSpan {
   /// Whether there is a way between this end and [ride] that takes time:
   /// a walk to the first station, or from the last.
   bool get hasStreetLeg;
+
+  /// Whether it is drawn in its own columns rather than on [ride]: its
+  /// results get on a shared train partway along, or off it, with no way
+  /// on foot to lead there. Its station is named beside the bar then, not
+  /// over the bar's own name.
+  bool get besideRide => !hasStreetLeg && slot != ride.slot;
 }
 
 /// Where a result starts: above its first ride, at the time it leaves.
