@@ -121,13 +121,14 @@ void main() {
     bool showCopyData = false,
     ValueChanged<Leg>? onRideDetails,
     Size size = const Size(400, 860),
+    JourneyQuery? query,
   }) async {
     searches = [];
     opened = null;
     earlier = later = 0;
     shown.value = first ?? results;
     final controller = JourneyLocksController(
-      query: () => _query,
+      query: () => query ?? _query,
       initialLock: initialLock,
       search: search ?? fakeSearch,
     );
@@ -664,16 +665,18 @@ void main() {
       fromAlex.legs.first.from.lon,
     );
 
-    Future<void> pumpApart(WidgetTester tester) => pumpPanel(
-      tester,
-      first: [fromAlex, fromHbf],
-      // Tall enough for the tram at the far end.
-      size: const Size(400, 1800),
-      search: (search) async {
-        searches.add(search);
-        return JourneyGraphPage([fromAlex]);
-      },
-    );
+    Future<void> pumpApart(WidgetTester tester, {JourneyQuery? query}) =>
+        pumpPanel(
+          tester,
+          query: query,
+          first: [fromAlex, fromHbf],
+          // Tall enough for the tram at the far end.
+          size: const Size(400, 1800),
+          search: (search) async {
+            searches.add(search);
+            return JourneyGraphPage([fromAlex]);
+          },
+        );
 
     /// [text] in the question, not on the graph behind it.
     Finder asked(String text) => find.descendant(
@@ -731,6 +734,24 @@ void main() {
       expect(from.query, fromHbf.legs.first.from.stopId);
       expect(searches.single.catchRide?.upTo.displayName, '4');
       expect(find.text('Ways to catch 4 from Berlin Hbf'), findsOneWidget);
+    });
+
+    testWidgets('picking where the search starts names no start', (
+      tester,
+    ) async {
+      final fromHere = JourneyQuery(
+        from: alex,
+        to: _query.to,
+        time: _query.time,
+      );
+      await pumpApart(tester, query: fromHere);
+      await catchTram(tester);
+      await tester.tap(asked('Near Alexanderplatz'));
+      await tester.pumpAndSettle();
+
+      expect(searches.single.query.from, alex);
+      expect(find.text('Ways to catch 4'), findsOneWidget);
+      expect(find.textContaining('Ways to catch 4 from'), findsNothing);
     });
 
     testWidgets('going back from the question searches nothing', (

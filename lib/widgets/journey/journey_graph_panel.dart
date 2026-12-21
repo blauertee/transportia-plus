@@ -254,6 +254,10 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
     final picked =
         only ?? await context.open(CatchFromSheet(ride: ride, starts: starts));
     if (picked == null || !mounted) return;
+    // Picked where the search starts anyway: nothing to name or move.
+    if (picked.start.isAtPlace(_controller.query().from)) {
+      return _controller.catchRide(itinerary, ride);
+    }
     _controller.catchRide(
       itinerary,
       ride,
