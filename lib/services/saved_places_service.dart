@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -143,8 +144,10 @@ class SavedPlacesService {
     });
   }
 
-  /// The last change queued on the saved places, which the next one waits for.
+  /// The last change queued on the saved places, which the next one waits
+  /// for, and the zone it was queued in.
   static Future<void> _lastUpdate = Future.value();
+  static Zone? _lastUpdateZone;
 
   /// Reads [bucket], applies [change] and writes the result back, after every
   /// change queued before it has been written.
@@ -156,7 +159,14 @@ class SavedPlacesService {
     SavedPlacesBucket bucket,
     List<SavedPlace>? Function(List<SavedPlace> places) change,
   ) {
-    final result = _lastUpdate.then((_) async {
+    // Waits only on a change from this zone. A widget test runs in a zone of
+    // its own whose fake clock stops with it, so a change it left queued never
+    // finishes, and the next test would wait on it for ever.
+    final previous = identical(_lastUpdateZone, Zone.current)
+        ? _lastUpdate
+        : Future<void>.value();
+    _lastUpdateZone = Zone.current;
+    final result = previous.then((_) async {
       final places = await loadPlaces(bucket: bucket);
       final updated = change(places);
       if (updated == null) return places;
