@@ -6,7 +6,8 @@ import '../../models/transitous/enums.dart';
 import '../../models/transitous/server_config.dart';
 import '../../widgets/app_toggle_switch.dart';
 import '../../widgets/options/icon_controls.dart';
-import '../../widgets/options/selectable_tick.dart';
+import '../../widgets/choice_sheet.dart';
+import '../../widgets/options/choice_card.dart';
 import 'search_options_rows.dart';
 
 /// How transfers are walked, and how much slack each one gets.
@@ -89,34 +90,40 @@ class SearchOptionsInclineGroup extends StatelessWidget {
   final RoutingOptions options;
   final ValueChanged<RoutingOptions> onChanged;
 
-  static const Map<ElevationCosts, String> _choices = {
-    ElevationCosts.none: 'No detours',
-    ElevationCosts.low: 'Small detours',
-    ElevationCosts.high: 'Large detours',
-  };
+  static const List<ChoiceOption<ElevationCosts>> _choices = [
+    ChoiceOption(
+      value: ElevationCosts.none,
+      label: 'No detours',
+      icon: LucideIcons.moveRight,
+      subtitle: 'The shortest way, hills and all',
+    ),
+    ChoiceOption(
+      value: ElevationCosts.low,
+      label: 'Small detours',
+      icon: LucideIcons.cornerRightUp,
+      subtitle: 'A little further, to skip the steepest climbs',
+    ),
+    ChoiceOption(
+      value: ElevationCosts.high,
+      label: 'Large detours',
+      icon: LucideIcons.route,
+      subtitle: 'Much further if need be, to avoid climbs',
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
     return OptionsGroup(
       title: 'Hills',
+      description: 'Trades a longer route for a flatter one.',
       children: [
-        OptionsRow(
+        ChoiceCard(
           icon: LucideIcons.mountain,
-          label: 'Avoid steep inclines',
-          description: 'Trades a longer route for a flatter one.',
-          below: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final entry in _choices.entries)
-                SelectableTick(
-                  label: entry.value,
-                  selected: options.elevationCosts == entry.key,
-                  onPressed: () =>
-                      onChanged(options.copyWith(elevationCosts: entry.key)),
-                ),
-            ],
-          ),
+          title: 'Avoid steep inclines',
+          choices: _choices,
+          selected: options.elevationCosts,
+          onChanged: (costs) =>
+              onChanged(options.copyWith(elevationCosts: costs)),
         ),
       ],
     );
