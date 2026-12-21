@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api/motis_request_log.dart';
 import '../constants/prefs_keys.dart';
+import '../models/results_view.dart';
 import '../theme/dark_accent.dart';
 import '../utils/app_log.dart';
 
@@ -34,6 +35,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   static const String _showGraphCopyButtonKey = PrefsKeys.showGraphCopyButton;
   static const String _logMotisRequestsKey = PrefsKeys.logMotisRequests;
   static const String _showNearbyDeparturesKey = PrefsKeys.showNearbyDepartures;
+  static const String _defaultResultsViewKey = PrefsKeys.defaultResultsView;
 
   static const Color defaultAccentColor = Color.fromARGB(255, 0, 113, 133);
   static const String defaultMapStyle = 'default';
@@ -47,6 +49,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   static const bool defaultShowGraphCopyButton = false;
   static const bool defaultLogMotisRequests = false;
   static const bool defaultShowNearbyDepartures = true;
+  static const ResultsView defaultDefaultResultsView = ResultsView.list;
 
   static const Color lightBackground = Color(0xFFFFFFFF);
 
@@ -76,6 +79,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   bool _showGraphCopyButton = defaultShowGraphCopyButton;
   bool _logMotisRequests = defaultLogMotisRequests;
   bool _showNearbyDepartures = defaultShowNearbyDepartures;
+  ResultsView _defaultResultsView = defaultDefaultResultsView;
   bool _isInitialized = false;
 
   static ThemeProvider? get instance => _instance;
@@ -101,6 +105,9 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   bool get showGraphCopyButton => _showGraphCopyButton;
   bool get logMotisRequests => _logMotisRequests;
   bool get showNearbyDepartures => _showNearbyDepartures;
+
+  /// The view search results open on, its tab first.
+  ResultsView get defaultResultsView => _defaultResultsView;
 
   /// The rider's choice, as the appearance toggle shows it.
   bool get searchMapEnabled => _searchMapEnabled;
@@ -185,12 +192,19 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         await prefs.getBool(_showNearbyDeparturesKey) ??
         defaultShowNearbyDepartures;
 
+    final savedResultsView = await prefs.getString(_defaultResultsViewKey);
+    _defaultResultsView = ResultsView.values.firstWhere(
+      (view) => view.name == savedResultsView,
+      orElse: () => defaultDefaultResultsView,
+    );
+
     _isInitialized = true;
     AppLog.debug(
       _kLog,
       'Loaded: theme ${_appThemeMode.name}, map $_mapStyle, '
       'vibrations $_vibrationsEnabled, search map $_searchMapEnabled, '
       'nearby departures $_showNearbyDepartures, '
+      'results view ${_defaultResultsView.name}, '
       'request log $_logMotisRequests',
     );
     notifyListeners();
@@ -333,6 +347,17 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     final prefs = SharedPreferencesAsync();
     _logSetting(_showNearbyDeparturesKey, show);
     await prefs.setBool(_showNearbyDeparturesKey, show);
+  }
+
+  Future<void> setDefaultResultsView(ResultsView view) async {
+    if (_defaultResultsView == view) return;
+
+    _defaultResultsView = view;
+    notifyListeners();
+
+    final prefs = SharedPreferencesAsync();
+    _logSetting(_defaultResultsViewKey, view.name);
+    await prefs.setString(_defaultResultsViewKey, view.name);
   }
 
   @override

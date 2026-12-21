@@ -9,6 +9,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../models/results_view.dart';
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import '../models/time_selection.dart';

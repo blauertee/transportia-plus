@@ -19,6 +19,7 @@ import 'package:transportia/models/routing_params.dart';
 import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/models/transitous/server_config.dart';
 import 'package:transportia/screens/itinerary_detail_screen.dart';
+import 'package:transportia/models/results_view.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/screens/itinerary_map_screen.dart';
 import 'package:transportia/screens/location_search_screen.dart';

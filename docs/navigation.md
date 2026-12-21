@@ -87,7 +87,8 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
       back returns to the origin search; the origin picked stays in its field
   - Travel through (hands over each change as it is made)
   - Location settings (when location is blocked)
-  - Itinerary list (tabs List and Mesh)
+  - Itinerary list (tabs List and Mesh; opens on the default view set in
+    Appearance, its tab first)
     - Mesh: ride sheet (Ways to catch it, Backup from where it gets off,
       Ride details → Connection info) and station sheet (Go via, Backup from here) — back
       closes the sheet

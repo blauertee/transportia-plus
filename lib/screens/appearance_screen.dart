@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../models/results_view.dart';
 import '../navigation/routes.dart';
 import '../providers/theme_provider.dart';
 import '../theme/dark_accent.dart';
@@ -69,6 +70,11 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     await themeProvider.setSearchOptionsOpening(opening);
   }
 
+  Future<void> _saveDefaultResultsView(ResultsView view) async {
+    final themeProvider = context.read<ThemeProvider>();
+    await themeProvider.setDefaultResultsView(view);
+  }
+
   Future<void> _saveShowCalories(bool show) async {
     final themeProvider = context.read<ThemeProvider>();
     await themeProvider.setShowCalories(show);
@@ -83,6 +89,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     final searchMapEnabled = themeProvider.searchMapEnabled;
     final searchOptionsOpening = themeProvider.searchOptionsOpening;
     final showCalories = themeProvider.showCalories;
+    final defaultResultsView = themeProvider.defaultResultsView;
 
     return AppScreen.page(
       icon: LucideIcons.palette,
@@ -226,6 +233,31 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             ],
             selected: searchOptionsOpening,
             onChanged: _saveSearchOptionsOpening,
+          ),
+          const SizedBox(height: 12),
+          ChoiceCard(
+            icon: LucideIcons.listTree,
+            title: 'Results open on',
+            choices: const [
+              ChoiceOption(
+                value: ResultsView.list,
+                label: 'List',
+                icon: LucideIcons.list,
+                subtitle:
+                    'One journey under the other. The Mesh is one tap '
+                    'away.',
+              ),
+              ChoiceOption(
+                value: ResultsView.graph,
+                label: 'Mesh',
+                icon: LucideIcons.route,
+                subtitle:
+                    'Every journey drawn together. The list is one tap '
+                    'away.',
+              ),
+            ],
+            selected: defaultResultsView,
+            onChanged: _saveDefaultResultsView,
           ),
           const SizedBox(height: 32),
           const SectionTitle(text: 'Trips'),
