@@ -12,22 +12,24 @@ import '../route_badge_pill.dart';
 import '../skeletons/skeleton_shimmer.dart';
 import '../../utils/log_caught.dart';
 
-/// What the rider tapped on the map, and the button that takes it.
+/// What the rider tapped on the map: its name, what kind of thing it is, and
+/// what is known about it.
 ///
-/// One sheet for three things tapped: a place, which OpenStreetMap may know
+/// One body for three things tapped: a place, which OpenStreetMap may know
 /// more about; a stop, which has departures; and a bare point. Each is its
 /// own constructor, since each says different things below the header.
-class PlaceDetailsSheet extends StatelessWidget {
-  /// A place the search found. [details] are what OpenStreetMap knows,
+///
+/// It is drawn in whatever holds it: [PlaceDetailsSheet] at the foot of the
+/// place picker, a card over the main map, whose foot the search card takes.
+/// Each adds the buttons its screen asks for.
+class PlaceDetailsBody extends StatelessWidget {
+  /// A place the search found, or one the map labels. [details] are what OpenStreetMap knows,
   /// null while [isLoading] or when it knows nothing or was not asked.
-  PlaceDetailsSheet.place({
+  PlaceDetailsBody.place({
     super.key,
     required this.icon,
     required this.title,
     required this.caption,
-    required this.confirmLabel,
-    required this.onConfirm,
-    required this.onCancel,
     String? category,
     PlaceDetails? details,
     bool isLoading = false,
@@ -41,14 +43,11 @@ class PlaceDetailsSheet extends StatelessWidget {
 
   /// A stop the search found, with its next departures: null while
   /// [isLoading], empty when none are due or they could not be had.
-  PlaceDetailsSheet.stop({
+  PlaceDetailsBody.stop({
     super.key,
     required this.icon,
     required this.title,
     required this.caption,
-    required this.confirmLabel,
-    required this.onConfirm,
-    required this.onCancel,
     String? modes,
     List<StopTime>? departures,
     bool isLoading = false,
@@ -65,12 +64,9 @@ class PlaceDetailsSheet extends StatelessWidget {
 
   /// A point tapped on the map, named by the nearest address once
   /// [isLoading] is over.
-  const PlaceDetailsSheet.point({
+  const PlaceDetailsBody.point({
     super.key,
     required this.title,
-    required this.confirmLabel,
-    required this.onConfirm,
-    required this.onCancel,
     this.caption,
     bool isLoading = false,
   }) : icon = LucideIcons.mapPin,
@@ -83,12 +79,12 @@ class PlaceDetailsSheet extends StatelessWidget {
   final String title;
   final String? caption;
   final String? chip;
-  final bool isTitleLoading;
   final List<Widget> body;
   final Widget? footnote;
-  final String confirmLabel;
-  final VoidCallback onConfirm;
-  final VoidCallback onCancel;
+
+  /// True while a point's name is still on its way: there is nothing yet
+  /// to take.
+  final bool isTitleLoading;
 
   static List<Widget> _facts(PlaceDetails d) => [
     if (d.street != null || d.locality != null)
@@ -148,7 +144,57 @@ class PlaceDetailsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Header(
+          icon: icon,
+          title: title,
+          caption: caption,
+          isTitleLoading: isTitleLoading,
+        ),
+        if (chip case final text?) ...[
+          const SizedBox(height: 12),
+          Align(alignment: Alignment.centerLeft, child: _Chip(text)),
+        ],
+        if (body.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: body,
+              ),
+            ),
+          ),
+        ],
+        if (footnote case final note?) ...[const SizedBox(height: 8), note],
+      ],
+    );
+  }
+}
+
+/// A [PlaceDetailsBody] at the foot of the screen, with the button that
+/// takes what it shows and one that puts it away.
+class PlaceDetailsSheet extends StatelessWidget {
+  const PlaceDetailsSheet({
+    super.key,
+    required this.body,
+    required this.confirmLabel,
+    required this.onConfirm,
+    required this.onCancel,
+  });
+
+  final PlaceDetailsBody body;
+  final String confirmLabel;
+  final VoidCallback onConfirm;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
+    final isTitleLoading = body.isTitleLoading;
     return Container(
       decoration: BoxDecoration(
         color: AppColors.white,
@@ -166,28 +212,7 @@ class PlaceDetailsSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Header(
-            icon: icon,
-            title: title,
-            caption: caption,
-            isTitleLoading: isTitleLoading,
-          ),
-          if (chip case final text?) ...[
-            const SizedBox(height: 12),
-            Align(alignment: Alignment.centerLeft, child: _Chip(text)),
-          ],
-          if (body.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Flexible(
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: body,
-                ),
-              ),
-            ),
-          ],
-          if (footnote case final note?) ...[const SizedBox(height: 8), note],
+          Flexible(child: body),
           const SizedBox(height: 16),
           Row(
             children: [
@@ -436,7 +461,7 @@ class _OsmCredit extends StatelessWidget {
       link: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => PlaceDetailsSheet._open(_copyright),
+        onTap: () => PlaceDetailsBody._open(_copyright),
         child: Text(
           'Details © OpenStreetMap contributors',
           style: AppText.bodyFaint.copyWith(
