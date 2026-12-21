@@ -93,3 +93,24 @@ Itinerary tripPlanBCancelled() {
   ice['realTime'] = true;
   return Itinerary.fromJson(raw);
 }
+
+/// Plan A as a journey joined in the app while the planner was out of
+/// reach kept it: no id, and the S5, ICE 597 and tram 4 back to back, with
+/// no walk at either change. Saved trips of this shape are on phones.
+Itinerary tripPlanAWithoutChangeWalks() {
+  final raw = _raw(0)..remove('id');
+  final legs = raw['legs'] as List;
+  bool isRide(Object? leg) => (leg as Map)['tripId'] != null;
+  return Itinerary.fromJson({
+    ...raw,
+    'legs': [
+      for (final (i, leg) in legs.indexed)
+        if (isRide(leg) ||
+            i == 0 ||
+            i == legs.length - 1 ||
+            !isRide(legs[i - 1]) ||
+            !isRide(legs[i + 1]))
+          leg,
+    ],
+  });
+}

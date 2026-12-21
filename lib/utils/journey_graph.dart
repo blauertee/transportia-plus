@@ -1274,9 +1274,7 @@ ItineraryId? plannerItineraryId(Itinerary journey) {
     final leg = legs[i];
     final before = i > 0 ? legs[i - 1] : null;
     if (!leg.isStreet) {
-      if (before != null &&
-          !before.isStreet &&
-          (before.tripId == null || before.tripId != leg.tripId)) {
+      if (before != null && before.changesStraightTo(leg)) {
         ids.add(walk(before, leg));
       }
       ids.add(LegId.fromLeg(leg));

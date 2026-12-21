@@ -238,6 +238,16 @@ class Itinerary {
     return legs.sublist(lastRide + 1);
   }
 
+  /// Whether the journey changes somewhere with no walk between two rides,
+  /// as one joined in the app does when the planner could not be asked for
+  /// it whole. The change then has no walk to show or to warn about.
+  bool get hasChangeWithoutWalk {
+    for (var i = 1; i < legs.length; i++) {
+      if (legs[i - 1].changesStraightTo(legs[i])) return true;
+    }
+    return false;
+  }
+
   /// Everything from the first ride to the last: the rides and the changes
   /// between them.
   List<Leg> get rideLegs =>
@@ -245,8 +255,9 @@ class Itinerary {
 
   /// Returns a copy of this itinerary with [newLegs] substituted in,
   /// recomputing the fields derived from the leg list (e.g. after a
-  /// real-time refresh updates individual legs).
-  Itinerary withLegs(List<Leg> newLegs) {
+  /// real-time refresh updates individual legs). [id], when given, is the
+  /// planner's handle for it in place of [this.id].
+  Itinerary withLegs(List<Leg> newLegs, {String? id}) {
     if (newLegs.isEmpty) return this;
     // Rides, not everything that is not a walk: a bike or a shared scooter
     // to the station is no change of vehicle.
@@ -261,22 +272,24 @@ class Itinerary {
       endTime: newLegs.last.endTime,
       transfers: transfers,
       legs: newLegs,
-      id: id,
+      id: id ?? this.id,
       isDirect: isDirect,
       fare: fare,
       ticketInfo: ticketInfo,
-      sourceJson: _snapshotWith(newLegs, duration, transfers),
+      sourceJson: _snapshotWith(newLegs, duration, transfers, id: id),
     );
   }
 
   /// [sourceJson] with [newLegs] in place of its own, and the times and
   /// count of changes that follow from them. Fares, ticketing and the
-  /// refresh handle stay as planned, as they do on the model.
+  /// refresh handle stay as planned, as they do on the model, unless [id]
+  /// is a new handle.
   Map<String, dynamic>? _snapshotWith(
     List<Leg> newLegs,
     int duration,
-    int transfers,
-  ) {
+    int transfers, {
+    String? id,
+  }) {
     final json = sourceJson;
     if (json == null) return null;
     final legsJson = <Map<String, dynamic>>[];
@@ -289,6 +302,7 @@ class Itinerary {
     }
     return {
       ...json,
+      'id': ?id,
       _plannedStartKey: json[_plannedStartKey] ?? json['startTime'],
       'duration': duration,
       'startTime': legsJson.first['startTime'],
@@ -613,6 +627,12 @@ class Leg {
   /// taxi: a street mode with no trip to ride. A timetabled on-demand bus is
   /// `ODM` too, but its trip id makes it a ride.
   bool get isStreet => kStreetModes.contains(mode) && !isRide;
+
+  /// Whether [next], the leg after this one, is boarded straight off it at a
+  /// change of trip, with no walk between: the planner reads two rides back
+  /// to back as staying seated.
+  bool changesStraightTo(Leg next) =>
+      !isStreet && !next.isStreet && (tripId == null || tripId != next.tripId);
 
   /// A timetabled ride that only runs when booked ahead, such as a German
   /// Rufbus or Anruf-Sammel-Taxi. MOTIS sends no booking rules for these, so

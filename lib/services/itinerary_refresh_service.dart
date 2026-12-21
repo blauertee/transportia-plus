@@ -3,7 +3,7 @@ import '../api/transitous_api_exception.dart';
 import '../models/itinerary.dart';
 import '../models/routing_options.dart';
 import '../models/transitous/itinerary_id.dart';
-import '../utils/journey_graph.dart' show hasStopover;
+import '../utils/journey_graph.dart' show hasStopover, plannerItineraryId;
 import '../utils/trip_repair.dart';
 import 'rental_providers_service.dart';
 import 'server_capabilities_service.dart';
@@ -176,7 +176,8 @@ class ItineraryRefreshService {
       logCaught(e, stackTrace, name: _kLog, context: 'refresh-itinerary');
       return null;
     }
-    if (!_isSameJourney(itinerary, fresh)) {
+    final pairs = _sameJourney(itinerary, fresh);
+    if (pairs == null) {
       AppLog.info(_kLog, 'Server re-planned instead of refreshing');
       // The server re-planned rather than refreshed, so the legs no longer
       // line up with what is on screen. Fall back rather than swap the
@@ -184,8 +185,17 @@ class ItineraryRefreshService {
       // up as "this connection has changed" for a connection that did not.
       return null;
     }
+    if (pairs.any((pair) => pair.$1 == null)) {
+      AppLog.info(_kLog, 'Put the walks back in at its changes');
+    }
 
-    final merged = itinerary.withLegs(_merge(itinerary, fresh));
+    // A journey with no handle of its own takes the planner's, so it can be
+    // shared and refreshed by it like any search result.
+    final ownId = itinerary.id;
+    final merged = itinerary.withLegs(
+      _merge(itinerary, fresh, pairs),
+      id: ownId == null || ownId.isEmpty ? fresh.id : null,
+    );
 
     return ItineraryRefreshResult(
       itinerary: merged,
@@ -196,8 +206,9 @@ class ItineraryRefreshService {
     );
   }
 
-  /// True when the refreshed legs are the same journey re-timed, rather than
-  /// a different one that happens to be the same length.
+  /// [after]'s rides and changes, each paired with the leg of [before] it
+  /// refreshes; null when [after] is a different journey rather than the
+  /// same one re-timed.
   ///
   /// Leg count alone is not enough: walk legs carry no `tripId` for the
   /// server to pin them by, so they are exactly the ones it is free to
@@ -206,20 +217,38 @@ class ItineraryRefreshService {
   /// scratch and may come back in another shape — a shared vehicle is a
   /// walk, a ride and a walk, or one placeholder when none is in reach — so
   /// they only have to be there on both sides or on neither.
-  static bool _isSameJourney(Itinerary before, Itinerary after) {
+  ///
+  /// The one leg [after] may have that [before] lacks is a walk at a change
+  /// where [before] boards one ride straight off another, paired with null.
+  /// A journey joined in the app while the planner was out of reach is kept
+  /// so, and asked with a walk put in there ([plannerItineraryId]), the
+  /// planner answers with the walk the change takes.
+  static List<(Leg?, Leg)>? _sameJourney(Itinerary before, Itinerary after) {
     if (before.firstMileLegs.isEmpty != after.firstMileLegs.isEmpty) {
-      return false;
+      return null;
     }
     if (before.lastMileLegs.isEmpty != after.lastMileLegs.isEmpty) {
-      return false;
+      return null;
     }
     final planned = before.rideLegs;
-    final refreshed = after.rideLegs;
-    if (planned.length != refreshed.length) return false;
-    for (var i = 0; i < planned.length; i++) {
-      if (!_isSameLeg(planned[i], refreshed[i])) return false;
+    final pairs = <(Leg?, Leg)>[];
+    var next = 0;
+    for (final fresh in after.rideLegs) {
+      final leg = next < planned.length ? planned[next] : null;
+      if (leg != null && _isSameLeg(leg, fresh)) {
+        pairs.add((leg, fresh));
+        next++;
+      } else if (leg != null &&
+          fresh.isStreet &&
+          next > 0 &&
+          planned[next - 1].changesStraightTo(leg) &&
+          !pairs.last.$2.isStreet) {
+        pairs.add((null, fresh));
+      } else {
+        return null;
+      }
     }
-    return true;
+    return next == planned.length ? pairs : null;
   }
 
   /// The same ride, or the same change. A ride the server could not find
@@ -236,11 +265,16 @@ class ItineraryRefreshService {
   }
 
   /// Takes the refreshed times onto the planned journey, rather than the
-  /// planned times onto a refreshed one.
-  static List<Leg> _merge(Itinerary before, Itinerary after) => [
+  /// planned times onto a refreshed one; a walk the planned journey lacked
+  /// at a change is taken as the planner sent it.
+  static List<Leg> _merge(
+    Itinerary before,
+    Itinerary after,
+    List<(Leg?, Leg)> pairs,
+  ) => [
     ..._mergeStreetStretch(before.firstMileLegs, after.firstMileLegs),
-    for (final (i, leg) in before.rideLegs.indexed)
-      _mergeLeg(leg, after.rideLegs[i]),
+    for (final (planned, fresh) in pairs)
+      planned == null ? fresh : _mergeLeg(planned, fresh),
     ..._mergeStreetStretch(before.lastMileLegs, after.lastMileLegs),
   ];
 
@@ -304,10 +338,15 @@ class ItineraryRefreshService {
     );
     // A saved trip parsed from a snapshot taken before the app read `id`
     // still has its legs, which is enough to rebuild the structured form.
+    // As the planner takes them: one joined in the app may board a ride
+    // straight off another, which it reads as staying seated and answers
+    // with a single cancelled leg.
     return id != null && id.isNotEmpty
         ? TripEndpoint.refreshItinerary(itineraryId: id, options: params)
         : TripEndpoint.refreshItineraryById(
-            id: ItineraryId.fromItinerary(itinerary),
+            id:
+                plannerItineraryId(itinerary) ??
+                ItineraryId.fromItinerary(itinerary),
             options: params,
           );
   }
