@@ -101,6 +101,38 @@ void main() {
     });
   });
 
+  group('a plan parting at a change whose stops share no parent', () {
+    // Both ride A's S5 and ICE 597 to Leipzig Hbf; the other walks to a
+    // tram stop of its own and takes a later tram.
+    final parting = tripPlanATramFromAnotherStop();
+
+    test('parts where it gets off the rides both share', () {
+      final relation = relatePlans(a, parting);
+      final point = relation.branchPoint!;
+
+      expect(relation.role, PlanRole.missedChange);
+      expect(point.onArrival, isTrue);
+      expect(_ride(a.legs[point.legIndex]), 'ICE 597');
+      expect(point.stationName, 'Leipzig Hbf');
+      expect(point.ride.tripId, 'later-tram');
+    });
+
+    test('its card sits under that change, not at the start', () {
+      final display = buildDisplayLegs(a.legs);
+      final slot = branchSlot(display, relatePlans(a, parting).branchPoint);
+
+      expect(display[slot].isTransfer, isTrue);
+      expect(display[slot - 1].leg.displayName, 'ICE 597');
+    });
+
+    test('seen from the other side, it parts there too', () {
+      final point = relatePlans(parting, a).branchPoint!;
+
+      expect(_ride(parting.legs[point.legIndex]), 'ICE 597');
+      expect(_ride(point.ride), '4');
+    });
+  });
+
   group('where a plan comes back on to this one', () {
     test('is the first station of its way this plan passes too', () {
       // B leaves later, by the S3; it reaches Berlin Hbf, where A changes.
