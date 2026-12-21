@@ -25,7 +25,8 @@ double spineCentreOf(BuildContext context) =>
 const double _kBranchReach = 28;
 
 /// The plans of a trip, one segment each, under the detail's title: which
-/// plan this is, and the others a tap away. Segments go by letter, Plan A
+/// plan this is, and each plan's actions a tap away, the open one's too.
+/// Segments go by letter, Plan A
 /// first, so each plan keeps its place whichever is open. Where not all fit
 /// with their times, the last ones show only their letter; where not even
 /// the letters fit, the row swipes sideways, like a browser's tabs.
@@ -34,12 +35,12 @@ class PlanSwitcher extends StatelessWidget {
     super.key,
     required this.plans,
     required this.selectedId,
-    required this.onSelect,
+    required this.onTap,
   });
 
   final List<SavedTrip> plans;
   final String selectedId;
-  final ValueChanged<SavedTrip> onSelect;
+  final ValueChanged<SavedTrip> onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -104,7 +105,7 @@ class PlanSwitcher extends StatelessWidget {
         selected: plan.id == selectedId,
         showTimes: showTimes,
         accent: accent,
-        onTap: () => onSelect(plan),
+        onTap: () => onTap(plan),
       );
 }
 
@@ -253,9 +254,9 @@ class _Segment extends StatelessWidget {
     final times = _times(plan);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: selected ? null : onTap,
+      onTap: onTap,
       child: Semantics(
-        button: !selected,
+        button: true,
         selected: selected,
         label: 'Plan ${plan.letter}, $times',
         excludeSemantics: true,

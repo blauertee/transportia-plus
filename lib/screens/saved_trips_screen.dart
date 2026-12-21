@@ -10,7 +10,6 @@ import '../providers/theme_provider.dart';
 import '../services/routing_options_service.dart';
 import '../services/itinerary_refresh_service.dart';
 import '../services/saved_trips_service.dart';
-import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
 import '../theme/app_colors.dart';
 import '../navigation/routes.dart';
@@ -18,8 +17,8 @@ import '../providers/trip_task.dart';
 import '../widgets/app_screen.dart';
 import '../widgets/edit_saved_trip_overlay.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/plan_actions_sheet.dart';
 import '../widgets/saved_trip_card.dart';
-import '../widgets/validation_toast.dart';
 import 'itinerary_list_screen.dart';
 import 'itinerary_detail_screen.dart';
 import '../theme/app_text.dart';
@@ -149,10 +148,13 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
       case RemoveTrip() when !group.hasPlans:
         unawaited(SavedTripsService.removeTrip(trip.id));
       case RemoveTrip():
-        _withUndo(
-          group,
-          'Trip and its ${group.plans.length} plans removed',
-          () => SavedTripsService.removeGroup(group.id),
+        unawaited(
+          changeTripWithUndo(
+            context,
+            group,
+            'Trip and its ${group.plans.length} plans removed',
+            () => SavedTripsService.removeGroup(group.id),
+          ),
         );
       case ViewTripInMesh():
         unawaited(
@@ -161,58 +163,11 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
             ItineraryListScreen.plansOf(group),
           ),
         );
-      case PlanAction(:final kind, :final plan):
-        _doToPlan(group, plan, kind);
-    }
-  }
-
-  void _doToPlan(TripGroup group, SavedTrip plan, PlanActionKind kind) {
-    switch (kind) {
-      case PlanActionKind.open:
+      case PlanAction(kind: PlanActionKind.open, :final plan):
         _openTrip(plan);
-      case PlanActionKind.makeMain:
-        _withUndo(
-          group,
-          'Plan ${plan.letter} is now Plan A',
-          () => SavedTripsService.makeMain(plan.id),
-        );
-      case PlanActionKind.keepOnly:
-        _withUndo(
-          group,
-          'Kept Plan ${plan.letter} only',
-          () => SavedTripsService.keepOnly(plan.id),
-        );
-      case PlanActionKind.remove:
-        _withUndo(
-          group,
-          'Plan ${plan.letter} removed',
-          () => SavedTripsService.removeTrip(plan.id),
-        );
+      case PlanAction(:final kind, :final plan):
+        unawaited(changePlan(context, group, plan, kind));
     }
-  }
-
-  /// Runs an edit to [group]'s plans and offers to undo it: the trip comes
-  /// back exactly as it was.
-  void _withUndo(
-    TripGroup group,
-    String message,
-    Future<void> Function() edit,
-  ) {
-    final before = List.of(group.plans);
-    unawaited(
-      edit().then((_) {
-        if (!mounted) return;
-        showConfirmationToast(
-          context,
-          message,
-          actionLabel: 'Undo',
-          onAction: () {
-            AppLog.info('SavedTripsScreen', 'Undo: $message');
-            unawaited(SavedTripsService.restoreGroup(group.id, before));
-          },
-        );
-      }),
-    );
   }
 
   @override
