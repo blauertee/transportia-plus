@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/itinerary.dart';
+import '../models/planner_place.dart';
 import '../services/journey_graph_service.dart';
 import '../utils/journey_graph.dart';
 import '../utils/app_log.dart';
@@ -64,6 +65,14 @@ class JourneyLocksController extends ChangeNotifier {
   RideLock? _catching;
   RideLock? get catching => _catching;
 
+  /// Where ways to [catching] are searched from, when not where [query]
+  /// starts: one of several places the journeys shown start from.
+  PlannerPlace? _catchFrom;
+
+  /// What [_catchFrom] is called, when the rider picked it.
+  String? _catchFromName;
+  String? get catchingFrom => _catchFromName;
+
   bool get isLocked => !_locks.isEmpty;
 
   /// What the latest search found; null with nothing locked, when the
@@ -100,6 +109,7 @@ class JourneyLocksController extends ChangeNotifier {
   void lockRide(Itinerary on, Leg ride) {
     AppLog.info(_kLog, 'Backup from ${_rideOf(RideLock(on, ride))}');
     _catching = null;
+    _catchFrom = _catchFromName = null;
     _lock = RideLock(on, ride);
     _locks = JourneyLocks(
       stationKeys: _locks.stationKeys,
@@ -109,11 +119,23 @@ class JourneyLocksController extends ChangeNotifier {
   }
 
   /// Finds other ways to [ride] of [on], keeping the ride and the journey
-  /// after it: for a train the rider must catch.
-  void catchRide(Itinerary on, Leg ride) {
-    AppLog.info(_kLog, 'Ways to catch ${_rideOf(RideLock(on, ride))}');
+  /// after it: for a train the rider must catch. From [from], called
+  /// [fromName], when that is not where the search starts.
+  void catchRide(
+    Itinerary on,
+    Leg ride, {
+    PlannerPlace? from,
+    String? fromName,
+  }) {
+    AppLog.info(
+      _kLog,
+      'Ways to catch ${_rideOf(RideLock(on, ride))}'
+      '${from == null ? '' : ' from a start picked'}',
+    );
     _lock = null;
     _catching = RideLock(on, ride);
+    _catchFrom = from;
+    _catchFromName = from == null ? null : fromName;
     _locks = JourneyLocks(
       stationKeys: _locks.stationKeys,
       rideKeys: {_catching!.key},
@@ -126,6 +148,7 @@ class JourneyLocksController extends ChangeNotifier {
     AppLog.info(_kLog, 'Ride unlocked');
     _lock = null;
     _catching = null;
+    _catchFrom = _catchFromName = null;
     _locks = JourneyLocks(stationKeys: _locks.stationKeys);
     unawaited(_search());
   }
@@ -154,6 +177,7 @@ class JourneyLocksController extends ChangeNotifier {
     AppLog.info(_kLog, 'All locks cleared');
     _lock = null;
     _catching = null;
+    _catchFrom = _catchFromName = null;
     _stations.clear();
     _locks = const JourneyLocks();
     unawaited(_search());
@@ -189,9 +213,10 @@ class JourneyLocksController extends ChangeNotifier {
     notifyListeners();
     AppLog.info(_kLog, 'Searching again with ${_via.length} station(s) kept');
     try {
+      final from = _catching == null ? null : _catchFrom;
       final found = await search(
         JourneyGraphSearch(
-          query: query(),
+          query: from == null ? query() : query().startingAt(from),
           via: _via,
           lock: _lock,
           catchRide: _catching,

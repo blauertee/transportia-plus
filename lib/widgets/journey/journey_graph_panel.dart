@@ -4,14 +4,17 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../models/itinerary.dart';
+import '../../navigation/routes.dart';
 import '../../providers/journey_locks_controller.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/duration_formatter.dart';
 import '../../utils/haptics.dart';
 import '../../utils/journey_graph.dart';
+import '../../utils/journey_starts.dart';
 import '../../utils/station_names.dart';
 import '../buttons/primary_button.dart';
 import '../empty_state.dart';
+import 'catch_from_sheet.dart';
 import 'journey_graph_view.dart';
 import '../../models/saved_trip.dart';
 import '../../services/saved_trips_service.dart';
@@ -203,9 +206,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
               subtitle:
                   'Keeps this ride and what comes after, finds other '
                   'ways to it',
-              onTap: () {
-                _controller.catchRide(itinerary, leg);
-              },
+              onTap: () => unawaited(_catch(itinerary, leg)),
             ),
             // Off the last ride only a walk is left: nothing to back up.
             if (!isLastRide(itinerary, leg))
@@ -234,6 +235,60 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
         ),
       ),
     );
+  }
+
+  /// Ways to [ride] of [itinerary], from where the journeys shown start:
+  /// where the rider picks when that is more than one place.
+  ///
+  /// From where the search starts when they all start there, or none
+  /// starts anywhere else than where [ride] is boarded. One place that is
+  /// not where the search starts (a plan's own, or one picked before) is
+  /// searched from without asking, and named.
+  Future<void> _catch(Itinerary itinerary, Leg ride) async {
+    final starts = _catchStarts(ride);
+    final only = starts.length == 1 ? starts.single : null;
+    if (starts.isEmpty ||
+        (only != null && only.start.isAtPlace(_controller.query().from))) {
+      return _controller.catchRide(itinerary, ride);
+    }
+    final picked =
+        only ?? await context.open(CatchFromSheet(ride: ride, starts: starts));
+    if (picked == null || !mounted) return;
+    // Picked where the search starts anyway: nothing to name or move.
+    if (picked.start.isAtPlace(_controller.query().from)) {
+      return _controller.catchRide(itinerary, ride);
+    }
+    _controller.catchRide(
+      itinerary,
+      ride,
+      from: picked.start.plannerPlace,
+      fromName: picked.name,
+    );
+  }
+
+  /// The places [ride] could be caught from, the focused journey's start
+  /// first. One a journey boards [ride] at is not among them: there is no
+  /// way to it to find from there.
+  List<CatchFrom> _catchStarts(Leg ride) {
+    final journeys = _graph.itineraries;
+    final starts = journeyStarts(journeys, first: _selected);
+    final saved = SavedTripsService.savedTripsListenable.value;
+    final ids = _ids;
+    final byId = {for (final trip in saved) trip.id: trip};
+    final letters = _planLetters(saved);
+    return [
+      for (final start in starts)
+        if (!start.isAt(ride.from))
+          CatchFrom(
+            start,
+            name: startName(
+              start,
+              journeys,
+              savedName: (i) => byId[ids[i]]?.fromName,
+            ),
+            note: startNote(start, selected: _selected, letters: letters),
+          ),
+    ];
   }
 
   /// A station's actions: going via it, and a backup from it when the
@@ -297,13 +352,14 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
   /// The id each column would be saved under, worked out once per graph:
   /// it parses the journey.
   List<String?>? _savedIds;
+  List<String?> get _ids => _savedIds ??= [
+    for (final itinerary in _graph.itineraries) SavedTrip.idOf(itinerary),
+  ];
 
   /// Saved results by column: their letter, or '' for a trip on its own.
   Map<int, String> _planLetters(List<SavedTrip> saved) {
     if (saved.isEmpty) return const {};
-    final ids = _savedIds ??= [
-      for (final itinerary in _graph.itineraries) SavedTrip.idOf(itinerary),
-    ];
+    final ids = _ids;
     final byId = {for (final trip in saved) trip.id: trip};
     final letters = <int, String>{};
     for (var i = 0; i < ids.length; i++) {
@@ -332,9 +388,11 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             chips: [
               if (controller.catching case final target?)
                 _LockChip(
-                  label:
-                      'Ways to catch '
-                      '${target.upTo.displayName ?? 'this ride'}',
+                  label: [
+                    'Ways to catch ${target.upTo.displayName ?? 'this ride'}',
+                    if (controller.catchingFrom case final from?)
+                      fromPlace(from),
+                  ].join(' '),
                   icon: LucideIcons.lock,
                   onRemove: () {
                     Haptics.lightTick();

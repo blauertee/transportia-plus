@@ -105,6 +105,63 @@ void main() {
     );
   });
 
+  group('catching a ride', () {
+    const elsewhere = PlannerPlace.stop('alex', 52.5219, 13.4132);
+
+    test('searches from where the query starts by default', () async {
+      controller.catchRide(viaIngolstadt, ice1009);
+      await pumpEventQueue();
+
+      expect(searches.single.catchRide?.upTo, ice1009);
+      expect(searches.single.query.from, _query.from);
+      expect(searches.single.query.to, _query.to);
+      expect(controller.catchingFrom, isNull);
+    });
+
+    test('searches from the start picked, and names it', () async {
+      controller.catchRide(
+        viaIngolstadt,
+        ice1009,
+        from: elsewhere,
+        fromName: 'Alexanderplatz',
+      );
+      await pumpEventQueue();
+
+      expect(searches.single.query.from, elsewhere);
+      expect(searches.single.query.to, _query.to);
+      expect(searches.single.query.time, _query.time);
+      expect(controller.catchingFrom, 'Alexanderplatz');
+    });
+
+    test('keeps the start picked as stations are locked', () async {
+      controller.catchRide(viaIngolstadt, ice1009, from: elsewhere);
+      controller.toggleStation(_station('Ulm'));
+      await pumpEventQueue();
+
+      expect(searches.last.query.from, elsewhere);
+      expect(searches.last.via.single.name, 'Ulm');
+    });
+
+    test('lets go of the start with the ride', () async {
+      controller.catchRide(
+        viaIngolstadt,
+        ice1009,
+        from: elsewhere,
+        fromName: 'Alexanderplatz',
+      );
+      controller.lockRide(viaIngolstadt, ice1009);
+      await pumpEventQueue();
+      expect(controller.catchingFrom, isNull);
+      expect(searches.last.query.from, _query.from);
+
+      controller.catchRide(viaIngolstadt, ice1009, from: elsewhere);
+      controller.unlockRide();
+      controller.catchRide(viaIngolstadt, ice1009);
+      await pumpEventQueue();
+      expect(searches.last.query.from, _query.from);
+    });
+  });
+
   test('clearing drops every lock without searching', () async {
     controller.lockRide(viaIngolstadt, ice1009);
     controller.toggleStation(_station('Ulm'));

@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:oktoast/oktoast.dart';
 import 'package:transportia/models/planner_place.dart';
+import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/itinerary_response.dart';
 import 'package:transportia/models/time_selection.dart';
@@ -18,11 +19,13 @@ import 'package:transportia/services/saved_trips_service.dart';
 import 'package:transportia/utils/duration_formatter.dart';
 import 'package:transportia/utils/journey_graph.dart';
 import 'package:transportia/utils/time_utils.dart';
+import 'package:transportia/widgets/journey/catch_from_sheet.dart';
 import 'package:transportia/widgets/journey/journey_graph_panel.dart';
 import 'package:transportia/widgets/sheet_option.dart';
 import 'package:transportia/widgets/journey/journey_graph_view.dart';
 
 import '../support/app_shell.dart';
+import '../support/trip_plans_fixture.dart';
 
 List<Itinerary> _load(String name) => ItineraryResponse.fromJson(
   jsonDecode(File('test/fixtures/transitous/$name.json').readAsStringSync())
@@ -30,7 +33,8 @@ List<Itinerary> _load(String name) => ItineraryResponse.fromJson(
 ).itineraries;
 
 final _query = JourneyQuery(
-  from: const PlannerPlace.at(52.29, 13.63),
+  // Where the captured journeys start.
+  from: const PlannerPlace.at(52.317794, 13.634296),
   to: const PlannerPlace.at(47.54, 9.68),
   time: TimeSelection(
     dateTime: DateTime.utc(2026, 10, 27, 9, 40),
@@ -115,13 +119,15 @@ void main() {
     List<Itinerary>? first,
     bool showCopyData = false,
     ValueChanged<Leg>? onRideDetails,
+    Size size = const Size(400, 860),
+    JourneyQuery? query,
   }) async {
     searches = [];
     opened = null;
     earlier = later = 0;
     shown.value = first ?? results;
     final controller = JourneyLocksController(
-      query: () => _query,
+      query: () => query ?? _query,
       initialLock: initialLock,
       search: search ?? fakeSearch,
     );
@@ -143,6 +149,7 @@ void main() {
           ),
         ),
       ),
+      size: size,
     );
   }
 
@@ -562,7 +569,10 @@ void main() {
     await tester.tap(find.text('Ways to catch ICE 1507'));
     await tester.pumpAndSettle();
 
+    // Every result starts at one place: nothing to ask.
+    expect(find.text('From where?'), findsNothing);
     expect(searches.single.catchRide?.upTo.displayName, 'ICE 1507');
+    expect(searches.single.query.from, _query.from);
     expect(searches.single.lock, isNull);
     expect(find.text('Ways to catch ICE 1507'), findsOneWidget);
   });
@@ -650,5 +660,156 @@ void main() {
     }
     // The search found no other way, and says so.
     expect(find.text('No other way to ICE 1507 found'), findsOneWidget);
+  });
+
+  group('Ways to catch, when the journeys start apart', () {
+    // Plan A from Alexanderplatz; the S3 journey from Berlin Hbf on.
+    final fromAlex = tripPlanA();
+    final fromHbf = tripPlanSlice(2, 2);
+    final alex = PlannerPlace.at(
+      fromAlex.legs.first.from.lat,
+      fromAlex.legs.first.from.lon,
+    );
+
+    Future<void> pumpApart(WidgetTester tester, {JourneyQuery? query}) =>
+        pumpPanel(
+          tester,
+          query: query,
+          first: [fromAlex, fromHbf],
+          // Tall enough for the tram at the far end.
+          size: const Size(400, 1800),
+          search: (search) async {
+            searches.add(search);
+            return JourneyGraphPage([fromAlex]);
+          },
+        );
+
+    /// [text] in the question, not on the graph behind it.
+    Finder asked(String text) => find.descendant(
+      of: find.byType(CatchFromSheet),
+      matching: find.text(text),
+    );
+
+    Future<void> catchTram(WidgetTester tester) async {
+      await tester.tap(rideBar('4'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ways to catch 4'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('asks where from, the focused journey\'s start first', (
+      tester,
+    ) async {
+      await pumpApart(tester);
+      await catchTram(tester);
+
+      expect(find.text('From where?'), findsOneWidget);
+      expect(searches, isEmpty);
+      final alexRow = tester.getTopLeft(asked('Near Alexanderplatz'));
+      final hbfRow = tester.getTopLeft(asked('Berlin Hbf'));
+      expect(alexRow.dy, lessThan(hbfRow.dy));
+      expect(find.text('Where this journey starts'), findsOneWidget);
+      expect(find.text('Where another journey starts'), findsOneWidget);
+    });
+
+    testWidgets('names a trip\'s plans by their letters', (tester) async {
+      await pumpApart(tester);
+      final planA = SavedTrip.fromItinerary(itinerary: fromAlex);
+      await SavedTripsService.saveTrip(planA);
+      await SavedTripsService.saveTrip(
+        SavedTrip.fromItinerary(itinerary: fromHbf),
+        into: planA.group,
+      );
+      await tester.pumpAndSettle();
+      await catchTram(tester);
+
+      expect(asked('Where Plan A starts'), findsOneWidget);
+      expect(asked('Where Plan B starts'), findsOneWidget);
+    });
+
+    testWidgets('searches from the start picked, and the chip names it', (
+      tester,
+    ) async {
+      await pumpApart(tester);
+      await catchTram(tester);
+      await tester.tap(asked('Berlin Hbf'));
+      await tester.pumpAndSettle();
+
+      final from = searches.single.query.from;
+      expect(from, isA<PlannerStop>());
+      expect(from.query, fromHbf.legs.first.from.stopId);
+      expect(searches.single.catchRide?.upTo.displayName, '4');
+      expect(find.text('Ways to catch 4 from Berlin Hbf'), findsOneWidget);
+    });
+
+    testWidgets('picking where the search starts names no start', (
+      tester,
+    ) async {
+      final fromHere = JourneyQuery(
+        from: alex,
+        to: _query.to,
+        time: _query.time,
+      );
+      await pumpApart(tester, query: fromHere);
+      await catchTram(tester);
+      await tester.tap(asked('Near Alexanderplatz'));
+      await tester.pumpAndSettle();
+
+      expect(searches.single.query.from, alex);
+      expect(find.text('Ways to catch 4'), findsOneWidget);
+      expect(find.textContaining('Ways to catch 4 from'), findsNothing);
+    });
+
+    testWidgets('going back from the question searches nothing', (
+      tester,
+    ) async {
+      await pumpApart(tester);
+      await catchTram(tester);
+      await tester.tap(find.bySemanticsLabel('Close'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('From where?'), findsNothing);
+      expect(searches, isEmpty);
+    });
+
+    testWidgets('does not offer a start where the ride is boarded', (
+      tester,
+    ) async {
+      await pumpApart(tester);
+      await tester.tap(rideBar('ICE 597'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ways to catch ICE 597'));
+      await tester.pumpAndSettle();
+
+      // Berlin Hbf is where ICE 597 leaves: only Alexanderplatz is left,
+      // and the search starts elsewhere.
+      expect(find.text('From where?'), findsNothing);
+      expect(searches.single.query.from, alex);
+      expect(
+        find.text('Ways to catch ICE 597 from near Alexanderplatz'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('searches from the one start shown, not the query\'s', (
+      tester,
+    ) async {
+      // As after catching from Berlin Hbf: every way shown starts there.
+      final aFromHbf = tripPlanSlice(0, 2);
+      await pumpPanel(
+        tester,
+        first: [aFromHbf],
+        size: const Size(400, 1800),
+        search: (search) async {
+          searches.add(search);
+          return JourneyGraphPage([aFromHbf]);
+        },
+      );
+      await catchTram(tester);
+
+      expect(find.text('From where?'), findsNothing);
+      expect(searches.single.query.from.query, aFromHbf.legs.first.from.stopId);
+      expect(find.text('Ways to catch 4 from Berlin Hbf'), findsOneWidget);
+    });
   });
 }
