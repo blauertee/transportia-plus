@@ -15,8 +15,8 @@ import '../widgets/settings_tile.dart';
 /// The pins found in a map file, each to keep or leave out, before any of
 /// them becomes a saved place. Answers with the places to add.
 ///
-/// Pins that match a place already saved start left out, so importing the
-/// same file twice adds nothing.
+/// Pins that mark the same spot as a place already saved are shown but
+/// not offered, so importing the same file twice adds nothing.
 class ImportPlacesScreen extends StatefulWidget
     with Screen<List<FavoritePlace>> {
   const ImportPlacesScreen({
@@ -143,20 +143,25 @@ class _PinRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
-    return Semantics(
-      selected: isPicked,
-      child: SettingsTile(
-        icon: iconForFavorite(place.iconName),
-        title: place.displayName,
-        subtitle: _detail,
-        trailingIcon: null,
-        trailing: Icon(
-          isPicked ? LucideIcons.circleCheck : LucideIcons.circle,
-          size: 22,
-          color: isPicked ? accent : AppColors.black.withValues(alpha: 0.2),
-        ),
-        onPressed: onPressed,
-      ),
+    final tile = SettingsTile(
+      icon: iconForFavorite(place.iconName),
+      title: place.displayName,
+      subtitle: _detail,
+      trailingIcon: null,
+      trailing: isAlreadySaved
+          ? null
+          : Icon(
+              isPicked ? LucideIcons.circleCheck : LucideIcons.circle,
+              size: 22,
+              color: isPicked ? accent : AppColors.black.withValues(alpha: 0.2),
+            ),
+      onPressed: onPressed,
     );
+    // Kept once is enough: a place already saved is shown, not offered.
+    // Dimmed rather than without a tap, which would change its padding.
+    if (isAlreadySaved) {
+      return IgnorePointer(child: Opacity(opacity: 0.45, child: tile));
+    }
+    return Semantics(selected: isPicked, child: tile);
   }
 }

@@ -176,9 +176,9 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
   - Calendar (Android only)
   - Geo Data
     - Choice sheet (Export as)
-    - Import Places — *opened once a picked file is read; not wired yet*
+    - Import Places — *opened once a picked file is read*
   - Transportia+ Backup
-    - Restore dialog — *opened once a picked file is read; not wired yet*
+    - Restore dialog — *opened once a picked file is read; a restore restarts the app*
   - About
   - Legal
   - Developer info

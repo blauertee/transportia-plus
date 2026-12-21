@@ -5,21 +5,27 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import '../environment.dart';
+import '../models/backup.dart';
 import '../models/backup_summary.dart';
 import '../navigation/routes.dart';
 import '../providers/theme_provider.dart';
-import '../services/favorites_service.dart';
-import '../services/recent_trips_service.dart';
-import '../services/saved_places_service.dart';
-import '../services/saved_trips_service.dart';
+import '../services/app_restart.dart';
+import '../services/backup_service.dart';
+import '../services/file_exchange.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
+import '../utils/app_log.dart';
 import '../widgets/app_screen.dart';
 import '../widgets/rule_line.dart';
 import '../widgets/section_title.dart';
 import '../widgets/settings_card.dart';
 import '../widgets/settings_tile.dart';
+import '../widgets/restore_backup_dialog.dart';
 import '../widgets/validation_toast.dart';
+
+const String _kLog = 'Backup';
+
+const String _kBackupMimeType = 'application/json';
 
 /// The name an export is saved under on [day].
 String backupFileName(DateTime day) {
@@ -31,10 +37,17 @@ String backupFileName(DateTime day) {
 /// Where the rider saves everything the app keeps to one file, and puts a
 /// file like it back.
 class BackupScreen extends StatefulWidget with Screen<Never> {
-  const BackupScreen({super.key});
+  const BackupScreen({
+    super.key,
+    this.files = const FileExchange(),
+    this.restart = const AppRestart(),
+  });
 
   /// The screen's title, and the label of the settings tile that opens it.
   static const String title = '${Environment.appName} Backup';
+
+  final FileExchange files;
+  final AppRestart restart;
 
   @override
   State<BackupScreen> createState() => _BackupScreenState();
@@ -43,6 +56,9 @@ class BackupScreen extends StatefulWidget with Screen<Never> {
 class _BackupScreenState extends State<BackupScreen> {
   BackupSummary? _summary;
 
+  /// An export or restore is under way; taps wait for it.
+  bool _isBusy = false;
+
   @override
   void initState() {
     super.initState();
@@ -50,31 +66,90 @@ class _BackupScreenState extends State<BackupScreen> {
   }
 
   Future<void> _load() async {
-    final places = await FavoritesService.getFavorites();
-    final saved = await SavedTripsService.getSavedTrips();
-    final recent = await RecentTripsService.getRecentTrips();
-    var searches = 0;
-    for (final bucket in SavedPlacesBucket.values) {
-      searches += (await SavedPlacesService.loadPlaces(bucket: bucket)).length;
-    }
+    final snapshot = await BackupService.snapshot(now: DateTime.now());
     if (!mounted) return;
-    setState(() {
-      _summary = BackupSummary(
-        savedPlaces: places.length,
-        savedTrips: saved.length,
-        recentTrips: recent.length + searches,
+    setState(() => _summary = snapshot.summary);
+  }
+
+  /// Runs [action] unless another is under way.
+  Future<void> _whileBusy(Future<void> Function() action) async {
+    if (_isBusy) return;
+    _isBusy = true;
+    try {
+      await action();
+    } finally {
+      _isBusy = false;
+    }
+  }
+
+  Future<void> _export() async {
+    try {
+      final now = DateTime.now();
+      final backup = await BackupService.snapshot(now: now);
+      await widget.files.share(
+        bytes: backup.encode(),
+        fileName: backupFileName(now),
+        mimeType: _kBackupMimeType,
       );
-    });
+    } catch (e, stackTrace) {
+      AppLog.error(_kLog, 'Failed: export', error: e, stackTrace: stackTrace);
+      if (mounted) showValidationToast(context, 'Could not make a backup');
+    }
   }
 
-  void _export() {
-    // TODO(#138): write the backup and hand it to the share sheet.
-    showValidationToast(context, 'Backups are not ready yet');
-  }
+  Future<void> _restore() async {
+    final PickedFile? file;
+    try {
+      file = await widget.files.pick();
+    } on FileTooLarge {
+      if (mounted) showValidationToast(context, 'That file is too large');
+      return;
+    } catch (e, stackTrace) {
+      AppLog.error(_kLog, 'Failed: pick', error: e, stackTrace: stackTrace);
+      if (mounted) showValidationToast(context, 'Could not open that file');
+      return;
+    }
+    if (file == null || !mounted) return;
 
-  void _restore() {
-    // TODO(#138): pick a file, read it, ask RestoreBackupDialog, restore.
-    showValidationToast(context, 'Restoring is not ready yet');
+    final Backup backup;
+    try {
+      backup = Backup.decode(file.bytes);
+    } on BackupUnreadable catch (e) {
+      AppLog.warning(_kLog, 'Unreadable backup', error: e);
+      showValidationToast(context, 'Not a ${Environment.appName} backup');
+      return;
+    }
+    if (BackupService.isFromNewerVersion(backup)) {
+      showValidationToast(
+        context,
+        'Made by a newer version: update the app to restore it',
+      );
+      return;
+    }
+
+    final onPhone = await BackupService.snapshot(now: DateTime.now());
+    if (!mounted) return;
+    final confirmed = await context.open(
+      RestoreBackupDialog(onPhone: onPhone.summary, inBackup: backup.summary),
+    );
+    if (confirmed != true) return;
+
+    try {
+      await BackupService.restore(backup);
+    } catch (e, stackTrace) {
+      AppLog.error(_kLog, 'Failed: restore', error: e, stackTrace: stackTrace);
+      if (mounted) showValidationToast(context, 'Could not restore the backup');
+      return;
+    }
+    // Everything loaded at launch is the replaced data until the app
+    // starts again.
+    if (await widget.restart.restart()) return;
+    if (mounted) {
+      showConfirmationToast(
+        context,
+        'Restored. Close and reopen the app to see it',
+      );
+    }
   }
 
   @override
@@ -90,8 +165,8 @@ class _BackupScreenState extends State<BackupScreen> {
     return BackupView(
       summary: summary,
       fileName: backupFileName(DateTime.now()),
-      onExport: _export,
-      onRestore: _restore,
+      onExport: () => unawaited(_whileBusy(_export)),
+      onRestore: () => unawaited(_whileBusy(_restore)),
     );
   }
 }

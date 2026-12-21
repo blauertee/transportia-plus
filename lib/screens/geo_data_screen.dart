@@ -8,7 +8,10 @@ import '../models/geo_file_format.dart';
 import '../navigation/routes.dart';
 import '../providers/theme_provider.dart';
 import '../services/favorites_service.dart';
+import '../services/file_exchange.dart';
 import '../theme/app_text.dart';
+import '../utils/app_log.dart';
+import '../utils/place_files/place_files.dart';
 import '../widgets/app_screen.dart';
 import '../widgets/choice_sheet.dart';
 import '../widgets/rule_line.dart';
@@ -16,6 +19,9 @@ import '../widgets/section_title.dart';
 import '../widgets/settings_card.dart';
 import '../widgets/settings_tile.dart';
 import '../widgets/validation_toast.dart';
+import 'import_places_screen.dart';
+
+const String _kLog = 'GeoData';
 
 IconData _iconOf(GeoFileFormat format) => switch (format) {
   GeoFileFormat.kmz => LucideIcons.fileArchive,
@@ -27,20 +33,36 @@ IconData _iconOf(GeoFileFormat format) => switch (format) {
 /// Where the rider takes their saved places to other map apps as a file,
 /// and brings pins from one in.
 class GeoDataScreen extends StatefulWidget with Screen<Never> {
-  const GeoDataScreen({super.key});
+  const GeoDataScreen({super.key, this.files = const FileExchange()});
 
   /// The screen's title, and the label of the settings tile that opens it.
   static const String title = 'Geo Data';
+
+  final FileExchange files;
 
   @override
   State<GeoDataScreen> createState() => _GeoDataScreenState();
 }
 
 class _GeoDataScreenState extends State<GeoDataScreen> {
+  /// An export or import is under way; taps wait for it.
+  bool _isBusy = false;
+
   @override
   void initState() {
     super.initState();
     unawaited(FavoritesService.getFavorites());
+  }
+
+  /// Runs [action] unless another is under way.
+  Future<void> _whileBusy(Future<void> Function() action) async {
+    if (_isBusy) return;
+    _isBusy = true;
+    try {
+      await action();
+    } finally {
+      _isBusy = false;
+    }
   }
 
   Future<void> _export() async {
@@ -60,13 +82,77 @@ class _GeoDataScreenState extends State<GeoDataScreen> {
       ),
     );
     if (format == null || !mounted) return;
-    // TODO(#138): write the file and hand it to the share sheet.
-    showValidationToast(context, 'Export is not ready yet');
+    try {
+      final places = await FavoritesService.getFavorites();
+      if (places.isEmpty) return;
+      AppLog.info(
+        _kLog,
+        'Exporting ${places.length} place(s) as ${format.name}',
+      );
+      await widget.files.share(
+        bytes: encodePlaces(places, format),
+        fileName: placeFileName(format, DateTime.now()),
+        mimeType: format.mimeType,
+      );
+    } catch (e, stackTrace) {
+      AppLog.error(_kLog, 'Failed: export', error: e, stackTrace: stackTrace);
+      if (mounted) showValidationToast(context, 'Could not export your places');
+    }
   }
 
-  void _import() {
-    // TODO(#138): pick a file, read its pins, open ImportPlacesScreen.
-    showValidationToast(context, 'Import is not ready yet');
+  Future<void> _import() async {
+    final PickedFile? file;
+    try {
+      file = await widget.files.pick();
+    } on FileTooLarge {
+      if (mounted) showValidationToast(context, 'That file is too large');
+      return;
+    } catch (e, stackTrace) {
+      AppLog.error(_kLog, 'Failed: pick', error: e, stackTrace: stackTrace);
+      if (mounted) showValidationToast(context, 'Could not open that file');
+      return;
+    }
+    if (file == null || !mounted) return;
+
+    final List<FavoritePlace> found;
+    try {
+      found = decodePlaces(file.bytes, now: DateTime.now());
+    } on UnreadablePlaceFile catch (e) {
+      AppLog.warning(_kLog, 'Unreadable file', error: e);
+      showValidationToast(context, 'Not a ${GeoFileFormat.importable} file');
+      return;
+    }
+    if (found.isEmpty) {
+      showValidationToast(context, 'There are no pins in that file');
+      return;
+    }
+
+    final saved = await FavoritesService.getFavorites();
+    final alreadySaved = {
+      for (final place in found)
+        if (saved.any(place.isSameSpotAs)) place.id,
+    };
+    if (!mounted) return;
+    if (alreadySaved.length == found.length) {
+      showValidationToast(context, 'Every pin in that file is already saved');
+      return;
+    }
+    final picked = await context.open(
+      ImportPlacesScreen(
+        fileName: file.name,
+        found: found,
+        alreadySavedIds: alreadySaved,
+      ),
+    );
+    if (picked == null || picked.isEmpty) return;
+    final added = await FavoritesService.addAll(picked);
+    AppLog.info(_kLog, 'Imported $added place(s)');
+    if (mounted) {
+      showConfirmationToast(
+        context,
+        added == 1 ? 'Added 1 place' : 'Added $added places',
+      );
+    }
   }
 
   @override
@@ -75,8 +161,8 @@ class _GeoDataScreenState extends State<GeoDataScreen> {
       valueListenable: FavoritesService.favoritesListenable,
       builder: (context, places, _) => GeoDataView(
         placeCount: places.length,
-        onExport: () => unawaited(_export()),
-        onImport: _import,
+        onExport: () => unawaited(_whileBusy(_export)),
+        onImport: () => unawaited(_whileBusy(_import)),
       ),
     );
   }

@@ -27,7 +27,7 @@ class RestoreBackupDialog extends StatelessWidget with Dialog<bool> {
   String get routeLabel => 'Restore a backup';
 
   String? get _madeLine {
-    final madeAt = inBackup.madeAt;
+    final madeAt = inBackup.madeAt?.toLocal();
     if (madeAt == null) return null;
     final when = '${formatDayMonth(madeAt)} ${madeAt.year}';
     final version = inBackup.appVersion;

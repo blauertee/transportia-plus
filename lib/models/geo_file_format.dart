@@ -7,15 +7,32 @@ enum GeoFileFormat {
   kmz(
     label: 'KMZ',
     extension: 'kmz',
+    mimeType: 'application/vnd.google-earth.kmz',
     apps: 'Google Earth, Google My Maps, Organic Maps',
   ),
-  kml(label: 'KML', extension: 'kml', apps: 'The same as KMZ, unzipped'),
-  gpx(label: 'GPX', extension: 'gpx', apps: 'OsmAnd, Komoot, Garmin devices'),
-  geoJson(label: 'GeoJSON', extension: 'geojson', apps: 'uMap, QGIS, websites');
+  kml(
+    label: 'KML',
+    extension: 'kml',
+    mimeType: 'application/vnd.google-earth.kml+xml',
+    apps: 'The same as KMZ, unzipped',
+  ),
+  gpx(
+    label: 'GPX',
+    extension: 'gpx',
+    mimeType: 'application/gpx+xml',
+    apps: 'OsmAnd, Komoot, Garmin devices',
+  ),
+  geoJson(
+    label: 'GeoJSON',
+    extension: 'geojson',
+    mimeType: 'application/geo+json',
+    apps: 'uMap, QGIS, websites',
+  );
 
   const GeoFileFormat({
     required this.label,
     required this.extension,
+    required this.mimeType,
     required this.apps,
   });
 
@@ -23,6 +40,9 @@ enum GeoFileFormat {
 
   /// The file name's ending, without the dot.
   final String extension;
+
+  /// What the file is said to be when handed to another app.
+  final String mimeType;
 
   /// Where riders are likely to take a file of this kind.
   final String apps;
