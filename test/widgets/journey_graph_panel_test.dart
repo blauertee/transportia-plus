@@ -25,6 +25,7 @@ import 'package:transportia/widgets/sheet_option.dart';
 import 'package:transportia/widgets/journey/journey_graph_view.dart';
 
 import '../support/app_shell.dart';
+import '../support/plan_fixtures.dart';
 import '../support/trip_plans_fixture.dart';
 
 List<Itinerary> _load(String name) => ItineraryResponse.fromJson(
@@ -602,6 +603,25 @@ void main() {
 
     expect(searches.single.catchRide?.upTo.from.name, contains('Südkreuz'));
   });
+
+  testWidgets(
+    'a journey starting on a shared train midway is named beside it',
+    (tester) async {
+      // Plan B gets on ICE 371 at Südkreuz, where it starts; Plan A at Berlin
+      // Hbf, before it. The bar starts at Berlin Hbf.
+      final oneTrain = _load('plan_one_train');
+      await pumpPanel(
+        tester,
+        first: [oneTrain.first, startingOn('ICE 371', 'Südkreuz')],
+      );
+      final bar = tester.getRect(rideBar('ICE 371'));
+      final name = tester.getRect(find.text('Südkreuz'));
+
+      // In its own column, clear of the bar and the name written on it.
+      expect(name.overlaps(bar), isFalse);
+      expect(name.center.dy, closeTo(bar.top, bar.height / 2));
+    },
+  );
 
   testWidgets('catching a ride marks what it keeps: the ride and after it', (
     tester,

@@ -759,16 +759,19 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       GraphRide ride,
       DateTime time, {
       required bool above,
+      GraphEnd? beside,
     }) {
       final half = _stationWidth(context, station) / 2;
       final at = above
           ? y(time) - _StationMarker.labelHeight - 1
           : y(time) +
                 1 +
-                (badges.keys.contains(ride.key) ? _LockBadge.overhang : 0);
+                (beside == null && badges.keys.contains(ride.key)
+                    ? _LockBadge.overhang
+                    : 0);
       boxes.add(
         GraphBox(
-          ride,
+          beside ?? ride,
           left: half,
           right: half,
           top: at,
@@ -786,7 +789,13 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       }
     }
     for (final end in [...graph.departures, ...graph.arrivals]) {
-      label(end.station, end.ride, end.rideTime, above: end is GraphDeparture);
+      label(
+        end.station,
+        end.ride,
+        end.rideTime,
+        above: end is GraphDeparture,
+        beside: end.besideRide ? end : null,
+      );
     }
     for (final arrival in graph.arrivals) {
       final at = y(arrival.time) + 2 + _arrivalDrop(arrival, badges.keys);
@@ -1131,19 +1140,21 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       GraphRide ride,
       DateTime at, {
       required bool above,
+      GraphEnd? beside,
     }) {
+      final span = beside ?? ride;
       if (!seen.add(
-        '${station.key}@${ride.slot}@${at.millisecondsSinceEpoch}',
+        '${station.key}@${span.slot}@${at.millisecondsSinceEpoch}',
       )) {
         return;
       }
+      final overhang = !above && beside == null && badged.contains(ride.key);
       names.add((
         station: station,
-        ride: ride,
+        itineraries: beside?.itineraries ?? ride.itineraries,
         center: Offset(
-          g.x(ride),
-          g.y(at) +
-              (!above && badged.contains(ride.key) ? _LockBadge.overhang : 0),
+          g.x(span),
+          g.y(at) + (overhang ? _LockBadge.overhang : 0),
         ),
         width: _stationWidth(context, station),
         above: above,
@@ -1159,7 +1170,13 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       }
     }
     for (final end in [...graph.departures, ...graph.arrivals]) {
-      add(end.station, end.ride, end.rideTime, above: end is GraphDeparture);
+      add(
+        end.station,
+        end.ride,
+        end.rideTime,
+        above: end is GraphDeparture,
+        beside: end.besideRide ? end : null,
+      );
     }
     return names;
   }
@@ -1174,9 +1191,9 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
             above: name.above,
             locked: locks.stationKeys.contains(name.station.key),
             accent: accent,
-            onSelected: name.ride.itineraries.contains(selected),
+            onSelected: name.itineraries.contains(selected),
             onTap: _tap(
-              name.ride.itineraries,
+              name.itineraries,
               onStationTap == null ? null : () => onStationTap!(name.station),
             ),
           ),
@@ -1190,6 +1207,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       graph.departures.any(
         (departure) =>
             departure.ride == change.to &&
+            !departure.besideRide &&
             departure.rideTime == change.on.startTime,
       );
 
@@ -1208,7 +1226,9 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       ? _kStartNodeSize / 2
       : _StationMarker.labelHeight +
             1 +
-            (badged.contains(arrival.ride.key) ? _LockBadge.overhang : 0);
+            (!arrival.besideRide && badged.contains(arrival.ride.key)
+                ? _LockBadge.overhang
+                : 0);
 
   /// When the results leave, over where they set off: on the axis's level
   /// for that time.
@@ -1401,11 +1421,11 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   }
 }
 
-/// A station's name on the graph: under the end of [ride] or over its
-/// start, centred on [center].
+/// A station's name on the graph: under the end of a ride or over its
+/// start, centred on [center], for the results in [itineraries].
 typedef _StationName = ({
   GraphStation station,
-  GraphRide ride,
+  List<int> itineraries,
   Offset center,
   double width,
   bool above,
@@ -1805,6 +1825,7 @@ class _GraphPainter extends CustomPainter {
   /// The way to the first ride or from the last, as a dashed spline from
   /// the ride to the time the result leaves or arrives.
   void _paintStreetLeg(Canvas canvas, GraphEnd end) {
+    if (end.besideRide) return _paintBeside(canvas, end);
     if (!end.hasStreetLeg) return;
     final at = Offset(g.x(end), g.y(end.time));
     final ride = Offset(g.x(end.ride), g.y(end.rideTime));
@@ -1821,6 +1842,23 @@ class _GraphPainter extends CustomPainter {
             : kStreetLegColor.withValues(alpha: _kUnselectedOpacity)
         ..strokeWidth = 2.5
         ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  /// Where results get on or off a shared train partway along, with no
+  /// walk: a rule from their station's name across to the bar, as a
+  /// change is drawn.
+  void _paintBeside(Canvas canvas, GraphEnd end) {
+    final y = g.y(end.rideTime);
+    canvas.drawLine(
+      Offset(g.x(end), y),
+      Offset(g.x(end.ride), y),
+      Paint()
+        ..color = end.itineraries.contains(selected)
+            ? _kChangeColor
+            : _kChangeColor.withValues(alpha: _kUnselectedOpacity)
+        ..strokeWidth = 2
         ..strokeCap = StrokeCap.round,
     );
   }

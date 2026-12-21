@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:transportia/models/itinerary.dart';
 
 /// Builds `/plan` itinerary JSON in the shape the planner actually returns.
 ///
@@ -131,4 +134,32 @@ Map<String, dynamic> planItineraryJson({
         }),
       )
       as Map<String, dynamic>;
+}
+
+/// The result of `plan_one_train` that takes [train] from [station], as if
+/// it set off there: the legs before it dropped.
+Itinerary startingOn(String train, String station) {
+  final json =
+      jsonDecode(
+            File(
+              'test/fixtures/transitous/plan_one_train.json',
+            ).readAsStringSync(),
+          )
+          as Map<String, dynamic>;
+  final itinerary = (json['itineraries'] as List)
+      .cast<Map<String, dynamic>>()
+      .firstWhere(
+        (it) => (it['legs'] as List).cast<Map<String, dynamic>>().any(
+          (leg) =>
+              leg['displayName'] == train &&
+              (leg['from']['name'] as String).contains(station),
+        ),
+      );
+  final legs = (itinerary['legs'] as List).cast<Map<String, dynamic>>();
+  final on = legs.indexWhere((leg) => leg['displayName'] == train);
+  return Itinerary.fromJson({
+    ...itinerary,
+    'startTime': legs[on]['startTime'],
+    'legs': legs.sublist(on),
+  });
 }
