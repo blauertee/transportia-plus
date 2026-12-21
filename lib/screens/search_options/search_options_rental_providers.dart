@@ -7,6 +7,7 @@ import '../../models/transitous/rentals_response.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/rental_provider_search.dart';
 import '../../widgets/options/icon_controls.dart';
+import '../../widgets/settings_card.dart';
 import 'search_options_rows.dart';
 
 /// The rental providers the rider has an account with, picked by name.
@@ -81,37 +82,39 @@ class _SearchOptionsRentalProvidersCardState
           );
     return OptionsGroup(
       title: 'Rental providers',
-      footnote: _helpText(catalogue == null),
+      description: _helpText(catalogue == null),
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildField(enabled: catalogue != null),
-              for (final group in suggestions)
-                _SuggestionRow(
-                  group: group,
-                  nearby: widget.nearby.contains(group.id),
-                  onTap: () => _pick(group),
-                ),
-              if (widget.prefs.groups.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final group in widget.prefs.groups)
-                      ModeChip(
-                        label: catalogue == null || listed.contains(group.id)
-                            ? group.name
-                            : '${group.name} · no longer listed',
-                        onRemove: () => widget.onRemove(group.id),
-                      ),
-                  ],
-                ),
+        SettingsCard(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildField(enabled: catalogue != null),
+                for (final group in suggestions)
+                  _SuggestionRow(
+                    group: group,
+                    nearby: widget.nearby.contains(group.id),
+                    onTap: () => _pick(group),
+                  ),
+                if (widget.prefs.groups.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final group in widget.prefs.groups)
+                        ModeChip(
+                          label: catalogue == null || listed.contains(group.id)
+                              ? group.name
+                              : '${group.name} · no longer listed',
+                          onRemove: () => widget.onRemove(group.id),
+                        ),
+                    ],
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ],
@@ -128,8 +131,8 @@ class _SearchOptionsRentalProvidersCardState
       return 'Add the providers you have an account with. Some companies '
           'are listed once per city, so add each one you use.';
     }
-    return 'Turn “Limit to my providers” on or off under Shared vehicles '
-        'when planning a trip.';
+    return 'Turn “Only my sharing providers” on or off under To the '
+        'station or From the station when planning a trip.';
   }
 
   Widget _buildField({required bool enabled}) {

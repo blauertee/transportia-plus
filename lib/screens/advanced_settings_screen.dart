@@ -16,7 +16,8 @@ import '../navigation/routes.dart';
 import '../widgets/app_screen.dart';
 import '../widgets/section_title.dart';
 import '../widgets/settings_tile.dart';
-import '../widgets/options/selectable_tick.dart';
+import '../widgets/choice_sheet.dart';
+import '../widgets/options/choice_card.dart';
 import '../widgets/toggle_card.dart';
 import 'app_logs_screen.dart';
 import 'request_log_screen.dart';
@@ -58,8 +59,8 @@ class AdvancedSettingsScreen extends StatelessWidget with Screen<Never> {
             icon: LucideIcons.clipboardCopy,
             title: 'Show copy canvas data button',
             subtitle: theme.showGraphCopyButton
-                ? 'The journey graph has a button that copies what it draws'
-                : 'Copy what the journey graph draws, to report a drawing problem',
+                ? 'The Mesh has a button that copies what it draws'
+                : 'Copy what the Mesh draws, to report a drawing problem',
             value: theme.showGraphCopyButton,
             onChanged: theme.setShowGraphCopyButton,
           ),
@@ -75,7 +76,8 @@ class AdvancedSettingsScreen extends StatelessWidget with Screen<Never> {
             icon: LucideIcons.fileClock,
             title: 'Log MOTIS requests',
             subtitle: theme.logMotisRequests
-                ? 'Requests to the server are kept until the app closes'
+                ? 'The last 100 requests to the server are kept until the app '
+                      'closes'
                 : 'Keep the requests sent to the server, to inspect them',
             value: theme.logMotisRequests,
             onChanged: theme.setLogMotisRequests,
@@ -137,6 +139,13 @@ class _LogsSection extends StatelessWidget {
     LogLevel.debug => 'Debug',
   };
 
+  static IconData _icon(LogLevel level) => switch (level) {
+    LogLevel.error => LucideIcons.circleX,
+    LogLevel.warning => LucideIcons.triangleAlert,
+    LogLevel.info => LucideIcons.info,
+    LogLevel.debug => LucideIcons.bug,
+  };
+
   static String _explain(LogLevel level) => switch (level) {
     LogLevel.error => 'Only what went wrong',
     LogLevel.warning => 'What went wrong, and what the app recovered from',
@@ -162,24 +171,22 @@ class _LogsSection extends StatelessWidget {
               style: AppText.bodyFaint,
             ),
             const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
+            ChoiceCard(
+              icon: LucideIcons.scrollText,
+              title: 'Log level',
+              choices: [
                 for (final option in LogLevel.values)
-                  SelectableTick.large(
-                    label: _label(option),
-                    selected: option == level,
-                    onPressed: () => service.setLevel(option),
+                  ChoiceOption(
+                    value: option,
+                    label: option == AppLog.defaultLevel
+                        ? '${_label(option)} (default)'
+                        : _label(option),
+                    icon: _icon(option),
+                    subtitle: _explain(option),
                   ),
               ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              level == AppLog.defaultLevel
-                  ? '${_explain(level)} (default)'
-                  : _explain(level),
-              style: AppText.bodyMuted,
+              selected: level,
+              onChanged: service.setLevel,
             ),
             if (LogcatService.isSupported) ...[
               const SizedBox(height: 16),
@@ -207,7 +214,7 @@ class _LogsCard extends StatelessWidget {
       child: SettingsTile(
         icon: LucideIcons.clipboardList,
         title: 'Copy logs',
-        subtitle: 'Read and share the last few minutes of logs',
+        subtitle: 'Read and share what the phone still holds of the app’s logs',
         onPressed: () => context.open(const AppLogsScreen()),
       ),
     );

@@ -85,10 +85,10 @@ void main() {
   testWidgets('offers only what the search screen does not', (tester) async {
     await _pump(tester);
 
-    expect(find.text('PLACE SEARCH'), findsOne);
-    expect(find.text('RENTAL PROVIDERS'), findsOne);
-    expect(find.text('TRANSFERS'), findsOne);
-    expect(find.text('Advanced'), findsOne);
+    expect(find.text('Place search'), findsOne);
+    expect(find.text('Rental providers'), findsOne);
+    expect(find.text('Transfers'), findsOne);
+    expect(find.text('Routing server · MOTIS'), findsOne);
     for (final gone in [
       'Transit modes',
       'Walking pace',
@@ -115,7 +115,7 @@ void main() {
   testWidgets('looking further is off, and a tap saves it on', (tester) async {
     await _pump(tester);
 
-    expect(find.text('TO AND FROM THE STATION'), findsOne);
+    expect(find.text('To and from the station'), findsOne);
     expect(
       (await RoutingOptionsService.load()).lookFurtherForFasterRoutes,
       isFalse,
