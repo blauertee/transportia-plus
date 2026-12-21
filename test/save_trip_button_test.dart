@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:oktoast/oktoast.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:shared_preferences_platform_interface/types.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/navigation/routes.dart';
@@ -41,6 +42,19 @@ Itinerary _parsedItinerary(DateTime departure, {String tripId = 'trip-re7'}) {
         )
         as Map<String, dynamic>,
   );
+}
+
+/// Counts reads of the saved trips.
+final class _CountingPreferences extends InMemorySharedPreferencesAsync {
+  _CountingPreferences() : super.empty();
+
+  int savedTripReads = 0;
+
+  @override
+  Future<String?> getString(String key, SharedPreferencesOptions options) {
+    if (key == 'saved_trips') savedTripReads++;
+    return super.getString(key, options);
+  }
 }
 
 Future<void> _pump(WidgetTester tester, Widget child) {
@@ -112,6 +126,81 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byIcon(LucideIcons.bookmarkCheck), findsOneWidget);
+  });
+
+  group('a list of buttons', () {
+    const count = 5;
+    late _CountingPreferences prefs;
+
+    Widget buttons() => Column(
+      children: [
+        for (var i = 0; i < count; i++)
+          SaveTripButton(itinerary: itinerary(), now: now),
+      ],
+    );
+
+    /// As on a fresh start: whatever is stored has not been read yet.
+    void freshStart() {
+      SavedTripsService.forgetLoaded();
+      prefs.savedTripReads = 0;
+    }
+
+    setUp(() {
+      prefs = _CountingPreferences();
+      SharedPreferencesAsyncPlatform.instance = prefs;
+    });
+
+    testWidgets('reads the saved trips once', (tester) async {
+      await SavedTripsService.saveTrip(
+        SavedTrip.fromItinerary(itinerary: itinerary()),
+      );
+      freshStart();
+
+      await _pump(tester, buttons());
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(LucideIcons.bookmarkCheck), findsNWidgets(count));
+      expect(prefs.savedTripReads, 1);
+
+      // Built again, as a list is on every search, they are still in memory.
+      await _pump(tester, const SizedBox());
+      await _pump(tester, buttons());
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(LucideIcons.bookmarkCheck), findsNWidgets(count));
+      expect(prefs.savedTripReads, 1);
+    });
+
+    testWidgets('reads once when nothing is saved', (tester) async {
+      freshStart();
+
+      await _pump(tester, buttons());
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(LucideIcons.bookmark), findsNWidgets(count));
+      expect(SavedTripsService.savedTripsListenable.value, isEmpty);
+      expect(prefs.savedTripReads, 1);
+    });
+
+    testWidgets('a save or removal on one shows on all', (tester) async {
+      freshStart();
+      await _pump(tester, buttons());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(SaveTripButton).first);
+      await tester.pumpAndSettle();
+      await _letToastExpire(tester);
+
+      expect(find.byIcon(LucideIcons.bookmarkCheck), findsNWidgets(count));
+      expect(await SavedTripsService.getSavedTrips(), hasLength(1));
+
+      await tester.tap(find.byType(SaveTripButton).last);
+      await tester.pumpAndSettle();
+      await _letToastExpire(tester);
+
+      expect(find.byIcon(LucideIcons.bookmark), findsNWidgets(count));
+      expect(await SavedTripsService.getSavedTrips(), isEmpty);
+    });
   });
 
   testWidgets('renders nothing for an itinerary that cannot be stored', (
