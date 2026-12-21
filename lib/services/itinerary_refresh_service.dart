@@ -195,7 +195,14 @@ class ItineraryRefreshService {
       return null;
     }
 
-    final merged = before.withLegs(_merge(before, fresh));
+    // Repaired, the journey is now the one the planner answered for, so
+    // it takes its id: shared and refreshed by it from then on, offline
+    // too.
+    final repaired = !identical(before, itinerary) && !_hasId(itinerary);
+    final merged = before.withLegs(
+      _merge(before, fresh),
+      id: repaired && _hasId(fresh) ? fresh.id : null,
+    );
 
     return ItineraryRefreshResult(
       itinerary: merged,
@@ -205,6 +212,8 @@ class ItineraryRefreshService {
       renumbered: renumberedRides(before.rideLegs, fresh.rideLegs),
     );
   }
+
+  static bool _hasId(Itinerary itinerary) => itinerary.id?.isNotEmpty ?? false;
 
   /// True when the refreshed legs are the same journey re-timed, rather than
   /// a different one that happens to be the same length.

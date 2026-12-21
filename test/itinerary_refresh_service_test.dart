@@ -339,9 +339,12 @@ void main() {
         'REGIONAL_RAIL',
       ]);
       expect(legs[1].legGeometry, isNotNull);
-      // And stored so: the snapshot has the walk too.
+      // And stored so: the snapshot has the walk too, and the planner's id
+      // for the journey it now is, to share and refresh it by offline.
       final stored = Itinerary.fromJson(result.itinerary.sourceJson!);
       expect(stored.hasBareChange, isFalse);
+      expect(result.itinerary.id, 'planned');
+      expect(stored.id, 'planned');
     });
 
     test('a trip that stops somewhere between rides refreshes ride by ride, '
