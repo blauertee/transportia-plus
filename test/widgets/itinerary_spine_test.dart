@@ -25,7 +25,7 @@ final DateTime _t0 = DateTime(2026, 6, 1, 14, 30);
 
 String _at(Duration offset) => _t0.add(offset).toUtc().toIso8601String();
 
-const _otherWays = 'Other ways to Ostkreuz: other ways on from this change';
+const _backup = 'Backup from here: other ways on from this change';
 
 Leg _ride() => Leg.fromJson({
   'mode': 'HIGHSPEED_RAIL',
@@ -466,11 +466,11 @@ void main() {
           leg: _change(),
           openStopSheet: _noop,
           onShowOnMap: () => map++,
-          otherWays: (to: 'Ostkreuz', onTap: () => onward++),
+          onBackup: () => onward++,
         ),
       );
 
-      await tester.tap(find.bySemanticsLabel(_otherWays));
+      await tester.tap(find.bySemanticsLabel(_backup));
       expect(onward, 1);
       expect(map, 0);
       expect(
@@ -491,11 +491,11 @@ void main() {
           leg: _change(),
           openStopSheet: _noop,
           onShowOnMap: () => map++,
-          otherWays: (to: 'Ostkreuz', onTap: () {}),
+          onBackup: () {},
         ),
       );
 
-      final link = tester.getRect(find.bySemanticsLabel(_otherWays));
+      final link = tester.getRect(find.bySemanticsLabel(_backup));
       final mapIcon = tester.getRect(
         find.bySemanticsLabel('Show this change on the map'),
       );
@@ -509,7 +509,7 @@ void main() {
       expect(link.bottom, lessThanOrEqualTo(change.top));
       expect(link.height, greaterThanOrEqualTo(32));
       // The words in the middle of the band, not a hole under them.
-      final words = tester.getRect(find.text('Other ways to Ostkreuz'));
+      final words = tester.getRect(find.text('Backup from here'));
       expect(words.top - link.top, closeTo(link.bottom - words.bottom, 1));
 
       // A tap at the far end of the link's band is still the link.
@@ -527,7 +527,7 @@ void main() {
         ),
       );
 
-      expect(find.bySemanticsLabel(_otherWays), findsNothing);
+      expect(find.bySemanticsLabel(_backup), findsNothing);
     });
   });
 
@@ -538,7 +538,7 @@ void main() {
         leg: _ride(),
         openStopSheet: _noop,
         onShowOnMap: () {},
-        otherWays: onward == null ? null : (to: 'Ostkreuz', onTap: onward),
+        onBackup: onward,
       ),
     );
 
@@ -548,7 +548,7 @@ void main() {
       var onward = 0;
       await pumpRide(tester, () => onward++);
 
-      final link = find.bySemanticsLabel(_otherWays);
+      final link = find.bySemanticsLabel(_backup);
       expect(link, findsOneWidget);
       // Between the station's name and the ride: the station's, not the
       // ride's, which a link at the ride's foot read as.
@@ -570,7 +570,7 @@ void main() {
     ) async {
       await pumpRide(tester, null);
 
-      expect(find.bySemanticsLabel(_otherWays), findsNothing);
+      expect(find.bySemanticsLabel(_backup), findsNothing);
     });
   });
 
