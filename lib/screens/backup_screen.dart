@@ -34,7 +34,7 @@ class BackupScreen extends StatefulWidget with Screen<Never> {
   const BackupScreen({super.key});
 
   /// The screen's title, and the label of the settings tile that opens it.
-  static const String title = '${Environment.appName} backup';
+  static const String title = '${Environment.appName} Backup';
 
   @override
   State<BackupScreen> createState() => _BackupScreenState();
@@ -174,7 +174,7 @@ class BackupView extends StatelessWidget {
             icon: LucideIcons.arrowLeftRight,
             text:
                 'Restoring replaces, it does not merge. To add places to the '
-                'ones you have, use Geo data.',
+                'ones you have, use Geo Data.',
           ),
           const RuleLine(
             icon: LucideIcons.history,

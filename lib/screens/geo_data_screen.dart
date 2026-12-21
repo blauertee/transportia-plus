@@ -30,7 +30,7 @@ class GeoDataScreen extends StatefulWidget with Screen<Never> {
   const GeoDataScreen({super.key});
 
   /// The screen's title, and the label of the settings tile that opens it.
-  static const String title = 'Geo data';
+  static const String title = 'Geo Data';
 
   @override
   State<GeoDataScreen> createState() => _GeoDataScreenState();

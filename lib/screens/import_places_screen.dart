@@ -72,7 +72,7 @@ class _ImportPlacesScreenState extends State<ImportPlacesScreen> {
   Widget build(BuildContext context) {
     context.watch<ThemeProvider>();
     return AppPageScaffold(
-      title: 'Import places',
+      title: 'Import Places',
       footer: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
         child: Opacity(
