@@ -3,10 +3,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'load_more_button.dart';
 
-/// How far past the top of the list to sit when a "See previous" button is
-/// there, so the button is visible without being the first thing read.
-const double kSeePreviousScrollOffset = 40.0;
-
 /// A list that can grow at both ends, anchored so that loading earlier items
 /// does not move the ones already on screen.
 ///
@@ -111,12 +107,15 @@ class BidirectionalPagedList<T> extends StatelessWidget {
   }
 }
 
-/// Scrolls just past a "See previous" button that has appeared at the top, so
-/// riders see there is more above without landing on the button itself.
+/// Scrolls up to a "See previous" button that has appeared above the anchor,
+/// so the list opens with it whole on screen.
+///
+/// The list opens at its anchor, which leaves the button above the top edge.
+/// Showing only part of it is no help: the text and the tap target sit in
+/// its middle, so a tap on the part left showing misses.
 ///
 /// Call after the frame that first renders the button.
-void scrollPastSeePrevious(ScrollController controller) {
+void scrollToSeePrevious(ScrollController controller) {
   if (!controller.hasClients) return;
-  final minExtent = controller.position.minScrollExtent;
-  controller.jumpTo(minExtent + kSeePreviousScrollOffset);
+  controller.jumpTo(controller.position.minScrollExtent);
 }

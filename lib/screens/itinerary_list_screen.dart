@@ -601,7 +601,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     if (_listed?.previous == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      scrollPastSeePrevious(_scrollController);
+      scrollToSeePrevious(_scrollController);
       _appliedInitialPreviousOffset = true;
     });
   }
