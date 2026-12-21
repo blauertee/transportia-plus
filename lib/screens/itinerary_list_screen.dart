@@ -779,9 +779,8 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       fromName: widget.params.fromName,
       toName: widget.params.toName,
       onRideDetails: (leg) {
-        final tripId = leg.tripId;
-        if (tripId == null) return;
-        context.open(ConnectionInfoScreen(tripId: tripId));
+        if (!leg.isRide) return;
+        context.open(ConnectionInfoScreen.ofRide(leg));
       },
       onLoadEarlier: _listed?.previous == null ? null : _loadPrevious,
       onLoadLater: _listed?.next == null ? null : _loadMore,

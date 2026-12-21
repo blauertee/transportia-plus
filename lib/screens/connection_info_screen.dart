@@ -25,13 +25,24 @@ const Duration _kLiveTimeTick = Duration(seconds: 5);
 class ConnectionInfoScreen extends StatefulWidget with Screen<Never> {
   final String tripId;
 
-  const ConnectionInfoScreen({super.key, required this.tripId});
+  /// The ride this shows, when opened from a journey. With it, a trip the
+  /// server has since renumbered is found again instead of failing.
+  final Leg? ride;
+
+  /// A trip as the server just named it, from a departure board.
+  const ConnectionInfoScreen({super.key, required this.tripId}) : ride = null;
+
+  /// [ride]'s trip, from a journey that may be days old.
+  ConnectionInfoScreen.ofRide(Leg this.ride, {super.key})
+    : tripId = ride.tripId ?? '';
 
   @override
   State<ConnectionInfoScreen> createState() => _ConnectionInfoScreenState();
 }
 
 class _ConnectionInfoScreenState extends State<ConnectionInfoScreen> {
+  /// [ConnectionInfoScreen.tripId], or the id it was found again under.
+  late String _tripId = widget.tripId;
   Itinerary? _itinerary;
   bool _isLoading = true;
   String? _error;
@@ -59,10 +70,12 @@ class _ConnectionInfoScreenState extends State<ConnectionInfoScreen> {
   Future<void> _fetchTripDetails() async {
     try {
       final details = await TripDetailsService.fetchTripDetails(
-        tripId: widget.tripId,
+        tripId: _tripId,
+        ride: widget.ride,
       );
       if (mounted) {
         setState(() {
+          _tripId = _tripIdOf(details) ?? _tripId;
           _itinerary = details;
           _isLoading = false;
           _lastUpdated = DateTime.now();
@@ -89,7 +102,8 @@ class _ConnectionInfoScreenState extends State<ConnectionInfoScreen> {
     _isRefreshing = true;
     try {
       final details = await TripDetailsService.fetchTripDetails(
-        tripId: widget.tripId,
+        tripId: _tripId,
+        ride: widget.ride,
       );
       if (!mounted) return;
       setState(() {
@@ -109,6 +123,10 @@ class _ConnectionInfoScreenState extends State<ConnectionInfoScreen> {
       _isRefreshing = false;
     }
   }
+
+  /// The trip id [details] were loaded under.
+  static String? _tripIdOf(Itinerary details) =>
+      details.legs.where((leg) => leg.isRide).firstOrNull?.tripId;
 
   void _openStopSheet({
     required String? stopId,

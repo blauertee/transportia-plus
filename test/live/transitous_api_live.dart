@@ -8,6 +8,8 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/api/endpoints/geocode_endpoint.dart';
 import 'package:transportia/api/endpoints/map_endpoint.dart';
@@ -18,8 +20,11 @@ import 'package:transportia/api/endpoints/stoptimes_endpoint.dart';
 import 'package:transportia/api/endpoints/trip_endpoint.dart';
 import 'package:transportia/api/params/plan_params.dart';
 import 'package:transportia/api/transitous_api_exception.dart';
-import 'package:transportia/models/transitous/enums.dart';
+import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/transitous/itinerary_id.dart';
+import 'package:transportia/services/itinerary_refresh_service.dart';
+import 'package:transportia/services/trip_details_service.dart';
+import 'package:transportia/services/trip_repair_service.dart';
 
 const alexanderplatz = 'de-DELFI_de:11000:900100003';
 
@@ -107,6 +112,61 @@ void main() {
     expect(byId.legs, isNotEmpty);
     // ignore: avoid_print
     print('refresh POST: ${byId.legs.length} legs');
+  });
+
+  test('a ride renumbered since is found again', () async {
+    final plan = await PlanEndpoint.plan(
+      PlanParams(
+        fromPlace: '52.520000,13.405000',
+        toPlace: '53.551100,9.993700',
+        numItineraries: 1,
+        time: DateTime.now().toUtc().add(const Duration(hours: 2)),
+      ),
+    );
+    final itinerary = plan.itineraries.first;
+    // What a timetable release leaves a journey planned before it with:
+    // the same rides under trip ids the server no longer knows, and no
+    // opaque id that still names the current ones.
+    final json =
+        jsonDecode(jsonEncode(itinerary.sourceJson)) as Map<String, dynamic>
+          ..remove('id');
+    for (final leg in json['legs'] as List) {
+      final tripId = (leg as Map)['tripId'];
+      if (tripId is String && tripId.isNotEmpty) leg['tripId'] = '$tripId-old';
+    }
+    final stale = Itinerary.fromJson(json);
+    final ride = stale.legs.firstWhere((leg) => leg.isRide);
+    final current = {
+      for (final (i, leg) in stale.legs.indexed)
+        if (leg.isRide) leg.tripId!: itinerary.legs[i].tripId!,
+    };
+
+    await expectLater(
+      TripEndpoint.trip(tripId: ride.tripId!),
+      throwsA(predicate<Object>(TripRepairService.isTripGone)),
+    );
+
+    final trip = await TripDetailsService.fetchTripDetails(
+      tripId: ride.tripId!,
+      ride: ride,
+    );
+    expect(trip.legs.where((l) => l.isRide).first.tripId, current[ride.tripId]);
+
+    final whole = await ItineraryRefreshService.refresh(
+      stale,
+      fetchItinerary: (i) =>
+          TripEndpoint.refreshItineraryById(id: ItineraryId.fromItinerary(i)),
+    );
+    expect(whole.renumbered, current);
+
+    final perTrip = await ItineraryRefreshService.refresh(
+      stale,
+      fetchTripDetails: TripEndpoint.trip,
+      findAgain: TripRepairService.findAgain,
+    );
+    expect(perTrip.renumbered, current);
+    // ignore: avoid_print
+    print('found again: ${current.length} ride(s), ${whole.freshness.name}');
   });
 
   test('stoptimes and stop', () async {

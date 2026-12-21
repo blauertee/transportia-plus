@@ -97,6 +97,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
             refreshed: result.itinerary,
             didRefresh: result.didRefresh,
             freshness: result.freshness,
+            renumbered: result.renumbered,
             at: _now,
           );
         } catch (error, stack) {
