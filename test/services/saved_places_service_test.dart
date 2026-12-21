@@ -54,9 +54,8 @@ void main() {
 
   group('remembering a picked place', () {
     test('the feed id is stored alongside it', () async {
-      final updated = SavedPlacesService.recordSelection(
+      final updated = await SavedPlacesService.recordSelection(
         bucket: SavedPlacesBucket.timetable,
-        places: const [],
         suggestion: _suggestion(name: 'Ostkreuz', stopId: 'de-DELFI_stop:42'),
       );
 
@@ -118,11 +117,101 @@ void main() {
     });
   });
 
+  group('recording a pick', () {
+    Future<List<SavedPlace>> load() =>
+        SavedPlacesService.loadPlaces(bucket: SavedPlacesBucket.search);
+
+    test('builds on what is stored, not on an older copy', () async {
+      // A screen that loaded the recents when it opened, and another screen
+      // that recorded a pick since: the next pick must keep that one.
+      await SavedPlacesService.savePlaces(
+        bucket: SavedPlacesBucket.search,
+        places: [_place(name: 'Ostkreuz')],
+      );
+      await SavedPlacesService.recordSelection(
+        bucket: SavedPlacesBucket.search,
+        suggestion: _suggestion(name: 'Alexanderplatz', lat: 52.521),
+      );
+
+      final updated = await SavedPlacesService.recordSelection(
+        bucket: SavedPlacesBucket.search,
+        suggestion: _suggestion(name: 'Ostkreuz'),
+      );
+
+      expect(updated.map((p) => p.name), ['Ostkreuz', 'Alexanderplatz']);
+      expect((await load()).map((p) => p.name), ['Ostkreuz', 'Alexanderplatz']);
+    });
+
+    test('one pick is one step up', () async {
+      await SavedPlacesService.savePlaces(
+        bucket: SavedPlacesBucket.search,
+        places: [_place(name: 'Ostkreuz', importance: 20)],
+      );
+
+      await SavedPlacesService.recordSelection(
+        bucket: SavedPlacesBucket.search,
+        suggestion: _suggestion(name: 'Ostkreuz'),
+      );
+
+      expect(
+        (await load()).single.importance,
+        20 + SavedPlacesService.importanceStep,
+      );
+    });
+
+    test('changes started together each keep the other', () async {
+      // Each reads before it writes; started at once, neither may read before
+      // the other has written.
+      await SavedPlacesService.savePlaces(
+        bucket: SavedPlacesBucket.search,
+        places: [_place(name: 'Ostkreuz', stopId: 'stop:1')],
+      );
+
+      await Future.wait([
+        SavedPlacesService.recordSelection(
+          bucket: SavedPlacesBucket.search,
+          suggestion: _suggestion(name: 'Alexanderplatz', lat: 52.521),
+        ),
+        SavedPlacesService.recordModes(
+          bucket: SavedPlacesBucket.search,
+          stopId: 'stop:1',
+          modes: _rail,
+        ),
+        SavedPlacesService.recordSelection(
+          bucket: SavedPlacesBucket.search,
+          suggestion: _suggestion(name: 'Warschauer', lat: 52.505),
+        ),
+      ]);
+
+      final stored = await load();
+      expect(stored.map((p) => p.name).toSet(), {
+        'Ostkreuz',
+        'Alexanderplatz',
+        'Warschauer',
+      });
+      expect(stored.firstWhere((p) => p.name == 'Ostkreuz').modes, _rail);
+    });
+
+    test('a nameless suggestion leaves the stored places alone', () async {
+      await SavedPlacesService.savePlaces(
+        bucket: SavedPlacesBucket.search,
+        places: [_place(name: 'Ostkreuz')],
+      );
+
+      final updated = await SavedPlacesService.recordSelection(
+        bucket: SavedPlacesBucket.search,
+        suggestion: _suggestion(name: '  '),
+      );
+
+      expect(updated.single.name, 'Ostkreuz');
+      expect(updated.single.importance, SavedPlacesService.initialImportance);
+    });
+  });
+
   group('what serves a remembered stop', () {
-    test('is stored from the pick', () {
-      final updated = SavedPlacesService.recordSelection(
+    test('is stored from the pick', () async {
+      final updated = await SavedPlacesService.recordSelection(
         bucket: SavedPlacesBucket.timetable,
-        places: const [],
         suggestion: _suggestion(name: 'Ostkreuz', modes: _rail),
       );
 

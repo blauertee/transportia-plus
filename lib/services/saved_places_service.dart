@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -93,35 +92,32 @@ class SavedPlacesService {
   }
 
   /// Records that [suggestion] was picked, and returns the bucket's new
-  /// contents. Persisting happens in the background, so the caller can show
-  /// the updated list at once.
+  /// contents.
   ///
-  /// Returns [places] unchanged for a suggestion with no name, which is not
+  /// Reads the bucket as stored rather than taking a list from the caller: a
+  /// copy kept by a screen goes stale as soon as another screen records a
+  /// pick, and writing it back would drop that pick.
+  ///
+  /// Leaves the bucket as it is for a suggestion with no name, which is not
   /// worth remembering and would sort as an empty row.
-  static List<SavedPlace> recordSelection({
+  static Future<List<SavedPlace>> recordSelection({
     required SavedPlacesBucket bucket,
-    required List<SavedPlace> places,
     required TransitousLocationSuggestion suggestion,
   }) {
     final name = suggestion.name.trim();
-    if (name.isEmpty) return places;
-
-    final updated = applySelection(
-      places,
-      SavedPlace(
-        name: name,
-        type: suggestion.type,
-        lat: suggestion.lat,
-        lon: suggestion.lon,
-        importance: SavedPlace.defaultImportance,
-        stopId: suggestion.stopId,
-        city: suggestion.defaultArea,
-        countryCode: suggestion.country,
-        modes: suggestion.modes,
-      ),
+    if (name.isEmpty) return loadPlaces(bucket: bucket);
+    final selected = SavedPlace(
+      name: name,
+      type: suggestion.type,
+      lat: suggestion.lat,
+      lon: suggestion.lon,
+      importance: SavedPlace.defaultImportance,
+      stopId: suggestion.stopId,
+      city: suggestion.defaultArea,
+      countryCode: suggestion.country,
+      modes: suggestion.modes,
     );
-    unawaited(savePlaces(bucket: bucket, places: updated));
-    return updated;
+    return _update(bucket, (places) => applySelection(places, selected));
   }
 
   /// Records what serves the stop with [stopId], wherever it is remembered.
@@ -136,16 +132,39 @@ class SavedPlacesService {
     required List<TransitMode> modes,
   }) async {
     if (modes.isEmpty) return;
-    final places = await loadPlaces(bucket: bucket);
-    var changed = false;
-    for (var i = 0; i < places.length; i++) {
-      final place = places[i];
-      if (place.stopId != stopId || listEquals(place.modes, modes)) continue;
-      places[i] = place.copyWith(modes: modes);
-      changed = true;
-    }
-    if (!changed) return;
-    await savePlaces(bucket: bucket, places: places);
+    bool lacksModes(SavedPlace place) =>
+        place.stopId == stopId && !listEquals(place.modes, modes);
+    await _update(bucket, (places) {
+      if (!places.any(lacksModes)) return null;
+      return [
+        for (final place in places)
+          lacksModes(place) ? place.copyWith(modes: modes) : place,
+      ];
+    });
+  }
+
+  /// The last change queued on the saved places, which the next one waits for.
+  static Future<void> _lastUpdate = Future.value();
+
+  /// Reads [bucket], applies [change] and writes the result back, after every
+  /// change queued before it has been written.
+  ///
+  /// Two changes that each read before the other wrote would otherwise keep
+  /// only the later one. [change] answers null to leave the bucket alone.
+  /// Returns the bucket as it now stands.
+  static Future<List<SavedPlace>> _update(
+    SavedPlacesBucket bucket,
+    List<SavedPlace>? Function(List<SavedPlace> places) change,
+  ) {
+    final result = _lastUpdate.then((_) async {
+      final places = await loadPlaces(bucket: bucket);
+      final updated = change(places);
+      if (updated == null) return places;
+      await savePlaces(bucket: bucket, places: updated);
+      return _normalize(updated);
+    });
+    _lastUpdate = result.then<void>((_) {}, onError: (_) {});
+    return result;
   }
 
   static List<SavedPlace> _normalize(List<SavedPlace> places) {
