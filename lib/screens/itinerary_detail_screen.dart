@@ -73,6 +73,10 @@ import '../models/my_location.dart';
 import '../models/route_field_kind.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 
+/// How long the share sheet's link rows wait on the planner for an id
+/// before they give up and offer the text alone.
+const _kShareLinkTimeout = Duration(seconds: 5);
+
 /// Opens the [StopDeparturesSheet] for a tapped stop. Passed down through
 /// the leg widgets so they don't need to know how the sheet is presented.
 typedef OpenStopSheet =
@@ -1449,18 +1453,17 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     );
   }
 
-  Future<void> _shareItinerary() async {
+  void _shareItinerary() {
     if (_itinerary.legs.isEmpty) return;
     final journey = _itinerary;
     // A journey stitched together without the planner has no id of its
     // own to link by: it is asked for one now, for a stopover by the same
-    // rides joined at the stations.
+    // rides joined at the stations, while the sheet is already open.
     final linkId = (journey.id?.isEmpty ?? true)
-        ? await JourneyGraphService.shareableId(
+        ? JourneyGraphService.shareableId(
             journey,
-          ).timeout(const Duration(seconds: 5), onTimeout: () => null)
+          ).timeout(_kShareLinkTimeout, onTimeout: () => null)
         : null;
-    if (!mounted) return;
     showShareTripSheet(
       context,
       itinerary: journey,

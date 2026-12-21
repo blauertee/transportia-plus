@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -45,7 +47,7 @@ Future<_Shared> _pump(
   Itinerary itinerary, {
   bool withCalendar = true,
   bool calendarTakes = true,
-  String? linkId,
+  Future<String?>? linkId,
 }) async {
   final shared = _Shared()..calendarTakes = calendarTakes;
   await tester.pumpWidget(
@@ -181,7 +183,7 @@ void main() {
   testWidgets('a trip without an id links by the id it was given', (
     tester,
   ) async {
-    final shared = await _pump(tester, _trip(), linkId: 'joined');
+    final shared = await _pump(tester, _trip(), linkId: Future.value('joined'));
     await _tap(tester, 'App link');
 
     expect(
@@ -231,5 +233,74 @@ void main() {
     await _pump(tester, _trip(id: _id), withCalendar: false);
     expect(find.text('Add to calendar'), findsNothing);
     expect(find.text('Text'), findsOneWidget);
+  });
+
+  testWidgets('opens before the link is found, then fills it in', (
+    tester,
+  ) async {
+    final linkId = Completer<String?>();
+    final shared = await _pump(tester, _trip(), linkId: linkId.future);
+
+    expect(find.byType(ShareTripSheet), findsOneWidget, reason: 'open');
+    expect(
+      find.text('Opens in Transportia+ or another MOTIS app'),
+      findsNothing,
+    );
+    expect(find.text('Not available for this trip'), findsNothing);
+    await _tap(tester, 'App link');
+    await _tap(tester, 'Add to calendar');
+    expect(shared.texts, isEmpty, reason: 'no link to send yet');
+    expect(shared.events, isEmpty, reason: 'the event carries the link');
+
+    linkId.complete('joined');
+    await tester.pump();
+    await _tap(tester, 'App link');
+    expect(
+      Uri.parse(shared.texts.single).queryParameters['itineraryId'],
+      'joined',
+    );
+  });
+
+  testWidgets('the text can be sent while the link is found', (tester) async {
+    final shared = await _pump(
+      tester,
+      _trip(),
+      linkId: Completer<String?>().future,
+    );
+    await _tap(tester, 'Text');
+    expect(shared.texts.single, startsWith('S+U Berlin Hauptbahnhof'));
+  });
+
+  testWidgets('no link found offers only the text and the calendar', (
+    tester,
+  ) async {
+    final linkId = Completer<String?>();
+    final shared = await _pump(tester, _trip(), linkId: linkId.future);
+    linkId.complete(null);
+    await tester.pump();
+
+    expect(find.text('Not available for this trip'), findsNWidgets(2));
+    await _tap(tester, 'Add to calendar');
+    expect(shared.events.single.description, isNot(contains('https://')));
+  });
+
+  testWidgets('a link that fails to come is no link', (tester) async {
+    final linkId = Completer<String?>();
+    await _pump(tester, _trip(), linkId: linkId.future);
+    linkId.completeError(StateError('offline'));
+    await tester.pump();
+
+    expect(find.text('Not available for this trip'), findsNWidgets(2));
+  });
+
+  testWidgets('a link found after the sheet closed is let go', (tester) async {
+    final linkId = Completer<String?>();
+    await _pump(tester, _trip(), linkId: linkId.future);
+    await _tap(tester, 'Text');
+    expect(find.byType(ShareTripSheet), findsNothing, reason: 'closed');
+
+    linkId.complete('joined');
+    await tester.pump();
+    expect(tester.takeException(), isNull);
   });
 }
