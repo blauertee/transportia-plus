@@ -559,6 +559,51 @@ void main() {
     });
   });
 
+  group('a trip joined on to in two legs, on the same train', () {
+    // A journey to a stop before Ingolstadt on ICE 1009, then one on from
+    // there on the same ICE: joined, the trip is in two legs, and the
+    // planner answers it as one.
+    final mid =
+        ice1009.intermediateStops[ice1009.intermediateStops.length ~/ 2];
+    final first = ice1009.sliceBetween(ice1009.from, mid);
+    final second = ice1009.sliceBetween(mid, ice1009.to);
+    final halves = viaIngolstadt.withLegs([
+      for (final leg in viaIngolstadt.legs)
+        if (leg == ice1009) ...[first, second] else leg,
+    ]);
+    final planned = Itinerary.fromJson({
+      ...viaIngolstadt.sourceJson!,
+      'id': 'planned',
+    });
+
+    test('is asked for with no walk between the two legs', () {
+      expect(halves.hasBareChange, isFalse);
+      expect(plannerItineraryId(halves)!.legs, hasLength(halves.legs.length));
+    });
+
+    test('is the same journey as the planner\'s one leg', () {
+      expect(isSameJoinedJourney(halves, planned), isTrue);
+      expect(takePlanned(halves, planned), same(planned));
+    });
+
+    test('takes the walk at the change after it', () {
+      // And lost the walk on to RB15 at Ingolstadt when it was joined.
+      final after = halves.legs.indexOf(second) + 1;
+      final bare = halves.withLegs([
+        for (final (i, leg) in halves.legs.indexed)
+          if (i != after) leg,
+      ]);
+      final cut = bare.legs.indexOf(second);
+      expect(Leg.isBareChange(bare.legs[cut], bare.legs[cut + 1]), isTrue);
+
+      final filled = withChangeWalksFrom(bare, planned)!;
+
+      expect(filled.hasBareChange, isFalse);
+      expect(filled.legs.sublist(0, cut + 1), bare.legs.sublist(0, cut + 1));
+      expect(filled.legs[cut + 1].isStreet, isTrue);
+    });
+  });
+
   group('withChangeWalksFrom', () {
     final joined = continueAfter(viaIngolstadt, ice1009, onward).first;
     final cut = joined.legs.indexWhere((leg) => leg.displayName == 'ICE 1009');

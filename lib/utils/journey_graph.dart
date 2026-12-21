@@ -1263,29 +1263,52 @@ ItineraryId? plannerItineraryId(Itinerary journey) {
   return ItineraryId(legs: ids);
 }
 
-/// Whether [planned] is [joined] as the planner sees it: the same rides,
-/// between the same stops, in the same order. The planner may route the
-/// walks differently; that is what it was asked for. A ride the timetable
-/// has renumbered since ([isRenumberedRide]) is still the same ride.
+/// Whether [planned] is [joined] as the planner sees it: the same trips,
+/// boarded and left at the same stops, in the same order. The planner may
+/// route the walks differently; that is what it was asked for. A ride the
+/// timetable has renumbered since ([isRenumberedRide]) is still the same
+/// ride.
+///
+/// Trips, not legs: a journey joined on to the train it already rides
+/// (one search to Leipzig on an ICE, the next on from there on the same
+/// one) has the trip in two legs, which the planner answers as one.
 bool isSameJoinedJourney(Itinerary joined, Itinerary planned) {
-  final before = [
-    for (final leg in joined.legs)
-      if (leg.isRide) leg,
-  ];
-  final after = [
-    for (final leg in planned.legs)
-      if (leg.isRide) leg,
-  ];
+  final before = _tripsOf(joined);
+  final after = _tripsOf(planned);
   if (before.isEmpty || before.length != after.length) return false;
   for (var i = 0; i < before.length; i++) {
-    final a = before[i];
-    final b = after[i];
-    if (GraphRide.keyOf(a) == GraphRide.keyOf(b)) continue;
+    final boardA = joined.legs[before[i].first];
+    final boardB = planned.legs[after[i].first];
     final sameStops =
-        a.from.stopId == b.from.stopId && a.to.stopId == b.to.stopId;
-    if (!sameStops || !isRenumberedRide(a, b)) return false;
+        boardA.from.stopId == boardB.from.stopId &&
+        joined.legs[before[i].last].to.stopId ==
+            planned.legs[after[i].last].to.stopId;
+    final sameTrip =
+        boardA.tripId == boardB.tripId || isRenumberedRide(boardA, boardB);
+    if (!sameStops || !sameTrip) return false;
   }
   return true;
+}
+
+/// [journey]'s trips, as the indices of the leg each is boarded on and the
+/// leg it is left from: legs following each other in one vehicle with no
+/// change between ([Leg.isBareChange]) are one trip.
+List<({int first, int last})> _tripsOf(Itinerary journey) {
+  final trips = <({int first, int last})>[];
+  for (final (i, leg) in journey.legs.indexed) {
+    if (!leg.isRide) continue;
+    final previous = trips.lastOrNull;
+    final staysOn =
+        previous != null &&
+        previous.last == i - 1 &&
+        !Leg.isBareChange(journey.legs[i - 1], leg);
+    if (staysOn) {
+      trips.last = (first: previous.first, last: i);
+    } else {
+      trips.add((first: i, last: i));
+    }
+  }
+  return trips;
 }
 
 /// What stands for [journey], put together in the app, once the planner
@@ -1344,19 +1367,16 @@ bool everyChangeFits(Itinerary journey) {
 /// planner works out the walk, and nothing else of [journey] changes.
 Itinerary? withChangeWalksFrom(Itinerary journey, Itinerary planned) {
   if (!isSameJoinedJourney(journey, planned)) return null;
-  final rideAt = [
-    for (final (i, leg) in planned.legs.indexed)
-      if (leg.isRide) i,
-  ];
+  final mine = _tripsOf(journey);
+  final theirs = _tripsOf(planned);
   final legs = <Leg>[];
-  var ride = -1;
   for (final (i, leg) in journey.legs.indexed) {
-    if (leg.isRide) {
-      final before = i > 0 ? journey.legs[i - 1] : null;
-      if (ride >= 0 && before != null && Leg.isBareChange(before, leg)) {
-        legs.addAll(planned.legs.sublist(rideAt[ride] + 1, rideAt[ride + 1]));
-      }
-      ride++;
+    // A change with no walk always boards another trip.
+    final trip = mine.indexWhere((t) => t.first == i);
+    if (trip > 0 && Leg.isBareChange(journey.legs[i - 1], leg)) {
+      legs.addAll(
+        planned.legs.sublist(theirs[trip - 1].last + 1, theirs[trip].first),
+      );
     }
     legs.add(leg);
   }

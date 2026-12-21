@@ -258,6 +258,71 @@ void main() {
       page.itineraries.forEach(expectWalkedChanges);
     });
 
+    test('joined on to the train already ridden is one ride', () async {
+      final (_, base) = await withAChange();
+      // The ride with the most stops, split at one: a journey to there,
+      // and one on from there on the same train.
+      final ride = base.legs
+          .where((leg) => leg.isRide && leg.intermediateStops.isNotEmpty)
+          .reduce(
+            (a, b) =>
+                b.intermediateStops.length > a.intermediateStops.length ? b : a,
+          );
+      final mid = ride.intermediateStops[ride.intermediateStops.length ~/ 2];
+      final halves = base.withLegs([
+        for (final leg in base.legs)
+          if (leg == ride) ...[
+            ride.sliceBetween(ride.from, mid),
+            ride.sliceBetween(mid, ride.to),
+          ] else
+            leg,
+      ]);
+      final fetch = await JourneyGraphService.joinedFetcher(
+        RoutingOptions.defaults,
+      );
+      final asked = Itinerary.fromJson({...halves.sourceJson!}..remove('id'));
+
+      final answer = await fetch(plannerItineraryId(asked)!);
+      final planned = await JourneyGraphService.planWhole(asked, fetch: fetch);
+
+      // MOTIS answers the two legs as one...
+      expect(
+        answer.legs.where((leg) => leg.tripId == ride.tripId),
+        hasLength(1),
+      );
+      // ...which is the journey joined.
+      expect(planned?.id, isNotEmpty);
+    });
+
+    test('a stored change with no walk is repaired, not changed', () async {
+      final (_, base) = await withAChange();
+      // Stored with one change's walk lost, planned and refreshed with the
+      // same settings.
+      final walk = base.rideLegs.firstWhere((leg) => leg.isStreet);
+      final json =
+          jsonDecode(jsonEncode(base.sourceJson)) as Map<String, dynamic>
+            ..remove('id');
+      final stored = Itinerary.fromJson(json);
+      final bare = stored.withLegs([
+        for (final (i, leg) in stored.legs.indexed)
+          if (i != base.legs.indexOf(walk)) leg,
+      ]);
+      expect(bare.hasBareChange, isTrue);
+
+      final result = await ItineraryRefreshService.refresh(
+        bare,
+        options: RoutingOptions.defaults,
+      );
+
+      expect(result.freshness, ItineraryFreshness.live);
+      expect(result.itinerary.hasBareChange, isFalse);
+      expect(result.itinerary.id, isNotEmpty);
+      for (final leg in result.itinerary.rideLegs.where((l) => l.isStreet)) {
+        expect(leg.cancelled, isFalse);
+        expect(leg.legGeometry?.points, isNotEmpty);
+      }
+    });
+
     test('are not taken with a change made after the train has left', () async {
       final (_, base) = await withAChange();
       final arriving = base.legs.firstWhere((leg) => leg.isRide);
