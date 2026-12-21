@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:transportia/screens/advanced_settings_screen.dart';
 import 'package:transportia/screens/appearance_screen.dart';
+import 'package:transportia/screens/backup_screen.dart';
 import 'package:transportia/screens/calendar_settings_screen.dart';
 import 'package:transportia/services/calendar_service.dart';
 import 'package:transportia/screens/developer_info_screen.dart';
+import 'package:transportia/screens/geo_data_screen.dart';
 import 'package:transportia/screens/info_screen.dart';
 import 'package:transportia/screens/legal_screen.dart';
 import 'package:transportia/screens/location_settings_screen.dart';
@@ -112,10 +114,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           const SizedBox(height: 12),
 
-          if (CalendarService.isSupported) ...[
-            SettingsSection(
-              title: 'Synchronization',
-              children: [
+          SettingsSection(
+            title: 'Synchronization',
+            children: [
+              if (CalendarService.isSupported)
                 SettingsTile(
                   icon: LucideIcons.calendarSync,
                   title: CalendarSettingsScreen.title,
@@ -124,10 +126,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     context.open(const CalendarSettingsScreen());
                   },
                 ),
-              ],
-            ),
-            const SizedBox(height: 12),
-          ],
+              SettingsTile(
+                icon: LucideIcons.mapPinned,
+                title: GeoDataScreen.title,
+                subtitle: 'Saved places to and from map files',
+                onPressed: () {
+                  context.open(const GeoDataScreen());
+                },
+              ),
+              SettingsTile(
+                icon: LucideIcons.databaseBackup,
+                title: BackupScreen.title,
+                subtitle: 'Everything the app keeps, in one file',
+                onPressed: () {
+                  context.open(const BackupScreen());
+                },
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 12),
 
           SettingsSection(
             title: 'About',
