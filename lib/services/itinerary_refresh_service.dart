@@ -3,7 +3,8 @@ import '../api/transitous_api_exception.dart';
 import '../models/itinerary.dart';
 import '../models/routing_options.dart';
 import '../models/transitous/itinerary_id.dart';
-import '../utils/journey_graph.dart' show hasStopover;
+import '../utils/journey_graph.dart'
+    show hasStopover, plannerItineraryId, withChangeWalksFrom;
 import '../utils/trip_repair.dart';
 import 'rental_providers_service.dart';
 import 'server_capabilities_service.dart';
@@ -176,7 +177,16 @@ class ItineraryRefreshService {
       logCaught(e, stackTrace, name: _kLog, context: 'refresh-itinerary');
       return null;
     }
-    if (!_isSameJourney(itinerary, fresh)) {
+    // A change with no walk, as a journey joined in the app may have
+    // stored, takes the walk the planner worked out for it: asked by
+    // [plannerItineraryId], the answer has one at every change.
+    final before = itinerary.hasBareChange
+        ? withChangeWalksFrom(itinerary, fresh) ?? itinerary
+        : itinerary;
+    if (!identical(before, itinerary)) {
+      AppLog.info(_kLog, 'Change walks the stored journey lacked put in');
+    }
+    if (!_isSameJourney(before, fresh)) {
       AppLog.info(_kLog, 'Server re-planned instead of refreshing');
       // The server re-planned rather than refreshed, so the legs no longer
       // line up with what is on screen. Fall back rather than swap the
@@ -185,14 +195,14 @@ class ItineraryRefreshService {
       return null;
     }
 
-    final merged = itinerary.withLegs(_merge(itinerary, fresh));
+    final merged = before.withLegs(_merge(before, fresh));
 
     return ItineraryRefreshResult(
       itinerary: merged,
       freshness: merged.legs.any((leg) => leg.cancelled)
           ? ItineraryFreshness.changed
           : ItineraryFreshness.live,
-      renumbered: renumberedRides(itinerary.rideLegs, fresh.rideLegs),
+      renumbered: renumberedRides(before.rideLegs, fresh.rideLegs),
     );
   }
 
@@ -303,11 +313,14 @@ class ItineraryRefreshService {
       rentalProviderGroups: await RentalProvidersService.activeGroupIds(),
     );
     // A saved trip parsed from a snapshot taken before the app read `id`
-    // still has its legs, which is enough to rebuild the structured form.
+    // still has its legs, which is enough to rebuild the structured form;
+    // one joined in the app is asked for with a walk at each change.
     return id != null && id.isNotEmpty
         ? TripEndpoint.refreshItinerary(itineraryId: id, options: params)
         : TripEndpoint.refreshItineraryById(
-            id: ItineraryId.fromItinerary(itinerary),
+            id:
+                plannerItineraryId(itinerary) ??
+                ItineraryId.fromItinerary(itinerary),
             options: params,
           );
   }
