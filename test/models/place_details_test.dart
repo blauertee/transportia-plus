@@ -11,9 +11,31 @@ PlaceDetails _fixture(String name) => PlaceDetails.fromNominatim(
       as Map<String, dynamic>),
 );
 
+List<Map<String, dynamic>> _geocode(String name) =>
+    (jsonDecode(File('test/fixtures/transitous/$name').readAsStringSync())
+            as List)
+        .cast<Map<String, dynamic>>();
+
 void main() {
   group('OsmRef.parse', () {
     test('reads the ids MOTIS gives places', () {
+      expect(OsmRef.parse('node/578429141'), const OsmRef('N', 578429141));
+      expect(OsmRef.parse('way/60541581'), const OsmRef('W', 60541581));
+      expect(OsmRef.parse('relation/62422'), const OsmRef('R', 62422));
+    });
+
+    test('reads every place in a real answer', () {
+      final places = _geocode('geocode_kadewe.json')
+          .where((match) => match['type'] == 'PLACE')
+          .map((match) => match['id'] as String)
+          .toList();
+
+      expect(places, isNotEmpty);
+      expect(places.map(OsmRef.parse), everyElement(isNotNull));
+      expect(OsmRef.parse(places.first), const OsmRef('W', 60541581));
+    });
+
+    test('reads the ids of older servers, number in brackets', () {
       expect(OsmRef.parse('node/[578429141]'), const OsmRef('N', 578429141));
       expect(OsmRef.parse('way/[60541581]'), const OsmRef('W', 60541581));
       expect(OsmRef.parse('relation/[62422]'), const OsmRef('R', 62422));
@@ -26,8 +48,10 @@ void main() {
     test('a stop, an address or nothing is not an OSM element', () {
       expect(OsmRef.parse('de-DELFI_de:11000:900100003'), isNull);
       expect(OsmRef.parse(''), isNull);
-      expect(OsmRef.parse('node/578429141'), isNull);
+      expect(OsmRef.parse('node/'), isNull);
       expect(OsmRef.parse('node/[]'), isNull);
+      expect(OsmRef.parse('node/[578429141'), isNull);
+      expect(OsmRef.parse('node/578429141]'), isNull);
       expect(OsmRef.parse('area/[1]'), isNull);
     });
   });
