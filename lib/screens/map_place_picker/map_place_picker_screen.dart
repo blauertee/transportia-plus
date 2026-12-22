@@ -933,19 +933,21 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
     if (rank == null) {
       final point = _point!;
       final origin = widget.origin;
-      return PlaceDetailsSheet.point(
-        title: _pointName ?? _coordinateName(point),
-        caption: origin == null
-            ? null
-            : formatPlaceDistance(
-                coordinateDistanceInMeters(
-                  origin.latitude,
-                  origin.longitude,
-                  point.latitude,
-                  point.longitude,
+      return PlaceDetailsSheet(
+        body: PlaceDetailsBody.point(
+          title: _pointName ?? _coordinateName(point),
+          caption: origin == null
+              ? null
+              : formatPlaceDistance(
+                  coordinateDistanceInMeters(
+                    origin.latitude,
+                    origin.longitude,
+                    point.latitude,
+                    point.longitude,
+                  ),
                 ),
-              ),
-        isLoading: _isLoadingName,
+          isLoading: _isLoadingName,
+        ),
         confirmLabel: widget.confirmLabel,
         onConfirm: _confirm,
         onCancel: _clearSelection,
@@ -957,29 +959,33 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
       homeCountry: homeCountry,
     );
     if (result.stopId != null) {
-      return PlaceDetailsSheet.stop(
-        icon: resultPinIcon(result),
-        title: result.name,
-        caption: caption,
-        modes: result.modes.isEmpty
-            ? null
-            : {
-                for (final m in result.modes) TransitModeGroup.modeLabel(m),
-              }.join(' · '),
-        departures: _departures,
-        isLoading: _isLoadingExtras,
+      return PlaceDetailsSheet(
+        body: PlaceDetailsBody.stop(
+          icon: resultPinIcon(result),
+          title: result.name,
+          caption: caption,
+          modes: result.modes.isEmpty
+              ? null
+              : {
+                  for (final m in result.modes) TransitModeGroup.modeLabel(m),
+                }.join(' · '),
+          departures: _departures,
+          isLoading: _isLoadingExtras,
+        ),
         confirmLabel: widget.confirmLabel,
         onConfirm: _confirm,
         onCancel: _clearSelection,
       );
     }
-    return PlaceDetailsSheet.place(
-      icon: resultPinIcon(result),
-      title: result.name,
-      caption: caption,
-      category: categoryLabel(result.match?.category),
-      details: _details,
-      isLoading: _isLoadingExtras,
+    return PlaceDetailsSheet(
+      body: PlaceDetailsBody.place(
+        icon: resultPinIcon(result),
+        title: result.name,
+        caption: caption,
+        category: categoryLabel(result.match?.category),
+        details: _details,
+        isLoading: _isLoadingExtras,
+      ),
       confirmLabel: widget.confirmLabel,
       onConfirm: _confirm,
       onCancel: _clearSelection,

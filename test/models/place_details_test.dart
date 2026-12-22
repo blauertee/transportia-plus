@@ -32,6 +32,44 @@ void main() {
     });
   });
 
+  group('OsmRef.fromTileId', () {
+    // Ids from OpenFreeMap's tile at Alexanderplatz, checked against
+    // Nominatim: the Monbijouplatz tram stop and a clinic mapped as a way.
+    test('the last digit says node, way or relation', () {
+      expect(OsmRef.fromTileId(16619270281), const OsmRef('N', 1661927028));
+      expect(OsmRef.fromTileId(293879002), const OsmRef('W', 29387900));
+      expect(OsmRef.fromTileId(624223), const OsmRef('R', 62422));
+    });
+
+    test('Android hands the id over as its digits', () {
+      expect(OsmRef.fromTileId('16619270281'), const OsmRef('N', 1661927028));
+    });
+
+    test('the web hands it over as a double', () {
+      expect(OsmRef.fromTileId(293879002.0), const OsmRef('W', 29387900));
+    });
+
+    test('no id, another kind or no element is nothing', () {
+      expect(OsmRef.fromTileId(null), isNull);
+      expect(OsmRef.fromTileId(''), isNull);
+      expect(OsmRef.fromTileId('abc'), isNull);
+      expect(OsmRef.fromTileId(0), isNull);
+      expect(OsmRef.fromTileId(1), isNull);
+      expect(OsmRef.fromTileId(-16619270281), isNull);
+      expect(OsmRef.fromTileId(16619270284), isNull);
+      expect(OsmRef.fromTileId(16619270280), isNull);
+      expect(OsmRef.fromTileId(2.5), isNull);
+    });
+  });
+
+  group('OsmRef.motisId', () {
+    test('names each kind as MOTIS does, and parses back', () {
+      for (final id in ['node/[578429141]', 'way/[60541581]', 'relation/[1]']) {
+        expect(OsmRef.parse(id)!.motisId, id);
+      }
+    });
+  });
+
   group('PlaceDetails.fromNominatim', () {
     test('a shop with its hours, the plain phone key before contact:', () {
       final rewe = _fixture('lookup_rewe.json');

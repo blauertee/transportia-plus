@@ -57,12 +57,14 @@ void main() {
     ) async {
       await _pump(
         tester,
-        PlaceDetailsSheet.place(
-          icon: LucideIcons.mapPin,
-          title: 'REWE',
-          caption: '1.3 km · Prenzlauer Berg, Berlin',
-          category: 'Supermarket',
-          details: _rewe(),
+        PlaceDetailsSheet(
+          body: PlaceDetailsBody.place(
+            icon: LucideIcons.mapPin,
+            title: 'REWE',
+            caption: '1.3 km · Prenzlauer Berg, Berlin',
+            category: 'Supermarket',
+            details: _rewe(),
+          ),
           confirmLabel: 'Select',
           onConfirm: () {},
           onCancel: () {},
@@ -85,11 +87,13 @@ void main() {
     testWidgets('while loading, neither facts nor credit', (tester) async {
       await _pump(
         tester,
-        PlaceDetailsSheet.place(
-          icon: LucideIcons.mapPin,
-          title: 'REWE',
-          caption: '',
-          isLoading: true,
+        PlaceDetailsSheet(
+          body: PlaceDetailsBody.place(
+            icon: LucideIcons.mapPin,
+            title: 'REWE',
+            caption: '',
+            isLoading: true,
+          ),
           confirmLabel: 'Select',
           onConfirm: () {},
           onCancel: () {},
@@ -103,10 +107,12 @@ void main() {
     testWidgets('with nothing known, just the place', (tester) async {
       await _pump(
         tester,
-        PlaceDetailsSheet.place(
-          icon: LucideIcons.mapPin,
-          title: 'Hermannplatz',
-          caption: '4.1 km · Neukölln, Berlin',
+        PlaceDetailsSheet(
+          body: PlaceDetailsBody.place(
+            icon: LucideIcons.mapPin,
+            title: 'Hermannplatz',
+            caption: '4.1 km · Neukölln, Berlin',
+          ),
           confirmLabel: 'Select',
           onConfirm: () {},
           onCancel: () {},
@@ -122,10 +128,12 @@ void main() {
       var cancelled = 0;
       await _pump(
         tester,
-        PlaceDetailsSheet.place(
-          icon: LucideIcons.mapPin,
-          title: 'REWE',
-          caption: '',
+        PlaceDetailsSheet(
+          body: PlaceDetailsBody.place(
+            icon: LucideIcons.mapPin,
+            title: 'REWE',
+            caption: '',
+          ),
           confirmLabel: 'Select',
           onConfirm: () => confirmed++,
           onCancel: () => cancelled++,
@@ -143,12 +151,14 @@ void main() {
       final departures = _departures();
       await _pump(
         tester,
-        PlaceDetailsSheet.stop(
-          icon: LucideIcons.trainFront,
-          title: 'S+U Alexanderplatz Bhf (Berlin)',
-          caption: '740 m · Mitte, Berlin',
-          modes: 'Suburban rail · Subway · Bus',
-          departures: departures,
+        PlaceDetailsSheet(
+          body: PlaceDetailsBody.stop(
+            icon: LucideIcons.trainFront,
+            title: 'S+U Alexanderplatz Bhf (Berlin)',
+            caption: '740 m · Mitte, Berlin',
+            modes: 'Suburban rail · Subway · Bus',
+            departures: departures,
+          ),
           confirmLabel: 'Select',
           onConfirm: () {},
           onCancel: () {},
@@ -163,11 +173,13 @@ void main() {
     testWidgets('no departures, no heading', (tester) async {
       await _pump(
         tester,
-        PlaceDetailsSheet.stop(
-          icon: LucideIcons.trainFront,
-          title: 'Somewhere',
-          caption: '',
-          departures: const [],
+        PlaceDetailsSheet(
+          body: PlaceDetailsBody.stop(
+            icon: LucideIcons.trainFront,
+            title: 'Somewhere',
+            caption: '',
+            departures: const [],
+          ),
           confirmLabel: 'Select',
           onConfirm: () {},
           onCancel: () {},
@@ -183,9 +195,8 @@ void main() {
       var confirmed = 0;
       await _pump(
         tester,
-        PlaceDetailsSheet.point(
-          title: '',
-          isLoading: true,
+        PlaceDetailsSheet(
+          body: PlaceDetailsBody.point(title: '', isLoading: true),
           confirmLabel: 'Select',
           onConfirm: () => confirmed++,
           onCancel: () {},
@@ -201,9 +212,11 @@ void main() {
       var confirmed = 0;
       await _pump(
         tester,
-        PlaceDetailsSheet.point(
-          title: 'Grunerstraße 20',
-          caption: '1.0 km',
+        PlaceDetailsSheet(
+          body: PlaceDetailsBody.point(
+            title: 'Grunerstraße 20',
+            caption: '1.0 km',
+          ),
           confirmLabel: 'Select',
           onConfirm: () => confirmed++,
           onCancel: () {},
