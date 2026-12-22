@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/itinerary_response.dart';
@@ -12,6 +13,12 @@ List<Itinerary> _load(String name) => ItineraryResponse.fromJson(
   jsonDecode(File('test/fixtures/transitous/$name.json').readAsStringSync())
       as Map<String, dynamic>,
 ).itineraries;
+
+/// The trips [journey] rides, in order.
+List<String> _tripsOf(Itinerary journey) => [
+  for (final leg in journey.legs)
+    if (leg.isRide) leg.tripId!,
+];
 
 void main() {
   final results = _load('plan_journey_graph');
@@ -28,13 +35,12 @@ void main() {
   Itinerary planned(Itinerary journey, {String id = 'planned'}) =>
       Itinerary.fromJson({...journey.sourceJson!, 'id': id});
 
-  group('planJoined', () {
-    test('takes the planned journey, with its id', () async {
+  group('planEach', () {
+    test('takes each planned journey, with its id', () async {
       final asked = <ItineraryId>[];
       var i = 0;
-      final found = await JourneyGraphService.planJoined(
+      final found = await JourneyGraphService.planEach(
         joined,
-        ice1009,
         fetch: (id) async {
           asked.add(id);
           return planned(joined[i++], id: 'id$i');
@@ -42,38 +48,72 @@ void main() {
       );
 
       expect(asked, hasLength(joined.length));
-      expect(found.map((it) => it.id), ['id1', 'id2']);
+      expect(found.journeys.map((it) => it.id), ['id1', 'id2']);
+      expect(found.unchecked, 0);
     });
 
-    test('keeps the joined journey when planning fails', () async {
-      final found = await JourneyGraphService.planJoined(
+    test('asks with a walk where the locked ride is got off', () async {
+      final asked = <ItineraryId>[];
+      await JourneyGraphService.planEach(
+        [joined.first],
+        fetch: (id) async {
+          asked.add(id);
+          return planned(joined.first);
+        },
+      );
+
+      expect(asked.single.legs, hasLength(joined.first.legs.length + 1));
+    });
+
+    test('leaves out and counts journeys when planning fails', () async {
+      final found = await JourneyGraphService.planEach(
         joined,
-        ice1009,
         fetch: (_) async => throw Exception('offline'),
       );
 
-      expect(found, joined);
+      expect(found.journeys, isEmpty);
+      expect(found.unchecked, joined.length);
     });
 
-    test('keeps the joined journey when other rides come back', () async {
-      final found = await JourneyGraphService.planJoined(
+    test('leaves out a journey the planner answers with other rides', () async {
+      final found = await JourneyGraphService.planEach(
         joined,
-        ice1009,
         fetch: (_) async => planned(joined.last),
       );
 
-      expect(found.first, same(joined.first));
-      expect(found.last.id, 'planned');
+      expect(found.journeys.single.id, 'planned');
+      expect(found.unchecked, 1);
     });
 
-    test('keeps the joined journey when no id comes back', () async {
-      final found = await JourneyGraphService.planJoined(
-        joined,
-        ice1009,
-        fetch: (_) async => Itinerary.fromJson(joined.first.sourceJson!),
+    test('leaves out a journey that comes back without an id', () async {
+      final found = await JourneyGraphService.planEach([
+        joined.first,
+      ], fetch: (_) async => Itinerary.fromJson(joined.first.sourceJson!));
+
+      expect(found.journeys, isEmpty);
+      expect(found.unchecked, 1);
+    });
+  });
+
+  group('planWhole', () {
+    test('keeps a journey that has an id of its own', () async {
+      final own = planned(joined.first, id: 'own');
+
+      final whole = await JourneyGraphService.planWhole(
+        own,
+        fetch: (_) async => fail('nothing to ask'),
       );
 
-      expect(found.first, same(joined.first));
+      expect(whole, same(own));
+    });
+
+    test('is null when the planner is out of reach', () async {
+      final whole = await JourneyGraphService.planWhole(
+        joined.first,
+        fetch: (_) async => throw Exception('offline'),
+      );
+
+      expect(whole, isNull);
     });
   });
 
@@ -149,6 +189,19 @@ void main() {
       expect(joined.legs.where((leg) => leg.tripId == ice1009.tripId), [ride]);
     });
 
+    final staying = [
+      for (final continuation in onward)
+        if (stayOn(
+              lock,
+              ice1009,
+              ice1009.to,
+              continuation,
+              margin: JourneyGraphService.changeMargin,
+            )
+            case (final joined, _))
+          joined,
+    ];
+
     test('plans each as one journey, from the stop after', () async {
       DateTime? searchedAt;
       final found = await JourneyGraphService.stayingOn(
@@ -159,12 +212,35 @@ void main() {
           searchedAt = at;
           return onward;
         },
-        fetch: (id) async => throw Exception('offline'),
+        fetch: (id) async => planned(
+          staying.firstWhere(
+            (it) => listEquals(_tripsOf(it), [
+              for (final leg in id.legs)
+                if (leg.tripId.isNotEmpty) leg.tripId,
+            ]),
+          ),
+        ),
       );
 
       expect(searchedAt, ice1009.to.timeAtTerminus);
-      expect(found, isNotEmpty);
-      expect(found.first.legs.any((leg) => leg.tripId == ice1009.tripId), true);
+      expect(found.journeys, isNotEmpty);
+      expect(found.unchecked, 0);
+      expect(
+        found.journeys.first.legs.any((leg) => leg.tripId == ice1009.tripId),
+        true,
+      );
+    });
+
+    test('leaves out and counts what the planner could not plan', () async {
+      final found = await JourneyGraphService.stayingOn(
+        lock,
+        trip: (_) async => ice1009,
+        plan: (_, _) async => onward,
+        fetch: (_) async => throw Exception('offline'),
+      );
+
+      expect(found.journeys, isEmpty);
+      expect(found.unchecked, greaterThan(0));
     });
 
     test('finds nothing at the end of the line', () async {
@@ -175,7 +251,8 @@ void main() {
         fetch: (_) async => fail('nothing to plan'),
       );
 
-      expect(found, isEmpty);
+      expect(found.journeys, isEmpty);
+      expect(found.unchecked, 0);
     });
 
     test('merges with the changes, by arrival, each journey once', () {

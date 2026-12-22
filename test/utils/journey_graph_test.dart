@@ -375,7 +375,7 @@ void main() {
     });
   });
 
-  group('joinedItineraryId', () {
+  group('plannerItineraryId', () {
     final joined = continueAfter(viaIngolstadt, ice1009, onward).first;
     final cut = joined.legs.indexWhere((leg) => leg.displayName == 'ICE 1009');
 
@@ -383,7 +383,7 @@ void main() {
       // The search on from Ingolstadt boards straight away.
       expect(joined.legs[cut + 1].isStreet, isFalse);
 
-      final legs = joinedItineraryId(joined, ice1009)!.legs;
+      final legs = plannerItineraryId(joined)!.legs;
 
       expect(legs, hasLength(joined.legs.length + 1));
       final walk = legs[cut + 1];
@@ -398,9 +398,48 @@ void main() {
       final before = viaIngolstadt.legs.indexOf(ice1009);
       expect(viaIngolstadt.legs[before + 1].isStreet, isTrue);
 
-      final legs = joinedItineraryId(viaIngolstadt, ice1009)!.legs;
+      final legs = plannerItineraryId(viaIngolstadt)!.legs;
 
       expect(legs, hasLength(viaIngolstadt.legs.length));
+    });
+
+    test('puts a walk at every change without one, older ones too', () {
+      // Joined on to a journey that lost its own change walks when it was
+      // joined: the planner has to be asked for all of them, or it reads
+      // the older ones as staying seated and answers with other rides.
+      final bare = joined.withLegs([
+        for (final (i, leg) in joined.legs.indexed)
+          if (!leg.isStreet || i == 0 || i == joined.legs.length - 1) leg,
+      ]);
+      final rides = bare.legs.where((leg) => leg.isRide).length;
+
+      final legs = plannerItineraryId(bare)!.legs;
+
+      expect(legs, hasLength(bare.legs.length + rides - 1));
+      for (var i = 1; i < legs.length; i++) {
+        final twoRides =
+            legs[i - 1].tripId.isNotEmpty && legs[i].tripId.isNotEmpty;
+        expect(twoRides, isFalse, reason: 'legs ${i - 1} and $i');
+      }
+    });
+
+    test('puts no walk where the vehicle carries on as another trip', () {
+      final rb15 = joined.legs[cut + 1];
+      final interlined = Leg.fromJson({
+        ...rb15.sourceJson!,
+        'tripId': 'another trip',
+        'interlineWithPreviousLeg': true,
+      });
+      final journey = joined.withLegs([
+        ...joined.legs.sublist(0, cut + 2),
+        interlined,
+        ...joined.legs.sublist(cut + 2),
+      ]);
+
+      expect(
+        plannerItineraryId(journey)!.legs,
+        hasLength(journey.legs.length + 1),
+      );
     });
 
     test('puts no walk after a locked ride that is the last leg', () {
@@ -412,27 +451,204 @@ void main() {
         legs: joined.legs.sublist(0, cut + 1),
       );
 
-      expect(joinedItineraryId(last, ice1009)!.legs, hasLength(cut + 1));
-    });
-
-    test('is null for a journey that does not take the ride', () {
-      final other = results.firstWhere((it) => it != viaIngolstadt);
-
-      expect(joinedItineraryId(other, ice1009), isNull);
+      expect(plannerItineraryId(last)!.legs, hasLength(cut + 1));
     });
   });
 
-  group('isSameJoinedJourney', () {
-    final joined = continueAfter(viaIngolstadt, ice1009, onward);
+  group('takePlanned', () {
+    final joined = continueAfter(viaIngolstadt, ice1009, onward).first;
+    final cut = joined.legs.indexWhere((leg) => leg.displayName == 'ICE 1009');
+    // ICE 1009 gets in at 14:58, RB15 leaves at 15:11.
+    final walkJson =
+        viaIngolstadt.legs[viaIngolstadt.legs.indexOf(ice1009) + 1].sourceJson!;
 
-    test('holds for the same rides, whatever the walks', () {
-      final planned = Itinerary.fromJson(joined.first.sourceJson!);
+    /// [joined] as the planner answers it: with a walk of [walk] put in
+    /// after ICE 1009, and [id].
+    Itinerary answer({
+      Duration walk = const Duration(minutes: 5),
+      String? id = 'planned',
+    }) {
+      final json = joined.sourceJson!;
+      final legs = [...json['legs'] as List]
+        ..insert(cut + 1, {...walkJson, 'duration': walk.inSeconds});
+      return Itinerary.fromJson({
+        ...json,
+        'legs': legs,
+        if (id != null) 'id': id,
+      });
+    }
 
-      expect(isSameJoinedJourney(joined.first, planned), isTrue);
+    test('takes the planner\'s journey, with its id and change walk', () {
+      final planned = answer();
+
+      final taken = takePlanned(joined, planned);
+
+      expect(taken, same(planned));
+      expect(taken!.id, 'planned');
+      expect(taken.hasBareChange, isFalse);
     });
 
-    test('fails for other rides', () {
-      expect(isSameJoinedJourney(joined.first, joined.last), isFalse);
+    test('takes nothing without an id', () {
+      expect(takePlanned(joined, answer(id: null)), isNull);
+    });
+
+    test('takes nothing that rides other trains', () {
+      final other = continueAfter(viaIngolstadt, ice1009, onward).last;
+      final planned = Itinerary.fromJson({
+        ...other.sourceJson!,
+        'id': 'planned',
+      });
+
+      expect(takePlanned(joined, planned), isNull);
+    });
+
+    test('takes nothing with a change its walk does not fit in', () {
+      // The planner walks the rider across anyway, after RB15 has left.
+      expect(
+        takePlanned(joined, answer(walk: const Duration(minutes: 14))),
+        isNull,
+      );
+    });
+
+    test('takes a change its walk just fits in', () {
+      expect(
+        takePlanned(joined, answer(walk: const Duration(minutes: 13))),
+        isNotNull,
+      );
+    });
+
+    test('takes a ride the timetable renumbered as the same ride', () {
+      final planned = answer();
+      final json = planned.sourceJson!;
+      final legs = [
+        for (final leg in (json['legs'] as List).cast<Map<String, dynamic>>())
+          leg['displayName'] == 'RB15 (84284)'
+              ? {...leg, 'tripId': 'renumbered'}
+              : leg,
+      ];
+
+      final taken = takePlanned(
+        joined,
+        Itinerary.fromJson({...json, 'legs': legs}),
+      );
+
+      expect(taken!.legs.map((leg) => leg.tripId), contains('renumbered'));
+    });
+
+    test('keeps a stopover, taking only the walks it lacks', () {
+      // Somewhere in Berlin between S46 and ICE 1009: two walks in a row,
+      // which the planner is asked for as one.
+      final berlin = joined.legs.indexWhere((leg) => leg.displayName == 'S46');
+      final stopover = joined.withLegs([
+        ...joined.legs.sublist(0, berlin + 2),
+        joined.legs[berlin + 1],
+        ...joined.legs.sublist(berlin + 2),
+      ]);
+      expect(hasStopover(stopover), isTrue);
+
+      final taken = takePlanned(stopover, answer())!;
+
+      expect(taken.id, isNull);
+      expect(taken.hasBareChange, isFalse);
+      expect(taken.legs, hasLength(stopover.legs.length + 1));
+      expect(
+        taken.legs.sublist(0, berlin + 3),
+        stopover.legs.sublist(0, berlin + 3),
+      );
+      expect(taken.sourceJson, isNotNull);
+    });
+  });
+
+  group('a trip joined on to in two legs, on the same train', () {
+    // A journey to a stop before Ingolstadt on ICE 1009, then one on from
+    // there on the same ICE: joined, the trip is in two legs, and the
+    // planner answers it as one.
+    final mid =
+        ice1009.intermediateStops[ice1009.intermediateStops.length ~/ 2];
+    final first = ice1009.sliceBetween(ice1009.from, mid);
+    final second = ice1009.sliceBetween(mid, ice1009.to);
+    final halves = viaIngolstadt.withLegs([
+      for (final leg in viaIngolstadt.legs)
+        if (leg == ice1009) ...[first, second] else leg,
+    ]);
+    final planned = Itinerary.fromJson({
+      ...viaIngolstadt.sourceJson!,
+      'id': 'planned',
+    });
+
+    test('is asked for with no walk between the two legs', () {
+      expect(halves.hasBareChange, isFalse);
+      expect(plannerItineraryId(halves)!.legs, hasLength(halves.legs.length));
+    });
+
+    test('is the same journey as the planner\'s one leg', () {
+      expect(isSameJoinedJourney(halves, planned), isTrue);
+      expect(takePlanned(halves, planned), same(planned));
+    });
+
+    test('takes the walk at the change after it', () {
+      // And lost the walk on to RB15 at Ingolstadt when it was joined.
+      final after = halves.legs.indexOf(second) + 1;
+      final bare = halves.withLegs([
+        for (final (i, leg) in halves.legs.indexed)
+          if (i != after) leg,
+      ]);
+      final cut = bare.legs.indexOf(second);
+      expect(Leg.isBareChange(bare.legs[cut], bare.legs[cut + 1]), isTrue);
+
+      final filled = withChangeWalksFrom(bare, planned)!;
+
+      expect(filled.hasBareChange, isFalse);
+      expect(filled.legs.sublist(0, cut + 1), bare.legs.sublist(0, cut + 1));
+      expect(filled.legs[cut + 1].isStreet, isTrue);
+    });
+  });
+
+  group('withChangeWalksFrom', () {
+    final joined = continueAfter(viaIngolstadt, ice1009, onward).first;
+    final cut = joined.legs.indexWhere((leg) => leg.displayName == 'ICE 1009');
+
+    test('puts the planner\'s walk in at a change with none', () {
+      final walk = viaIngolstadt.legs[viaIngolstadt.legs.indexOf(ice1009) + 1];
+      final planned = joined.withLegs([
+        ...joined.legs.sublist(0, cut + 1),
+        walk,
+        ...joined.legs.sublist(cut + 1),
+      ]);
+
+      final filled = withChangeWalksFrom(joined, planned)!;
+
+      expect(filled.legs, planned.legs);
+      expect(
+        Itinerary.fromJson(filled.sourceJson!).legs,
+        hasLength(planned.legs.length),
+      );
+    });
+
+    test('is null for other rides', () {
+      final other = continueAfter(viaIngolstadt, ice1009, onward).last;
+
+      expect(withChangeWalksFrom(joined, other), isNull);
+    });
+  });
+
+  group('everyChangeFits', () {
+    test('holds for a journey as the planner searched it', () {
+      for (final itinerary in results) {
+        expect(everyChangeFits(itinerary), isTrue);
+      }
+    });
+
+    test('ignores staying seated in one trip over two legs', () {
+      final rb15 = onward.first.legs.first;
+      final stops = rb15.intermediateStops;
+      final halves = onward.first.withLegs([
+        rb15.sliceBetween(rb15.from, stops.first),
+        rb15.sliceBetween(stops.first, rb15.to),
+        ...onward.first.legs.skip(1),
+      ]);
+
+      expect(everyChangeFits(halves), isTrue);
     });
   });
 

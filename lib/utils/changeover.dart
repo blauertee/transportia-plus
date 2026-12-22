@@ -117,7 +117,9 @@ class Changeover {
   /// for "at risk" on exactly the changes it is for.
   ///
   /// Gated on [isLive] deliberately. A planner never builds a change it cannot
-  /// make, so a negative gap can only come from real-time — and judging a
+  /// make (one joined in the app is kept only once `everyChangeFits` says
+  /// so: asked for a journey whole, MOTIS checks nothing), so a negative gap
+  /// can only come from real-time — and judging a
   /// purely scheduled itinerary would invent a problem, making every saved
   /// trip opened offline shout about a connection that is fine.
   ChangeState get state {
