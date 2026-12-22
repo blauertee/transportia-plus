@@ -3,13 +3,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../models/map_poi.dart';
 import '../../models/place_details.dart';
-import '../../theme/app_colors.dart';
 import '../../utils/place_caption.dart';
 import '../../utils/place_icons.dart';
 import 'map_selection_modal.dart';
 import 'place_details_sheet.dart';
-import '../../theme/text_formats.dart';
 import '../buttons/text_action.dart';
+import '../group_heading.dart';
 
 /// Offers a place tapped on the main map — a shop, a school, a café — as an
 /// origin or destination.
@@ -67,10 +66,7 @@ class PlaceSelectionModal extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          Text(
-            'Use this place as:',
-            style: TextFormats.bodyMedium.copyWith(color: AppColors.muted),
-          ),
+          const GroupHeading('Use this place as'),
           const SizedBox(height: 12),
           OriginDestinationPicker(
             onSelectFrom: onSelectFrom,
