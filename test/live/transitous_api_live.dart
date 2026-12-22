@@ -26,9 +26,11 @@ import 'package:transportia/api/endpoints/plan_endpoint.dart';
 import 'package:transportia/api/endpoints/reach_endpoint.dart';
 import 'package:transportia/api/endpoints/stoptimes_endpoint.dart';
 import 'package:transportia/api/endpoints/trip_endpoint.dart';
+import 'package:transportia/api/nominatim_client.dart';
 import 'package:transportia/api/params/plan_params.dart';
 import 'package:transportia/api/transitous_api_exception.dart';
 import 'package:transportia/models/itinerary.dart';
+import 'package:transportia/models/place_details.dart';
 import 'package:transportia/models/transitous/itinerary_id.dart';
 import 'package:transportia/services/itinerary_refresh_service.dart';
 import 'package:transportia/services/trip_details_service.dart';
@@ -576,6 +578,29 @@ void main() {
     expect(reverse, isNotEmpty);
     // ignore: avoid_print
     print('geocode: ${matches.first.name} / ${reverse.first.name}');
+  });
+
+  test('a place found by search is found on OpenStreetMap', () async {
+    // MOTIS once changed how it writes the id, and the details a place is
+    // shown with went missing without an error.
+    final matches = await GeocodeEndpoint.geocode(
+      text: 'KaDeWe',
+      placeLat: 52.52,
+      placeLon: 13.405,
+      placeBias: 1.5,
+    );
+    final places = matches.where((m) => m.type == LocationType.place).toList();
+    expect(places, isNotEmpty);
+    for (final place in places) {
+      expect(OsmRef.parse(place.id), isNotNull, reason: place.id);
+    }
+
+    final details = await NominatimClient().lookup(
+      OsmRef.parse(places.first.id)!,
+    );
+    expect(details, isNotNull, reason: places.first.id);
+    // ignore: avoid_print
+    print('place: ${places.first.name} ${places.first.id}');
   });
 
   test('map endpoints', () async {

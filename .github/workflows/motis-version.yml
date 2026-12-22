@@ -1,0 +1,68 @@
+name: "MOTIS Version"
+
+# Opens an issue once Transitous runs another MOTIS version than the one the
+# app was last checked against. Kept apart from the PR checks, so an upgrade
+# never blocks a PR.
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: motis-version
+
+jobs:
+  compare:
+    name: Compare versions
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      - name: Compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_FILE: test/api/transitous_motis_version_test.dart
+        run: |
+          set -euo pipefail
+
+          known=$(sed -nE "s/^const _kLastKnownMotisVersion = '([^']+)';$/\1/p" "$TEST_FILE")
+          if [ -z "$known" ]; then
+            echo "::error::No _kLastKnownMotisVersion in $TEST_FILE"
+            exit 1
+          fi
+
+          running=$(curl -fsS --max-time 30 --retry 5 --retry-delay 30 --retry-all-errors \
+            -A "Transportia+ CI (+https://github.com/$GITHUB_REPOSITORY)" \
+            https://api.transitous.org/api/v1/map/initial |
+            jq -er '.serverConfig.motisVersion')
+          # It ends up in an issue, so take nothing but a version.
+          if ! [[ "$running" =~ ^[A-Za-z0-9._+-]{1,60}$ ]]; then
+            echo "::error::Transitous answered with something that is no version"
+            exit 1
+          fi
+          echo "Checked against $known, Transitous runs $running"
+          if [ "$running" = "$known" ]; then exit 0; fi
+
+          # Closed ones count too: closing it is how to say "seen".
+          title="Transitous now runs MOTIS $running"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 1000 \
+            --json title,url | jq -r --arg t "$title" 'map(select(.title == $t)) | .[0].url // empty')
+          if [ -n "$existing" ]; then
+            echo "Already reported: $existing"
+            exit 0
+          fi
+
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file - <<BODY
+          The app was last checked against $known.
+
+          - [ ] Run \`flutter test test/live/transitous_api_live.dart\`
+          - [ ] Read [what changed](https://github.com/motis-project/motis/compare/$known...$running) and the [release notes](https://github.com/motis-project/motis/releases)
+          - [ ] Go through the issues labelled [awaiting-transitous-update](https://github.com/$GITHUB_REPOSITORY/labels/awaiting-transitous-update)
+          - [ ] Set \`_kLastKnownMotisVersion\` in \`$TEST_FILE\` to \`$running\`
+          BODY
