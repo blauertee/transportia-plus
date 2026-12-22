@@ -407,15 +407,21 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
       widget.onPicked(suggestion);
       return;
     }
-    // The only place a pick is remembered, and with everything the list
-    // needs of it later: the stop id that opens a departure board, and the
-    // modes that draw its icon.
-    _recents = SavedPlacesService.recordSelection(
+    // The only place a pick is remembered, so whoever opened the search must
+    // not record it again; and with everything the list needs of it later:
+    // the stop id that opens a departure board, and the modes that draw its
+    // icon.
+    unawaited(_remember(suggestion));
+    widget.onPicked(suggestion);
+  }
+
+  Future<void> _remember(TransitousLocationSuggestion suggestion) async {
+    final recents = await SavedPlacesService.recordSelection(
       bucket: widget.bucket,
-      places: _recents,
       suggestion: suggestion,
     );
-    widget.onPicked(suggestion);
+    if (!mounted) return;
+    setState(() => _recents = recents);
   }
 
   /// Where a pick came from, for the log: by list and position and the
