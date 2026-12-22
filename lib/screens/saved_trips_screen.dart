@@ -11,7 +11,6 @@ import '../services/routing_options_service.dart';
 import '../services/itinerary_refresh_service.dart';
 import '../services/saved_trips_service.dart';
 import '../utils/log_caught.dart';
-import '../theme/app_colors.dart';
 import '../navigation/routes.dart';
 import '../providers/trip_task.dart';
 import '../widgets/app_screen.dart';
@@ -22,7 +21,7 @@ import '../widgets/saved_trip_card.dart';
 import 'itinerary_list_screen.dart';
 import 'itinerary_detail_screen.dart';
 import '../theme/app_text.dart';
-import '../theme/text_formats.dart';
+import '../widgets/group_heading.dart';
 
 /// The full list of kept connections, split into what is still ahead and
 /// what has already happened.
@@ -262,13 +261,8 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
 
   Widget _sectionLabel(String text) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Text(
-        text,
-        style: TextFormats.bodySemibold.copyWith(
-          color: AppColors.black.withValues(alpha: 0.5),
-        ),
-      ),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      child: GroupHeading(text),
     );
   }
 

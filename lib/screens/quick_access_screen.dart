@@ -185,7 +185,7 @@ class _QuickAccessScreenState extends State<QuickAccessScreen> {
                   'change its icon.',
                   style: TextFormats.footnote.copyWith(
                     height: 1.35,
-                    color: AppColors.black.withValues(alpha: 0.55),
+                    color: AppColors.faint,
                   ),
                 ),
               ),

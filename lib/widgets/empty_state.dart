@@ -49,9 +49,7 @@ class EmptyState extends StatelessWidget {
               textAlign: textAlign,
               style:
                   subtitleStyle ??
-                  TextFormats.bodyMedium.copyWith(
-                    color: AppColors.black.withValues(alpha: 0.4),
-                  ),
+                  TextFormats.bodyMedium.copyWith(color: AppColors.faint),
             ),
           ],
         ],

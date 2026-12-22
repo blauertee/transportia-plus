@@ -128,7 +128,7 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
           children: [
             Column(
               children: [
-                CustomAppBar(title: 'Journey Map'),
+                CustomAppBar(title: 'Journey map'),
                 Expanded(
                   child: SwitchableMap(
                     builder: (context) => MapLibreMap(
@@ -782,7 +782,7 @@ class _CarouselCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0x11000000)),
+        border: Border.all(color: AppColors.hairline),
         boxShadow: const [
           BoxShadow(
             color: Color(0x14000000),
@@ -1097,7 +1097,7 @@ class _LegCarouselCard extends StatelessWidget {
     }
     if (leg.routeShortName != null && leg.routeShortName!.isNotEmpty) {
       if (leg.headsign != null && leg.headsign!.isNotEmpty) {
-        return '${leg.routeShortName} • ${leg.headsign}';
+        return '${leg.routeShortName} · ${leg.headsign}';
       }
       return leg.routeShortName!;
     }
@@ -1113,13 +1113,13 @@ class _LegCarouselCard extends StatelessWidget {
   String _resolveSubtitle(Leg leg) {
     final mode = getTransitModeName(leg.mode);
     if (leg.headsign != null && leg.headsign!.isNotEmpty) {
-      return '$mode • ${leg.headsign}';
+      return '$mode · ${leg.headsign}';
     }
     if (leg.routeLongName != null && leg.routeLongName!.isNotEmpty) {
-      return '$mode • ${leg.routeLongName}';
+      return '$mode · ${leg.routeLongName}';
     }
     if (leg.routeShortName != null && leg.routeShortName!.isNotEmpty) {
-      return '$mode • ${leg.routeShortName}';
+      return '$mode · ${leg.routeShortName}';
     }
     return mode;
   }
@@ -1174,12 +1174,22 @@ class _TransferCarouselCard extends StatelessWidget {
             label: leg.fromName,
           ),
           if (leg.distance != null && leg.distance! > 0) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Approx. ${formatDistanceKm(leg.distance!)} walk',
-              style: TextFormats.caption.copyWith(
-                color: AppColors.black.withValues(alpha: 0.6),
-              ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Icon(
+                  LucideIcons.footprints,
+                  size: 16,
+                  color: AppColors.black.withValues(alpha: 0.4),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Approx. ${formatDistanceKm(leg.distance!)} walk',
+                    style: AppText.footnote,
+                  ),
+                ),
+              ],
             ),
           ],
           const SizedBox(height: 6),
@@ -1217,9 +1227,7 @@ class _JourneyTimeTile extends StatelessWidget {
       children: [
         Text(
           label,
-          style: TextFormats.captionMedium.copyWith(
-            color: AppColors.black.withValues(alpha: 0.4),
-          ),
+          style: TextFormats.captionMedium.copyWith(color: AppColors.faint),
         ),
         const SizedBox(height: 4),
         alignEnd
@@ -1257,9 +1265,7 @@ class _LegStopRow extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextFormats.bodyMedium.copyWith(
-              color: AppColors.black.withValues(alpha: 0.6),
-            ),
+            style: TextFormats.bodyMedium.copyWith(color: AppColors.muted),
           ),
         ),
       ],

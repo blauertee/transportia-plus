@@ -270,7 +270,6 @@ class _TimeSelectionOverlayState extends State<TimeSelectionOverlay> {
   }
 }
 
-/// Faint fill behind the overlay's controls, readable in either theme.
 class _DepartArriveToggle extends StatelessWidget {
   const _DepartArriveToggle({
     required this.isArriveBy,
@@ -428,20 +427,25 @@ class _DayRowTileFrame extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
         ),
         child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              top(foreground),
-              if (bottom != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  bottom!,
-                  style: TextFormats.caption.copyWith(
-                    color: foreground.withValues(alpha: 0.7),
+          // Five to a row on any phone: a day's name shrinks to its tile
+          // rather than breaking in two.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                top(foreground),
+                if (bottom != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    bottom!,
+                    style: TextFormats.caption.copyWith(
+                      color: foreground.withValues(alpha: 0.7),
+                    ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -599,9 +603,7 @@ class _MonthCalendarState extends State<_MonthCalendar> {
                 child: Text(
                   formatWeekday(_kAnyMonday.add(Duration(days: i))),
                   textAlign: TextAlign.center,
-                  style: TextFormats.caption.copyWith(
-                    color: AppColors.black.withValues(alpha: 0.5),
-                  ),
+                  style: TextFormats.caption.copyWith(color: AppColors.faint),
                 ),
               ),
           ],
@@ -848,10 +850,13 @@ class _QuickOffsetChip extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
         ),
         child: Center(
-          child: Text(
-            _label,
-            style: TextFormats.footnoteSemibold.copyWith(
-              color: AppColors.black,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              _label,
+              style: TextFormats.footnoteSemibold.copyWith(
+                color: AppColors.black,
+              ),
             ),
           ),
         ),

@@ -224,7 +224,7 @@ void main() {
     );
     expect(picker.title, 'Select Destination');
     expect(picker.confirmLabel, 'Select');
-    expect(find.text('Add Favourite'), findsNothing);
+    expect(find.text('Add favourite'), findsNothing);
   });
 
   testWidgets('the map is the row under the field, above the lists', (

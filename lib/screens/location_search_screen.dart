@@ -937,7 +937,7 @@ class _FavouriteRow extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextFormats.caption.copyWith(
-                          color: AppColors.black.withValues(alpha: 0.55),
+                          color: AppColors.faint,
                         ),
                       ),
                   ],
@@ -1023,7 +1023,7 @@ class _ResultRow extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextFormats.caption.copyWith(
-                          color: AppColors.black.withValues(alpha: 0.55),
+                          color: AppColors.faint,
                         ),
                       ),
                   ],

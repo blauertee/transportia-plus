@@ -38,51 +38,54 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
       child: SizedBox(
         height: preferredSize.height,
         width: double.infinity,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            if (showBack)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: PressableHighlight(
-                  // The same back as the system's, so a screen's
-                  // BackStep is asked first.
-                  onPressed: context.goBack,
-                  borderRadius: BorderRadius.circular(22),
-                  enableHaptics: false,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        LucideIcons.chevronLeft,
-                        size: 20,
-                        color: AppColors.accentOf(context),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Back',
-                        style: TextFormats.calloutMedium.copyWith(
+        child: NavigationToolbar(
+          middleSpacing: 8,
+          leading: showBack
+              ? Center(
+                  widthFactor: 1,
+                  child: PressableHighlight(
+                    // The same back as the system's, so a screen's
+                    // BackStep is asked first.
+                    onPressed: context.goBack,
+                    borderRadius: BorderRadius.circular(22),
+                    enableHaptics: false,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          LucideIcons.chevronLeft,
+                          size: 20,
                           color: AppColors.accentOf(context),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 4),
+                        Text(
+                          'Back',
+                          style: TextFormats.calloutMedium.copyWith(
+                            color: AppColors.accentOf(context),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ),
-            Center(
-              child: AnimatedOpacity(
-                opacity: titleVisible ? 1 : 0,
-                duration: _kTitleFade,
-                child: Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: TextFormats.headline.copyWith(color: AppColors.black),
-                ),
+                )
+              : null,
+          // Shrunk to the room between the two sides rather than run into
+          // them: with large text, or a bar with several actions.
+          middle: AnimatedOpacity(
+            opacity: titleVisible ? 1 : 0,
+            duration: _kTitleFade,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                style: TextFormats.headline.copyWith(color: AppColors.black),
               ),
             ),
-            if (trailing != null)
-              Align(alignment: Alignment.centerRight, child: trailing),
-          ],
+          ),
+          trailing: trailing == null
+              ? null
+              : Center(widthFactor: 1, child: trailing),
         ),
       ),
     );

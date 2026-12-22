@@ -68,7 +68,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return AppScreen.tab(
       icon: LucideIcons.settings,
       title: 'Settings',
-      subtitle: 'User Preferences & Information',
+      subtitle: 'Preferences and information',
       // The sections carry their own side padding.
       padding: const EdgeInsets.only(top: 4),
       body: Column(
@@ -115,7 +115,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 12),
 
           SettingsSection(
-            title: 'Synchronization',
+            title: 'Synchronisation',
             children: [
               if (CalendarService.isSupported)
                 SettingsTile(

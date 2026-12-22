@@ -24,7 +24,7 @@ import '../../theme/text_formats.dart';
 /// Room left of the first column for the hour labels.
 const double _kAxisWidth = 44;
 
-const double _kBarWidth = 40;
+const double _kBarWidth = 44;
 const double _kBarRadius = 6;
 
 /// Station names are cut to this many characters, so the widest label is
@@ -58,9 +58,8 @@ const double _kStreetTimeGap = 6;
 /// The line the time a street leg takes is written on.
 const double _kStreetTimeHeight = 14;
 
-TextStyle get _streetTimeStyle => TextFormats.tinySemibold.copyWith(
-  color: AppColors.black.withValues(alpha: 0.6),
-);
+TextStyle get _streetTimeStyle =>
+    TextFormats.tinySemibold.copyWith(color: AppColors.muted);
 
 TextStyle get _durationStyle =>
     TextFormats.tinySemibold.copyWith(color: AppColors.black);

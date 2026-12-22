@@ -12,14 +12,14 @@ import '../theme/app_colors.dart';
 import '../widgets/app_screen.dart';
 import '../widgets/place_search_location_toggle.dart';
 import '../widgets/section_title.dart';
-import '../widgets/icon_badge.dart';
-import '../widgets/custom_card.dart';
 import '../widgets/toggle_card.dart';
 import '../theme/app_text.dart';
 import '../services/location_service.dart';
 import '../utils/log_caught.dart';
 import '../theme/text_formats.dart';
 import '../widgets/buttons/text_action.dart';
+import '../widgets/settings_card.dart';
+import '../widgets/settings_tile.dart';
 
 class LocationSettingsScreen extends StatefulWidget with Screen<Never> {
   const LocationSettingsScreen({super.key});
@@ -88,17 +88,17 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionTitle(text: 'Status Details'),
+        const SectionTitle(text: 'Status'),
         const SizedBox(height: 16),
         _buildStatusCard(
-          'Location Services',
+          'Location services',
           _isLocationServiceEnabled ? 'Enabled' : 'Disabled',
           _isLocationServiceEnabled ? LucideIcons.check : LucideIcons.x,
-          _isLocationServiceEnabled ? accent : const Color(0xFFFF3B30),
+          _isLocationServiceEnabled ? accent : AppColors.destructive,
         ),
         const SizedBox(height: 12),
         _buildStatusCard(
-          'App Permission',
+          'App permission',
           _getPermissionStatusText(),
           _getPermissionStatusIcon(),
           _getPermissionStatusColor(),
@@ -177,45 +177,17 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     String status,
     IconData icon,
     Color color,
-  ) {
-    return CustomCard.elevated(
-      margin: EdgeInsets.zero,
-      padding: const EdgeInsets.all(16),
-      borderRadius: BorderRadius.circular(12),
-      borderColor: AppColors.hairline,
-      child: Row(
-        children: [
-          IconBadge(
-            icon: icon,
-            size: 48,
-            iconSize: 24,
-            backgroundColor: color.withValues(alpha: 0.12),
-            iconColor: color,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextFormats.bodyMedium.copyWith(
-                    color: AppColors.black.withValues(alpha: 0.4),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  status,
-                  style: TextFormats.calloutBold.copyWith(color: color),
-                ),
-              ],
-            ),
-          ),
-        ],
+  ) => SettingsCard(
+    child: SettingsTile(
+      icon: icon,
+      iconColor: color,
+      title: title,
+      trailing: Text(
+        status,
+        style: TextFormats.bodySemibold.copyWith(color: color),
       ),
-    );
-  }
+    ),
+  );
 
   bool _isLocationEnabled() {
     return _isLocationServiceEnabled &&
@@ -241,7 +213,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
       case PermissionStatus.limited:
         return 'Limited';
       case PermissionStatus.permanentlyDenied:
-        return 'Permanently Denied';
+        return 'Permanently denied';
       default:
         return 'Unknown';
     }
@@ -263,7 +235,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
       case PermissionStatus.limited:
         return AppColors.accentOf(context);
       default:
-        return const Color(0xFFFF3B30);
+        return AppColors.destructive;
     }
   }
 }

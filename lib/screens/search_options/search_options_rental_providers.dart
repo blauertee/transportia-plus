@@ -152,6 +152,8 @@ class _SearchOptionsRentalProvidersCardState
             child: CupertinoTextField.borderless(
               controller: _controller,
               enabled: enabled,
+              // Named, or Cupertino fills a disabled field a grey of its own.
+              decoration: const BoxDecoration(color: Color(0x00000000)),
               placeholder: 'Add a provider',
               style: TextFormats.body.copyWith(color: AppColors.black),
               placeholderStyle: TextFormats.body.copyWith(color: hint),
@@ -214,7 +216,7 @@ class _SuggestionRow extends StatelessWidget {
                     Text(
                       details.join(' · '),
                       style: TextFormats.caption.copyWith(
-                        color: AppColors.black.withValues(alpha: 0.5),
+                        color: AppColors.faint,
                       ),
                     ),
                   ],

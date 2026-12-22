@@ -282,9 +282,7 @@ class _Header extends StatelessWidget {
                   text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextFormats.footnote.copyWith(
-                    color: AppColors.black.withValues(alpha: 0.55),
-                  ),
+                  style: TextFormats.footnote.copyWith(color: AppColors.faint),
                 ),
               ],
             ],

@@ -65,7 +65,11 @@ class PlanActionsSheet extends StatelessWidget with Sheet<PlanActionKind> {
           'Keep only this plan',
           PlanActionKind.keepOnly,
         ),
-        option(LucideIcons.trash2, 'Remove', PlanActionKind.remove),
+        SheetOption.destructive(
+          icon: LucideIcons.trash2,
+          title: 'Remove',
+          onTap: () => answer(context, PlanActionKind.remove),
+        ),
       ],
     );
   }

@@ -46,7 +46,7 @@ class MapPlacePickerScreen extends StatefulWidget
     with Screen<TransitousLocationSuggestion> {
   /// Keeps the place as a favourite, then answers with it.
   const MapPlacePickerScreen.favourite({super.key})
-    : title = 'Add Favourite',
+    : title = 'Add favourite',
       confirmLabel = 'Save',
       results = const [],
       origin = null,

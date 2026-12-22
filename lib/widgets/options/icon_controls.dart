@@ -567,9 +567,7 @@ class SliderScaleLabels extends StatelessWidget {
           for (final label in labels)
             Text(
               label,
-              style: TextFormats.tiny.copyWith(
-                color: AppColors.black.withValues(alpha: 0.45),
-              ),
+              style: TextFormats.tiny.copyWith(color: AppColors.faint),
             ),
         ],
       ),

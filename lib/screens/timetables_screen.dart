@@ -754,7 +754,7 @@ class _StopTimeCard extends StatelessWidget {
                   Text(
                     stopTime.headsign,
                     style: AppText.listTitle,
-                    maxLines: 2,
+                    maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                   ),
                   GtfsFieldsRow(

@@ -661,7 +661,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
         child: Column(
           children: [
             CustomAppBar(
-              title: widget.plans == null ? 'Search Results' : 'Trip Mesh View',
+              title: widget.plans == null ? 'Search results' : 'Trip Mesh View',
             ),
             ResultsViewTabs(
               selected: _view,
@@ -820,7 +820,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     child: EmptyState(
       title: 'No routes found.',
       titleStyle: TextFormats.subheadlineSemibold.copyWith(
-        color: AppColors.black.withValues(alpha: 0.5),
+        color: AppColors.faint,
       ),
     ),
   );
@@ -978,8 +978,8 @@ class _ItineraryCardState extends State<ItineraryCard>
           ),
           const SizedBox(height: 8),
           Text(
-            '${formatTime(itinerary.startTime)} - ${formatTime(itinerary.endTime)}',
-            style: AppText.bodyMuted,
+            '${formatTime(itinerary.startTime)} – ${formatTime(itinerary.endTime)}',
+            style: AppText.bodyStrong,
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -988,18 +988,8 @@ class _ItineraryCardState extends State<ItineraryCard>
             children: itinerary.legs.map((leg) => LegWidget(leg: leg)).toList(),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 12.0,
-              vertical: 10.0,
-            ),
-            child: SizedBox(
-              height: 1,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppColors.black.withValues(alpha: 0.2),
-                ),
-              ),
-            ),
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Container(height: 1, color: AppColors.hairline),
           ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1297,9 +1287,7 @@ class _SearchLine extends StatelessWidget {
                   '$end · $when · $options',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextFormats.footnote.copyWith(
-                    color: AppColors.black.withValues(alpha: 0.6),
-                  ),
+                  style: TextFormats.footnote.copyWith(color: AppColors.muted),
                 ),
               ),
               const SizedBox(width: 8),

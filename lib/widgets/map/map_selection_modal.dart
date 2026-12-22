@@ -6,12 +6,14 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../theme/app_colors.dart';
 import '../buttons/pill_button.dart';
 import '../../theme/text_formats.dart';
+import '../icon_badge.dart';
 
 /// How long the modal takes to scale and fade in, and back out again.
 const Duration _kModalTransitionDuration = Duration(milliseconds: 280);
 
 /// The dimmed map behind the card.
-const Color _kModalBarrierColor = Color(0xBF000000);
+/// As dark as under every sheet and dialog.
+const Color _kModalBarrierColor = Color(0x66000000);
 
 /// Gutter kept between the card and the screen edges, whatever [maxCardWidth]
 /// asks for.
@@ -131,6 +133,7 @@ class _MapSelectionModalState extends State<MapSelectionModal>
             child: Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: widget.horizontalPadding,
+                vertical: 24,
               ),
               child: ScaleTransition(
                 scale: _scale,
@@ -180,36 +183,29 @@ class MapModalHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = AppColors.accentOf(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Container(
-          width: _kHeaderIconBoxSize,
-          height: _kHeaderIconBoxSize,
-          decoration: BoxDecoration(
-            color: AppColors.black.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.black.withValues(alpha: 0.07)),
-          ),
-          alignment: Alignment.center,
-          child: Icon(icon, size: 18, color: AppColors.black),
+        IconBadge(
+          icon: icon,
+          size: _kHeaderIconBoxSize,
+          iconSize: 20,
+          backgroundColor: AppColors.accentWash(accent),
+          iconColor: accent,
         ),
         const SizedBox(width: 16),
         Expanded(
-          child: SizedBox(
-            height: _kHeaderIconBoxSize,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildLine(title, format: TextFormats.calloutBold),
-                _buildLine(
-                  subtitle,
-                  format: TextFormats.footnoteMedium,
-                  alpha: 0.6,
-                ),
-              ],
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildLine(title, format: TextFormats.calloutBold),
+              _buildLine(
+                subtitle,
+                format: TextFormats.footnoteMedium,
+                alpha: 0.6,
+              ),
+            ],
           ),
         ),
       ],
@@ -222,7 +218,7 @@ class MapModalHeader extends StatelessWidget {
     double alpha = 1.0,
   }) => Text(
     text,
-    maxLines: clipText ? 1 : null,
+    maxLines: clipText ? 2 : null,
     overflow: clipText ? TextOverflow.ellipsis : null,
     style: format.copyWith(
       color: alpha == 1.0
@@ -268,7 +264,7 @@ class OriginDestinationPicker extends StatelessWidget {
             width: 1,
             height: 30,
             margin: const EdgeInsets.symmetric(horizontal: 4),
-            color: const Color(0x33000000),
+            color: AppColors.hairline,
           ),
           _segment(
             label: 'Destination',

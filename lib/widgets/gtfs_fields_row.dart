@@ -36,7 +36,7 @@ class GtfsFieldsRow extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextFormats.tiny.copyWith(
           fontFamily: 'monospace',
-          color: AppColors.black.withValues(alpha: 0.4),
+          color: AppColors.faint,
         ),
       ),
     );

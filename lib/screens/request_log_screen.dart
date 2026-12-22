@@ -71,7 +71,7 @@ class _RequestLogScreenState extends State<RequestLogScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 CustomAppBar(
-                  title: 'Request Log',
+                  title: 'Request log',
                   trailing: records.isEmpty ? null : _clearButton(),
                 ),
                 if (!logging) const _LoggingOffNotice(),

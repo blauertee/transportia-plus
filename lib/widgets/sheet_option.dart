@@ -86,19 +86,32 @@ class ActionSheetCard extends StatelessWidget {
       onDismiss: context.goBack,
       showClose: false,
       padding: EdgeInsets.zero,
-      child: ClipRRect(
-        // The last row's highlight keeps to the card's rounded corners.
-        borderRadius: const BorderRadius.vertical(
-          bottom: Radius.circular(_radius),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _header(context),
-            for (final option in options) ...[rule, option],
-            const SizedBox(height: 6),
-          ],
+      maxHeightFactor: 0.85,
+      child: Flexible(
+        child: ClipRRect(
+          // The last row's highlight keeps to the card's rounded corners.
+          borderRadius: const BorderRadius.vertical(
+            bottom: Radius.circular(_radius),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _header(context),
+              // Scrolls where large text leaves no room for every option.
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final option in options) ...[rule, option],
+                      const SizedBox(height: 6),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -190,7 +203,21 @@ class SheetOption extends StatelessWidget {
     required this.onTap,
     this.turnIcon = false,
   }) : leading = null,
-       loading = false;
+       loading = false,
+       destructive = false;
+
+  /// An action that removes something: red, as a dialog's removal is, so it
+  /// is never taken for one of the others.
+  const SheetOption.destructive({
+    super.key,
+    required IconData this.icon,
+    required this.title,
+    this.subtitle,
+    required this.onTap,
+  }) : leading = null,
+       turnIcon = false,
+       loading = false,
+       destructive = true;
 
   /// An action still waiting on what it needs, as a share link on the
   /// planner: its title, with a shimmer where it will say what it does,
@@ -203,7 +230,8 @@ class SheetOption extends StatelessWidget {
        subtitle = null,
        onTap = null,
        turnIcon = false,
-       loading = true;
+       loading = true,
+       destructive = false;
 
   /// Led by [leading] instead of one of the app's line icons.
   const SheetOption.led({
@@ -214,7 +242,8 @@ class SheetOption extends StatelessWidget {
     required this.onTap,
   }) : icon = null,
        turnIcon = false,
-       loading = false;
+       loading = false,
+       destructive = false;
 
   const SheetOption._({
     super.key,
@@ -225,6 +254,7 @@ class SheetOption extends StatelessWidget {
     required this.onTap,
     required this.turnIcon,
     required this.loading,
+    required this.destructive,
   });
 
   /// This option, handing what it does to [run] when tapped instead of
@@ -240,6 +270,7 @@ class SheetOption extends StatelessWidget {
       onTap: action == null ? null : () => run(action),
       turnIcon: turnIcon,
       loading: loading,
+      destructive: destructive,
     );
   }
 
@@ -261,6 +292,9 @@ class SheetOption extends StatelessWidget {
   /// as coming rather than unavailable, but not tappable yet.
   final bool loading;
 
+  /// See [SheetOption.destructive].
+  final bool destructive;
+
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
@@ -279,7 +313,11 @@ class SheetOption extends StatelessWidget {
                   leading ??
                   RotatedBox(
                     quarterTurns: turnIcon ? 2 : 0,
-                    child: Icon(icon, size: 20, color: accent),
+                    child: Icon(
+                      icon,
+                      size: 20,
+                      color: destructive ? AppColors.destructive : accent,
+                    ),
                   ),
             ),
             const SizedBox(width: 14),
@@ -287,7 +325,14 @@ class SheetOption extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: AppText.bodyStrong),
+                  Text(
+                    title,
+                    style: destructive
+                        ? AppText.bodyStrong.copyWith(
+                            color: AppColors.destructive,
+                          )
+                        : AppText.bodyStrong,
+                  ),
                   if (loading) ...[
                     const SizedBox(height: 6),
                     const _SubtitleShimmer(),

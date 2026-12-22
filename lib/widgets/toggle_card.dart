@@ -24,12 +24,19 @@ class ToggleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SettingsCard(
-      child: SettingsTile(
-        icon: icon,
-        title: title,
-        subtitle: subtitle,
-        trailingIcon: null,
-        trailing: AppToggleSwitch(value: value, onChanged: onChanged),
+      // The whole card is the target, as every options row is; the switch
+      // stays the one thing announced.
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: () => onChanged(!value),
+        child: SettingsTile(
+          icon: icon,
+          title: title,
+          subtitle: subtitle,
+          trailingIcon: null,
+          trailing: AppToggleSwitch(value: value, onChanged: onChanged),
+        ),
       ),
     );
   }

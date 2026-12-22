@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:transportia/widgets/share_trip_sheet.dart';
 import 'package:flutter/cupertino.dart' show CupertinoSliverRefreshControl;
@@ -1246,7 +1245,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             CustomAppBar(
-              title: 'Itinerary Details',
+              title: 'Itinerary details',
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1942,7 +1941,7 @@ class _TicketFaresState extends State<TicketFares> {
                   Text(
                     'Valid for',
                     style: TextFormats.captionSemibold.copyWith(
-                      color: AppColors.black.withValues(alpha: 0.5),
+                      color: AppColors.faint,
                     ),
                   ),
                   ...legInfo.routeBadges.map(_buildRouteBadge),
@@ -2214,8 +2213,6 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
   }
 
   Widget _buildBody({required SpinePoint point}) {
-    const subtitleGap = 8.0;
-    final subtitle = _buildSubtitle();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2238,38 +2235,41 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
           SpineLink.backup(onTap: onTap)
         else
           const SizedBox(height: 6),
-        LayoutBuilder(
-          builder: (context, constraints) => Row(
-            children: [
-              // The badge keeps its own width; the end station takes what is
-              // left, so it sits a fixed margin after the line number. Not a
-              // Flexible, which would hold the badge to half the row.
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: math.max(0, constraints.maxWidth - subtitleGap),
-                ),
-                child: _buildTitleWidget(),
+      ],
+    );
+  }
+
+  /// What is taken from here and where it goes, with how long that is under
+  /// it. Its own line across the full width, clear of the platform beside
+  /// the station's name, so a long destination has room.
+  Widget _buildService() {
+    final subtitle = _buildSubtitle();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // A fixed margin after the line number, or on a line of its own where
+        // it does not fit beside it: which way the ride goes is never cut.
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _buildTitleWidget(),
+            if (subtitle != null)
+              Text(
+                subtitle,
+                style: AppText.bodyStrong,
+                overflow: TextOverflow.ellipsis,
+                maxLines: 2,
               ),
-              if (subtitle != null) ...[
-                const SizedBox(width: subtitleGap),
-                Expanded(
-                  child: Text(
-                    subtitle,
-                    style: AppText.bodyStrong,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
-                  ),
-                ),
-              ],
-            ],
-          ),
+          ],
         ),
         const SizedBox(height: 4),
         Text(
           _buildNoteLine(),
           style: AppText.footnote,
           overflow: TextOverflow.ellipsis,
-          maxLines: 1,
+          maxLines: 2,
         ),
       ],
     );
@@ -2282,6 +2282,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _buildService(),
         // A walk has nothing to unfold, so it can hold nothing back.
         if (isStreet || _isExpanded)
           LegNoticeStack(notices)
@@ -2443,7 +2444,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
             Text(
               'CANCELLED',
               style: TextFormats.captionSemibold.copyWith(
-                color: const Color(0xFFD32F2F),
+                color: AppColors.cancelled,
               ),
             ),
           ],
@@ -2825,14 +2826,14 @@ class SpineLink extends StatelessWidget {
         label: semanticLabel,
         excludeSemantics: true,
         child: Container(
-          height: _target,
+          constraints: const BoxConstraints(minHeight: _target),
           alignment: Alignment.centerLeft,
           child: Row(
             children: [
               Flexible(
                 child: Text(
                   label,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextFormats.footnoteSemibold.copyWith(color: accent),
                 ),

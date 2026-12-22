@@ -112,9 +112,7 @@ class DelayedTime extends StatelessWidget {
     '$label ',
     maxLines: 1,
     softWrap: false,
-    style: TextFormats.footnoteMedium.copyWith(
-      color: AppColors.black.withValues(alpha: 0.6),
-    ),
+    style: TextFormats.footnoteMedium.copyWith(color: AppColors.muted),
   );
 
   Widget _clock() {

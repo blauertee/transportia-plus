@@ -14,12 +14,22 @@ class TextAction extends StatelessWidget {
     this.icon,
     this.chevron,
     required this.onTap,
-  });
+  }) : _padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 6);
+
+  /// Under text it belongs to, its words starting where that text does.
+  const TextAction.flush({
+    super.key,
+    required this.label,
+    this.icon,
+    this.chevron,
+    required this.onTap,
+  }) : _padding = const EdgeInsets.symmetric(vertical: 6);
 
   final String label;
   final IconData? icon;
   final IconData? chevron;
   final VoidCallback onTap;
+  final EdgeInsetsGeometry _padding;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +42,7 @@ class TextAction extends StatelessWidget {
         onPressed: onTap,
         borderRadius: BorderRadius.circular(12),
         enableHaptics: false,
+        padding: _padding,
         child: ConstrainedBox(
           // With the highlight's own padding, tall enough to hit.
           constraints: const BoxConstraints(minHeight: 28),

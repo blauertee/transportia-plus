@@ -155,7 +155,7 @@ class _ConnectionInfoScreenState extends State<ConnectionInfoScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            CustomAppBar(title: 'Connection Info'),
+            CustomAppBar(title: 'Connection info'),
             Expanded(child: _buildBody()),
           ],
         ),
@@ -219,9 +219,7 @@ class _ConnectionInfoScreenState extends State<ConnectionInfoScreen> {
         padding: const EdgeInsets.all(32),
         child: Text(
           'Failed to load trip details',
-          style: TextFormats.callout.copyWith(
-            color: AppColors.black.withValues(alpha: 0.5),
-          ),
+          style: TextFormats.callout.copyWith(color: AppColors.faint),
           textAlign: TextAlign.center,
         ),
       ),
@@ -233,7 +231,7 @@ class _ConnectionInfoScreenState extends State<ConnectionInfoScreen> {
       child: EmptyState(
         title: 'No trip data available',
         titleStyle: TextFormats.subheadlineSemibold.copyWith(
-          color: AppColors.black.withValues(alpha: 0.5),
+          color: AppColors.faint,
         ),
       ),
     );

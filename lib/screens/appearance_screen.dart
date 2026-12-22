@@ -95,14 +95,14 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     return AppScreen.page(
       icon: LucideIcons.palette,
       title: 'Appearance',
-      subtitle: 'Personalize the look and feel of the app',
+      subtitle: 'Personalise the look and feel of the app',
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              const Expanded(child: SectionTitle(text: 'Accent Color')),
+              const Expanded(child: SectionTitle(text: 'Accent colour')),
               if (themeProvider.pickedAccentColor !=
                   ThemeProvider.defaultAccentColor)
                 PressableHighlight(
@@ -137,7 +137,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             ),
           ),
           const SizedBox(height: 32),
-          const SectionTitle(text: 'Theme and Map'),
+          const SectionTitle(text: 'Theme and map'),
           const SizedBox(height: 16),
           ChoiceCard(
             icon: LucideIcons.sunMoon,

@@ -262,7 +262,7 @@ class _StopContents extends StatelessWidget {
                 'Track ${stop.track}',
                 style: TextFormats.caption.copyWith(
                   color: AppColors.black.withValues(
-                    alpha: isPassed ? 0.4 : 0.5,
+                    alpha: isPassed ? 0.4 : 0.55,
                   ),
                 ),
               ),

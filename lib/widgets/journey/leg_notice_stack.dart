@@ -159,9 +159,7 @@ class _NoticeBlock extends StatelessWidget {
                     overflow: folded ? TextOverflow.ellipsis : null,
                     style: TextFormats.caption
                         .onLine(_detailLineHeight)
-                        .copyWith(
-                          color: AppColors.black.withValues(alpha: 0.65),
-                        ),
+                        .copyWith(color: AppColors.muted),
                   ),
                 ],
               ],

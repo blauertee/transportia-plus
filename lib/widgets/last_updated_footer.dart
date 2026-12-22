@@ -26,9 +26,7 @@ class LastUpdatedFooter extends StatelessWidget {
     if (lastUpdated == null) return const SizedBox.shrink();
     final text = Text(
       'Updated ${_formatAgo(lastUpdated)}',
-      style: TextFormats.caption.copyWith(
-        color: AppColors.black.withValues(alpha: 0.4),
-      ),
+      style: TextFormats.caption.copyWith(color: AppColors.faint),
     );
     if (compact) return text;
     return Padding(

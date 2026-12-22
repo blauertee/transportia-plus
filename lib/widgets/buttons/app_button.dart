@@ -73,8 +73,9 @@ class _AppButtonState extends State<AppButton> {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         onTapDown: onTap == null ? null : (_) => _press(true),
-        onTapUp: (_) => _press(false),
-        onTapCancel: () => _press(false),
+        // Null with the rest, or a button that is off still reads as tappable.
+        onTapUp: onTap == null ? null : (_) => _press(false),
+        onTapCancel: onTap == null ? null : () => _press(false),
         child: AnimatedOpacity(
           opacity: onTap == null
               ? 0.4
@@ -84,27 +85,32 @@ class _AppButtonState extends State<AppButton> {
           duration: _kPressFade,
           child: Container(
             constraints: const BoxConstraints(minHeight: _kMinHeight),
-            alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
               color: fill,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon != null) ...[
-                  Icon(icon, size: 18, color: ink),
-                  const SizedBox(width: 8),
-                ],
-                Flexible(
-                  child: Text(
-                    widget.label,
-                    textAlign: TextAlign.center,
-                    style: TextFormats.subheadlineSemibold.copyWith(color: ink),
+            // As wide as it is given, but only as tall as it needs.
+            child: Center(
+              heightFactor: 1,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 18, color: ink),
+                    const SizedBox(width: 8),
+                  ],
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      textAlign: TextAlign.center,
+                      style: TextFormats.subheadlineSemibold.copyWith(
+                        color: ink,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

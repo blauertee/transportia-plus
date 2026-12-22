@@ -110,9 +110,7 @@ class TripEndStep extends StatelessWidget {
                 hint,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextFormats.caption.copyWith(
-                  color: AppColors.black.withValues(alpha: 0.5),
-                ),
+                style: TextFormats.caption.copyWith(color: AppColors.faint),
               ),
             ],
           ),

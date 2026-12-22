@@ -74,7 +74,7 @@ class _DefaultHint extends StatelessWidget {
       TextSpan(
         style: TextFormats.caption.copyWith(
           height: 1.35,
-          color: AppColors.black.withValues(alpha: 0.55),
+          color: AppColors.faint,
         ),
         children: [
           const TextSpan(text: 'Why 1.5: ', style: TextFormats.captionSemibold),

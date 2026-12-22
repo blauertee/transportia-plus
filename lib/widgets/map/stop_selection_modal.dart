@@ -13,6 +13,9 @@ import 'map_selection_modal.dart';
 import '../../theme/app_text.dart';
 import '../../theme/text_formats.dart';
 import '../buttons/text_action.dart';
+import '../group_heading.dart';
+import '../gtfs_fields_row.dart';
+import '../../theme/readable_text_scaler.dart';
 
 /// How far the stop card starts scaled up, gentler than the long-press card
 /// because this one carries a list that would otherwise seem to lurch.
@@ -62,69 +65,56 @@ class StopSelectionModal extends StatelessWidget {
       maxCardWidth: 360,
       cardPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       entryScale: _kStopModalEntryScale,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          MapModalHeader(
-            icon: LucideIcons.mapPin,
-            title: stop.name,
-            subtitle: stop.stopId ?? 'Transit stop',
-            clipText: true,
-          ),
-          const SizedBox(height: 20),
-          _label(
-            'Departures & arrivals',
-            format: TextFormats.bodySemibold,
-            alpha: 0.7,
-          ),
-          const SizedBox(height: 12),
-          _StopTimesPreview(
-            stopTimes: stopTimes,
-            isLoading: isLoading,
-            errorMessage: errorMessage,
-            onStopTimeTap: onStopTimeTap,
-          ),
-          const SizedBox(height: 16),
-          Center(
-            child: TextAction(
-              icon: LucideIcons.clock,
-              label: 'View full timetable',
-              onTap: onViewTimetable,
+      // Large text can make the card taller than the screen.
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MapModalHeader(
+              icon: LucideIcons.mapPin,
+              title: stop.name,
+              subtitle: 'Transit stop',
+              clipText: true,
             ),
-          ),
-          const SizedBox(height: 18),
-          _label(
-            'Use this stop as:',
-            format: TextFormats.bodyMedium,
-            alpha: 0.6,
-          ),
-          const SizedBox(height: 12),
-          OriginDestinationPicker(
-            onSelectFrom: onSelectFrom,
-            onSelectTo: onSelectTo,
-          ),
-          const SizedBox(height: 18),
-          Center(
-            child: TextAction(
-              icon: LucideIcons.x,
-              label: 'Dismiss',
-              onTap: onDismissRequested,
+            GtfsFieldsRow(fields: {'stop': stop.stopId}),
+            const SizedBox(height: 20),
+            const GroupHeading('Departures & arrivals'),
+            const SizedBox(height: 12),
+            _StopTimesPreview(
+              stopTimes: stopTimes,
+              isLoading: isLoading,
+              errorMessage: errorMessage,
+              onStopTimeTap: onStopTimeTap,
             ),
-          ),
-        ],
+            const SizedBox(height: 16),
+            Center(
+              child: TextAction(
+                icon: LucideIcons.clock,
+                label: 'View full timetable',
+                onTap: onViewTimetable,
+              ),
+            ),
+            const SizedBox(height: 18),
+            const GroupHeading('Use this stop as'),
+            const SizedBox(height: 12),
+            OriginDestinationPicker(
+              onSelectFrom: onSelectFrom,
+              onSelectTo: onSelectTo,
+            ),
+            const SizedBox(height: 18),
+            Center(
+              child: TextAction(
+                icon: LucideIcons.x,
+                label: 'Dismiss',
+                onTap: onDismissRequested,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
-
-  Widget _label(
-    String text, {
-    required TextStyle format,
-    required double alpha,
-  }) => Text(
-    text,
-    style: format.copyWith(color: AppColors.black.withValues(alpha: alpha)),
-  );
 }
 
 class _StopTimesPreview extends StatelessWidget {
@@ -151,9 +141,7 @@ class _StopTimesPreview extends StatelessWidget {
     if (stopTimes.isEmpty) {
       return Text(
         'No upcoming departures.',
-        style: TextFormats.bodyMedium.copyWith(
-          color: AppColors.black.withValues(alpha: 0.6),
-        ),
+        style: TextFormats.bodyMedium.copyWith(color: AppColors.muted),
       );
     }
     return Column(
@@ -287,8 +275,17 @@ class _StopTimePreviewRow extends StatelessWidget {
         ? stopTime.displayName
         : stopTime.routeShortName;
 
+    final arrives = Text(
+      'Arr $arrival',
+      style: TextFormats.captionSemibold.copyWith(color: AppColors.black),
+    );
+    final leaves = Text(
+      'Dep $departure',
+      style: TextFormats.captionMedium.copyWith(color: AppColors.muted),
+    );
+    // Under the name with large text, which leaves it no room beside them.
+    final timesBelow = isTextLarge(context);
     final content = Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         RouteBadgePill(
           label: label,
@@ -300,32 +297,26 @@ class _StopTimePreviewRow extends StatelessWidget {
         ),
         const SizedBox(width: 10),
         Expanded(
-          child: Text(
-            stopTime.headsign,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.bodyStrong,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                stopTime.headsign,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.bodyStrong,
+              ),
+              if (timesBelow) Wrap(spacing: 10, children: [arrives, leaves]),
+            ],
           ),
         ),
-        const SizedBox(width: 8),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              'Arr $arrival',
-              style: TextFormats.captionSemibold.copyWith(
-                color: AppColors.black,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              'Dep $departure',
-              style: TextFormats.captionMedium.copyWith(
-                color: AppColors.black.withValues(alpha: 0.6),
-              ),
-            ),
-          ],
-        ),
+        if (!timesBelow) ...[
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [arrives, const SizedBox(height: 2), leaves],
+          ),
+        ],
       ],
     );
     if (onTap == null) return content;

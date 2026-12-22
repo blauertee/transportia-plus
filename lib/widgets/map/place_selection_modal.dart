@@ -69,9 +69,7 @@ class PlaceSelectionModal extends StatelessWidget {
           const SizedBox(height: 20),
           Text(
             'Use this place as:',
-            style: TextFormats.bodyMedium.copyWith(
-              color: AppColors.black.withValues(alpha: 0.6),
-            ),
+            style: TextFormats.bodyMedium.copyWith(color: AppColors.muted),
           ),
           const SizedBox(height: 12),
           OriginDestinationPicker(

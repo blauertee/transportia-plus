@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/app_colors.dart';
+import '../../theme/readable_text_scaler.dart';
 import '../../utils/haptics.dart';
 import '../../theme/text_formats.dart';
 
@@ -34,44 +35,53 @@ class SaveDefaultRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
 
-    return Row(
+    final icon = Icon(
+      saved
+          ? LucideIcons.check
+          : (differsFromStored
+                ? LucideIcons.pencilLine
+                : LucideIcons.settings2),
+      size: 13,
+      color: saved ? accent : AppColors.faint,
+    );
+    final status = Text(
+      saved
+          ? 'Saved as your default'
+          : (differsFromStored
+                ? 'Changed for this search'
+                : 'Using your defaults'),
+      style: TextFormats.caption.copyWith(
+        color: saved ? accent : AppColors.faint,
+      ),
+    );
+    final actions = [
+      _TextAction(
+        label: 'Reset',
+        enabled: differsFromStored,
+        onPressed: onReset,
+      ),
+      _TextAction(
+        label: 'Save as default',
+        emphasised: true,
+        enabled: differsFromStored,
+        onPressed: onSaveAsDefault,
+      ),
+    ];
+    final line = Row(
       children: [
-        Icon(
-          saved
-              ? LucideIcons.check
-              : (differsFromStored
-                    ? LucideIcons.pencilLine
-                    : LucideIcons.settings2),
-          size: 13,
-          color: saved ? accent : AppColors.black.withValues(alpha: 0.45),
-        ),
+        icon,
         const SizedBox(width: 7),
-        Expanded(
-          child: Text(
-            saved
-                ? 'Saved as your default'
-                : (differsFromStored
-                      ? 'Changed for this search'
-                      : 'Using your defaults'),
-            style: TextFormats.caption.copyWith(
-              color: saved ? accent : AppColors.black.withValues(alpha: 0.55),
-            ),
-          ),
-        ),
-        if (!saved) ...[
-          _TextAction(
-            label: 'Reset',
-            enabled: differsFromStored,
-            onPressed: onReset,
-          ),
-          const SizedBox(width: 14),
-          _TextAction(
-            label: 'Save as default',
-            emphasised: true,
-            enabled: differsFromStored,
-            onPressed: onSaveAsDefault,
-          ),
-        ],
+        Expanded(child: status),
+        if (!saved && !isTextLarge(context))
+          for (final action in actions) ...[const SizedBox(width: 14), action],
+      ],
+    );
+    if (saved || !isTextLarge(context)) return line;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        line,
+        Wrap(alignment: WrapAlignment.end, spacing: 14, children: actions),
       ],
     );
   }

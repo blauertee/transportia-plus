@@ -99,9 +99,7 @@ class _ChoiceTile<T> extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? AppColors.accentWash(accent) : AppColors.white,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? accent : const Color(0x14000000),
-          ),
+          border: Border.all(color: selected ? accent : AppColors.hairline),
         ),
         child: Row(
           children: [
@@ -127,9 +125,7 @@ class _ChoiceTile<T> extends StatelessWidget {
                     option.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextFormats.footnoteSemibold.copyWith(
-                      color: textColor,
-                    ),
+                    style: TextFormats.bodySemibold.copyWith(color: textColor),
                   ),
                   if (option.subtitle != null)
                     Text(

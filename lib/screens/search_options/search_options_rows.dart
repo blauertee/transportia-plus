@@ -230,9 +230,7 @@ class OptionsTextRow extends StatelessWidget {
           width: labelWidth,
           child: Text(
             label,
-            style: TextFormats.body.copyWith(
-              color: AppColors.black.withValues(alpha: 0.65),
-            ),
+            style: TextFormats.body.copyWith(color: AppColors.muted),
           ),
         ),
         Expanded(
@@ -278,9 +276,6 @@ class OptionsNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     text,
-    style: TextFormats.caption.copyWith(
-      height: 1.3,
-      color: AppColors.black.withValues(alpha: 0.45),
-    ),
+    style: TextFormats.caption.copyWith(height: 1.3, color: AppColors.faint),
   );
 }

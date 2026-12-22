@@ -348,7 +348,7 @@ class SharedWithPlanLabel extends StatelessWidget {
             child: Text(
               'Same as Plan $letter until $until',
               style: TextFormats.captionSemibold.copyWith(
-                color: AppColors.black.withValues(alpha: 0.55),
+                color: AppColors.faint,
               ),
             ),
           ),
@@ -479,9 +479,7 @@ class PlanBranchCard extends StatelessWidget {
               _badge(context, ride),
             Text(
               detail,
-              style: TextFormats.captionMedium.copyWith(
-                color: AppColors.black.withValues(alpha: 0.55),
-              ),
+              style: TextFormats.captionMedium.copyWith(color: AppColors.faint),
             ),
           ],
         ),

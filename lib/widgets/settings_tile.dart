@@ -58,12 +58,14 @@ class SettingsTile extends StatelessWidget {
           ),
         ),
         if (trailing != null) ...[
+          const SizedBox(width: 12),
           trailing!,
         ] else if (trailingIcon != null) ...[
+          const SizedBox(width: 12),
           Icon(
             trailingIcon,
             size: 20,
-            color: AppColors.black.withValues(alpha: 0.2),
+            color: AppColors.black.withValues(alpha: 0.35),
           ),
         ],
       ],
@@ -81,7 +83,8 @@ class SettingsTile extends StatelessWidget {
       enableHaptics: false,
       borderRadius: BorderRadius.circular(16),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        // With the highlight's own, the inset of a tile that is not pressed.
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
         child: row,
       ),
     );

@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import 'text_formats.dart';
+
 /// The rider's text size, spent where it helps.
 ///
 /// Larger text is for reading what is small: a caption, a track number, a
@@ -74,12 +76,20 @@ class ReadableTextScaler extends TextScaler {
   String toString() => 'readable $system';
 }
 
+/// Body text grown past this counts as large; see [isTextLarge].
+const double _kLargeGrowth = 1.35;
+
 /// How many times its usual size text in [format] is drawn at here, for a
 /// layout that has to change once its text has grown too much.
 double textGrowthOf(BuildContext context, TextStyle format) {
   final size = format.fontSize!;
   return MediaQuery.textScalerOf(context).scale(size) / size;
 }
+
+/// Whether text is drawn so large here that what normally sits side by side
+/// in a row needs a line each.
+bool isTextLarge(BuildContext context) =>
+    textGrowthOf(context, TextFormats.body) > _kLargeGrowth;
 
 /// Everything under this follows the phone's text size through
 /// [ReadableTextScaler].

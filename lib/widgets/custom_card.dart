@@ -65,7 +65,7 @@ class CustomCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedRadius = borderRadius ?? BorderRadius.circular(12);
+    final resolvedRadius = borderRadius ?? BorderRadius.circular(14);
     final resolved = _resolveStyle(context);
 
     return Padding(
@@ -116,9 +116,8 @@ class CustomCard extends StatelessWidget {
       case CustomCardPreset.subtle:
         return AppColors.black.withValues(alpha: 0.04);
       case CustomCardPreset.elevated:
-        return AppColors.hairline;
       case CustomCardPreset.outlined:
-        return AppColors.black.withValues(alpha: 0.2);
+        return AppColors.hairline;
       case CustomCardPreset.filled:
         return null;
     }

@@ -23,9 +23,7 @@ import '../theme/text_formats.dart';
 /// The metadata lines under every entry on this screen: coordinates, ids,
 /// timestamps. Local rather than in [AppText] because this screen is the only
 /// place that prints raw stored values, so the recipe means nothing elsewhere.
-TextStyle get _metaLine => TextFormats.caption.copyWith(
-  color: AppColors.black.withValues(alpha: 0.55),
-);
+TextStyle get _metaLine => TextFormats.caption.copyWith(color: AppColors.faint);
 
 class DeveloperInfoScreen extends StatefulWidget with Screen<Never> {
   const DeveloperInfoScreen({super.key});
@@ -162,7 +160,7 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
         : _buildSections();
 
     return AppPageScaffold(
-      title: 'Developer Info',
+      title: 'Developer info',
       scrollable: true,
       body: content,
     );
@@ -184,17 +182,17 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
           }),
         ),
         _sectionCard(
-          title: 'Stored Preferences',
+          title: 'Stored preferences',
           child: _keyValueList(_storedPreferences),
         ),
         _sectionCard(
-          title: 'Saved Places (Search)',
+          title: 'Saved places (search)',
           child: _savedSearchPlaces.isEmpty
               ? _emptyLabel('No saved places yet.')
               : _savedPlacesList(_savedSearchPlaces),
         ),
         _sectionCard(
-          title: 'Saved Places (Timetables)',
+          title: 'Saved places (timetables)',
           child: _savedTimetablePlaces.isEmpty
               ? _emptyLabel('No saved places yet.')
               : _savedPlacesList(_savedTimetablePlaces),
@@ -206,19 +204,19 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
               : _favoritesList(_favorites),
         ),
         _sectionCard(
-          title: 'Recent Trips',
+          title: 'Recent trips',
           child: _recentTrips.isEmpty
               ? _emptyLabel('No recent trips saved.')
               : _recentTripsList(_recentTrips),
         ),
         _sectionCard(
-          title: 'Saved Trips',
+          title: 'Saved trips',
           child: _savedTrips.isEmpty
               ? _emptyLabel('No saved trips.')
               : _savedTripsList(_savedTrips),
         ),
         _sectionCard(
-          title: 'Cached Info',
+          title: 'Cached info',
           child: _keyValueList(_cachedPreferences),
         ),
       ],
@@ -280,9 +278,7 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
           flex: 5,
           child: Text(
             _formatValue(value),
-            style: TextFormats.caption.copyWith(
-              color: AppColors.black.withValues(alpha: 0.6),
-            ),
+            style: TextFormats.caption.copyWith(color: AppColors.muted),
           ),
         ),
       ],
@@ -388,12 +384,7 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
           '(saved ${trip.savedAt.toIso8601String()})',
           style: _metaLine,
         ),
-        Text(
-          trip.id,
-          style: TextFormats.tiny.copyWith(
-            color: AppColors.black.withValues(alpha: 0.4),
-          ),
-        ),
+        Text(trip.id, style: TextFormats.tiny.copyWith(color: AppColors.faint)),
       ],
     );
   }

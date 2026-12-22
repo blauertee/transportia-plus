@@ -191,7 +191,7 @@ class _ScreenTitle extends StatelessWidget {
           Text(
             subtitle,
             style: TextFormats.subheadlineMedium.copyWith(
-              color: AppColors.black.withValues(alpha: 0.4),
+              color: AppColors.faint,
             ),
           ),
         ],

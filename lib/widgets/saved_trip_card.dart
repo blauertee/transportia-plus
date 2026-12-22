@@ -218,7 +218,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
           style: TextFormats.subheadlineSemibold.copyWith(
             color: AppColors.black,
           ),
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 2),
@@ -226,10 +226,8 @@ class _SavedTripCardState extends State<SavedTripCard> {
           hasCustomLabel
               ? '${trip.fromName} → ${trip.toName}'
               : 'from ${trip.fromName}',
-          style: TextFormats.footnoteMedium.copyWith(
-            color: AppColors.black.withValues(alpha: 0.6),
-          ),
-          maxLines: 1,
+          style: TextFormats.footnoteMedium.copyWith(color: AppColors.muted),
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
       ],
@@ -260,7 +258,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
           child: Text(
             '$leaves – $arrives',
             style: style,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -293,7 +291,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
             style: TextFormats.footnoteMedium.copyWith(
               color: AppColors.black.withValues(alpha: 0.7),
             ),
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -320,9 +318,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
     if (isPast) {
       return Text(
         'Completed',
-        style: TextFormats.footnoteSemibold.copyWith(
-          color: AppColors.black.withValues(alpha: 0.5),
-        ),
+        style: TextFormats.footnoteSemibold.copyWith(color: AppColors.faint),
       );
     }
 
@@ -372,7 +368,7 @@ class _PastPlans extends StatelessWidget {
             Text(
               text,
               style: TextFormats.footnoteSemibold.copyWith(
-                color: AppColors.black.withValues(alpha: 0.6),
+                color: AppColors.muted,
               ),
             ),
             if (onTap != null) ...[
@@ -691,9 +687,8 @@ List<Leg> _ridesOf(SavedTrip plan) => [
 /// To the minute shown: a plan leaving 30 s after Plan A leaves with it.
 bool _sameMinute(DateTime a, DateTime b) => formatTime(a) == formatTime(b);
 
-TextStyle get _faint => TextFormats.captionMedium.copyWith(
-  color: AppColors.black.withValues(alpha: 0.55),
-);
+TextStyle get _faint =>
+    TextFormats.captionMedium.copyWith(color: AppColors.faint);
 
 /// A time in its column: digits all one width, so the minutes line up.
 /// Faint where it is Plan A's too, so the times that differ stand out.

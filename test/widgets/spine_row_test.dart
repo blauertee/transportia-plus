@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:transportia/theme/journey_metrics.dart';
+import 'package:transportia/theme/readable_text_scaler.dart';
 import 'package:transportia/widgets/journey/plan_branch.dart';
 import 'package:transportia/widgets/journey/spine_node.dart';
 import 'package:transportia/widgets/journey/spine_row.dart';
@@ -154,19 +155,20 @@ void main() {
       softWrap: false,
       style: TextStyle(fontSize: 14),
     );
-    // Past the largest the column grows to, the time stops growing with it.
     for (final (scale, width) in [
       (0.8, 33.6),
       (1.0, 42.0),
-      (1.3, 54.6),
-      (2.0, 63.0),
+      (1.3, 50.4),
+      (2.0, 70.0),
     ]) {
       late double spineCentre;
       await tester.pumpWidget(
         Directionality(
           textDirection: TextDirection.ltr,
           child: MediaQuery(
-            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            data: MediaQueryData(
+              textScaler: ReadableTextScaler(TextScaler.linear(scale)),
+            ),
             child: Align(
               alignment: Alignment.topLeft,
               child: Builder(

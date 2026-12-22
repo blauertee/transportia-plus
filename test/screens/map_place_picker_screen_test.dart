@@ -172,7 +172,7 @@ void main() {
     );
 
     expect(find.text('Select Origin'), findsOneWidget);
-    expect(find.text('Add Favourite'), findsNothing);
+    expect(find.text('Add favourite'), findsNothing);
 
     await _tapMap(tester, const LatLng(52.52, 13.405));
 
@@ -183,7 +183,7 @@ void main() {
   testWidgets('keeping a favourite still says so', (tester) async {
     await _pump(tester, const MapPlacePickerScreen.favourite());
 
-    expect(find.text('Add Favourite'), findsOneWidget);
+    expect(find.text('Add favourite'), findsOneWidget);
 
     await _tapMap(tester, const LatLng(52.52, 13.405));
 

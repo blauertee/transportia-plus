@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// The smallest text the app shows, in logical pixels at the default text
 /// scale. Below this, line numbers and times on the journey graph were
 /// unreadable on a phone.
-const double kMinFontSize = 10;
+const double kMinFontSize = 11;
 
 /// Every piece of text on screen drawn smaller than [min], as
 /// `size px: "text"`: plain text and text fields, with each span's own size

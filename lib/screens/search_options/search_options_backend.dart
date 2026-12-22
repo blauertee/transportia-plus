@@ -194,9 +194,7 @@ class _SearchOptionsBackendGroupsState
                 Expanded(
                   child: Text(
                     'Per-endpoint versions',
-                    style: TextFormats.body.copyWith(
-                      color: AppColors.black.withValues(alpha: 0.65),
-                    ),
+                    style: TextFormats.body.copyWith(color: AppColors.muted),
                   ),
                 ),
                 Icon(

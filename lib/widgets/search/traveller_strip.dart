@@ -171,9 +171,7 @@ class _PaceRow extends StatelessWidget {
           width: 58,
           child: Text(
             label,
-            style: TextFormats.tiny.copyWith(
-              color: AppColors.black.withValues(alpha: 0.5),
-            ),
+            style: TextFormats.tiny.copyWith(color: AppColors.faint),
           ),
         ),
         Expanded(
