@@ -26,6 +26,33 @@ class OsmRef {
     return OsmRef(_types[match.group(1)]!, id);
   }
 
+  /// The element a feature of the map's vector tiles stands for.
+  ///
+  /// OpenMapTiles numbers each feature `osm_id * 10 + kind`, with kind 1 a
+  /// node, 2 a way and 3 a relation: `16619270281` is node 1661927028. The
+  /// map hands the id over as a number or, from Android, as its digits.
+  /// Null for anything else.
+  static OsmRef? fromTileId(Object? tileId) {
+    final value = switch (tileId) {
+      final int n => n,
+      final num n when n == n.truncateToDouble() => n.toInt(),
+      final String s => int.tryParse(s),
+      _ => null,
+    };
+    if (value == null || value <= 0) return null;
+    final type = _tileKinds[value % _kTileKindBase];
+    if (type == null) return null;
+    final id = value ~/ _kTileKindBase;
+    if (id == 0) return null;
+    return OsmRef(type, id);
+  }
+
+  /// The last decimal digit of a tile feature's id says what kind of
+  /// element it is.
+  static const int _kTileKindBase = 10;
+
+  static const Map<int, String> _tileKinds = {1: 'N', 2: 'W', 3: 'R'};
+
   /// The id Nominatim's lookup takes.
   String get lookupId => '$type$id';
 

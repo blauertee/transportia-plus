@@ -14,8 +14,12 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../animations/curves.dart';
 import '../constants/prefs_keys.dart';
+import '../api/nominatim_client.dart';
+import '../providers/backend_provider.dart';
 import '../providers/theme_provider.dart';
 import '../providers/trip_task.dart';
+import '../models/map_poi.dart';
+import '../models/place_details.dart';
 import '../models/route_field_kind.dart';
 import '../models/routing_options.dart';
 import '../models/transitous/server_config.dart';
@@ -78,6 +82,7 @@ import '../widgets/floating_nav_bar.dart';
 import '../widgets/map/bottom_sheet_chrome.dart';
 import '../widgets/map/sheet_scroll_controller.dart';
 import '../widgets/map/long_press_selection_modal.dart';
+import '../widgets/map/place_selection_modal.dart';
 import '../widgets/map/stop_selection_modal.dart';
 import '../theme/app_text.dart';
 import '../services/map_rendering_service.dart';
@@ -247,6 +252,15 @@ class _MapScreenState extends State<MapScreen>
   bool _isStopTimesLoading = false;
   String? _stopTimesError;
   List<StopTime> _stopTimesPreview = [];
+
+  /// A place the map labels, tapped, with what OpenStreetMap knows of it.
+  MapPoi? _selectedPlace;
+  PlaceDetails? _placeDetails;
+  bool _isPlaceDetailsLoading = false;
+  bool _isPlaceOverlayClosing = false;
+
+  /// Guards against a slower lookup filling the card of a later tap.
+  int _placeDetailsRequestId = 0;
   bool _showVehicles = true;
   bool _hideNonRealtimeVehicles = false;
   bool _autoCenterEnabled = true;
@@ -335,7 +349,10 @@ class _MapScreenState extends State<MapScreen>
         if (collapsed != _isSheetCollapsed) {
           setState(() => _isSheetCollapsed = collapsed);
           widget.onCollapseChanged?.call(collapsed);
-          if (!collapsed) _dismissLongPressOverlay(animated: false);
+          if (!collapsed) {
+            _dismissLongPressOverlay(animated: false);
+            _dismissPlaceOverlay(animated: false);
+          }
         }
         if (_isSheetCollapsed) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1834,6 +1851,7 @@ class _MapScreenState extends State<MapScreen>
       _isSheetCollapsed ||
       _isSheetRaised ||
       _selectedStop != null ||
+      _selectedPlace != null ||
       _longPressLatLng != null;
 
   /// Back closes whatever is open over the search, innermost first, and
@@ -1844,6 +1862,7 @@ class _MapScreenState extends State<MapScreen>
     if (_isTripFocus) return _exitTripFocus();
     if (_isQuickSettings) return _closeQuickSettings();
     if (_selectedStop != null) return _dismissStopOverlay();
+    if (_selectedPlace != null) return _dismissPlaceOverlay();
     if (_longPressLatLng != null) return _dismissLongPressOverlay();
     _expandSheetToCard();
   }
@@ -2106,10 +2125,11 @@ class _MapScreenState extends State<MapScreen>
     );
   }
 
-  /// What a press on the map opens: a point, or a stop.
+  /// What a press on the map opens: a point, a stop, or a place.
   List<Widget> _buildMapOverlays() {
     final point = _longPressLatLng;
     final stop = _selectedStop;
+    final place = _selectedPlace;
     return [
       if (point != null)
         Positioned.fill(
@@ -2138,6 +2158,20 @@ class _MapScreenState extends State<MapScreen>
             onViewTimetable: () => _openStopTimetable(stop),
             onDismissRequested: _dismissStopOverlay,
             onClosed: _handleStopOverlayClosed,
+          ),
+        ),
+      if (place != null)
+        Positioned.fill(
+          child: PlaceSelectionModal(
+            key: ValueKey(place.ref),
+            place: place,
+            details: _placeDetails,
+            isLoading: _isPlaceDetailsLoading,
+            isClosing: _isPlaceOverlayClosing,
+            onSelectFrom: () => _onPlaceChoice(RouteFieldKind.from, place),
+            onSelectTo: () => _onPlaceChoice(RouteFieldKind.to, place),
+            onDismissRequested: _dismissPlaceOverlay,
+            onClosed: _handlePlaceOverlayClosed,
           ),
         ),
     ];
@@ -3834,6 +3868,7 @@ class _MapScreenState extends State<MapScreen>
     if (!_isSheetCollapsed) return;
     Haptics.mediumTick();
     _dismissStopOverlay();
+    _dismissPlaceOverlay();
     setState(() {
       _longPressLatLng = coordinate;
       _isLongPressClosing = false;
@@ -3927,6 +3962,7 @@ class _MapScreenState extends State<MapScreen>
     if (stop == null) return;
     Haptics.lightTick();
     _dismissLongPressOverlay();
+    _dismissPlaceOverlay();
     setState(() {
       _selectedStop = stop;
       _isStopOverlayClosing = false;
@@ -3955,6 +3991,7 @@ class _MapScreenState extends State<MapScreen>
     _unfocusInputs();
     _dismissStopOverlay(animated: false);
     _dismissLongPressOverlay(animated: false);
+    _dismissPlaceOverlay(animated: false);
     unawaited(_removeRouteSymbols());
     _applyStopsLayerVisibility();
     _applyVehiclesLayerVisibility();
@@ -4021,6 +4058,7 @@ class _MapScreenState extends State<MapScreen>
     _unfocusInputs();
     _dismissStopOverlay(animated: false);
     _dismissLongPressOverlay(animated: false);
+    _dismissPlaceOverlay(animated: false);
     setState(() => _isQuickSettings = true);
     final expandedTop = _lastComputedExpandedTop;
     final collapsedTop = _lastComputedCollapsedTop;
@@ -4243,6 +4281,81 @@ class _MapScreenState extends State<MapScreen>
     );
   }
 
+  /// A tap on a place the map labels — a shop, a school, a café — opens
+  /// what OpenStreetMap knows about it. Stops and vehicles are the app's own
+  /// layers, and a tap on one arrives as a feature tap instead.
+  Future<void> _openPlaceAt(math.Point<double> point) async {
+    final controller = _controller;
+    if (controller == null || _isTripFocus || _isQuickSettings) return;
+    final List<dynamic> features;
+    try {
+      features = await controller.queryRenderedFeatures(
+        point,
+        MapPoi.styleLayerIds,
+        null,
+      );
+    } catch (e) {
+      _mapCallFailed('_openPlaceAt', e);
+      return;
+    }
+    if (!mounted || !_isSheetCollapsed || _selectedStop != null) return;
+    final place = features.map(MapPoi.fromFeature).nonNulls.firstOrNull;
+    if (place == null) return;
+    Haptics.lightTick();
+    final backend = BackendProvider.instance;
+    final asksDetails = backend?.placeDetailsEnabled ?? true;
+    final requestId = ++_placeDetailsRequestId;
+    setState(() {
+      _selectedPlace = place;
+      _isPlaceOverlayClosing = false;
+      _placeDetails = null;
+      _isPlaceDetailsLoading = asksDetails;
+    });
+    if (!asksDetails) return;
+    final details = await NominatimClient.instance.lookup(
+      place.ref,
+      host: backend?.nominatimHost ?? NominatimClient.defaultHost,
+    );
+    if (!mounted || requestId != _placeDetailsRequestId) return;
+    setState(() {
+      _placeDetails = details;
+      _isPlaceDetailsLoading = false;
+    });
+  }
+
+  void _dismissPlaceOverlay({bool animated = true}) {
+    if (_selectedPlace == null) return;
+    _placeDetailsRequestId++;
+    if (!animated) {
+      setState(() {
+        _selectedPlace = null;
+        _isPlaceOverlayClosing = false;
+      });
+      return;
+    }
+    if (_isPlaceOverlayClosing) return;
+    setState(() => _isPlaceOverlayClosing = true);
+  }
+
+  void _handlePlaceOverlayClosed() {
+    setState(() {
+      _isPlaceOverlayClosing = false;
+      _selectedPlace = null;
+      _placeDetails = null;
+      _isPlaceDetailsLoading = false;
+    });
+  }
+
+  void _onPlaceChoice(RouteFieldKind kind, MapPoi place) {
+    Haptics.lightTick();
+    final suggestion = place.toSuggestion();
+    _recordSavedPlace(suggestion);
+    _setControllerText(kind, suggestion.name);
+    _setSelection(kind, suggestion, notify: true);
+    _dismissPlaceOverlay();
+    _maybeFitSelectionsOnCollapsed();
+  }
+
   String _latLngKey(LatLng latLng) =>
       '${latLng.latitude.toStringAsFixed(6)},${latLng.longitude.toStringAsFixed(6)}';
 
@@ -4269,7 +4382,11 @@ class _MapScreenState extends State<MapScreen>
   void _onMapTap(math.Point<double> point, LatLng coordinate) {
     _dismissStopOverlay();
     _dismissLongPressOverlay();
-    if (_isSheetCollapsed) return;
+    _dismissPlaceOverlay();
+    if (_isSheetCollapsed) {
+      unawaited(_openPlaceAt(point));
+      return;
+    }
     _unfocusInputs();
     final colTop = _lastComputedCollapsedTop;
     final expTop = _lastComputedExpandedTop;
@@ -4287,6 +4404,7 @@ class _MapScreenState extends State<MapScreen>
     FocusScope.of(context).unfocus(disposition: UnfocusDisposition.scope);
     _dismissStopOverlay();
     _dismissLongPressOverlay();
+    _dismissPlaceOverlay();
   }
 
   /// Remembers a place chosen here rather than in the place search: resolved

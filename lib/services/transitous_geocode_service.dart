@@ -9,6 +9,7 @@ import 'place_bias_service.dart';
 import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
 import '../utils/geo_utils.dart';
+import '../utils/same_place.dart';
 import '../utils/place_bias.dart';
 import '../utils/place_caption.dart';
 
@@ -74,16 +75,11 @@ class TransitousLocationSuggestion {
 
   LatLng get latLng => LatLng(lat, lon);
 
-  /// Two results with the same name this close are one place listed twice —
-  /// a stop in two feeds, say. Further apart, they are two places: the
-  /// branches of a chain are often a few hundred metres from each other.
-  static const double _samePlaceMetres = 150;
-
   /// True when [other] is this place again, under the same name.
-  bool isSamePlaceAs(TransitousLocationSuggestion other) =>
-      name.toLowerCase() == other.name.toLowerCase() &&
-      coordinateDistanceInMeters(lat, lon, other.lat, other.lon) <
-          _samePlaceMetres;
+  bool isSamePlaceAs(TransitousLocationSuggestion other) => isSameNamedPlace(
+    (name: name, lat: lat, lon: lon),
+    (name: other.name, lat: other.lat, lon: other.lon),
+  );
 
   /// The line under the name in a result list; see [placeCaption].
   ///

@@ -1,4 +1,5 @@
 import '../utils/geo_utils.dart';
+import '../utils/same_place.dart';
 import 'transitous/enums.dart';
 
 class SavedPlace {
@@ -41,6 +42,30 @@ class SavedPlace {
   final List<TransitMode> modes;
 
   String get key => buildKey(type: type, lat: lat, lon: lon);
+
+  /// Whether a pick of this [type], [name] and position is this place again.
+  ///
+  /// The same [key], or for a shop, a school or the like the same name close
+  /// by: the map's tiles and the geocoder give one building centres metres
+  /// apart, so a tap on it and a search for it never share a key. A stop or
+  /// an address needs the key: stops of one name side by side are different
+  /// platforms with boards of their own.
+  bool isPickOf({
+    required String type,
+    required String name,
+    required double lat,
+    required double lon,
+  }) {
+    if (key == buildKey(type: type, lat: lat, lon: lon)) return true;
+    if (!_isPlace(this.type) || !_isPlace(type)) return false;
+    return isSameNamedPlace(
+      (name: this.name, lat: this.lat, lon: this.lon),
+      (name: name, lat: lat, lon: lon),
+    );
+  }
+
+  static bool _isPlace(String type) =>
+      LocationType.fromWire(type.trim().toUpperCase()) == LocationType.place;
 
   SavedPlace copyWith({
     String? name,
