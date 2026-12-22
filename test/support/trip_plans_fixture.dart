@@ -63,20 +63,21 @@ Itinerary tripPlanSlice(int index, int start, [int? end]) {
 }
 
 /// Plan A with its S5 [minutes] late and both trains reporting live, as on
-/// the day: late enough, and the change at Berlin Hbf is gone.
-Itinerary tripPlanALate(int minutes) {
+/// the day: late enough, and the change at Berlin Hbf is gone. [ride] is the
+/// late ride's leg: 3 for the ICE 597 and the change at Leipzig Hbf.
+Itinerary tripPlanALate(int minutes, {int ride = 1}) {
   final raw = _raw(0);
   final legs = raw['legs'] as List;
   String later(String at) => DateTime.parse(
     at,
   ).add(Duration(minutes: minutes)).toUtc().toIso8601String();
-  final s5 = legs[1] as Map<String, dynamic>;
-  final walk = legs[2] as Map<String, dynamic>;
-  final ice = legs[3] as Map<String, dynamic>;
-  s5['realTime'] = true;
-  ice['realTime'] = true;
-  s5['endTime'] = later(s5['endTime'] as String);
-  final to = s5['to'] as Map<String, dynamic>;
+  final late = legs[ride] as Map<String, dynamic>;
+  final walk = legs[ride + 1] as Map<String, dynamic>;
+  final onward = legs[ride + 2] as Map<String, dynamic>;
+  late['realTime'] = true;
+  onward['realTime'] = true;
+  late['endTime'] = later(late['endTime'] as String);
+  final to = late['to'] as Map<String, dynamic>;
   to['arrival'] = later(to['arrival'] as String);
   walk['startTime'] = later(walk['startTime'] as String);
   final from = walk['from'] as Map<String, dynamic>;
@@ -91,5 +92,51 @@ Itinerary tripPlanBCancelled() {
   final ice = (raw['legs'] as List)[3] as Map<String, dynamic>;
   ice['cancelled'] = true;
   ice['realTime'] = true;
+  return Itinerary.fromJson(raw);
+}
+
+/// Plan A with its tram from Leipzig Hbf cancelled.
+Itinerary tripPlanATramCancelled() {
+  final raw = _raw(0);
+  final tram = (raw['legs'] as List)[5] as Map<String, dynamic>;
+  tram['cancelled'] = true;
+  tram['realTime'] = true;
+  return Itinerary.fromJson(raw);
+}
+
+/// Plan A to Leipzig Hbf, then a walk to another tram stop there and a tram
+/// 20 min later: both stops without a parent station, so the change shares
+/// no stop id with A's, as a plan joined in the app can have it. With
+/// [stop] `04` it leaves from the stop A's own tram does; [stopName] names
+/// the stop otherwise than the station's.
+Itinerary tripPlanATramFromAnotherStop({String stop = '05', String? stopName}) {
+  final raw = _raw(0);
+  final legs = raw['legs'] as List;
+  String later(String at) => DateTime.parse(
+    at,
+  ).add(const Duration(minutes: 20)).toUtc().toIso8601String();
+  final walk = legs[4] as Map<String, dynamic>;
+  final tram = legs[5] as Map<String, dynamic>;
+  final last = legs[6] as Map<String, dynamic>;
+  final from = Map<String, dynamic>.of(tram['from'] as Map<String, dynamic>)
+    ..['stopId'] = 'de-DELFI_de:14713:13000::$stop';
+  if (stopName != null) from['name'] = stopName;
+  for (final key in ['departure', 'scheduledDeparture']) {
+    from[key] = later(from[key] as String);
+  }
+  walk['to'] = from;
+  tram['from'] = from;
+  tram['tripId'] = 'later-tram';
+  for (final leg in [tram, last]) {
+    for (final key in [
+      'startTime',
+      'endTime',
+      'scheduledStartTime',
+      'scheduledEndTime',
+    ]) {
+      if (leg[key] case final String at) leg[key] = later(at);
+    }
+  }
+  raw['endTime'] = last['endTime'];
   return Itinerary.fromJson(raw);
 }

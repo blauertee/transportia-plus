@@ -61,7 +61,7 @@ class WorkingPlan {
 /// A plan counts when it does not break itself and one of its joining
 /// points with [base] is still reachable: at or before the break (past it
 /// the rider never gets there on [base]), and its ride leaving after the
-/// rider gets there and after [now], by live times.
+/// rider gets there, with any walk to it, and after [now], by live times.
 List<WorkingPlan> plansThatStillWork(
   Itinerary base,
   Iterable<SavedTrip> others, {
@@ -78,7 +78,15 @@ List<WorkingPlan> plansThatStillWork(
           point,
     ];
     if (places.isEmpty) continue;
-    working.add(WorkingPlan(other, places.reversed.toList()));
+    // One place per ride: where both plans walk to the stop it leaves from,
+    // it is met on getting off the ride before and again at that stop.
+    final rides = <int>{};
+    working.add(
+      WorkingPlan(other, [
+        for (final place in places.reversed)
+          if (rides.add(place.rideIndex)) place,
+      ]),
+    );
   }
   working.sort(
     (a, b) =>
@@ -129,23 +137,29 @@ String whyNoLongerWorks(
   // Every place before the break is out of reach, or there is none.
   final point = before.lastOrNull ?? points.first;
   final ride = point.ride;
-  final leaves = ride.from.departure ?? ride.startTime;
+  final leaves = _leaves(point);
   if (before.isNotEmpty && !leaves.isAfter(now)) {
     return '${_rideName(ride)} left at ${formatTime(leaves)}';
   }
-  return 'You won’t get to ${point.stationName} in time';
+  return 'You won’t get to ${point.boardingName} in time';
 }
 
-/// Whether [point]'s ride still leaves after the rider on [base] gets
-/// there, and after [now].
-bool _reachable(Itinerary base, JoiningPoint point, DateTime now) {
-  final leaves = point.ride.from.departure ?? point.ride.startTime;
-  if (!leaves.isAfter(now)) return false;
+/// Whether [point]'s ride is still to leave at [now], and the rider on
+/// [base] gets to it.
+bool _reachable(Itinerary base, JoiningPoint point, DateTime now) =>
+    _leaves(point).isAfter(now) && _getsThereInTime(base, point);
+
+/// Whether the rider on [base] is at [point]'s ride before it leaves, by
+/// live times: off their own ride, and any walk to it done.
+bool _getsThereInTime(Itinerary base, JoiningPoint point) {
   if (!point.onArrival) return true;
   final ride = base.legs[point.legIndex];
-  final there = ride.to.arrival ?? ride.endTime;
-  return !leaves.isBefore(there);
+  final there = (ride.to.arrival ?? ride.endTime).add(point.walk);
+  return !_leaves(point).isBefore(there);
 }
+
+DateTime _leaves(JoiningPoint point) =>
+    point.ride.from.departure ?? point.ride.startTime;
 
 /// Until this long before a trip's first departure, getting another way
 /// means searching the trip again; from then on, from where the rider is.
@@ -217,7 +231,7 @@ String atRiskMessage(Changeover change) {
 
 /// Where and when a plan can be boarded: "Berlin Hbf 09:55 · Track 3".
 String boardingText(JoiningPoint place) =>
-    '${place.stationName} ${boardingTime(place)}';
+    '${place.boardingName} ${boardingTime(place)}';
 
 /// The other places [option] can be boarded, for a quieter line under its
 /// first: "or from Alexanderplatz 10:33". Null when there is only one.
@@ -226,8 +240,7 @@ String? alsoBoardedText(WorkingPlan option) {
   if (rest.isEmpty) return null;
   final places = [
     for (final place in rest)
-      '${place.stationName} '
-          '${formatTime(place.ride.from.departure ?? place.ride.startTime)}',
+      '${place.boardingName} ${formatTime(_leaves(place))}',
   ];
   return 'or from ${places.join(', ')}';
 }
@@ -237,13 +250,14 @@ String? alsoBoardedText(WorkingPlan option) {
 String boardingTime(JoiningPoint place) {
   final ride = place.ride;
   final track = ride.from.track;
-  final time = formatTime(ride.from.departure ?? ride.startTime);
+  final time = formatTime(_leaves(place));
   return '$time${track == null ? '' : ' · Track $track'}';
 }
 
 /// The plan of [others] that parts from [base] at the change [base]'s leg
 /// [arrivingLegIndex] arrives at, for when that change is missed, with
-/// where it is boarded there; null when none does.
+/// where it is boarded there; null when none does, or when the rider gets
+/// in too late to walk to its ride.
 WorkingPlan? planIfMissed(
   Itinerary base,
   Iterable<SavedTrip> others,
@@ -254,7 +268,7 @@ WorkingPlan? planIfMissed(
     if (relation.role != PlanRole.missedChange) continue;
     final point = relation.branchPoint;
     if (point == null || point.legIndex != arrivingLegIndex) continue;
-    if (!point.onArrival) continue;
+    if (!point.onArrival || !_getsThereInTime(base, point)) continue;
     return WorkingPlan(other, [point]);
   }
   return null;
