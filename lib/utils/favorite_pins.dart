@@ -16,9 +16,11 @@ Set<IconData> favoritePinIcons(List<FavoritePlace> favourites) => {
   for (final favourite in favourites) iconForFavorite(favourite.iconName),
 };
 
-/// [favourites] as a GeoJSON feature collection for the main map's
-/// favourites layer, ringed in [accent].
+/// [favourites] as a GeoJSON feature collection for the favourites layer,
+/// ringed in [accent].
 ///
+/// `id` is how a tapped pin is found again: a property too, for the source's
+/// `promoteId`, since the web map keeps no feature id that is not a number.
 /// `sortKey` is the place's position in the rider's own order, so where two
 /// names collide the one they put higher is the one labelled.
 Map<String, dynamic> favoritePinFeatures(
@@ -32,6 +34,7 @@ Map<String, dynamic> favoritePinFeatures(
         'type': 'Feature',
         'id': favourites[i].id,
         'properties': {
+          'id': favourites[i].id,
           'name': favourites[i].displayName,
           'icon': favoritePinImageId(
             iconForFavorite(favourites[i].iconName),

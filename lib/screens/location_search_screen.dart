@@ -738,7 +738,7 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
             index: index,
             child: _FavouriteRow(
               favourite: favourite,
-              onTap: () => _pick(_favouriteToSuggestion(favourite)),
+              onTap: () => _pick(favourite.toSuggestion()),
               onEdit: () => unawaited(_editFavourite(favourite)),
               onMoveUp: index == 0
                   ? null
@@ -842,16 +842,6 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
     child: Text(text, style: AppText.bodyMuted),
   );
-
-  TransitousLocationSuggestion _favouriteToSuggestion(FavoritePlace f) =>
-      TransitousLocationSuggestion(
-        id: 'fav-${f.id}',
-        stopId: f.stopId,
-        name: f.displayName,
-        lat: f.lat,
-        lon: f.lon,
-        type: f.type,
-      );
 
   TransitousLocationSuggestion _savedToSuggestion(SavedPlace place) =>
       TransitousLocationSuggestion(

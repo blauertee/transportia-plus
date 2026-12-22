@@ -22,7 +22,11 @@ import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/map_place_picker/edge_tabs.dart';
 import 'package:transportia/screens/map_place_picker/map_place_picker_screen.dart';
+import 'package:transportia/services/favorites_service.dart';
 import 'package:transportia/services/transitous_geocode_service.dart';
+import 'package:transportia/widgets/map/favorite_pins_layer.dart';
+
+import '../support/fake_map.dart';
 
 /// Pushes [screen] over a home route and hands back what it pops with.
 Future<List<TransitousLocationSuggestion?>> _pump(
@@ -590,6 +594,153 @@ void main() {
       await tester.pump();
 
       expect(find.text('Search in this area'), findsOne);
+    });
+  });
+
+  group('favourites', () {
+    final home = FavoritePlace(
+      id: 'fav_home',
+      name: 'Alexanderplatz 1',
+      label: 'Home',
+      type: 'ADDRESS',
+      lat: 52.5219,
+      lon: 13.4132,
+      iconName: 'lucide:house',
+      addedAt: DateTime.utc(2026, 1, 1),
+    );
+    final station = FavoritePlace(
+      id: 'fav_station',
+      name: 'Berlin Hauptbahnhof',
+      type: 'STOP',
+      stopId: 'demo_hbf',
+      lat: 52.5251,
+      lon: 13.3694,
+      iconName: 'lucide:train-front',
+      addedAt: DateTime.utc(2026, 1, 1),
+    );
+    const beside = LatLng(52.5219, 13.42);
+    const pickOrigin = MapPlacePickerScreen.pick(
+      title: 'Select Origin',
+      confirmLabel: 'Select',
+    );
+
+    setUp(() async {
+      TransitousClient.instance = TransitousClient(
+        httpClient: MockClient((_) async => throw http.ClientException('off')),
+      );
+      await FavoritesService.saveFavorite(station);
+      await FavoritesService.saveFavorite(home);
+    });
+    tearDown(() {
+      TransitousClient.instance = TransitousClient();
+      FavoritesService.favoritesListenable.value = const [];
+    });
+
+    Future<List<TransitousLocationSuggestion?>> open(
+      WidgetTester tester,
+      FakeMap map,
+      MapPlacePickerScreen screen,
+    ) async {
+      useFakeMap(map);
+      final answers = await _pump(tester, screen);
+      await settleFakeMap(tester);
+      map.onMapStyleLoadedPlatform(null);
+      await settleFakeMap(tester);
+      return answers;
+    }
+
+    List<Object?> pins(FakeMap map) => [
+      for (final f in map.featuresOf(FavoritePinsLayer.sourceId))
+        (f['properties'] as Map)['name'],
+    ];
+
+    testWidgets('are pins on the map a route end is picked from', (
+      tester,
+    ) async {
+      final map = FakeMap();
+      await open(tester, map, pickOrigin);
+
+      expect(
+        map.layers.where((l) => l.id == FavoritePinsLayer.layerId),
+        hasLength(1),
+      );
+      expect(pins(map), ['Home', 'Berlin Hauptbahnhof']);
+
+      await tester.runAsync(() => FavoritesService.removeFavorite(station.id));
+      await settleFakeMap(tester);
+      expect(pins(map), ['Home'], reason: 'let go of while the map is open');
+    });
+
+    testWidgets('a tap on one selects it for the field', (tester) async {
+      final map = FakeMap();
+      final popped = await open(tester, map, pickOrigin);
+
+      map.tap(LatLng(home.lat, home.lon));
+      await settleFakeMap(tester);
+      expect(find.text('Home'), findsOne);
+      expect(find.text('Alexanderplatz 1'), findsOne);
+      expect(find.text('Point on the map'), findsNothing);
+
+      await tester.tap(find.text('Select'));
+      await tester.pumpAndSettle();
+      final place = popped.single!;
+      expect(place.name, 'Home');
+      expect((place.lat, place.lon), (home.lat, home.lon));
+      expect(place.type, 'ADDRESS');
+    });
+
+    testWidgets('a station keeps its stop id', (tester) async {
+      final map = FakeMap();
+      final popped = await open(tester, map, pickOrigin);
+
+      map.tap(LatLng(station.lat, station.lon));
+      await settleFakeMap(tester);
+      await tester.tap(find.text('Select'));
+      await tester.pumpAndSettle();
+
+      expect(popped.single!.stopId, 'demo_hbf');
+    });
+
+    testWidgets('a tap beside one picks that point, not it', (tester) async {
+      final map = FakeMap();
+      final popped = await open(tester, map, pickOrigin);
+
+      // A favourite first, so the point also has to take its place.
+      map.tap(LatLng(home.lat, home.lon));
+      await settleFakeMap(tester);
+      // Later than the picker still takes a tap for the pin's own.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 500)),
+      );
+      map.tap(beside);
+      await settleFakeMap(tester);
+      expect(find.text('Home'), findsNothing);
+      expect(find.text('Point on the map'), findsOne);
+
+      await tester.tap(find.text('Select'));
+      await tester.pumpAndSettle();
+      expect(popped.single!.lon, closeTo(beside.longitude, 1e-6));
+    });
+
+    testWidgets("stay off a search's results, whose pins look the same", (
+      tester,
+    ) async {
+      final map = FakeMap();
+      await open(
+        tester,
+        map,
+        MapPlacePickerScreen.pick(
+          title: 'Results for “Paris”',
+          confirmLabel: 'Select',
+          results: _paris(),
+        ),
+      );
+
+      expect(map.layers, isNotEmpty);
+      expect(
+        map.layers.where((l) => l.id == FavoritePinsLayer.layerId),
+        isEmpty,
+      );
     });
   });
 }

@@ -20,12 +20,14 @@ import '../../services/stop_times_service.dart';
 import '../../services/transitous_geocode_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text.dart';
+import '../../utils/favorite_icons.dart';
 import '../../utils/geo_utils.dart';
 import '../../utils/map_framing.dart';
 import '../../utils/haptics.dart';
 import '../../utils/map_marker_utils.dart';
 import '../../utils/place_caption.dart';
 import '../../widgets/custom_app_bar.dart';
+import '../../widgets/map/favorite_pins_layer.dart';
 import '../../widgets/map/place_details_sheet.dart';
 import '../../widgets/validation_toast.dart';
 import 'edge_tabs.dart';
@@ -95,6 +97,11 @@ class MapPlacePickerScreen extends StatefulWidget
 
   final bool _savesFavourite;
 
+  /// Whether the rider's favourites are pins to pick from too. Not among a
+  /// search's results, whose pins look the same, nor when the place is to
+  /// become a favourite.
+  bool get _offersFavourites => results.isEmpty && !_savesFavourite;
+
   @override
   State<MapPlacePickerScreen> createState() => _MapPlacePickerScreenState();
 }
@@ -148,6 +155,7 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
   LatLng? _point;
   String? _pointName;
   bool _isLoadingName = false;
+  FavoritePlace? _favourite;
 
   PlaceDetails? _details;
   List<StopTime>? _departures;
@@ -167,7 +175,21 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
   /// Pin images already on the map, by id: a search here may bring icons
   /// the first did not.
   final Set<String> _pinImages = {};
-  bool get _hasSelection => _selectedResult != null || _point != null;
+  late final FavoritePinsLayer _favoritePins = FavoritePinsLayer(
+    onFailed: (e) =>
+        AppLog.debug(_kLog, 'Map call failed: favourite pins', error: e),
+  );
+
+  bool get _hasSelection =>
+      _selectedResult != null || _point != null || _favourite != null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget._offersFavourites) return;
+    FavoritesService.favoritesListenable.addListener(_onFavouritesChanged);
+    unawaited(FavoritesService.getFavorites());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -308,6 +330,7 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
 
   @override
   void dispose() {
+    FavoritesService.favoritesListenable.removeListener(_onFavouritesChanged);
     _controller?.onFeatureTapped.remove(_onFeatureTapped);
     super.dispose();
   }
@@ -327,6 +350,26 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
     final accent = AppColors.accentOf(context);
     await _addPins(controller, accent);
     await _addPointLayer(controller, accent);
+    _favoritePins.reset();
+    await _showFavourites();
+  }
+
+  void _onFavouritesChanged() {
+    // Before the style is there, there is nothing to draw them on; loading
+    // it draws them.
+    if (_pointLayerReady) unawaited(_showFavourites());
+  }
+
+  /// Below the point's own marker, which is what the sheet is about.
+  Future<void> _showFavourites() async {
+    final controller = _controller;
+    if (!mounted || controller == null || !widget._offersFavourites) return;
+    await _favoritePins.show(
+      controller,
+      FavoritesService.favoritesListenable.value,
+      accent: AppColors.accentOf(context),
+      belowLayerId: () => _pointLayerReady ? _kPointLayerId : null,
+    );
   }
 
   Future<void> _ensurePinImages(
@@ -457,6 +500,12 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
     String layerId,
     Annotation? annotation,
   ) {
+    final favourite = _favoritePins.tapped(layerId: layerId, featureId: id);
+    if (favourite != null) {
+      _lastPinTap = DateTime.now();
+      _selectFavourite(favourite);
+      return;
+    }
     if (layerId.isNotEmpty && layerId != _kPinsLayerId) return;
     final rank = resultRankOf(id, _results.length);
     if (rank == null) return;
@@ -533,6 +582,7 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
     setState(() {
       _selectedResult = rank;
       _point = null;
+      _favourite = null;
       _details = null;
       _departures = null;
       _isLoadingExtras = true;
@@ -543,11 +593,28 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
     _centreOnceSheetIsUp(result.latLng);
   }
 
+  void _selectFavourite(FavoritePlace favourite) {
+    final token = ++_selectionToken;
+    final place = favourite.toSuggestion();
+    setState(() {
+      _selectedResult = null;
+      _point = null;
+      _favourite = favourite;
+      _details = null;
+      _departures = null;
+      _isLoadingExtras = true;
+    });
+    unawaited(_refreshPoint());
+    unawaited(_loadExtras(place, token));
+    _centreOnceSheetIsUp(place.latLng);
+  }
+
   void _selectPoint(LatLng coordinates) {
     ++_selectionToken;
     setState(() {
       _selectedResult = null;
       _point = coordinates;
+      _favourite = null;
       _pointName = null;
       _isLoadingName = true;
     });
@@ -562,6 +629,7 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
     setState(() {
       _selectedResult = null;
       _point = null;
+      _favourite = null;
       _sheetHeight = 0;
     });
     unawaited(_refreshPins());
@@ -754,6 +822,10 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
       widget.answer(context, _results[rank]);
       return;
     }
+    if (_favourite case final favourite?) {
+      widget.answer(context, favourite.toSuggestion());
+      return;
+    }
     final point = _point;
     if (point == null) return;
     final name = _pointName ?? _coordinateName(point);
@@ -927,6 +999,18 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
   Widget _buildSheet() {
     final rank = _selectedResult;
     final homeCountry = View.of(context).platformDispatcher.locale.countryCode;
+    if (_favourite case final favourite?) {
+      final place = favourite.toSuggestion();
+      return _buildPlaceSheet(
+        place,
+        icon: iconForFavorite(favourite.iconName),
+        caption: [
+          place.caption(from: widget.origin, homeCountry: homeCountry),
+          if (favourite.hasAlias) favourite.name,
+        ].where((part) => part.isNotEmpty).join(' · '),
+        category: 'Favourite',
+      );
+    }
     if (rank == null) {
       final point = _point!;
       final origin = widget.origin;
@@ -951,20 +1035,31 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
       );
     }
     final result = _results[rank];
-    final caption = result.caption(
-      from: widget.origin,
-      homeCountry: homeCountry,
+    return _buildPlaceSheet(
+      result,
+      icon: resultPinIcon(result),
+      caption: result.caption(from: widget.origin, homeCountry: homeCountry),
+      category: categoryLabel(result.match?.category),
     );
-    if (result.stopId != null) {
+  }
+
+  /// A stop with its departures, or a place with what is known of it.
+  Widget _buildPlaceSheet(
+    TransitousLocationSuggestion place, {
+    required IconData icon,
+    required String caption,
+    required String? category,
+  }) {
+    if (place.stopId != null) {
       return PlaceDetailsSheet(
         body: PlaceDetailsBody.stop(
-          icon: resultPinIcon(result),
-          title: result.name,
+          icon: icon,
+          title: place.name,
           caption: caption,
-          modes: result.modes.isEmpty
+          modes: place.modes.isEmpty
               ? null
               : {
-                  for (final m in result.modes) TransitModeGroup.modeLabel(m),
+                  for (final m in place.modes) TransitModeGroup.modeLabel(m),
                 }.join(' · '),
           departures: _departures,
           isLoading: _isLoadingExtras,
@@ -976,10 +1071,10 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
     }
     return PlaceDetailsSheet(
       body: PlaceDetailsBody.place(
-        icon: resultPinIcon(result),
-        title: result.name,
+        icon: icon,
+        title: place.name,
         caption: caption,
-        category: categoryLabel(result.match?.category),
+        category: category,
         details: _details,
         isLoading: _isLoadingExtras,
       ),

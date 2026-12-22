@@ -79,9 +79,9 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
 
 - **Routing** (tab; back: steps below, then leaves the app)
   - Steps, innermost first: focused vehicle → quick settings → stop card →
-    place card (a shop or the like the map labels, tapped) → long-press
-    pin → search card raised to the top is lowered to where it rests →
-    search card lowered over the map is raised again
+    place card (a shop or the like the map labels, or a favourite, tapped) →
+    long-press pin → search card raised to the top is lowered to where it
+    rests → search card lowered over the map is raised again
   - Origin / destination search
     - Map place picker
     - Destination search, after an origin picked with no destination yet —
