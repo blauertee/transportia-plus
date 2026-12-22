@@ -1,7 +1,5 @@
+import 'dart:io';
 import 'dart:typed_data';
-
-import 'package:file_picker/file_picker.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../utils/file_too_large.dart';
 
@@ -20,20 +18,21 @@ class PickedFile {
 class FileExchange {
   const FileExchange();
 
+  static File get _exchanged =>
+      File('${Directory.systemTemp.path}/exchanged.json');
+
   /// The file the rider picks, or null when they back out.
   ///
   /// Any type is offered: Android knows few of these formats by their
   /// MIME type, so filtering on it would hide the very files asked for.
   /// Throws [FileTooLarge] past [FileTooLarge.limitBytes].
   Future<PickedFile?> pick() async {
-    // A stream, not withData: that reads the whole file into memory before
-    // its size is known here.
-    final result = await FilePicker.pickFiles(withReadStream: true);
-    final file = result?.files.firstOrNull;
-    final stream = file?.readStream;
-    if (file == null || stream == null) return null;
-    if (file.size > FileTooLarge.limitBytes) throw const FileTooLarge();
-    return PickedFile(name: file.name, bytes: await _read(stream));
+    // TEMPORARY, never to merge: the file [share] wrote, not the picker's.
+    final file = _exchanged;
+    if (!file.existsSync()) return null;
+    if (file.lengthSync() > FileTooLarge.limitBytes) throw const FileTooLarge();
+    final stream = file.openRead();
+    return PickedFile(name: 'exchanged.json', bytes: await _read(stream));
   }
 
   /// All of [stream], stopping past the limit: the picker gives a size of 0
@@ -53,11 +52,6 @@ class FileExchange {
     required String fileName,
     required String mimeType,
   }) async {
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile.fromData(bytes, mimeType: mimeType, name: fileName)],
-        fileNameOverrides: [fileName],
-      ),
-    );
+    await _exchanged.writeAsBytes(bytes, flush: true);
   }
 }
