@@ -101,6 +101,70 @@ void main() {
     );
   });
 
+  group('a plan walking to another stop for its next ride', () {
+    // Both ride the ICE 597 to Leipzig Hbf (10:42); the plan walks 290 m
+    // from there to a stop of its own, for a tram at 11:09.
+    final other = _plan(
+      tripPlanATramFromAnotherStop(stopName: 'Leipzig, Goerdelerring'),
+    );
+    final tram = other.itinerary.legs.lastWhere((l) => l.isRide);
+    final leaves = formatTime(tram.startTime);
+    final onTheIce = tripPlanA().legs[3].startTime.add(
+      const Duration(minutes: 30),
+    );
+    final iceLeg = tripPlanA().legs.indexWhere(
+      (l) => l.displayName == 'ICE 597',
+    );
+
+    test('is boarded at the stop its ride leaves from', () {
+      final late = tripPlanALate(20, ride: iceLeg);
+      final place = plansThatStillWork(late, [
+        other,
+      ], now: onTheIce).single.places.single;
+
+      expect(place.stationName, 'Leipzig Hbf');
+      expect(place.boardingName, 'Goerdelerring');
+      expect(boardingText(place), startsWith('Goerdelerring $leaves'));
+      expect(
+        alsoBoardedText(WorkingPlan(other, [place, place])),
+        'or from Goerdelerring $leaves',
+      );
+    });
+
+    test('works only while the walk can still be done', () {
+      // 25 min late, the tram leaves 2 min after the ICE gets in.
+      final tooLate = tripPlanALate(25, ride: iceLeg);
+
+      expect(plansThatStillWork(tooLate, [other], now: onTheIce), isEmpty);
+      expect(
+        whyNoLongerWorks(tooLate, other, now: onTheIce),
+        'You won’t get to Goerdelerring in time',
+      );
+    });
+
+    test('takes over a missed change only while the walk can be done', () {
+      WorkingPlan? ifMissed(int minutesLate) => planIfMissed(
+        tripPlanALate(minutesLate, ride: iceLeg),
+        [other],
+        iceLeg,
+      );
+
+      expect(ifMissed(2)?.plan.id, other.id);
+      expect(ifMissed(20)?.plan.id, other.id);
+      expect(ifMissed(25), isNull);
+    });
+
+    test('names a stop both plans walk to once', () {
+      final sameStop = _plan(tripPlanATramFromAnotherStop(stop: '04'));
+      final working = plansThatStillWork(tripPlanATramCancelled(), [
+        sameStop,
+      ], now: onTheIce);
+
+      expect(working.single.places.map((p) => p.ride.tripId), ['later-tram']);
+      expect(alsoBoardedText(working.single), isNull);
+    });
+  });
+
   test('a plan that is broken itself is not offered', () {
     final cancelled = _plan(tripPlanBCancelled());
     expect(

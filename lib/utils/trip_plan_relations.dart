@@ -1,4 +1,5 @@
 import '../models/itinerary.dart';
+import 'changeover.dart';
 import 'itinerary_leg_utils.dart';
 import 'journey_graph.dart';
 import 'station_names.dart';
@@ -7,9 +8,9 @@ import 'station_names.dart';
 /// at the same time: "Later" and "Earlier" mean more than this.
 const Duration kSameDepartureTolerance = Duration(minutes: 5);
 
-/// A place where a rider on one plan could board another: the other plan's
-/// ride [ride] from [stationName], which leaves after the first plan gets
-/// there.
+/// A place where a rider on one plan could switch to another: the other
+/// plan's ride [ride], boarded at [stationName] or a [walk] from it, which
+/// leaves after the first plan gets there.
 class JoiningPoint {
   const JoiningPoint({
     required this.stationKey,
@@ -18,11 +19,21 @@ class JoiningPoint {
     required this.onArrival,
     required this.ride,
     required this.rideIndex,
-  });
+    String? boardingName,
+    this.walk = Duration.zero,
+  }) : boardingName = boardingName ?? stationName;
 
-  /// [GraphStation.key] of the station.
+  /// [GraphStation.key] of the station the first plan passes.
   final String stationKey;
   final String stationName;
+
+  /// Where [ride] leaves from: [stationName], unless the other plan walks
+  /// to another station for it.
+  final String boardingName;
+
+  /// The other plan's walk from its ride before to [ride], where both plans
+  /// get off that ride here. Zero where no walk is known.
+  final Duration walk;
 
   /// Index into the first plan's legs of its ride at this place: the one
   /// arriving there when [onArrival], else the one boarded there.
@@ -162,7 +173,7 @@ PlanRelation relatePlans(
 }) {
   final baseRides = _rides(base);
   final otherRides = _rides(other);
-  final joiningPoints = _joiningPoints(baseRides, otherRides);
+  final joiningPoints = _joiningPoints(baseRides, otherRides, other.legs);
   final mainRide = otherRides.isEmpty
       ? null
       : otherRides
@@ -283,19 +294,23 @@ _presence(List<_Ride> rides) => [
 /// rider on the base plan gets off there too. Stop ids alone can't tell:
 /// a change between two stops whose feed names no parent station has
 /// none in common, and two plans can walk from the same ride to different
-/// stops of one station.
+/// stops of one station. Such a point carries the other plan's walk to its
+/// next ride, from [otherLegs].
 List<JoiningPoint> _joiningPoints(
   List<_Ride> baseRides,
   List<_Ride> otherRides,
+  List<Leg> otherLegs,
 ) {
   final baseKeys = {for (final r in baseRides) GraphRide.keyOf(r.leg)};
   final points = <String, JoiningPoint>{};
   final baseByKey = {for (final r in baseRides) GraphRide.keyOf(r.leg): r};
   for (final (i, ride) in otherRides.indexed.skip(1)) {
     if (baseKeys.contains(GraphRide.keyOf(ride.leg))) continue;
-    final off = baseByKey[GraphRide.keyOf(otherRides[i - 1].leg)];
+    final before = otherRides[i - 1];
+    final off = baseByKey[GraphRide.keyOf(before.leg)];
     if (off == null) continue;
     final station = GraphStation.of(off.leg, arriving: true);
+    final boarding = GraphStation.of(ride.leg, arriving: false);
     points.putIfAbsent(
       station.key,
       () => JoiningPoint(
@@ -305,6 +320,10 @@ List<JoiningPoint> _joiningPoints(
         onArrival: true,
         ride: ride.leg,
         rideIndex: ride.index,
+        boardingName: boarding.key == station.key
+            ? null
+            : shortStationName(boarding.name),
+        walk: _walkBetween(otherLegs, before.index, ride.index),
       ),
     );
   }
@@ -333,6 +352,13 @@ List<JoiningPoint> _joiningPoints(
   }
   return points.values.toList()..sort((a, b) => a.along.compareTo(b.along));
 }
+
+/// The walk itself between the rides at [from] and [to] in [legs], judged as
+/// a change's is. Zero when the rides follow straight on.
+Duration _walkBetween(List<Leg> legs, int from, int to) => legs
+    .sublist(from + 1, to)
+    .map((leg) => Changeover(transfer: leg).walk)
+    .fold(Duration.zero, (sum, walk) => sum + walk);
 
 /// Where [other] comes back on to [base]'s way: the first station along
 /// [other], after its start, that [base] passes too, at [base]'s place

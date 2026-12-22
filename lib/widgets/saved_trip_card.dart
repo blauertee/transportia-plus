@@ -610,7 +610,7 @@ class _Plans extends StatelessWidget {
     // inside them.
     final place = places.first;
     final when = boardingTime(place).replaceAll(' ', '\u00A0');
-    final first = 'From ${place.stationName} $when';
+    final first = 'From ${place.boardingName} $when';
     // Worded as the detail's banner words it.
     final also = alsoBoardedText(option);
     final caption = also == null ? first : '$first, $also';
