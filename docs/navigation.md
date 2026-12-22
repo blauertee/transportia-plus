@@ -173,7 +173,12 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
     - Request log
       - Request detail
     - Runtime logs (Android only)
-  - Calendar
+  - Calendar (Android only)
+  - Geo Data
+    - Choice sheet (Export as)
+    - Import Places — *opened once a picked file is read*
+  - Transportia+ Backup
+    - Restore dialog — *opened once a picked file is read; a restore restarts the app*
   - About
   - Legal
   - Developer info

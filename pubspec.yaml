@@ -34,6 +34,9 @@ dependencies:
   connectivity_plus: ^6.1.0
   package_info_plus: ^9.0.1
   android_intent_plus: ^6.1.0
+  archive: ^4.7.1
+  file_picker: ^11.0.3
+  xml: ^6.6.1
 
 dev_dependencies:
   flutter_test:
