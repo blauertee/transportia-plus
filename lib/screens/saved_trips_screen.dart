@@ -22,6 +22,7 @@ import '../widgets/saved_trip_card.dart';
 import 'itinerary_list_screen.dart';
 import 'itinerary_detail_screen.dart';
 import '../theme/app_text.dart';
+import '../theme/text_formats.dart';
 
 /// The full list of kept connections, split into what is still ahead and
 /// what has already happened.
@@ -264,9 +265,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Text(
         text,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w700,
+        style: TextFormats.bodySemibold.copyWith(
           color: AppColors.black.withValues(alpha: 0.5),
         ),
       ),

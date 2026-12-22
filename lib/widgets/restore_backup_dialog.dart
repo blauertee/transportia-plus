@@ -7,6 +7,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../utils/time_utils.dart';
 import 'overlay_dialog.dart';
+import '../theme/text_formats.dart';
 
 /// Asked before a backup replaces what this phone holds: what goes and
 /// what comes instead, side by side. Answers true to restore.
@@ -68,7 +69,7 @@ class _Comparison extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final header = AppText.caption.copyWith(fontWeight: FontWeight.w600);
+    final header = AppText.caption.merge(TextFormats.captionSemibold);
     final rows = [
       ('Saved places', onPhone.savedPlaces, inBackup.savedPlaces),
       ('Saved trips', onPhone.savedTrips, inBackup.savedTrips),

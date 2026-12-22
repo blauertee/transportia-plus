@@ -9,7 +9,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../utils/favorite_icons.dart';
 import '../widgets/app_page_scaffold.dart';
-import '../widgets/buttons/primary_button.dart';
+import '../widgets/buttons/app_button.dart';
 import '../widgets/settings_tile.dart';
 
 /// The pins found in a map file, each to keep or leave out, before any of
@@ -75,22 +75,11 @@ class _ImportPlacesScreenState extends State<ImportPlacesScreen> {
       title: 'Import Places',
       footer: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: Opacity(
-          opacity: _picked.isEmpty ? 0.4 : 1,
-          child: PrimaryButton(
-            onTap: () {
-              if (_picked.isEmpty) return;
-              widget.answer(context, _pickedPlaces);
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Text(
-                _confirmLabel,
-                textAlign: TextAlign.center,
-                style: AppText.bodyStrong.copyWith(color: AppColors.solidWhite),
-              ),
-            ),
-          ),
+        child: AppButton.primary(
+          label: _confirmLabel,
+          onTap: _picked.isEmpty
+              ? null
+              : () => widget.answer(context, _pickedPlaces),
         ),
       ),
       body: ListView(

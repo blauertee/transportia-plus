@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import '../theme/text_formats.dart';
 
 /// The small rounded chip a route's short name is drawn in — the line number
 /// on a departure row, on a leg, or on a saved trip.
@@ -18,8 +19,7 @@ class RouteBadgePill extends StatelessWidget {
     required this.background,
     required this.foreground,
     this.padding = const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-    this.fontSize = 12,
-    this.fontWeight = FontWeight.w600,
+    this.format = TextFormats.captionSemibold,
     this.minWidth,
   }) : struck = false;
 
@@ -31,8 +31,7 @@ class RouteBadgePill extends StatelessWidget {
     required this.label,
     required this.background,
     this.padding = const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-    this.fontSize = 12,
-    this.fontWeight = FontWeight.w600,
+    this.format = TextFormats.captionSemibold,
     this.minWidth,
   }) : struck = true,
        foreground = background;
@@ -47,8 +46,9 @@ class RouteBadgePill extends StatelessWidget {
   final Color background;
   final Color foreground;
   final EdgeInsetsGeometry padding;
-  final double fontSize;
-  final FontWeight fontWeight;
+
+  /// The name's size and weight.
+  final TextStyle format;
 
   /// See [stackedMinWidth]. Null lets the badge size to its own text.
   final double? minWidth;
@@ -81,9 +81,7 @@ class RouteBadgePill extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: TextStyle(
-          fontSize: fontSize,
-          fontWeight: fontWeight,
+        style: format.copyWith(
           color: struck ? foreground.withValues(alpha: 0.75) : foreground,
           decoration: struck ? TextDecoration.lineThrough : null,
           decorationColor: foreground,

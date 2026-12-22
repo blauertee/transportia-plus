@@ -4,6 +4,8 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../../theme/app_colors.dart';
 import 'map_selection_modal.dart';
+import '../../theme/text_formats.dart';
+import '../buttons/text_action.dart';
 
 /// Decimal places a coordinate is shown to — roughly eleven metres, which is
 /// as precise as a long press on a map is anyway.
@@ -51,9 +53,7 @@ class LongPressSelectionModal extends StatelessWidget {
           const SizedBox(height: 24),
           Text(
             'Choose how to use this location:',
-            style: TextStyle(
-              fontWeight: FontWeight.w500,
-              fontSize: 14,
+            style: TextFormats.bodyMedium.copyWith(
               color: AppColors.black.withValues(alpha: 0.6),
             ),
           ),
@@ -63,10 +63,12 @@ class LongPressSelectionModal extends StatelessWidget {
             onSelectTo: onSelectTo,
           ),
           const SizedBox(height: 24),
-          MapModalTextAction(
-            icon: LucideIcons.x,
-            label: 'Dismiss',
-            onPressed: onDismissRequested,
+          Center(
+            child: TextAction(
+              icon: LucideIcons.x,
+              label: 'Dismiss',
+              onTap: onDismissRequested,
+            ),
           ),
         ],
       ),

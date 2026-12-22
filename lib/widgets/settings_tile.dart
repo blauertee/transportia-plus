@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/app_colors.dart';
 import 'pressable_highlight.dart';
 import '../theme/app_text.dart';
+import '../theme/text_formats.dart';
 
 class SettingsTile extends StatelessWidget {
   const SettingsTile({
@@ -47,11 +48,7 @@ class SettingsTile extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.black,
-                ),
+                style: TextFormats.calloutBold.copyWith(color: AppColors.black),
               ),
               if (subtitle != null) ...[
                 const SizedBox(height: 2),

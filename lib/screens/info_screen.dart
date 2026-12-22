@@ -14,6 +14,7 @@ import '../widgets/section_title.dart';
 import '../widgets/icon_badge.dart';
 import '../theme/app_text.dart';
 import '../utils/log_caught.dart';
+import '../theme/text_formats.dart';
 
 class InfoScreen extends StatelessWidget with Screen<Never> {
   const InfoScreen({super.key});
@@ -38,8 +39,7 @@ class InfoScreen extends StatelessWidget with Screen<Never> {
               'phone can, such as saved trips and your own preferences. '
               'Whatever is better solved on the server, $appName leaves '
               'to MOTIS.',
-              style: TextStyle(
-                fontSize: 15,
+              style: TextFormats.subheadline.copyWith(
                 height: 1.5,
                 color: AppColors.black,
               ),
@@ -154,8 +154,7 @@ class InfoScreen extends StatelessWidget with Screen<Never> {
                   const SizedBox(height: 2),
                   Text(
                     value,
-                    style: TextStyle(
-                      fontSize: 13,
+                    style: TextFormats.footnote.copyWith(
                       color: AppColors.accentOf(context),
                     ),
                   ),
@@ -206,8 +205,7 @@ class InfoScreen extends StatelessWidget with Screen<Never> {
                 const SizedBox(height: 2),
                 Text(
                   description,
-                  style: TextStyle(
-                    fontSize: 13,
+                  style: TextFormats.footnote.copyWith(
                     color: AppColors.black.withValues(alpha: 0.4),
                   ),
                 ),

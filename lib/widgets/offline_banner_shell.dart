@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_colors.dart';
 import '../utils/app_log.dart';
+import '../theme/text_formats.dart';
 
 class OfflineBannerShell extends StatefulWidget {
   const OfflineBannerShell({super.key, required this.child});
@@ -144,13 +145,11 @@ class _OfflineBanner extends StatelessWidget {
         ),
         child: Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
                 'No internet connection, please reconnect.',
-                style: TextStyle(
+                style: TextFormats.captionSemibold.copyWith(
                   color: AppColors.solidWhite,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
                   height: 1.3,
                 ),
               ),

@@ -18,6 +18,7 @@ import 'route_badge_pill.dart';
 import 'skeletons/skeleton_shimmer.dart';
 import '../theme/app_text.dart';
 import '../utils/app_log.dart';
+import '../theme/text_formats.dart';
 
 /// Shows [StopDeparturesSheet] over the current screen.
 ///
@@ -174,9 +175,7 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       label,
-      style: TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
+      style: TextFormats.captionSemibold.copyWith(
         letterSpacing: 0.3,
         color: AppColors.black.withValues(alpha: 0.5),
       ),
@@ -231,10 +230,9 @@ class _DepartureTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final place = stopTime.place;
     final badgeColor = lineColorOrAccent(context, stopTime.routeColor);
-    final badgeTextColor = onLineColor(
-      badgeColor,
+    final badgeTextColor = onLineColorOrAccent(
+      stopTime.routeColor,
       stopTime.routeTextColor,
-      fallback: AppColors.solidWhite,
     );
     final departure = ReportedTime.from(
       place.departure,
@@ -264,8 +262,7 @@ class _DepartureTile extends StatelessWidget {
                 background: badgeColor,
                 foreground: badgeTextColor,
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
+                format: TextFormats.footnoteSemibold,
                 minWidth: RouteBadgePill.stackedMinWidth,
               ),
               const SizedBox(width: 10),

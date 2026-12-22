@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../theme/app_colors.dart';
-import '../widgets/pressable_highlight.dart';
 import 'skeletons/skeleton_shimmer.dart';
+import 'buttons/text_action.dart';
 
 class LoadMoreButton extends StatelessWidget {
   const LoadMoreButton({
@@ -23,48 +22,23 @@ class LoadMoreButton extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 12),
       alignment: Alignment.center,
-      child: PressableHighlight(
-        onPressed: isLoading ? () {} : onTap,
-        enableHaptics: false,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (isLoading) ...[
-              IgnorePointer(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: SkeletonShimmer(
-                    baseColor: const Color(0xFFE2E7EC),
-                    highlightColor: const Color(0xFFF7F9FC),
-                    period: const Duration(milliseconds: 1100),
-                    child: Container(
-                      constraints: const BoxConstraints(
-                        maxWidth: 120,
-                        minWidth: 96,
-                      ),
-                      height: 20,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE2E7EC),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
+      child: isLoading
+          ? IgnorePointer(
+              child: SkeletonShimmer(
+                baseColor: const Color(0xFFE2E7EC),
+                highlightColor: const Color(0xFFF7F9FC),
+                period: const Duration(milliseconds: 1100),
+                child: Container(
+                  width: 96,
+                  height: 20,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE2E7EC),
+                    borderRadius: BorderRadius.circular(999),
                   ),
                 ),
               ),
-            ] else ...[
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 16,
-                  color: AppColors.accentOf(context),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Icon(icon, size: 20, color: AppColors.accentOf(context)),
-            ],
-          ],
-        ),
-      ),
+            )
+          : TextAction(label: label, chevron: icon, onTap: onTap),
     );
   }
 }

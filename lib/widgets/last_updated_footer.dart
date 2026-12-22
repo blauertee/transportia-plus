@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/text_formats.dart';
 
 /// Small "Updated Xm ago" label shown on screens that support
 /// pull-to-refresh. Renders nothing until [lastUpdated] is set.
@@ -25,8 +26,7 @@ class LastUpdatedFooter extends StatelessWidget {
     if (lastUpdated == null) return const SizedBox.shrink();
     final text = Text(
       'Updated ${_formatAgo(lastUpdated)}',
-      style: TextStyle(
-        fontSize: 12,
+      style: TextFormats.caption.copyWith(
         color: AppColors.black.withValues(alpha: 0.4),
       ),
     );

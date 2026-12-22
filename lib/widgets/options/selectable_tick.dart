@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../theme/app_colors.dart';
+import '../../theme/text_formats.dart';
 
 /// How long a tick takes to take on, or shed, its selected colours.
 const Duration _kTickTransition = Duration(milliseconds: 140);
@@ -16,7 +17,7 @@ class SelectableTick extends StatelessWidget {
     required this.selected,
     required this.onPressed,
   }) : padding = const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-       fontSize = 12,
+       format = TextFormats.caption,
        unselectedBorderAlpha = 0.12;
 
   /// The roomier tick used where the chips are the row's main content rather
@@ -27,14 +28,14 @@ class SelectableTick extends StatelessWidget {
     required this.selected,
     required this.onPressed,
   }) : padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-       fontSize = 13,
+       format = TextFormats.footnote,
        unselectedBorderAlpha = 0.14;
 
   final String label;
   final bool selected;
   final VoidCallback onPressed;
   final EdgeInsetsGeometry padding;
-  final double fontSize;
+  final TextStyle format;
   final double unselectedBorderAlpha;
 
   @override
@@ -62,10 +63,7 @@ class SelectableTick extends StatelessWidget {
           ),
           child: Text(
             label,
-            style: TextStyle(
-              fontSize: fontSize,
-              color: selected ? accent : AppColors.black,
-            ),
+            style: format.copyWith(color: selected ? accent : AppColors.black),
           ),
         ),
       ),

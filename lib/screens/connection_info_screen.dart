@@ -18,6 +18,7 @@ import '../widgets/stop_departures_sheet.dart';
 import 'itinerary_map_screen.dart';
 import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
+import '../theme/text_formats.dart';
 
 /// How often the screen redraws so live times stay current.
 const Duration _kLiveTimeTick = Duration(seconds: 5);
@@ -218,8 +219,7 @@ class _ConnectionInfoScreenState extends State<ConnectionInfoScreen> {
         padding: const EdgeInsets.all(32),
         child: Text(
           'Failed to load trip details',
-          style: TextStyle(
-            fontSize: 16,
+          style: TextFormats.callout.copyWith(
             color: AppColors.black.withValues(alpha: 0.5),
           ),
           textAlign: TextAlign.center,
@@ -232,9 +232,7 @@ class _ConnectionInfoScreenState extends State<ConnectionInfoScreen> {
     return Center(
       child: EmptyState(
         title: 'No trip data available',
-        titleStyle: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
+        titleStyle: TextFormats.subheadlineSemibold.copyWith(
           color: AppColors.black.withValues(alpha: 0.5),
         ),
       ),

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/text_formats.dart';
 
 class EmptyState extends StatelessWidget {
   const EmptyState({
@@ -39,11 +40,7 @@ class EmptyState extends StatelessWidget {
             textAlign: textAlign,
             style:
                 titleStyle ??
-                TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.black,
-                ),
+                TextFormats.headline.copyWith(color: AppColors.black),
           ),
           if (subtitle != null) ...[
             SizedBox(height: spacing),
@@ -52,9 +49,7 @@ class EmptyState extends StatelessWidget {
               textAlign: textAlign,
               style:
                   subtitleStyle ??
-                  TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                  TextFormats.bodyMedium.copyWith(
                     color: AppColors.black.withValues(alpha: 0.4),
                   ),
             ),

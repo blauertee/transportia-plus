@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/text_formats.dart';
 
 class SelectableIconCard extends StatelessWidget {
   const SelectableIconCard({
@@ -47,9 +48,7 @@ class SelectableIconCard extends StatelessWidget {
             Expanded(
               child: Text(
                 label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                style: TextFormats.footnoteSemibold.copyWith(
                   color: selected ? accent : AppColors.black,
                 ),
               ),

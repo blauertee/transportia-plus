@@ -23,10 +23,12 @@ import 'screens/shared_trip_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'services/backend_reload_service.dart';
 import 'services/transitous_geocode_service.dart';
+import 'theme/readable_text_scaler.dart';
 import 'theme/system_bars.dart';
 import 'utils/trip_link.dart';
 import 'widgets/offline_banner_shell.dart';
 import 'utils/app_log.dart';
+import 'theme/text_formats.dart';
 
 /// One list for the life of the app: the theme rebuilds [WidgetsApp], and
 /// a new observer each time would be detached and attached again.
@@ -53,9 +55,8 @@ class Transportia extends StatelessWidget {
       child: OKToast(
         child: Consumer<ThemeProvider>(
           builder: (context, themeProvider, _) {
-            final baseTextStyle = TextStyle(
+            final baseTextStyle = TextFormats.body.copyWith(
               color: themeProvider.textColor,
-              fontSize: 14,
             );
             return WidgetsApp(
               title: Environment.appName,
@@ -94,7 +95,9 @@ class Transportia extends StatelessWidget {
                       // names no colour of its own.
                       child: IconTheme(
                         data: IconThemeData(color: themeProvider.textColor),
-                        child: OfflineBannerShell(child: content),
+                        child: ReadableTextScale(
+                          child: OfflineBannerShell(child: content),
+                        ),
                       ),
                     ),
                   ),

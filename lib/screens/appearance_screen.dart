@@ -15,6 +15,7 @@ import '../widgets/settings_card.dart';
 import '../widgets/section_title.dart';
 import '../widgets/toggle_card.dart';
 import '../theme/app_text.dart';
+import '../theme/text_formats.dart';
 
 class AppearanceScreen extends StatefulWidget with Screen<Never> {
   const AppearanceScreen({super.key});
@@ -109,7 +110,9 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                   enableHaptics: false,
                   child: Text(
                     'Reset',
-                    style: TextStyle(fontSize: 15, color: selectedAccentColor),
+                    style: TextFormats.subheadline.copyWith(
+                      color: selectedAccentColor,
+                    ),
                   ),
                 ),
             ],
@@ -330,11 +333,7 @@ class _AccentSwatch extends StatelessWidget {
           height: 34,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           child: isPicked
-              ? const Icon(
-                  LucideIcons.check,
-                  color: AppColors.solidWhite,
-                  size: 18,
-                )
+              ? Icon(LucideIcons.check, color: AppColors.onFill, size: 18)
               : null,
         ),
       ),

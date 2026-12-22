@@ -10,6 +10,7 @@ import 'bottom_overlay_card.dart';
 import 'pressable_highlight.dart';
 import 'route_badge_pill.dart';
 import 'skeletons/skeleton_shimmer.dart';
+import '../theme/text_formats.dart';
 
 /// Opens an [ActionSheet] and runs the option picked in it, once the sheet
 /// is closed.
@@ -172,14 +173,9 @@ class SheetLineBadge extends StatelessWidget {
     return RouteBadgePill(
       label: ride.displayName ?? ride.routeShortName ?? '',
       background: fill,
-      foreground: onLineColor(
-        fill,
-        ride.routeTextColor,
-        fallback: AppColors.solidWhite,
-      ),
+      foreground: onLineColorOrAccent(ride.routeColor, ride.routeTextColor),
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      fontSize: 14,
-      fontWeight: FontWeight.w700,
+      format: TextFormats.bodySemibold,
     );
   }
 }

@@ -30,12 +30,13 @@ import '../widgets/error_notice.dart';
 import '../widgets/gtfs_fields_row.dart';
 import '../widgets/nearby_departures_section.dart';
 import '../widgets/route_badge_pill.dart';
-import '../widgets/buttons/primary_button.dart';
+import '../widgets/buttons/app_button.dart';
 import '../widgets/skeletons/skeleton_list.dart';
 import '../widgets/bidirectional_paged_list.dart';
 import '../widgets/time_selection_overlay.dart';
 import '../widgets/validation_toast.dart';
 import '../theme/app_text.dart';
+import '../theme/text_formats.dart';
 
 const String _kLog = 'TimetablesScreen';
 
@@ -539,11 +540,12 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                       showCursor: false,
                       onTap: () => _searchFocus.unfocus(),
                       placeholder: 'Search for a stop...',
-                      placeholderStyle: TextStyle(
+                      placeholderStyle: TextFormats.callout.copyWith(
                         color: AppColors.black.withValues(alpha: 0.4),
-                        fontSize: 16,
                       ),
-                      style: TextStyle(color: AppColors.black, fontSize: 16),
+                      style: TextFormats.callout.copyWith(
+                        color: AppColors.black,
+                      ),
                       decoration: null,
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       cursorColor: AppColors.accentOf(context),
@@ -585,10 +587,8 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                     const SizedBox(width: 8),
                     Text(
                       _timeSelection.toDisplayString(),
-                      style: TextStyle(
+                      style: TextFormats.subheadlineMedium.copyWith(
                         color: AppColors.black,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
@@ -596,17 +596,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
               ),
             ),
             const Spacer(),
-            PrimaryButton(
-              onTap: _onSearch,
-              child: const Text(
-                'Search',
-                style: TextStyle(
-                  color: AppColors.solidWhite,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
+            AppButton.primary(label: 'Search', onTap: _onSearch),
           ],
         ),
       ],
@@ -712,10 +702,9 @@ class _StopTimeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final routeColor = lineColorOrAccent(context, stopTime.routeColor);
-    final routeTextColor = onLineColor(
-      routeColor,
+    final routeTextColor = onLineColorOrAccent(
+      stopTime.routeColor,
       stopTime.routeTextColor,
-      fallback: AppColors.solidWhite,
     );
 
     final modeIcon = getLegIcon(stopTime.mode);
@@ -758,8 +747,7 @@ class _StopTimeCard extends StatelessWidget {
                       horizontal: 6,
                       vertical: 6,
                     ),
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
+                    format: TextFormats.subheadlineSemibold,
                     minWidth: RouteBadgePill.stackedMinWidth,
                   ),
                   const SizedBox(height: 8),

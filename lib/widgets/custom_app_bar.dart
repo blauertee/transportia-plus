@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
+import '../theme/text_formats.dart';
 
 /// How long the bar's title takes to fade in or out.
 const Duration _kTitleFade = Duration(milliseconds: 150);
@@ -60,9 +61,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
                       const SizedBox(width: 4),
                       Text(
                         'Back',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
+                        style: TextFormats.calloutMedium.copyWith(
                           color: AppColors.accentOf(context),
                         ),
                       ),
@@ -77,11 +76,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
                 child: Text(
                   title,
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.black,
-                  ),
+                  style: TextFormats.headline.copyWith(color: AppColors.black),
                 ),
               ),
             ),

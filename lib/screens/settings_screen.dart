@@ -195,7 +195,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 4),
                 Text(
                   'Created by Wafler.one, plussed by blauertee',
-                  style: AppText.subtitle.copyWith(fontSize: 12),
+                  style: AppText.caption,
                 ),
                 const SizedBox(height: 112),
               ],

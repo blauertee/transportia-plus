@@ -8,6 +8,7 @@ import '../../providers/backend_provider.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/host_input.dart';
 import 'search_options_rows.dart';
+import '../../theme/text_formats.dart';
 
 /// Which servers the app talks to, and which MOTIS API version it asks for.
 ///
@@ -193,8 +194,7 @@ class _SearchOptionsBackendGroupsState
                 Expanded(
                   child: Text(
                     'Per-endpoint versions',
-                    style: TextStyle(
-                      fontSize: 14,
+                    style: TextFormats.body.copyWith(
                       color: AppColors.black.withValues(alpha: 0.65),
                     ),
                   ),

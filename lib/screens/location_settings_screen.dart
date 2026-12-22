@@ -11,7 +11,6 @@ import '../providers/theme_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_screen.dart';
 import '../widgets/place_search_location_toggle.dart';
-import '../widgets/pressable_highlight.dart';
 import '../widgets/section_title.dart';
 import '../widgets/icon_badge.dart';
 import '../widgets/custom_card.dart';
@@ -19,6 +18,8 @@ import '../widgets/toggle_card.dart';
 import '../theme/app_text.dart';
 import '../services/location_service.dart';
 import '../utils/log_caught.dart';
+import '../theme/text_formats.dart';
+import '../widgets/buttons/text_action.dart';
 
 class LocationSettingsScreen extends StatefulWidget with Screen<Never> {
   const LocationSettingsScreen({super.key});
@@ -106,35 +107,19 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            PressableHighlight(
-              onPressed: _openAppSettings,
-              enableHaptics: false,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Open settings',
-                    style: TextStyle(fontSize: 16, color: accent),
-                  ),
-                  const SizedBox(width: 8),
-                  Icon(LucideIcons.settings, size: 20, color: accent),
-                ],
+            Flexible(
+              child: TextAction(
+                icon: LucideIcons.settings,
+                label: 'Open settings',
+                onTap: _openAppSettings,
               ),
             ),
             Container(height: 20, width: 1, color: AppColors.hairline),
-            PressableHighlight(
-              onPressed: _isLoading ? () {} : _checkLocationStatus,
-              enableHaptics: false,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Refresh status',
-                    style: TextStyle(fontSize: 16, color: accent),
-                  ),
-                  const SizedBox(width: 8),
-                  Icon(LucideIcons.refreshCw, size: 20, color: accent),
-                ],
+            Flexible(
+              child: TextAction(
+                icon: LucideIcons.refreshCw,
+                label: 'Refresh status',
+                onTap: _isLoading ? () {} : _checkLocationStatus,
               ),
             ),
           ],
@@ -215,20 +200,14 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
               children: [
                 Text(
                   title,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                  style: TextFormats.bodyMedium.copyWith(
                     color: AppColors.black.withValues(alpha: 0.4),
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   status,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: color,
-                  ),
+                  style: TextFormats.calloutBold.copyWith(color: color),
                 ),
               ],
             ),

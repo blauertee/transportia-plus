@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../models/saved_trip.dart';
 import '../theme/app_colors.dart';
+import '../theme/glyph_styles.dart';
 
 /// The letter of one plan of a saved trip, in a small rounded square:
 /// filled for Plan A, washed and outlined for the others.
@@ -55,11 +56,9 @@ class PlanLetterTag extends StatelessWidget {
           letter,
           // Part of the box, which stays [size] at any text size.
           textScaler: TextScaler.noScaling,
-          style: TextStyle(
-            fontSize: _letterSize,
-            height: 1,
-            fontWeight: FontWeight.w800,
-            color: filled ? AppColors.solidWhite : accent,
+          style: GlyphStyles.letter(
+            _letterSize,
+            color: filled ? AppColors.onFill : accent,
           ),
         ),
       ),

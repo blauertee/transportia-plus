@@ -15,15 +15,17 @@ import '../widgets/custom_app_bar.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/pressable_highlight.dart';
 import '../widgets/warning_notice.dart';
+import '../theme/text_formats.dart';
+import '../widgets/buttons/app_button.dart';
 
 /// Raw request text: URLs, parameters and bodies are read character by
 /// character, so they are set in a fixed-width face.
-TextStyle _mono({double size = 12, Color? color}) => TextStyle(
-  fontSize: size,
-  fontFamily: 'monospace',
-  height: 1.35,
-  color: color ?? AppColors.black.withValues(alpha: 0.75),
-);
+TextStyle _mono({TextStyle format = TextFormats.caption, Color? color}) =>
+    format.copyWith(
+      fontFamily: 'monospace',
+      height: 1.35,
+      color: color ?? AppColors.black.withValues(alpha: 0.75),
+    );
 
 String _clock(DateTime time) {
   String two(int n) => n.toString().padLeft(2, '0');
@@ -119,11 +121,7 @@ class _RequestLogScreenState extends State<RequestLogScreen> {
             const SizedBox(width: 4),
             Text(
               'Clear',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-                color: accent,
-              ),
+              style: TextFormats.calloutMedium.copyWith(color: accent),
             ),
           ],
         ),
@@ -241,11 +239,11 @@ class _FilterChip extends StatelessWidget {
         ),
         child: Text(
           '$label  $count',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: color,
-          ),
+          style:
+              (selected
+                      ? TextFormats.footnoteSemibold
+                      : TextFormats.footnoteMedium)
+                  .copyWith(color: color),
         ),
       ),
     );
@@ -327,7 +325,10 @@ class _MethodTag extends StatelessWidget {
       ),
       child: Text(
         method,
-        style: _mono(size: 11, color: AppColors.black.withValues(alpha: 0.6)),
+        style: _mono(
+          format: TextFormats.tiny,
+          color: AppColors.black.withValues(alpha: 0.6),
+        ),
       ),
     );
   }
@@ -357,7 +358,7 @@ class _StatusTag extends StatelessWidget {
     };
     return Text(
       label,
-      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color),
+      style: TextFormats.footnoteSemibold.copyWith(color: color),
     );
   }
 }
@@ -464,36 +465,10 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
   }
 
   Widget _copyButton() {
-    final accent = AppColors.accentOf(context);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppButton.primary(
+      icon: _copied ? LucideIcons.check : LucideIcons.copy,
+      label: _copied ? 'Copied' : 'Copy request',
       onTap: _copy,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 13),
-        decoration: BoxDecoration(
-          color: accent,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              _copied ? LucideIcons.check : LucideIcons.copy,
-              size: 18,
-              color: AppColors.solidWhite,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              _copied ? 'Copied' : 'Copy request',
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: AppColors.solidWhite,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -548,8 +523,9 @@ class _KeyValues extends StatelessWidget {
                   TextSpan(
                     text: '${entries[i].key}  ',
                     style: _mono(
+                      format: TextFormats.captionSemibold,
                       color: AppColors.black,
-                    ).copyWith(fontWeight: FontWeight.w700),
+                    ),
                   ),
                   TextSpan(text: entries[i].value, style: _mono()),
                 ],

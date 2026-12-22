@@ -8,6 +8,7 @@ import '../../theme/app_colors.dart';
 import '../../utils/geo_utils.dart';
 import '../../utils/map_framing.dart';
 import '../../utils/place_caption.dart';
+import '../../theme/text_formats.dart';
 
 /// Tabs along the edge of the map pointing at results off it.
 ///
@@ -222,9 +223,7 @@ class _EdgeLabel extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.visible,
       softWrap: false,
-      style: const TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
+      style: TextFormats.captionSemibold.copyWith(
         color: AppColors.solidBlack,
         shadows: [
           Shadow(color: AppColors.solidWhite, blurRadius: 3),

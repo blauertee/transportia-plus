@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/app_colors.dart';
 import '../../utils/haptics.dart';
+import '../../theme/text_formats.dart';
 
 /// "Retry" in a line of small text, after what went wrong: for a status
 /// that searching again may clear, where an `ErrorNotice` would be too much.
@@ -33,11 +34,7 @@ class RetryLink extends StatelessWidget {
               const SizedBox(width: 4),
               Text(
                 'Retry',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: accent,
-                ),
+                style: TextFormats.captionSemibold.copyWith(color: accent),
               ),
             ],
           ),

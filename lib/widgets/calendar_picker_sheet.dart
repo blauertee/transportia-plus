@@ -7,6 +7,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import 'bottom_overlay_card.dart';
 import 'settings_tile.dart';
+import '../theme/text_formats.dart';
 
 /// Lists the calendars saved trips can go into: the app's own first, then
 /// every other writable one, grouped by the account that syncs it.
@@ -62,9 +63,7 @@ class CalendarPickerSheet extends StatelessWidget with Sheet<DeviceCalendar> {
                   padding: const EdgeInsets.fromLTRB(10, 8, 10, 2),
                   child: Text(
                     heading,
-                    style: AppText.caption.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: AppText.caption.merge(TextFormats.captionSemibold),
                   ),
                 ),
                 for (final calendar in group)

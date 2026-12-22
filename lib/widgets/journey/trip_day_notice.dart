@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/journey_colors.dart';
 import '../../utils/still_works.dart';
+import '../../theme/text_formats.dart';
 
 /// On the day, what a trip's plans mean for the one on screen, in a
 /// sentence: when it breaks, which others still work ("Plans B and C still
@@ -83,9 +84,7 @@ class TripDayNotice extends StatelessWidget {
               Expanded(
                 child: Text(
                   _sentence,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                  style: TextFormats.footnoteSemibold.copyWith(
                     color: AppColors.black.withValues(alpha: 0.8),
                   ),
                 ),
@@ -100,9 +99,7 @@ class TripDayNotice extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 12, left: 4, bottom: 2),
                 child: Text(
                   '${recovery.label} ›',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                  style: TextFormats.bodySemibold.copyWith(
                     color: AppColors.accentOf(context),
                   ),
                 ),

@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/app_colors.dart';
 import '../../utils/haptics.dart';
+import '../../theme/text_formats.dart';
 
 /// Names an icon-only control on long press, hover or keyboard focus.
 ///
@@ -161,11 +162,11 @@ class _Bubble extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 230),
               child: Text(
                 text,
-                style: TextStyle(
-                  fontSize: compact ? 11.5 : 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.white,
-                ),
+                style:
+                    (compact
+                            ? TextFormats.tinySemibold
+                            : TextFormats.captionSemibold)
+                        .copyWith(color: AppColors.white),
               ),
             ),
           ],
@@ -448,9 +449,7 @@ class _ValueChipState extends State<ValueChip> {
               else
                 Text(
                   widget.value ?? '',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
+                  style: TextFormats.footnoteSemibold.copyWith(
                     color: active ? accent : AppColors.black,
                   ),
                 ),
@@ -494,11 +493,7 @@ class ModeChip extends StatelessWidget {
             children: [
               Text(
                 label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: accent,
-                ),
+                style: TextFormats.tinySemibold.copyWith(color: accent),
               ),
               const SizedBox(width: 5),
               Icon(LucideIcons.x, size: 11, color: accent),
@@ -572,8 +567,7 @@ class SliderScaleLabels extends StatelessWidget {
           for (final label in labels)
             Text(
               label,
-              style: TextStyle(
-                fontSize: 10.5,
+              style: TextFormats.tiny.copyWith(
                 color: AppColors.black.withValues(alpha: 0.45),
               ),
             ),
@@ -581,24 +575,4 @@ class SliderScaleLabels extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The small-caps label over a group of options — a transport group's name, a
-/// street leg's stage. Quiet enough to organise the ticks under it without
-/// competing with them.
-class OptionGroupHeading extends StatelessWidget {
-  const OptionGroupHeading(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    text.toUpperCase(),
-    style: TextStyle(
-      fontSize: 10.5,
-      fontWeight: FontWeight.w700,
-      letterSpacing: 0.7,
-      color: AppColors.black.withValues(alpha: 0.45),
-    ),
-  );
 }

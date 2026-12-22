@@ -62,6 +62,19 @@ class AppColors {
   static Color get white =>
       _resolveThemeColor((provider) => provider.backgroundColor, solidWhite);
 
+  /// Text that explains: a hint, a label, a line under another. Quieter than
+  /// [black], and still easy to read.
+  static Color get muted => black.withValues(alpha: 0.6);
+
+  /// The quietest text that is meant to be read. It keeps the 4.5:1 contrast
+  /// small text needs on the background, in either theme; anything fainter
+  /// is for what is over, taken or switched off.
+  static Color get faint => black.withValues(alpha: 0.55);
+
+  /// The fill of a control that is there to tap but not picked: a Cancel,
+  /// a segment, a chip.
+  static Color get controlFill => black.withValues(alpha: 0.05);
+
   /// The rule that separates one surface from the next — a card border, a
   /// divider, the outline of an unselected control. Everywhere it appears it
   /// means the same thing: an edge, not a mark.

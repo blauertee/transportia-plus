@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/journey_metrics.dart';
 import 'spine_row.dart';
+import '../../theme/text_formats.dart';
 
 /// Where this trip could be made longer, drawn as a step on the line that is
 /// not there yet: before its start ("Plan to get here") or after its end
@@ -94,10 +95,8 @@ class TripEndStep extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       // As big as the other links on the line.
-                      style: TextStyle(
-                        fontSize: 13,
+                      style: TextFormats.footnoteSemibold.copyWith(
                         height: _labelHeight / 13,
-                        fontWeight: FontWeight.w600,
                         color: accent,
                       ),
                     ),
@@ -111,8 +110,7 @@ class TripEndStep extends StatelessWidget {
                 hint,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
+                style: TextFormats.caption.copyWith(
                   color: AppColors.black.withValues(alpha: 0.5),
                 ),
               ),

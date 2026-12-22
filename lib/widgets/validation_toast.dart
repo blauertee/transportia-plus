@@ -4,6 +4,7 @@ import 'package:oktoast/oktoast.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/app_colors.dart';
 import 'floating_nav_bar.dart';
+import '../theme/text_formats.dart';
 
 bool _globalToastOpen = false;
 
@@ -279,10 +280,8 @@ class _ToastCard extends StatelessWidget {
                 Flexible(
                   child: Text(
                     message,
-                    style: TextStyle(
+                    style: TextFormats.subheadline.copyWith(
                       color: AppColors.black,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ),
@@ -307,10 +306,8 @@ class _ToastCard extends StatelessWidget {
                         ),
                         child: Text(
                           label,
-                          style: TextStyle(
+                          style: TextFormats.subheadlineSemibold.copyWith(
                             color: AppColors.accentOf(context),
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),

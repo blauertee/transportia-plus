@@ -33,6 +33,7 @@ import 'result_pins.dart';
 import '../../widgets/map/switchable_map.dart';
 import '../../utils/app_log.dart';
 import '../../utils/log_caught.dart';
+import '../../theme/text_formats.dart';
 
 const String _kLog = 'MapPlacePicker';
 
@@ -889,9 +890,7 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
                 const SizedBox(width: 8),
                 Text(
                   _isSearchingArea ? 'Searching…' : 'Search in this area',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
+                  style: TextFormats.subheadlineSemibold.copyWith(
                     color: accent,
                   ),
                 ),

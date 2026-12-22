@@ -4,6 +4,7 @@ import '../theme/app_colors.dart';
 import '../utils/journey_colors.dart';
 import '../utils/reported_time.dart';
 import '../utils/time_utils.dart';
+import '../theme/text_formats.dart';
 
 enum _DelayPlacement { underStart, underEnd, after }
 
@@ -23,8 +24,7 @@ class DelayedTime extends StatelessWidget {
     super.key,
     this.label,
     this.isArrival = false,
-    this.fontSize = 14,
-    this.fontWeight = FontWeight.w600,
+    this.format = TextFormats.bodySemibold,
   }) : _placement = _DelayPlacement.underStart;
 
   /// The delay under the time's last digit — for a column of times against
@@ -34,8 +34,7 @@ class DelayedTime extends StatelessWidget {
     super.key,
     this.label,
     this.isArrival = false,
-    this.fontSize = 14,
-    this.fontWeight = FontWeight.w600,
+    this.format = TextFormats.bodySemibold,
   }) : _placement = _DelayPlacement.underEnd;
 
   /// The delay after the time, on the same line — for a stack of labelled
@@ -47,8 +46,7 @@ class DelayedTime extends StatelessWidget {
     super.key,
     this.label,
     this.isArrival = false,
-    this.fontSize = 14,
-    this.fontWeight = FontWeight.w600,
+    this.format = TextFormats.bodySemibold,
   }) : _placement = _DelayPlacement.after;
 
   /// Null prints a placeholder, so a row of arrivals and departures keeps its
@@ -63,20 +61,19 @@ class DelayedTime extends StatelessWidget {
   /// A time standing alone takes the strong one whichever it is.
   final bool isArrival;
 
-  final double fontSize;
-  final FontWeight fontWeight;
+  /// The time's size and weight.
+  final TextStyle format;
   final _DelayPlacement _placement;
 
   static const String _placeholder = '--:--';
 
-  /// Smaller than the time, never so small it stops being legible.
-  static const double _delayScale = 0.8;
-  static const double _minDelaySize = 11.5;
+  /// A time this large gets a delay a size up from the usual one.
+  static const double _kLargeTime = 18;
 
-  double get _delaySize {
-    final scaled = fontSize * _delayScale;
-    return scaled < _minDelaySize ? _minDelaySize : scaled;
-  }
+  /// Smaller than the time, never so small it stops being legible.
+  TextStyle get _delayFormat => format.fontSize! >= _kLargeTime
+      ? TextFormats.subheadlineSemibold
+      : TextFormats.captionSemibold;
 
   @override
   Widget build(BuildContext context) {
@@ -115,9 +112,7 @@ class DelayedTime extends StatelessWidget {
     '$label ',
     maxLines: 1,
     softWrap: false,
-    style: TextStyle(
-      fontSize: fontSize,
-      fontWeight: FontWeight.w500,
+    style: TextFormats.footnoteMedium.copyWith(
       color: AppColors.black.withValues(alpha: 0.6),
     ),
   );
@@ -135,11 +130,7 @@ class DelayedTime extends StatelessWidget {
       time == null ? _placeholder : formatTime(time.shown),
       maxLines: 1,
       softWrap: false,
-      style: TextStyle(
-        fontSize: fontSize,
-        fontWeight: fontWeight,
-        color: timeColor,
-      ),
+      style: format.copyWith(color: timeColor),
     );
   }
 
@@ -150,11 +141,7 @@ class DelayedTime extends StatelessWidget {
       formatDelay(delay),
       maxLines: 1,
       softWrap: false,
-      style: TextStyle(
-        fontSize: _delaySize,
-        fontWeight: FontWeight.w600,
-        color: delayNoteColor(),
-      ),
+      style: _delayFormat.copyWith(color: delayNoteColor()),
     );
   }
 }

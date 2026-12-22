@@ -6,6 +6,7 @@ import '../../theme/app_text.dart';
 import '../../widgets/section_title.dart';
 import '../../widgets/settings_card.dart';
 import '../../widgets/settings_tile.dart';
+import '../../theme/text_formats.dart';
 
 /// One titled group of the options screen, drawn as every settings page
 /// draws a section: a title, what the group is about, then its settings.
@@ -127,9 +128,7 @@ class OptionsRow extends StatelessWidget {
                   padding: const EdgeInsets.only(left: 10),
                   child: Text(
                     value,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
+                    style: TextFormats.bodySemibold.copyWith(
                       color: muted ? quiet : accent,
                     ),
                   ),
@@ -213,8 +212,7 @@ class OptionsTextRow extends StatelessWidget {
               padding: EdgeInsets.only(left: labelWidth, bottom: 4),
               child: Text(
                 error,
-                style: const TextStyle(
-                  fontSize: 12,
+                style: TextFormats.caption.copyWith(
                   height: 1.3,
                   color: AppColors.cancelled,
                 ),
@@ -232,8 +230,7 @@ class OptionsTextRow extends StatelessWidget {
           width: labelWidth,
           child: Text(
             label,
-            style: TextStyle(
-              fontSize: 14,
+            style: TextFormats.body.copyWith(
               color: AppColors.black.withValues(alpha: 0.65),
             ),
           ),
@@ -243,9 +240,8 @@ class OptionsTextRow extends StatelessWidget {
             controller: controller,
             focusNode: focusNode,
             placeholder: placeholder,
-            style: TextStyle(fontSize: 14.5, color: AppColors.black),
-            placeholderStyle: TextStyle(
-              fontSize: 14.5,
+            style: TextFormats.body.copyWith(color: AppColors.black),
+            placeholderStyle: TextFormats.body.copyWith(
               color: AppColors.black.withValues(alpha: 0.3),
             ),
             padding: const EdgeInsets.symmetric(vertical: 8),
@@ -282,8 +278,7 @@ class OptionsNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     text,
-    style: TextStyle(
-      fontSize: 12,
+    style: TextFormats.caption.copyWith(
       height: 1.3,
       color: AppColors.black.withValues(alpha: 0.45),
     ),

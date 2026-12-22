@@ -12,6 +12,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../widgets/group_heading.dart';
 import '../animations/curves.dart';
 import '../constants/prefs_keys.dart';
 import '../api/nominatim_client.dart';
@@ -88,6 +89,8 @@ import '../theme/app_text.dart';
 import '../services/map_rendering_service.dart';
 import '../utils/log_caught.dart';
 import '../utils/app_log.dart';
+import '../theme/text_formats.dart';
+import '../theme/glyph_styles.dart';
 
 part 'map_screen/map_screen_models.dart';
 part 'map_screen/map_screen_controls.dart';
@@ -2997,16 +3000,14 @@ class _MapScreenState extends State<MapScreen>
 
     if (visual.text != null) {
       final text = visual.text!.toUpperCase();
-      final fontSize = text.length <= 2 ? 16.5 : 14.0;
+      final format = text.length <= 2
+          ? TextFormats.calloutBold
+          : TextFormats.bodySemibold;
       final painter = TextPainter(
         textDirection: TextDirection.ltr,
         text: TextSpan(
           text: text,
-          style: TextStyle(
-            fontSize: fontSize,
-            fontWeight: FontWeight.w700,
-            color: AppColors.solidWhite,
-          ),
+          style: format.copyWith(color: AppColors.solidWhite),
         ),
       )..layout();
       painter.paint(
@@ -3019,12 +3020,7 @@ class _MapScreenState extends State<MapScreen>
         textDirection: TextDirection.ltr,
         text: TextSpan(
           text: String.fromCharCode(icon.codePoint),
-          style: TextStyle(
-            fontSize: 22,
-            fontFamily: icon.fontFamily,
-            package: icon.fontPackage,
-            color: AppColors.solidWhite,
-          ),
+          style: GlyphStyles.icon(icon, 22, color: AppColors.solidWhite),
         ),
       )..layout();
       painter.paint(

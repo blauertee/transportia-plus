@@ -104,6 +104,16 @@ Color? lineColor(String? hex) => parseHexColor(hex?.trim());
 Color lineColorOrAccent(BuildContext context, String? hex) =>
     lineColor(hex) ?? AppColors.accentOf(context);
 
+/// The text on a badge filled with [lineColorOrAccent] of [hex]: the feed's,
+/// or white where it gave none, on a line's own colour; what reads on the
+/// accent on a line drawn in that.
+Color onLineColorOrAccent(String? hex, String? textHex) {
+  final fill = lineColor(hex);
+  return fill == null
+      ? AppColors.onFill
+      : onLineColor(fill, textHex, fallback: AppColors.solidWhite);
+}
+
 /// The text colour for a badge filled with [fill].
 ///
 /// The feed's own text colour when it reads on [fill], otherwise black or

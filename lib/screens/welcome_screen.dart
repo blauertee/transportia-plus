@@ -2,17 +2,17 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'dart:ui' as ui;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../environment.dart';
 import '../constants/prefs_keys.dart';
-import '../widgets/pressable_highlight.dart';
+import '../widgets/buttons/app_button.dart';
 import '../widgets/validation_toast.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_colors.dart';
 import 'map_screen.dart';
 import '../utils/log_caught.dart';
+import '../theme/text_formats.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key, this.onFinished});
@@ -134,50 +134,35 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                                         ),
                                       ),
                                       const SizedBox(height: 32),
-                                      Text(
-                                        "Welcome to ${Environment.appName}, \na free transportation app",
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 24,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.black,
-                                          height: 1.25,
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 24,
                                         ),
-                                      ),
-                                      const SizedBox(height: 12),
-                                      Text(
-                                        "With ${Environment.appName}, you can find your way \nfrom one city to another easily.",
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          color: AppColors.black.withValues(
-                                            alpha: 0.64,
-                                          ),
-                                          height: 1.35,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 28),
-                                      PressableHighlight(
-                                        onPressed: _onContinue,
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
+                                        child: Column(
                                           children: [
                                             Text(
-                                              "Let's go",
-                                              style: TextStyle(
-                                                fontSize: 16,
-                                                color: AppColors.accentOf(
-                                                  context,
-                                                ),
+                                              "Welcome to ${Environment.appName}, \na free transportation app",
+                                              textAlign: TextAlign.center,
+                                              style: TextFormats.largeTitle
+                                                  .copyWith(
+                                                    color: AppColors.black,
+                                                    height: 1.25,
+                                                  ),
+                                            ),
+                                            const SizedBox(height: 12),
+                                            Text(
+                                              "With ${Environment.appName}, you can find your way \nfrom one city to another easily.",
+                                              textAlign: TextAlign.center,
+                                              style: TextFormats.body.copyWith(
+                                                color: AppColors.black
+                                                    .withValues(alpha: 0.64),
+                                                height: 1.35,
                                               ),
                                             ),
-                                            SizedBox(width: 8),
-                                            Icon(
-                                              LucideIcons.chevronRight,
-                                              size: 20,
-                                              color: AppColors.accentOf(
-                                                context,
-                                              ),
+                                            const SizedBox(height: 28),
+                                            AppButton.primary(
+                                              label: "Let's go",
+                                              onTap: _onContinue,
                                             ),
                                           ],
                                         ),
@@ -213,18 +198,18 @@ class _WelcomeScreenState extends State<WelcomeScreen>
     final accent = AppColors.accentOf(context);
     return Text.rich(
       TextSpan(
-        style: TextStyle(fontSize: 12, color: subtle, height: 1.4),
+        style: TextFormats.caption.copyWith(color: subtle, height: 1.4),
         children: [
           const TextSpan(text: 'By continuing, you agree to the '),
           TextSpan(
             text: 'Privacy Policy',
-            style: TextStyle(color: accent, fontWeight: FontWeight.w600),
+            style: TextFormats.captionSemibold.copyWith(color: accent),
             recognizer: _privacyTapRecognizer,
           ),
           const TextSpan(text: ' and '),
           TextSpan(
             text: 'Terms of Service',
-            style: TextStyle(color: accent, fontWeight: FontWeight.w600),
+            style: TextFormats.captionSemibold.copyWith(color: accent),
             recognizer: _termsTapRecognizer,
           ),
           const TextSpan(text: '.'),

@@ -11,6 +11,8 @@ import '../route_badge_pill.dart';
 import '../skeletons/skeleton_shimmer.dart';
 import 'map_selection_modal.dart';
 import '../../theme/app_text.dart';
+import '../../theme/text_formats.dart';
+import '../buttons/text_action.dart';
 
 /// How far the stop card starts scaled up, gentler than the long-press card
 /// because this one carries a list that would otherwise seem to lurch.
@@ -71,7 +73,11 @@ class StopSelectionModal extends StatelessWidget {
             clipText: true,
           ),
           const SizedBox(height: 20),
-          _label('Departures & arrivals', weight: FontWeight.w600, alpha: 0.7),
+          _label(
+            'Departures & arrivals',
+            format: TextFormats.bodySemibold,
+            alpha: 0.7,
+          ),
           const SizedBox(height: 12),
           _StopTimesPreview(
             stopTimes: stopTimes,
@@ -80,24 +86,31 @@ class StopSelectionModal extends StatelessWidget {
             onStopTimeTap: onStopTimeTap,
           ),
           const SizedBox(height: 16),
-          MapModalTextAction(
-            icon: LucideIcons.clock,
-            label: 'View full timetable',
-            onPressed: onViewTimetable,
-            fontWeight: FontWeight.w600,
+          Center(
+            child: TextAction(
+              icon: LucideIcons.clock,
+              label: 'View full timetable',
+              onTap: onViewTimetable,
+            ),
           ),
           const SizedBox(height: 18),
-          _label('Use this stop as:', weight: FontWeight.w500, alpha: 0.6),
+          _label(
+            'Use this stop as:',
+            format: TextFormats.bodyMedium,
+            alpha: 0.6,
+          ),
           const SizedBox(height: 12),
           OriginDestinationPicker(
             onSelectFrom: onSelectFrom,
             onSelectTo: onSelectTo,
           ),
           const SizedBox(height: 18),
-          MapModalTextAction(
-            icon: LucideIcons.x,
-            label: 'Dismiss',
-            onPressed: onDismissRequested,
+          Center(
+            child: TextAction(
+              icon: LucideIcons.x,
+              label: 'Dismiss',
+              onTap: onDismissRequested,
+            ),
           ),
         ],
       ),
@@ -106,15 +119,11 @@ class StopSelectionModal extends StatelessWidget {
 
   Widget _label(
     String text, {
-    required FontWeight weight,
+    required TextStyle format,
     required double alpha,
   }) => Text(
     text,
-    style: TextStyle(
-      fontWeight: weight,
-      fontSize: 14,
-      color: AppColors.black.withValues(alpha: alpha),
-    ),
+    style: format.copyWith(color: AppColors.black.withValues(alpha: alpha)),
   );
 }
 
@@ -142,10 +151,8 @@ class _StopTimesPreview extends StatelessWidget {
     if (stopTimes.isEmpty) {
       return Text(
         'No upcoming departures.',
-        style: TextStyle(
+        style: TextFormats.bodyMedium.copyWith(
           color: AppColors.black.withValues(alpha: 0.6),
-          fontSize: 14,
-          fontWeight: FontWeight.w500,
         ),
       );
     }
@@ -266,10 +273,9 @@ class _StopTimePreviewRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final routeColor = lineColorOrAccent(context, stopTime.routeColor);
-    final routeTextColor = onLineColor(
-      routeColor,
+    final routeTextColor = onLineColorOrAccent(
+      stopTime.routeColor,
       stopTime.routeTextColor,
-      fallback: AppColors.solidWhite,
     );
     final arrival = formatTime(
       stopTime.place.arrival ?? stopTime.place.scheduledArrival,
@@ -289,8 +295,7 @@ class _StopTimePreviewRow extends StatelessWidget {
           background: routeColor,
           foreground: routeTextColor,
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
+          format: TextFormats.footnoteSemibold,
           minWidth: RouteBadgePill.stackedMinWidth,
         ),
         const SizedBox(width: 10),
@@ -308,18 +313,14 @@ class _StopTimePreviewRow extends StatelessWidget {
           children: [
             Text(
               'Arr $arrival',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
+              style: TextFormats.captionSemibold.copyWith(
                 color: AppColors.black,
               ),
             ),
             const SizedBox(height: 2),
             Text(
               'Dep $departure',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
+              style: TextFormats.captionMedium.copyWith(
                 color: AppColors.black.withValues(alpha: 0.6),
               ),
             ),

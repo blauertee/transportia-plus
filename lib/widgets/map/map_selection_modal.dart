@@ -5,7 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/app_colors.dart';
 import '../buttons/pill_button.dart';
-import '../pressable_highlight.dart';
+import '../../theme/text_formats.dart';
 
 /// How long the modal takes to scale and fade in, and back out again.
 const Duration _kModalTransitionDuration = Duration(milliseconds: 280);
@@ -202,11 +202,10 @@ class MapModalHeader extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildLine(title, fontSize: 17, weight: FontWeight.w700),
+                _buildLine(title, format: TextFormats.calloutBold),
                 _buildLine(
                   subtitle,
-                  fontSize: 13,
-                  weight: FontWeight.w500,
+                  format: TextFormats.footnoteMedium,
                   alpha: 0.6,
                 ),
               ],
@@ -219,16 +218,13 @@ class MapModalHeader extends StatelessWidget {
 
   Widget _buildLine(
     String text, {
-    required double fontSize,
-    required FontWeight weight,
+    required TextStyle format,
     double alpha = 1.0,
   }) => Text(
     text,
     maxLines: clipText ? 1 : null,
     overflow: clipText ? TextOverflow.ellipsis : null,
-    style: TextStyle(
-      fontWeight: weight,
-      fontSize: fontSize,
+    style: format.copyWith(
       color: alpha == 1.0
           ? AppColors.black
           : AppColors.black.withValues(alpha: alpha),
@@ -304,11 +300,7 @@ class OriginDestinationPicker extends StatelessWidget {
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.fade,
-      style: TextStyle(
-        fontWeight: FontWeight.w500,
-        fontSize: 15,
-        color: AppColors.black,
-      ),
+      style: TextFormats.subheadlineMedium.copyWith(color: AppColors.black),
     );
 
     return Expanded(
@@ -331,52 +323,6 @@ class OriginDestinationPicker extends StatelessWidget {
                 ? [labelWidget, const SizedBox(width: 8), iconWidget]
                 : [iconWidget, const SizedBox(width: 8), labelWidget],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A centred icon-and-label action, as the modals use for Dismiss and for
-/// opening the full timetable.
-class MapModalTextAction extends StatelessWidget {
-  const MapModalTextAction({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-    this.fontWeight = FontWeight.w500,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onPressed;
-  final FontWeight fontWeight;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = AppColors.accentOf(context);
-    return Align(
-      alignment: Alignment.center,
-      child: PressableHighlight(
-        onPressed: onPressed,
-        highlightColor: accent,
-        borderRadius: BorderRadius.circular(14),
-        enableHaptics: false,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 18, color: accent),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: TextStyle(
-                color: accent,
-                fontWeight: fontWeight,
-                fontSize: 15,
-              ),
-            ),
-          ],
         ),
       ),
     );

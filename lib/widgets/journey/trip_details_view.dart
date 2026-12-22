@@ -17,6 +17,7 @@ import '../gtfs_fields_row.dart';
 import '../info_chip.dart';
 import 'trip_timeline.dart';
 import '../../theme/app_text.dart';
+import '../../theme/text_formats.dart';
 
 /// Heading over one of the trip cards.
 class _CardTitle extends StatelessWidget {
@@ -64,10 +65,9 @@ class TripDetailsView extends StatelessWidget {
   Widget build(BuildContext context) {
     final leg = _leg;
     final routeColor = lineColorOrAccent(context, leg.routeColor);
-    final routeTextColor = onLineColor(
-      routeColor,
+    final routeTextColor = onLineColorOrAccent(
+      leg.routeColor,
       leg.routeTextColor,
-      fallback: AppColors.solidWhite,
     );
     final stops = buildJourneyStops(leg);
     final alerts = collectTripAlerts(leg, stops);
@@ -166,20 +166,14 @@ class _TripHeaderCard extends StatelessWidget {
                   ),
                   child: Text(
                     _routeLabel,
-                    style: TextStyle(
-                      color: routeTextColor,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: TextFormats.headline.copyWith(color: routeTextColor),
                   ),
                 ),
                 if (headsign != null) ...[
                   const SizedBox(height: 8),
                   Text(
                     '${getTransitModeName(leg.mode)} • $headsign',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                    style: TextFormats.calloutBold.copyWith(
                       color: AppColors.black,
                     ),
                   ),
@@ -307,9 +301,7 @@ class _TripJourneyCard extends StatelessWidget {
             EmptyState(
               title: 'No stops available',
               padding: EdgeInsets.zero,
-              titleStyle: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
+              titleStyle: TextFormats.bodySemibold.copyWith(
                 color: AppColors.black.withValues(alpha: 0.6),
               ),
             )

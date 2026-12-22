@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/glyph_styles.dart';
 
 Future<Uint8List> buildStopMarkerImage(
   Color accentColor, {
@@ -30,12 +31,7 @@ Future<Uint8List> buildStopMarkerImage(
     final textPainter = TextPainter(
       text: TextSpan(
         text: String.fromCharCode(icon.codePoint),
-        style: TextStyle(
-          fontSize: size * 0.36,
-          color: AppColors.solidWhite,
-          fontFamily: icon.fontFamily,
-          package: icon.fontPackage,
-        ),
+        style: GlyphStyles.icon(icon, size * 0.36, color: AppColors.solidWhite),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
@@ -80,12 +76,7 @@ Future<Uint8List> buildResultPinImage(Color accentColor, IconData icon) async {
   final textPainter = TextPainter(
     text: TextSpan(
       text: String.fromCharCode(icon.codePoint),
-      style: TextStyle(
-        fontSize: size * 0.44,
-        color: accentColor,
-        fontFamily: icon.fontFamily,
-        package: icon.fontPackage,
-      ),
+      style: GlyphStyles.icon(icon, size * 0.44, color: accentColor),
     ),
     textDirection: TextDirection.ltr,
   )..layout();
@@ -145,12 +136,7 @@ Future<Uint8List> buildBubbleMarkerImage(Color color, IconData icon) async {
     textDirection: TextDirection.ltr,
     text: TextSpan(
       text: String.fromCharCode(icon.codePoint),
-      style: TextStyle(
-        fontSize: 28,
-        fontFamily: icon.fontFamily,
-        package: icon.fontPackage,
-        color: AppColors.solidWhite,
-      ),
+      style: GlyphStyles.icon(icon, 28, color: AppColors.solidWhite),
     ),
   )..layout();
 

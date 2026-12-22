@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/journey_colors.dart';
 import '../../utils/leg_notices.dart';
+import '../../theme/text_formats.dart';
 
 enum _StackMode { full, folded, headline }
 
@@ -74,9 +75,7 @@ class LegNoticeStack extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               '+$hidden more',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
+              style: TextFormats.footnoteSemibold.copyWith(
                 color: AppColors.accentOf(context),
               ),
             ),
@@ -98,8 +97,6 @@ class _NoticeBlock extends StatelessWidget {
   final bool folded;
   final bool withDetail;
 
-  static const double _titleSize = 13;
-  static const double _detailSize = 12;
   static const double _detailLineHeight = 16;
 
   /// A problem takes the missed-change red, the one colour that means the
@@ -144,14 +141,13 @@ class _NoticeBlock extends StatelessWidget {
               children: [
                 Text(
                   notice.title,
-                  style: TextStyle(
-                    fontSize: _titleSize,
-                    height: LegNoticeStack.lineHeight / _titleSize,
-                    fontWeight: FontWeight.w600,
-                    color: notice.severity == NoticeSeverity.problem
-                        ? color
-                        : AppColors.black.withValues(alpha: 0.8),
-                  ),
+                  style: TextFormats.footnoteSemibold
+                      .onLine(LegNoticeStack.lineHeight)
+                      .copyWith(
+                        color: notice.severity == NoticeSeverity.problem
+                            ? color
+                            : AppColors.black.withValues(alpha: 0.8),
+                      ),
                 ),
                 if (detail != null) ...[
                   const SizedBox(height: 2),
@@ -161,11 +157,11 @@ class _NoticeBlock extends StatelessWidget {
                         ? LegNoticeStack._detailLinesWhenFolded
                         : null,
                     overflow: folded ? TextOverflow.ellipsis : null,
-                    style: TextStyle(
-                      fontSize: _detailSize,
-                      height: _detailLineHeight / _detailSize,
-                      color: AppColors.black.withValues(alpha: 0.65),
-                    ),
+                    style: TextFormats.caption
+                        .onLine(_detailLineHeight)
+                        .copyWith(
+                          color: AppColors.black.withValues(alpha: 0.65),
+                        ),
                   ),
                 ],
               ],

@@ -29,6 +29,7 @@ import '../theme/app_text.dart';
 import '../widgets/map/switchable_map.dart';
 import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
+import '../theme/text_formats.dart';
 
 const String _kLog = 'ItineraryMap';
 
@@ -910,9 +911,7 @@ class _StopInfoPopup extends StatelessWidget {
               children: [
                 Text(
                   stop.name?.isNotEmpty == true ? stop.name! : 'Stop',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
+                  style: TextFormats.subheadlineSemibold.copyWith(
                     color: AppColors.black,
                   ),
                   maxLines: 1,
@@ -925,14 +924,14 @@ class _StopInfoPopup extends StatelessWidget {
                       stop.arrivalTime,
                       label: 'Arrival',
                       isArrival: hasDeparture,
-                      fontSize: 13,
+                      format: TextFormats.footnoteSemibold,
                     ),
                   if (hasArrival && hasDeparture) const SizedBox(height: 2),
                   if (hasDeparture)
                     DelayedTime.start(
                       stop.departureTime,
                       label: 'Departure',
-                      fontSize: 13,
+                      format: TextFormats.footnoteSemibold,
                     ),
                 ] else ...[
                   const SizedBox(height: 4),
@@ -950,9 +949,7 @@ class _StopInfoPopup extends StatelessWidget {
                       children: [
                         Text(
                           'See all departures',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                          style: TextFormats.footnoteSemibold.copyWith(
                             color: AppColors.accentOf(context),
                           ),
                         ),
@@ -1052,11 +1049,7 @@ class _LegCarouselCard extends StatelessWidget {
             headline,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: AppColors.black,
-            ),
+            style: TextFormats.bodySemibold.copyWith(color: AppColors.black),
           ),
           const SizedBox(height: 4),
           Text(
@@ -1166,9 +1159,7 @@ class _TransferCarouselCard extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 'Transfer',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
+                style: TextFormats.bodySemibold.copyWith(
                   color: AppColors.black,
                 ),
               ),
@@ -1186,8 +1177,7 @@ class _TransferCarouselCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               'Approx. ${formatDistanceKm(leg.distance!)} walk',
-              style: TextStyle(
-                fontSize: 12,
+              style: TextFormats.caption.copyWith(
                 color: AppColors.black.withValues(alpha: 0.6),
               ),
             ),
@@ -1227,20 +1217,14 @@ class _JourneyTimeTile extends StatelessWidget {
       children: [
         Text(
           label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
+          style: TextFormats.captionMedium.copyWith(
             color: AppColors.black.withValues(alpha: 0.4),
           ),
         ),
         const SizedBox(height: 4),
         alignEnd
-            ? DelayedTime.end(time, fontSize: 20, fontWeight: FontWeight.w700)
-            : DelayedTime.start(
-                time,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
+            ? DelayedTime.end(time, format: TextFormats.title)
+            : DelayedTime.start(time, format: TextFormats.title),
       ],
     );
   }
@@ -1273,9 +1257,7 @@ class _LegStopRow extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
+            style: TextFormats.bodyMedium.copyWith(
               color: AppColors.black.withValues(alpha: 0.6),
             ),
           ),

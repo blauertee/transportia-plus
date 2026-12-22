@@ -13,6 +13,7 @@ import '../widgets/validation_toast.dart';
 import '../widgets/icon_badge.dart';
 import '../theme/app_text.dart';
 import '../utils/log_caught.dart';
+import '../theme/text_formats.dart';
 
 class LegalScreen extends StatelessWidget with Screen<Never> {
   const LegalScreen({super.key});
@@ -102,9 +103,7 @@ class LegalScreen extends StatelessWidget with Screen<Never> {
                 const SizedBox(height: 8),
                 Text(
                   'Your data is never sold to third parties.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                  style: TextFormats.footnoteSemibold.copyWith(
                     color: AppColors.accentOf(context),
                   ),
                 ),
@@ -168,8 +167,7 @@ class LegalScreen extends StatelessWidget with Screen<Never> {
                   const SizedBox(height: 4),
                   Text(
                     description,
-                    style: TextStyle(
-                      fontSize: 13,
+                    style: TextFormats.footnote.copyWith(
                       color: AppColors.black.withValues(alpha: 0.4),
                     ),
                   ),
@@ -195,11 +193,7 @@ class LegalScreen extends StatelessWidget with Screen<Never> {
         children: [
           Text(
             '• ',
-            style: TextStyle(
-              fontSize: 14,
-              color: AppColors.accent,
-              fontWeight: FontWeight.w700,
-            ),
+            style: TextFormats.bodySemibold.copyWith(color: AppColors.accent),
           ),
           Expanded(child: Text(text, style: AppText.bodyMuted)),
         ],

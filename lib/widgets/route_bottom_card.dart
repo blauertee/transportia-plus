@@ -19,11 +19,12 @@ import '../theme/app_colors.dart';
 import 'map/bottom_sheet_chrome.dart';
 import 'map/sheet_scroll_controller.dart';
 import 'floating_nav_bar.dart';
-import 'buttons/primary_button.dart';
+import 'buttons/app_button.dart';
 import 'search/journey_spine.dart';
 import 'search/save_default_row.dart';
 import 'search/editable_value.dart';
 import '../theme/app_text.dart';
+import '../theme/text_formats.dart';
 
 class BottomCard extends StatefulWidget {
   const BottomCard({
@@ -366,18 +367,9 @@ class _BottomCardState extends State<BottomCard> {
   }
 
   Widget _buildSearchButton() {
-    return PrimaryButton(
+    return AppButton.primary(
+      label: 'Search',
       onTap: () => widget.onSearch(widget.timeSelection),
-      child: const Center(
-        child: Text(
-          'Search',
-          style: TextStyle(
-            color: AppColors.solidWhite,
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
     );
   }
 }
@@ -456,10 +448,8 @@ class _RecentTripTile extends StatelessWidget {
                       Expanded(
                         child: Text(
                           trip.toName,
-                          style: TextStyle(
+                          style: TextFormats.footnoteMedium.copyWith(
                             color: muted,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -480,7 +470,7 @@ class _RecentTripTile extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   formatRelativeDay(trip.departureTime),
-                  style: TextStyle(color: muted, fontSize: 12),
+                  style: TextFormats.caption.copyWith(color: muted),
                 ),
               ],
             ),

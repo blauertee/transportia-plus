@@ -18,12 +18,14 @@ import '../widgets/custom_card.dart';
 import '../constants/prefs_keys.dart';
 import '../theme/app_text.dart';
 import '../utils/log_caught.dart';
+import '../theme/text_formats.dart';
 
 /// The metadata lines under every entry on this screen: coordinates, ids,
 /// timestamps. Local rather than in [AppText] because this screen is the only
 /// place that prints raw stored values, so the recipe means nothing elsewhere.
-TextStyle get _metaLine =>
-    TextStyle(fontSize: 12, color: AppColors.black.withValues(alpha: 0.55));
+TextStyle get _metaLine => TextFormats.caption.copyWith(
+  color: AppColors.black.withValues(alpha: 0.55),
+);
 
 class DeveloperInfoScreen extends StatefulWidget with Screen<Never> {
   const DeveloperInfoScreen({super.key});
@@ -232,11 +234,7 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
         children: [
           Text(
             title,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: AppColors.black,
-            ),
+            style: TextFormats.bodySemibold.copyWith(color: AppColors.black),
           ),
           const SizedBox(height: 8),
           child,
@@ -274,11 +272,7 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
           flex: 3,
           child: Text(
             key,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: AppColors.black,
-            ),
+            style: TextFormats.captionSemibold.copyWith(color: AppColors.black),
           ),
         ),
         const SizedBox(width: 8),
@@ -286,8 +280,7 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
           flex: 5,
           child: Text(
             _formatValue(value),
-            style: TextStyle(
-              fontSize: 12,
+            style: TextFormats.caption.copyWith(
               color: AppColors.black.withValues(alpha: 0.6),
             ),
           ),
@@ -331,11 +324,7 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
       children: [
         Text(
           '${place.name} (${place.type})',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: AppColors.black,
-          ),
+          style: TextFormats.footnoteSemibold.copyWith(color: AppColors.black),
         ),
         if (metaLabel.isNotEmpty) Text(metaLabel, style: _metaLine),
         Text(coords, style: _metaLine),
@@ -363,11 +352,7 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
       children: [
         Text(
           place.name,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: AppColors.black,
-          ),
+          style: TextFormats.footnoteSemibold.copyWith(color: AppColors.black),
         ),
         Text(coords, style: _metaLine),
         Text(
@@ -396,11 +381,7 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
       children: [
         Text(
           '${trip.fromName} \u2192 ${trip.toName}',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: AppColors.black,
-          ),
+          style: TextFormats.footnoteSemibold.copyWith(color: AppColors.black),
         ),
         Text(
           '${trip.departureTime.toIso8601String()} '
@@ -409,8 +390,7 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
         ),
         Text(
           trip.id,
-          style: TextStyle(
-            fontSize: 11,
+          style: TextFormats.tiny.copyWith(
             color: AppColors.black.withValues(alpha: 0.4),
           ),
         ),
@@ -440,11 +420,7 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
       children: [
         Text(
           '$from → $to',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: AppColors.black,
-          ),
+          style: TextFormats.footnoteSemibold.copyWith(color: AppColors.black),
         ),
         Text(
           'opened ${trip.savedAt.toIso8601String()} · '

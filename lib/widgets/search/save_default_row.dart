@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/app_colors.dart';
 import '../../utils/haptics.dart';
+import '../../theme/text_formats.dart';
 
 /// Keeps or discards the options this search is using.
 ///
@@ -52,8 +53,7 @@ class SaveDefaultRow extends StatelessWidget {
                 : (differsFromStored
                       ? 'Changed for this search'
                       : 'Using your defaults'),
-            style: TextStyle(
-              fontSize: 12.5,
+            style: TextFormats.caption.copyWith(
               color: saved ? accent : AppColors.black.withValues(alpha: 0.55),
             ),
           ),
@@ -110,9 +110,7 @@ class _TextAction extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Text(
             label,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
+            style: TextFormats.captionSemibold.copyWith(
               color: enabled
                   ? (emphasised
                         ? accent

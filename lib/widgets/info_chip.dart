@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/theme_provider.dart';
+import '../theme/text_formats.dart';
 
 class InfoChip extends StatelessWidget {
   const InfoChip({
@@ -36,7 +37,7 @@ class InfoChip extends StatelessWidget {
           Flexible(
             child: Text(
               label,
-              style: TextStyle(fontSize: 12, color: textColor),
+              style: TextFormats.caption.copyWith(color: textColor),
               overflow: TextOverflow.ellipsis,
               maxLines: 1,
             ),

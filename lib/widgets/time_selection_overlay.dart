@@ -5,6 +5,8 @@ import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
 import '../utils/time_utils.dart';
 import 'bottom_overlay_card.dart';
+import '../theme/text_formats.dart';
+import 'buttons/app_button.dart';
 
 /// How many days past today the calendar reaches.
 const int _kSelectableDaysAhead = 365;
@@ -247,17 +249,11 @@ class _TimeSelectionOverlayState extends State<TimeSelectionOverlay> {
         Row(
           children: [
             Expanded(
-              child: _ActionButton.secondary(
-                label: 'Now',
-                onTap: _handleSetNow,
-              ),
+              child: AppButton.secondary(label: 'Now', onTap: _handleSetNow),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: _ActionButton.primary(
-                label: 'Confirm',
-                onTap: _handleConfirm,
-              ),
+              child: AppButton.primary(label: 'Confirm', onTap: _handleConfirm),
             ),
           ],
         ),
@@ -275,8 +271,6 @@ class _TimeSelectionOverlayState extends State<TimeSelectionOverlay> {
 }
 
 /// Faint fill behind the overlay's controls, readable in either theme.
-Color _controlFill() => AppColors.black.withValues(alpha: 0.06);
-
 class _DepartArriveToggle extends StatelessWidget {
   const _DepartArriveToggle({
     required this.isArriveBy,
@@ -291,7 +285,7 @@ class _DepartArriveToggle extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: _controlFill(),
+        color: AppColors.controlFill,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -344,10 +338,8 @@ class _ToggleSegment extends StatelessWidget {
         child: Center(
           child: Text(
             label,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: isSelected ? AppColors.solidWhite : AppColors.black,
+            style: TextFormats.bodySemibold.copyWith(
+              color: isSelected ? AppColors.onFill : AppColors.black,
             ),
           ),
         ),
@@ -423,14 +415,16 @@ class _DayRowTileFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = isHighlighted ? AppColors.solidWhite : AppColors.black;
+    final foreground = isHighlighted ? AppColors.onFill : AppColors.black;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
-          color: isHighlighted ? AppColors.accentOf(context) : _controlFill(),
+          color: isHighlighted
+              ? AppColors.accentOf(context)
+              : AppColors.controlFill,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Center(
@@ -442,8 +436,7 @@ class _DayRowTileFrame extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   bottom!,
-                  style: TextStyle(
-                    fontSize: 12,
+                  style: TextFormats.caption.copyWith(
                     color: foreground.withValues(alpha: 0.7),
                   ),
                 ),
@@ -488,11 +481,7 @@ class _DayTile extends StatelessWidget {
       top: (foreground) => Text(
         _dayName,
         semanticsLabel: _isTomorrow ? 'Tomorrow' : null,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: foreground,
-        ),
+        style: TextFormats.footnoteSemibold.copyWith(color: foreground),
       ),
       bottom: formatDayMonth(day),
     );
@@ -592,11 +581,7 @@ class _MonthCalendarState extends State<_MonthCalendar> {
               child: Text(
                 formatMonthYear(_month),
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.black,
-                ),
+                style: TextFormats.calloutBold.copyWith(color: AppColors.black),
               ),
             ),
             _MonthArrow(
@@ -614,8 +599,7 @@ class _MonthCalendarState extends State<_MonthCalendar> {
                 child: Text(
                   formatWeekday(_kAnyMonday.add(Duration(days: i))),
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12,
+                  style: TextFormats.caption.copyWith(
                     color: AppColors.black.withValues(alpha: 0.5),
                   ),
                 ),
@@ -704,7 +688,7 @@ class _CalendarDay extends StatelessWidget {
   final VoidCallback? onTap;
 
   Color _textColor(BuildContext context) {
-    if (isSelected) return AppColors.solidWhite;
+    if (isSelected) return AppColors.onFill;
     if (onTap == null) return AppColors.black.withValues(alpha: 0.25);
     if (isToday) return AppColors.accentOf(context);
     return AppColors.black;
@@ -728,13 +712,11 @@ class _CalendarDay extends StatelessWidget {
             child: Center(
               child: Text(
                 '${day.day}',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: isToday || isSelected
-                      ? FontWeight.w700
-                      : FontWeight.w500,
-                  color: _textColor(context),
-                ),
+                style:
+                    (isToday || isSelected
+                            ? TextFormats.subheadlineSemibold
+                            : TextFormats.subheadlineMedium)
+                        .copyWith(color: _textColor(context)),
               ),
             ),
           ),
@@ -768,7 +750,7 @@ class _TimeWheels extends StatelessWidget {
           Container(
             height: _kWheelItemExtent,
             decoration: BoxDecoration(
-              color: _controlFill(),
+              color: AppColors.controlFill,
               borderRadius: BorderRadius.circular(12),
             ),
           ),
@@ -783,11 +765,7 @@ class _TimeWheels extends StatelessWidget {
               ),
               Text(
                 ':',
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.black,
-                ),
+                style: TextFormats.largeTitle.copyWith(color: AppColors.black),
               ),
               _TimeWheel(
                 key: const ValueKey('minuteWheel'),
@@ -834,9 +812,7 @@ class _TimeWheel extends StatelessWidget {
               Center(
                 child: Text(
                   value.toString().padLeft(2, '0'),
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w600,
+                  style: TextFormats.largeTitle.copyWith(
                     color: AppColors.black,
                   ),
                 ),
@@ -868,52 +844,14 @@ class _QuickOffsetChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: _controlFill(),
+          color: AppColors.controlFill,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Center(
           child: Text(
             _label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+            style: TextFormats.footnoteSemibold.copyWith(
               color: AppColors.black,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  const _ActionButton.primary({required this.label, required this.onTap})
-    : isPrimary = true;
-
-  const _ActionButton.secondary({required this.label, required this.onTap})
-    : isPrimary = false;
-
-  final String label;
-  final bool isPrimary;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          color: isPrimary ? AppColors.accentOf(context) : _controlFill(),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Center(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: isPrimary ? AppColors.solidWhite : AppColors.black,
             ),
           ),
         ),

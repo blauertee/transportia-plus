@@ -12,6 +12,8 @@ import '../utils/log_span.dart';
 import '../widgets/custom_app_bar.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/warning_notice.dart';
+import '../theme/text_formats.dart';
+import '../widgets/buttons/app_button.dart';
 
 /// What the app wrote to logcat, shown before it is copied or shared: the
 /// lines can hold searched places and coordinates.
@@ -129,20 +131,18 @@ class _AppLogsScreenState extends State<AppLogsScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: _ActionButton(
+                    child: AppButton.primary(
                       icon: _copied ? LucideIcons.check : LucideIcons.copy,
                       label: _copied ? 'Copied' : 'Copy',
-                      filled: true,
-                      onPressed: () => _copy(lines),
+                      onTap: () => _copy(lines),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: _ActionButton(
+                    child: AppButton.secondary(
                       icon: LucideIcons.share2,
                       label: 'Share',
-                      filled: false,
-                      onPressed: () => _share(lines),
+                      onTap: () => _share(lines),
                     ),
                   ),
                 ],
@@ -165,8 +165,7 @@ class _LogLines extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = TextStyle(
-      fontSize: 11,
+    final style = TextFormats.tiny.copyWith(
       fontFamily: 'monospace',
       height: 1.3,
       color: AppColors.black.withValues(alpha: 0.75),
@@ -179,58 +178,6 @@ class _LogLines extends StatelessWidget {
         itemCount: lines.length,
         itemBuilder: (context, i) =>
             Text(lines[lines.length - 1 - i], style: style),
-      ),
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
-    required this.icon,
-    required this.label,
-    required this.filled,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool filled;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = AppColors.accentOf(context);
-    final foreground = filled ? AppColors.solidWhite : accent;
-    return Semantics(
-      button: true,
-      label: label,
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onPressed,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          decoration: BoxDecoration(
-            color: filled ? accent : null,
-            border: filled ? null : Border.all(color: accent),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 18, color: foreground),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: foreground,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
