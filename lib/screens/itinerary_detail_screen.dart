@@ -988,6 +988,12 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     return group.hasPlans ? (plan: plan, group: group) : null;
   }
 
+  /// This plan's letter as stored now, as its tab shows it: an edit to the
+  /// trip's plans moves letters while the screen stays. Null when the trip
+  /// has no other plans.
+  String? get _letter =>
+      _tripOf(SavedTripsService.savedTripsListenable.value)?.plan.letter;
+
   /// On the day, for a plan of a trip: what still works when it breaks, or
   /// which plan takes over at a change at risk. Null when neither.
   Widget? _dayNotice(
@@ -1063,7 +1069,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   void _openPlan(SavedTrip plan) {
     AppLog.info(
       _kLog,
-      'Switched from Plan ${widget.savedTrip?.letter ?? '?'} '
+      'Switched from Plan ${_letter ?? '?'} '
       'to Plan ${plan.letter ?? '?'}',
     );
     Haptics.lightTick();
@@ -1499,7 +1505,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       linkId: linkId,
       fromName: widget.fromName ?? widget.savedTrip?.fromName,
       toName: widget.toName ?? widget.savedTrip?.toName,
-      planLetter: widget.savedTrip?.letter,
+      planLetter: _letter,
     );
   }
 }
