@@ -368,25 +368,26 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
     List<TransitousLocationSuggestion> results,
   ) {
     if (_recents.isEmpty) return results;
-    final importanceByKey = {
-      for (final place in _recents) place.key: place.importance,
+    final importances = {
+      for (final result in results)
+        result: _recents
+            .where(
+              (place) => place.isPickOf(
+                type: result.type,
+                name: result.name,
+                lat: result.lat,
+                lon: result.lon,
+              ),
+            )
+            .firstOrNull
+            ?.importance,
     };
     final originalIndex = {
       for (var i = 0; i < results.length; i++) results[i]: i,
     };
     return [...results]..sort((a, b) {
-      final aImportance =
-          importanceByKey[SavedPlace.buildKey(
-            type: a.type,
-            lat: a.lat,
-            lon: a.lon,
-          )];
-      final bImportance =
-          importanceByKey[SavedPlace.buildKey(
-            type: b.type,
-            lat: b.lat,
-            lon: b.lon,
-          )];
+      final aImportance = importances[a];
+      final bImportance = importances[b];
       if ((aImportance != null) != (bImportance != null)) {
         return aImportance != null ? -1 : 1;
       }

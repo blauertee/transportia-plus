@@ -193,6 +193,85 @@ void main() {
     });
   });
 
+  group('a place met on the map and in the search', () {
+    // One cinema, where OpenFreeMap's tile and the geocoder each put it:
+    // 29 m apart, as they do for nearly every building.
+    SavedPlace tapped({int? importance}) => _place(
+      name: 'Kino International',
+      type: 'PLACE',
+      lat: 52.5206374,
+      lon: 13.4230077,
+      importance: importance,
+    );
+    SavedPlace searched({int? importance}) => _place(
+      name: 'Kino International',
+      type: 'PLACE',
+      lat: 52.5208905,
+      lon: 13.4229241,
+      importance: importance,
+    );
+
+    test('is one recent, whichever came first', () {
+      for (final (first, second) in [
+        (tapped(), searched()),
+        (searched(), tapped()),
+      ]) {
+        final updated = SavedPlacesService.applySelection([first], second);
+
+        expect(updated, hasLength(1));
+        expect(updated.single.lat, second.lat);
+        expect(
+          updated.single.importance,
+          SavedPlacesService.initialImportance +
+              SavedPlacesService.importanceStep,
+        );
+      }
+    });
+
+    test('stored twice already, becomes one when picked again', () {
+      final updated = SavedPlacesService.applySelection([
+        searched(importance: 20),
+        tapped(importance: 12),
+      ], tapped());
+
+      expect(updated, hasLength(1));
+      expect(updated.single.importance, 20 + SavedPlacesService.importanceStep);
+    });
+
+    test('a branch further off, or another name there, is its own', () {
+      final branch = _place(
+        name: 'Kino International',
+        type: 'PLACE',
+        lat: 52.5306,
+        lon: 13.423,
+      );
+      final neighbour = _place(
+        name: 'Café Moskau',
+        type: 'PLACE',
+        lat: 52.5206374,
+        lon: 13.4231,
+      );
+
+      expect(
+        SavedPlacesService.applySelection([tapped()], branch),
+        hasLength(2),
+      );
+      expect(
+        SavedPlacesService.applySelection([tapped()], neighbour),
+        hasLength(2),
+      );
+    });
+
+    test('stops of one name side by side stay apart', () {
+      // Each platform has a board of its own; merging them would lose one.
+      final updated = SavedPlacesService.applySelection([
+        _place(name: 'Alexanderplatz', stopId: 'stop:1'),
+      ], _place(name: 'Alexanderplatz', stopId: 'stop:2', lat: 52.5003));
+
+      expect({for (final p in updated) p.stopId}, {'stop:1', 'stop:2'});
+    });
+  });
+
   group('a departure board filling in modes', () {
     Future<List<SavedPlace>> load() =>
         SavedPlacesService.loadPlaces(bucket: SavedPlacesBucket.timetable);

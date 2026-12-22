@@ -53,12 +53,20 @@ class SavedPlacesService {
     List<SavedPlace> places,
     SavedPlace selected,
   ) {
-    final normalizedKey = selected.key;
     final updated = <SavedPlace>[];
     bool matched = false;
 
     for (final place in places) {
-      if (place.key == normalizedKey) {
+      final isPick = place.isPickOf(
+        type: selected.type,
+        name: selected.name,
+        lat: selected.lat,
+        lon: selected.lon,
+      );
+      if (isPick) {
+        // More than one can be the pick when it was stored from several
+        // sources: the first takes it, so it is listed once from here on.
+        if (matched) continue;
         matched = true;
         updated.add(
           place.copyWith(

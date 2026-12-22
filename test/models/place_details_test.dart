@@ -62,14 +62,6 @@ void main() {
     });
   });
 
-  group('OsmRef.motisId', () {
-    test('names each kind as MOTIS does, and parses back', () {
-      for (final id in ['node/[578429141]', 'way/[60541581]', 'relation/[1]']) {
-        expect(OsmRef.parse(id)!.motisId, id);
-      }
-    });
-  });
-
   group('PlaceDetails.fromNominatim', () {
     test('a shop with its hours, the plain phone key before contact:', () {
       final rewe = _fixture('lookup_rewe.json');

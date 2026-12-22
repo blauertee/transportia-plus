@@ -707,6 +707,52 @@ void main() {
     });
   });
 
+  testWidgets('a place tapped on the map before leads the results', (
+    tester,
+  ) async {
+    Map<String, Object> cinema(String name, double lat, double lon) => {
+      'type': 'PLACE',
+      'name': name,
+      'id': name,
+      'lat': lat,
+      'lon': lon,
+      'score': 0,
+      'areas': const [],
+      'tokens': const [],
+    };
+    TransitousClient.instance = TransitousClient(
+      httpClient: MockClient(
+        (_) async => http.Response(
+          jsonEncode([
+            cinema('Kino Babylon', 52.5259, 13.4112),
+            cinema('Kino International', 52.5208905, 13.4229241),
+          ]),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      ),
+    );
+    addTearDown(() => TransitousClient.instance = TransitousClient());
+    // The map's tile puts it 29 m from where the geocoder does.
+    await _remember(SavedPlacesBucket.search, [
+      _recent(
+        'Kino International',
+        type: 'PLACE',
+        lat: 52.5206374,
+        lon: 13.4230077,
+      ),
+    ]);
+    await _pump(tester);
+    await tester.enterText(find.byType(EditableText), 'Kino');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getRect(find.text('Kino International')).top,
+      lessThan(tester.getRect(find.text('Kino Babylon')).top),
+    );
+  });
+
   group('keeping a place from the lists', () {
     testWidgets('the heart on a recent keeps it without picking it', (
       tester,
