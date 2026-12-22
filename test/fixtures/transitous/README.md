@@ -14,6 +14,7 @@ than against hand-written JSON that agrees with our assumptions.
 | `geocode.json` | `/api/v1/geocode?text=Alexanderplatz` |
 | `reverse_geocode.json` | `/api/v1/reverse-geocode` near Alexanderplatz |
 | `geocode_rewe.json` | `/api/v1/geocode?text=Rewe&place=52.52,13.405&placeBias=1.5&numResults=20` (2026-09-28) |
+| `geocode_kadewe.json` | `/api/v1/geocode?text=KaDeWe&numResults=5` (2026-12-22), with place ids without brackets |
 | `geocode_springfield.json` | `/api/v1/geocode?text=Springfield&place=52.52,13.405&placeBias=1.5&numResults=20` (2026-09-28) |
 | `geocode_paris.json` | `/api/v1/geocode?text=Paris&place=52.52,13.405&placeBias=1.5&numResults=20` (2026-09-28) |
 | `map_initial.json` | `/api/v1/map/initial` — carries `serverConfig` |

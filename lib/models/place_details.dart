@@ -1,7 +1,8 @@
 /// An OpenStreetMap element, as MOTIS names where a place came from.
 ///
-/// MOTIS gives a place the id `node/[578429141]`, `way/[60541581]` or
-/// `relation/[…]`; Nominatim looks the same element up as `N578429141`.
+/// MOTIS gives a place the id `node/578429141`, `way/60541581` or
+/// `relation/…`, and older servers put the number in brackets,
+/// `node/[578429141]`. Nominatim looks the same element up as `N578429141`.
 class OsmRef {
   const OsmRef(this.type, this.id);
 
@@ -9,7 +10,9 @@ class OsmRef {
   final String type;
   final int id;
 
-  static final RegExp _motisId = RegExp(r'^(node|way|relation)/\[(\d+)\]$');
+  static final RegExp _motisId = RegExp(
+    r'^(node|way|relation)/(?:(\d+)|\[(\d+)\])$',
+  );
 
   static const Map<String, String> _types = {
     'node': 'N',
@@ -21,7 +24,7 @@ class OsmRef {
   static OsmRef? parse(String motisId) {
     final match = _motisId.firstMatch(motisId.trim());
     if (match == null) return null;
-    final id = int.tryParse(match.group(2)!);
+    final id = int.tryParse(match.group(2) ?? match.group(3)!);
     if (id == null) return null;
     return OsmRef(_types[match.group(1)]!, id);
   }
