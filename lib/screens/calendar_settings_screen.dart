@@ -11,11 +11,11 @@ import '../providers/theme_provider.dart';
 import '../services/calendar_sync_service.dart';
 import '../services/saved_trips_service.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_text.dart';
 import '../widgets/app_screen.dart';
 import '../widgets/calendar_picker_sheet.dart';
 import '../widgets/calendar_sync_dialogs.dart';
 import '../widgets/pressable_highlight.dart';
+import '../widgets/rule_line.dart';
 import '../widgets/section_title.dart';
 import '../widgets/select_card.dart';
 import '../widgets/toggle_card.dart';
@@ -277,7 +277,7 @@ class CalendarSettingsView extends StatelessWidget {
 
   /// Where trips end up, on the phone or synced, with the other way
   /// greyed out as how to get there.
-  List<_Rule> _whereRules() {
+  List<RuleLine> _whereRules() {
     final calendar = this.calendar;
     final synced = _isOn && !calendar!.isLocal;
     const local = 'Trips stay on this phone, in a calendar of their own.';
@@ -289,13 +289,13 @@ class CalendarSettingsView extends StatelessWidget {
         'account and pick it ${_isOn ? 'above' : 'here once this is on'}.';
     if (!synced) {
       return [
-        const _Rule(icon: LucideIcons.smartphone, text: local),
-        _Rule.hint(icon: LucideIcons.cloud, text: toSynced),
+        const RuleLine(icon: LucideIcons.smartphone, text: local),
+        RuleLine.hint(icon: LucideIcons.cloud, text: toSynced),
       ];
     }
     return [
-      const _Rule.hint(icon: LucideIcons.smartphone, text: toLocal),
-      _Rule(
+      const RuleLine.hint(icon: LucideIcons.smartphone, text: toLocal),
+      RuleLine(
         icon: LucideIcons.cloud,
         text:
             '${calendar.syncedBy ?? 'Its account'} syncs this calendar to '
@@ -357,21 +357,21 @@ class CalendarSettingsView extends StatelessWidget {
           const SectionTitle(text: 'How it works'),
           const SizedBox(height: 16),
           ..._whereRules(),
-          const _Rule(
+          const RuleLine(
             icon: LucideIcons.bookmark,
             text: 'Only trips you save. Recent trips and searches never.',
           ),
-          const _Rule(
+          const RuleLine(
             icon: LucideIcons.clock,
             text: 'Planned times. Delays and live changes stay in the app.',
           ),
-          const _Rule(
+          const RuleLine(
             icon: LucideIcons.pencil,
             text:
                 'Renaming or removing a saved trip changes its event, '
                 'unless you edited the event yourself.',
           ),
-          const _Rule(
+          const RuleLine(
             icon: LucideIcons.history,
             text: 'Past trips stay in the calendar when the app clears them.',
           ),
@@ -408,36 +408,6 @@ class _OpenSettingsLink extends StatelessWidget {
             Icon(LucideIcons.settings, size: 18, color: accent),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// One line of what the sync does and doesn't do.
-class _Rule extends StatelessWidget {
-  const _Rule({required this.icon, required this.text}) : isHint = false;
-
-  /// A way it could work instead, greyed out next to the way it does.
-  const _Rule.hint({required this.icon, required this.text}) : isHint = true;
-
-  final IconData icon;
-  final String text;
-  final bool isHint;
-
-  @override
-  Widget build(BuildContext context) {
-    final iconColor = isHint
-        ? AppColors.black.withValues(alpha: 0.3)
-        : AppColors.accentOf(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 18, color: iconColor),
-          const SizedBox(width: 12),
-          Expanded(child: Text(text, style: AppText.bodyMuted)),
-        ],
       ),
     );
   }

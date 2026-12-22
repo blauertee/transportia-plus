@@ -57,6 +57,16 @@ class FavoritePlace {
   /// What to show. The alias when there is one, the searched name otherwise.
   String get displayName => (label?.trim().isNotEmpty ?? false) ? label! : name;
 
+  /// Two places this close are one, however each app rounds its
+  /// coordinates: a pin exported elsewhere comes back a few metres off.
+  static const double sameSpotRadiusMeters = 15;
+
+  /// Whether [other] marks the same spot, so importing it would keep the
+  /// place twice.
+  bool isSameSpotAs(FavoritePlace other) =>
+      coordinateDistanceInMeters(lat, lon, other.lat, other.lon) <=
+      sameSpotRadiusMeters;
+
   /// True when the alias says something the searched name does not, so a row
   /// can show both without repeating itself.
   bool get hasAlias => displayName != name;
@@ -136,6 +146,25 @@ class FavoritesService {
       favorites.insert(0, place);
       return true;
     });
+  }
+
+  /// Adds [places] at the top, in their order, leaving out any that marks
+  /// the same spot as one already kept or one before it in [places].
+  /// Returns how many were added.
+  static Future<int> addAll(List<FavoritePlace> places) async {
+    var added = 0;
+    await _update((favorites) {
+      final fresh = <FavoritePlace>[];
+      for (final place in places) {
+        if (favorites.any(place.isSameSpotAs)) continue;
+        if (fresh.any(place.isSameSpotAs)) continue;
+        fresh.add(place);
+      }
+      favorites.insertAll(0, fresh);
+      added = fresh.length;
+      return fresh.isNotEmpty;
+    });
+    return added;
   }
 
   static Future<void> removeFavorite(String id) async {

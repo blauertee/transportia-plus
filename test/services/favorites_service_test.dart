@@ -303,4 +303,60 @@ void main() {
       expect(await FavoritesService.getFavorites(), isEmpty);
     });
   });
+
+  group('importing several places at once', () {
+    test('puts them on top, in their order', () async {
+      await FavoritesService.saveFavorite(_place(id: 'fav_old'));
+
+      final added = await FavoritesService.addAll([
+        _place(id: 'a', name: 'Alexanderplatz', lat: 52.5219, lon: 13.4132),
+        _place(id: 'b', name: 'Fernsehturm', lat: 52.5208, lon: 13.4094),
+      ]);
+
+      expect(added, 2);
+      final ids = (await FavoritesService.getFavorites()).map((f) => f.id);
+      expect(ids, ['a', 'b', 'fav_old']);
+      expect(FavoritesService.favoritesListenable.value.map((f) => f.id), [
+        'a',
+        'b',
+        'fav_old',
+      ]);
+    });
+
+    test('leaves out a place on the same spot as one kept', () async {
+      await FavoritesService.saveFavorite(_place(id: 'fav_old'));
+
+      // About 8 m from the kept Hauptbahnhof: another app's rounding.
+      final added = await FavoritesService.addAll([
+        _place(id: 'near', name: 'Berlin Hbf', lat: 52.52507, lon: 13.369),
+      ]);
+
+      expect(added, 0);
+      final favourites = await FavoritesService.getFavorites();
+      expect(favourites.single.id, 'fav_old');
+    });
+
+    test('keeps one of two on the same spot in what is added', () async {
+      final added = await FavoritesService.addAll([
+        _place(id: 'a'),
+        _place(id: 'b', name: 'Hauptbahnhof again'),
+      ]);
+
+      expect(added, 1);
+      expect((await FavoritesService.getFavorites()).single.id, 'a');
+    });
+
+    test('a place just past the radius is its own', () {
+      final here = _place();
+      // 0.0002° of latitude is about 22 m.
+      final there = _place(id: 'b', lat: 52.5252);
+      expect(here.isSameSpotAs(there), isFalse);
+      expect(here.isSameSpotAs(_place(id: 'c', lat: 52.5251)), isTrue);
+    });
+
+    test('nothing to add writes nothing', () async {
+      expect(await FavoritesService.addAll(const []), 0);
+      expect(await FavoritesService.getFavorites(), isEmpty);
+    });
+  });
 }
