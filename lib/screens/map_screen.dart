@@ -35,6 +35,7 @@ import '../navigation/tabs.dart';
 import '../models/routing_params.dart';
 import '../services/recent_trips_service.dart';
 import '../services/backend_reload_service.dart';
+import '../services/favorites_service.dart';
 import '../services/quick_access_service.dart';
 import '../services/rental_providers_service.dart';
 import '../services/routing_options_service.dart';
@@ -47,6 +48,7 @@ import '../services/trip_details_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/system_bars.dart';
 import '../utils/color_utils.dart';
+import '../utils/favorite_pins.dart';
 import '../utils/geo_utils.dart';
 import '../utils/map_framing.dart';
 import '../utils/map_visibility.dart';
@@ -218,11 +220,15 @@ class _MapScreenState extends State<MapScreen>
   bool _didAddFocusedVehiclesLayer = false;
   bool _didAddFocusedStopsLayer = false;
   bool _didAddFocusedRouteLayer = false;
+  bool _didAddFavoritesLayer = false;
+  final Set<String> _favoritePinImages = {};
   Future<void>? _vehicleLayerInit;
   Future<void>? _stopsLayerInit;
   Future<void>? _focusedVehiclesLayerInit;
   Future<void>? _focusedStopsLayerInit;
   Future<void>? _focusedRouteLayerInit;
+  Future<void>? _favoritesLayerInit;
+  int _favoritePinsRefresh = 0;
   Color? _focusedStopsColor;
   bool _isTripFocus = false;
   bool _isQuickSettings = false;
@@ -305,6 +311,8 @@ class _MapScreenState extends State<MapScreen>
       _onStoredOptionsChanged,
     );
     BackendReloadService.generation.addListener(_onBackendSwitched);
+    FavoritesService.favoritesListenable.addListener(_onFavoritesChanged);
+    unawaited(FavoritesService.getFavorites());
     _snapCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 220),
@@ -479,6 +487,7 @@ class _MapScreenState extends State<MapScreen>
     _stopAccentColor = accent;
     if (_isMapReady) {
       unawaited(_applyStopAccentColor());
+      unawaited(_refreshFavoritePins());
     }
   }
 
@@ -504,6 +513,7 @@ class _MapScreenState extends State<MapScreen>
       _onStoredOptionsChanged,
     );
     BackendReloadService.generation.removeListener(_onBackendSwitched);
+    FavoritesService.favoritesListenable.removeListener(_onFavoritesChanged);
     ServerCapabilitiesService.capabilities.removeListener(
       _onCapabilitiesChanged,
     );
@@ -751,11 +761,14 @@ class _MapScreenState extends State<MapScreen>
     _didAddFocusedVehiclesLayer = false;
     _didAddFocusedStopsLayer = false;
     _didAddFocusedRouteLayer = false;
+    _didAddFavoritesLayer = false;
+    _favoritePinImages.clear();
     _vehicleLayerInit = null;
     _stopsLayerInit = null;
     _focusedVehiclesLayerInit = null;
     _focusedStopsLayerInit = null;
     _focusedRouteLayerInit = null;
+    _favoritesLayerInit = null;
     _focusedStopsColor = null;
     _vehicleMarkerImages.clear();
     _focusedVehicles.clear();
@@ -779,6 +792,7 @@ class _MapScreenState extends State<MapScreen>
     unawaited(_applyStopAccentColor());
     unawaited(_ensureStopsLayer());
     unawaited(_ensureVehicleLayer());
+    unawaited(_refreshFavoritePins());
     unawaited(_refreshRouteMarkers());
     _vehicleAnimationTimer?.cancel();
     if (_isVisibleToUser) _startMapTimers();
@@ -2836,6 +2850,8 @@ class _MapScreenState extends State<MapScreen>
   static const String _kFocusedStopsLayerId = 'map-focused-stops-layer';
   static const String _kFocusedRouteSourceId = 'map-focused-route-source';
   static const String _kFocusedRouteLayerId = 'map-focused-route-layer';
+  static const String _kFavoritesSourceId = 'map-favorites-source';
+  static const String _kFavoritesLayerId = 'map-favorites-layer';
 
   Future<void> _ensureMarkerImages() async {
     if (_didAddMarkerImages) return;
@@ -3130,6 +3146,112 @@ class _MapScreenState extends State<MapScreen>
     }
   }
 
+  void _onFavoritesChanged() => unawaited(_refreshFavoritePins());
+
+  /// Draws the rider's favourites as they now are, in the accent colour as it
+  /// now is, so hearting a place anywhere in the app puts it on the map.
+  Future<void> _refreshFavoritePins() async {
+    final controller = _controller;
+    if (controller == null || !_isMapReady) return;
+    final refresh = ++_favoritePinsRefresh;
+    final favourites = FavoritesService.favoritesListenable.value;
+    final accent = _stopAccentColor ?? AppColors.accentOf(context);
+    if (!await _ensureFavoritePinImages(favourites, accent)) return;
+    await _ensureFavoritesLayer();
+    if (!_didAddFavoritesLayer) return;
+    // One that had images to build can finish after a newer one that had none.
+    if (refresh != _favoritePinsRefresh) return;
+    try {
+      await controller.setGeoJsonSource(
+        _kFavoritesSourceId,
+        favoritePinFeatures(favourites, accent),
+      );
+    } catch (e) {
+      _mapCallFailed('_refreshFavoritePins', e);
+    }
+  }
+
+  /// False when an image could not be added, so no pin is drawn without one.
+  Future<bool> _ensureFavoritePinImages(
+    List<FavoritePlace> favourites,
+    Color accent,
+  ) async {
+    final controller = _controller;
+    if (controller == null) return false;
+    try {
+      for (final icon in favoritePinIcons(favourites)) {
+        final id = favoritePinImageId(icon, accent);
+        if (_favoritePinImages.contains(id)) continue;
+        await controller.addImage(id, await buildResultPinImage(accent, icon));
+        _favoritePinImages.add(id);
+      }
+      return true;
+    } catch (e) {
+      _mapCallFailed('_ensureFavoritePinImages', e);
+      return false;
+    }
+  }
+
+  /// Above the stops, so a favourite station is not hidden under its own
+  /// stop marker, and below the vehicles passing it.
+  Future<void> _ensureFavoritesLayer() async {
+    if (_didAddFavoritesLayer) return;
+    final inFlight = _favoritesLayerInit;
+    if (inFlight != null) return inFlight;
+    final completer = Completer<void>();
+    _favoritesLayerInit = completer.future;
+    final controller = _controller;
+    try {
+      if (controller == null || !_isMapReady) return;
+      await _ensureStopsLayer();
+      final sourceIds = (await controller.getSourceIds()).cast<String>();
+      if (!sourceIds.contains(_kFavoritesSourceId)) {
+        await controller.addGeoJsonSource(
+          _kFavoritesSourceId,
+          _emptyFeatureCollection(),
+        );
+      }
+      final layerIds = (await controller.getLayerIds()).cast<String>();
+      if (layerIds.contains(_kFavoritesLayerId)) {
+        _didAddFavoritesLayer = true;
+        _applyFavoritesLayerVisibility();
+        return;
+      }
+      await controller.addSymbolLayer(
+        _kFavoritesSourceId,
+        _kFavoritesLayerId,
+        const SymbolLayerProperties(
+          iconImage: [Expressions.get, 'icon'],
+          iconAllowOverlap: true,
+          iconIgnorePlacement: true,
+          symbolSortKey: [Expressions.get, 'sortKey'],
+          // Names only where there is room; the pins always show.
+          textField: [Expressions.get, 'name'],
+          textFont: ['Noto Sans Bold'],
+          textSize: 12,
+          textAnchor: 'top',
+          textOffset: [0, 1.4],
+          textOptional: true,
+          textColor: '#000000',
+          textHaloColor: '#ffffff',
+          textHaloWidth: 1.5,
+        ),
+        belowLayerId: _didAddVehiclesLayer ? _kVehiclesLayerId : null,
+        // A tap goes to the topmost interactive layer and nowhere else, so
+        // the pin would keep it from the stop under it.
+        enableInteraction: false,
+      );
+      _didAddFavoritesLayer = true;
+      _applyFavoritesLayerVisibility();
+    } catch (e) {
+      _mapCallFailed('_ensureFavoritesLayer', e);
+      _didAddFavoritesLayer = false;
+    } finally {
+      _favoritesLayerInit = null;
+      if (!completer.isCompleted) completer.complete();
+    }
+  }
+
   Future<void> _ensureVehicleLayer() async {
     if (_didAddVehiclesLayer) return;
     final inFlight = _vehicleLayerInit;
@@ -3395,6 +3517,13 @@ class _MapScreenState extends State<MapScreen>
     final controller = _controller;
     if (controller == null || !_didAddStopsLayer) return;
     unawaited(controller.setLayerVisibility(_kStopsLayerId, _showStops));
+  }
+
+  /// A focused trip has the map to itself, as the route's own pins do.
+  void _applyFavoritesLayerVisibility() {
+    final controller = _controller;
+    if (controller == null || !_didAddFavoritesLayer) return;
+    unawaited(controller.setLayerVisibility(_kFavoritesLayerId, !_isTripFocus));
   }
 
   void _applyVehiclesLayerVisibility() {
@@ -3834,6 +3963,7 @@ class _MapScreenState extends State<MapScreen>
     unawaited(_removeRouteSymbols());
     _applyStopsLayerVisibility();
     _applyVehiclesLayerVisibility();
+    _applyFavoritesLayerVisibility();
     _applyFocusedVehiclesLayerVisibility();
     _applyFocusedStopsLayerVisibility();
     _applyFocusedRouteVisibility();
@@ -3871,6 +4001,7 @@ class _MapScreenState extends State<MapScreen>
     _focusedTripIds.clear();
     _applyStopsLayerVisibility();
     _applyVehiclesLayerVisibility();
+    _applyFavoritesLayerVisibility();
     _applyFocusedVehiclesLayerVisibility();
     _applyFocusedStopsLayerVisibility();
     _applyFocusedRouteVisibility();
