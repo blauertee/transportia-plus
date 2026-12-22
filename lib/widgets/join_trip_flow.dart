@@ -225,8 +225,11 @@ Future<JoinOutcome> _extendOne(
   TripGroup group,
   PlanStitch stitch,
 ) async {
-  final joined = await TripStitchService.join(candidate, stitch);
-  if (joined == null) return _notPlanned(context);
+  final (trip: joined, :problem) = await TripStitchService.join(
+    candidate,
+    stitch,
+  );
+  if (joined == null) return _notJoined(context, problem);
   final before = _plansOf(group.id);
   await SavedTripsService.replacePlans({stitch.plan.id: joined});
   final stored = _stored(joined);
@@ -246,16 +249,19 @@ Future<JoinOutcome> _extendOne(
   return JoinDone(stored);
 }
 
-/// Says the join the rider picked could not be planned, and saves nothing:
-/// a trip of its own instead is not what they asked for, and a join
-/// without the change walk is no journey to keep.
-JoinOutcome _notPlanned(BuildContext context) {
-  AppLog.info(_kLog, 'Join picked, not planned: nothing saved');
+/// Says why the join the rider picked came to nothing, and saves nothing: a
+/// trip of its own instead is not what they asked for, and a join without
+/// the change walk is no journey to keep. Trying again is offered only where
+/// it may help.
+JoinOutcome _notJoined(BuildContext context, JoinProblem? problem) {
+  AppLog.info(_kLog, 'Join picked, nothing saved: ${problem?.name}');
   if (context.mounted) {
-    showValidationToast(
-      context,
-      'Could not plan the change between them. Try again.',
-    );
+    showValidationToast(context, switch (problem) {
+      JoinProblem.unreachable =>
+        'Could not check the change between them. Try again.',
+      JoinProblem.turnedDown => 'The change between them doesn\'t work.',
+      JoinProblem.notStorable || null => 'These two can\'t be joined.',
+    });
   }
   return const JoinDone();
 }
@@ -273,8 +279,11 @@ Future<JoinOutcome> _branch(
   TripGroup group,
   PlanStitch stitch,
 ) async {
-  final joined = await TripStitchService.join(candidate, stitch);
-  if (joined == null) return _notPlanned(context);
+  final (trip: joined, :problem) = await TripStitchService.join(
+    candidate,
+    stitch,
+  );
+  if (joined == null) return _notJoined(context, problem);
   final before = _plansOf(group.id);
   await SavedTripsService.saveTrip(joined, into: group.id);
   final stored = _stored(joined);

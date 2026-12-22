@@ -481,7 +481,7 @@ void main() {
     test('takes the planner\'s journey, with its id and change walk', () {
       final planned = answer();
 
-      final taken = takePlanned(joined, planned);
+      final taken = takePlanned(joined, planned).journey;
 
       expect(taken, same(planned));
       expect(taken!.id, 'planned');
@@ -489,7 +489,9 @@ void main() {
     });
 
     test('takes nothing without an id', () {
-      expect(takePlanned(joined, answer(id: null)), isNull);
+      final taken = takePlanned(joined, answer(id: null));
+
+      expect(taken, (journey: null, problem: NotPlanned.noId));
     });
 
     test('takes nothing that rides other trains', () {
@@ -499,20 +501,24 @@ void main() {
         'id': 'planned',
       });
 
-      expect(takePlanned(joined, planned), isNull);
+      final taken = takePlanned(joined, planned);
+
+      expect(taken, (journey: null, problem: NotPlanned.otherRides));
     });
 
     test('takes nothing with a change its walk does not fit in', () {
       // The planner walks the rider across anyway, after RB15 has left.
-      expect(
-        takePlanned(joined, answer(walk: const Duration(minutes: 14))),
-        isNull,
+      final taken = takePlanned(
+        joined,
+        answer(walk: const Duration(minutes: 14)),
       );
+
+      expect(taken, (journey: null, problem: NotPlanned.changeDoesNotFit));
     });
 
     test('takes a change its walk just fits in', () {
       expect(
-        takePlanned(joined, answer(walk: const Duration(minutes: 13))),
+        takePlanned(joined, answer(walk: const Duration(minutes: 13))).journey,
         isNotNull,
       );
     });
@@ -530,7 +536,7 @@ void main() {
       final taken = takePlanned(
         joined,
         Itinerary.fromJson({...json, 'legs': legs}),
-      );
+      ).journey;
 
       expect(taken!.legs.map((leg) => leg.tripId), contains('renumbered'));
     });
@@ -546,7 +552,7 @@ void main() {
       ]);
       expect(hasStopover(stopover), isTrue);
 
-      final taken = takePlanned(stopover, answer())!;
+      final taken = takePlanned(stopover, answer()).journey!;
 
       expect(taken.id, isNull);
       expect(taken.hasBareChange, isFalse);
@@ -583,7 +589,7 @@ void main() {
 
     test('is the same journey as the planner\'s one leg', () {
       expect(isSameJoinedJourney(halves, planned), isTrue);
-      expect(takePlanned(halves, planned), same(planned));
+      expect(takePlanned(halves, planned).journey, same(planned));
     });
 
     test('takes the walk at the change after it', () {
@@ -601,6 +607,89 @@ void main() {
       expect(filled.hasBareChange, isFalse);
       expect(filled.legs.sublist(0, cut + 1), bare.legs.sublist(0, cut + 1));
       expect(filled.legs[cut + 1].isStreet, isTrue);
+    });
+  });
+
+  group('a shared vehicle to the first ride or from the last', () {
+    // Kottbusser Tor → Alexanderplatz: a walk, a Dott scooter, a walk, the
+    // U5 and a walk; and the planner's answers when asked for it again.
+    Itinerary read(String name) => Itinerary.fromJson(
+      jsonDecode(File('test/fixtures/transitous/$name.json').readAsStringSync())
+          as Map<String, dynamic>,
+    );
+    // As joined in the app: with no id.
+    final json = read('plan_itinerary_rental').sourceJson!;
+    final journey = Itinerary.fromJson({...json}..remove('id'));
+    final u5 = journey.legs[3];
+    final swapped = read('refresh_itinerary_rental_swapped');
+
+    String? vehicle(Itinerary itinerary) =>
+        itinerary.legs.map((leg) => leg.rental).nonNulls.single.systemName;
+
+    test('is asked for as one leg in its mode, at the start', () {
+      final legs = plannerItineraryId(journey)!.legs;
+
+      expect(legs.map((leg) => leg.mode), ['RENTAL', 'SUBWAY', 'WALK']);
+      final toRide = legs.first;
+      expect(toRide.tripId, isEmpty);
+      expect(toRide.fromLat, journey.legs.first.fromLat);
+      expect(toRide.fromLon, journey.legs.first.fromLon);
+      expect(toRide.toId, u5.from.stopId);
+      expect(toRide.scheduledStart, journey.legs.first.startTime);
+      expect(toRide.scheduledEnd, u5.startTime);
+    });
+
+    test('is asked for as one leg in its mode, at the end', () {
+      final back = journey.withLegs([u5, ...journey.firstMileLegs]);
+
+      final legs = plannerItineraryId(back)!.legs;
+
+      expect(legs.map((leg) => leg.mode), ['SUBWAY', 'RENTAL']);
+      expect(legs.last.toLat, journey.legs[2].toLat);
+    });
+
+    test('is asked for as park and ride, or as a pick-up at the end', () {
+      Leg drive(Leg leg) =>
+          Leg.fromJson({...leg.sourceJson!, 'mode': 'CAR', 'rental': null});
+      final car = [drive(journey.legs[1]), journey.legs[2]];
+
+      final there = plannerItineraryId(journey.withLegs([...car, u5]))!;
+      final back = plannerItineraryId(journey.withLegs([u5, ...car]))!;
+
+      expect(there.legs.map((leg) => leg.mode), ['CAR_PARKING', 'SUBWAY']);
+      expect(back.legs.map((leg) => leg.mode), ['SUBWAY', 'CAR_DROPOFF']);
+    });
+
+    test('stays the one the rider picked, with the planner\'s id', () {
+      // The planner looks for any vehicle, and found a bike instead.
+      expect(vehicle(swapped), 'Call a Bike');
+
+      final taken = takePlanned(journey, swapped).journey!;
+
+      expect(taken.id, swapped.id);
+      expect(vehicle(taken), 'Dott berlin');
+      expect(taken.firstMileLegs, hasLength(3));
+      for (final leg in taken.legs) {
+        expect(leg.legGeometry?.points, isNotEmpty, reason: leg.mode);
+      }
+      // It leaves when the scooter's walk does, not the bike's.
+      expect(taken.startTime, journey.startTime);
+      expect(taken.plannedStartTime, journey.startTime);
+      expect(taken.duration, journey.duration);
+      final stored = Itinerary.fromJson(taken.sourceJson!);
+      expect(stored.id, swapped.id);
+      expect(vehicle(stored), 'Dott berlin');
+    });
+
+    test('stays, and the walk with it, when it is not found again', () {
+      final none = read('refresh_itinerary_rental_none');
+      expect(none.legs.where((leg) => leg.cancelled), hasLength(2));
+
+      final taken = takePlanned(journey, none).journey!;
+
+      expect(vehicle(taken), 'Dott berlin');
+      expect(taken.legs.any((leg) => leg.cancelled), isFalse);
+      expect(taken.legs, hasLength(journey.legs.length));
     });
   });
 
@@ -633,6 +722,96 @@ void main() {
   });
 
   group('everyChangeFits', () {
+    final noon = DateTime.utc(2026, 12, 22, 12);
+
+    /// A ride in at [arrives] past noon, a walk of [walk], and a ride out at
+    /// [leaves], planned and [late] by so many minutes.
+    Itinerary change({
+      required int arrives,
+      required int walk,
+      required int leaves,
+      int arrivesLate = 0,
+      int leavesLate = 0,
+      bool walkCancelled = false,
+    }) {
+      String at(int minutes) =>
+          noon.add(Duration(minutes: minutes)).toIso8601String();
+      Map<String, dynamic> leg(
+        String? trip,
+        int start,
+        int end, {
+        int startsLate = 0,
+        int endsLate = 0,
+        bool cancelled = false,
+      }) => {
+        'mode': trip == null ? 'WALK' : 'SUBURBAN',
+        'tripId': ?trip,
+        'startTime': at(start + startsLate),
+        'endTime': at(end + endsLate),
+        'scheduledStartTime': at(start),
+        'scheduledEndTime': at(end),
+        'duration': (end - start) * 60,
+        'cancelled': cancelled,
+        'from': {'name': 'A', 'lat': 52.5, 'lon': 13.4},
+        'to': {'name': 'B', 'lat': 52.5, 'lon': 13.4},
+      };
+      return Itinerary.fromJson({
+        'duration': 0,
+        'startTime': at(-20),
+        'endTime': at(leaves + 20),
+        'transfers': 1,
+        'legs': [
+          leg('s7', -20, arrives, endsLate: arrivesLate),
+          leg(null, arrives, arrives + walk, cancelled: walkCancelled),
+          leg('re1', leaves, leaves + 20, startsLate: leavesLate),
+        ],
+      });
+    }
+
+    test('takes a late train the walk would miss on time', () {
+      // In at 14:54, a minute's walk, out planned 14:54 and running 14:57.
+      expect(
+        everyChangeFits(change(arrives: 0, walk: 1, leaves: 0, leavesLate: 3)),
+        isTrue,
+      );
+    });
+
+    test('takes the train just as it leaves, and not after', () {
+      Itinerary late(int by) =>
+          change(arrives: 0, walk: 3, leaves: 0, leavesLate: by);
+
+      expect(everyChangeFits(late(3)), isTrue);
+      expect(everyChangeFits(late(2)), isFalse);
+    });
+
+    test('takes a change a delay costs but the plan leaves time for', () {
+      expect(
+        everyChangeFits(
+          change(arrives: 0, walk: 3, leaves: 5, arrivesLate: 10),
+        ),
+        isTrue,
+      );
+    });
+
+    test('takes nothing that fits by neither', () {
+      expect(everyChangeFits(change(arrives: 0, walk: 1, leaves: -4)), isFalse);
+      expect(
+        everyChangeFits(
+          change(arrives: 0, walk: 5, leaves: 0, arrivesLate: 2, leavesLate: 4),
+        ),
+        isFalse,
+      );
+    });
+
+    test('takes nothing the planner found no walk for', () {
+      expect(
+        everyChangeFits(
+          change(arrives: 0, walk: 1, leaves: 10, walkCancelled: true),
+        ),
+        isFalse,
+      );
+    });
+
     test('holds for a journey as the planner searched it', () {
       for (final itinerary in results) {
         expect(everyChangeFits(itinerary), isTrue);

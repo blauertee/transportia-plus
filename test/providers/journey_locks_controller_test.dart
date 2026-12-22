@@ -146,6 +146,70 @@ void main() {
       expect(locks.canRetry, isTrue);
     });
 
+    /// A controller whose searches on from a lock find [found], with
+    /// [turnedDown] ways left out for their changes and [unchecked] with no
+    /// answer.
+    JourneyLocksController withTurnedDown(
+      int turnedDown, {
+      int unchecked = 0,
+      List<Itinerary>? found,
+    }) => JourneyLocksController(
+      query: () => _query,
+      search: (search) async => JourneyGraphPage(
+        found ?? continueAfter(search.lock!.itinerary, ice1009, onward),
+        unchecked: unchecked,
+        turnedDown: turnedDown,
+      ),
+    );
+
+    test('says changes don\'t work, with no retry, when turned down', () async {
+      for (final (turnedDown, found, problem) in [
+        (1, null, 'Left out 1 way whose changes don\'t work.'),
+        (3, null, 'Left out 3 ways whose changes don\'t work.'),
+        (3, const <Itinerary>[], 'No way found whose changes work.'),
+      ]) {
+        final locks = withTurnedDown(turnedDown, found: found);
+        addTearDown(locks.dispose);
+
+        locks.lockRide(viaIngolstadt, ice1009);
+        await pumpEventQueue();
+
+        expect(locks.problem, problem);
+        expect(locks.canRetry, isFalse);
+      }
+    });
+
+    test('speaks of those to try again first', () async {
+      final locks = withTurnedDown(3, unchecked: 1);
+      addTearDown(locks.dispose);
+
+      locks.lockRide(viaIngolstadt, ice1009);
+      await pumpEventQueue();
+
+      expect(locks.problem, 'Could not check 1 more way.');
+      expect(locks.canRetry, isTrue);
+    });
+
+    test('a later page turned down keeps an earlier retry', () async {
+      final locks = JourneyLocksController(
+        query: () => _query,
+        search: (search) async {
+          final joined = continueAfter(search.lock!.itinerary, ice1009, onward);
+          return search.pageCursor == null
+              ? JourneyGraphPage(joined, unchecked: 1, later: 'later')
+              : JourneyGraphPage(joined, turnedDown: 2);
+        },
+      );
+      addTearDown(locks.dispose);
+      locks.lockRide(viaIngolstadt, ice1009);
+      await pumpEventQueue();
+
+      await locks.loadLater();
+
+      expect(locks.problem, 'Could not check 1 more way.');
+      expect(locks.canRetry, isTrue);
+    });
+
     test('searches again as it was on retry', () async {
       final asked = <JourneyGraphSearch>[];
       final locks = withUnchecked(1, asked: asked);

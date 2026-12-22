@@ -180,6 +180,29 @@ void main() {
     });
   });
 
+  group('a journey joined in the app', () {
+    test('is asked for with every shape, its ends as far as they go', () {
+      final sent = {
+        for (final MapEntry(:key, :value)
+            in RoutingOptions.defaults
+                .toRefreshParams(
+                  itinerary: rental,
+                  serverLimit: _transitousLimit,
+                  everyShape: true,
+                )
+                .toQuery()
+                .entries)
+          key: ?value,
+      };
+
+      expect(sent['detailedLegs'], 'true');
+      expect(sent['detailedTransfers'], 'true');
+      // 17 minutes by scooter with the walks, and five minutes.
+      expect(sent['maxPreTransitTime'], '${1020 + 300}');
+      expect(sent['preTransitRentalProviders'], 'de-DottBerlin');
+    });
+  });
+
   group('what the alternatives search reads', () {
     // The endpoint can also return per-leg alternatives; these settings shape
     // that search, so they stay the rider's.

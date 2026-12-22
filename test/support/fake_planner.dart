@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:transportia/api/transitous_api_exception.dart';
 import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/transitous/itinerary_id.dart';
@@ -11,7 +12,8 @@ import 'journey_fixtures.dart';
 
 /// A planner answering `/refresh-itinerary` as MOTIS does a journey it can
 /// plan whole: with [id], each leg as asked, and a walk wherever it was
-/// asked for one, taking the time between the two rides.
+/// asked for one, taking the time between the two rides. Two street legs in
+/// a row it refuses, as MOTIS does.
 ///
 /// Legs come out of [known], the journeys the test put together, so they
 /// keep everything about them; any other ride is made from the request,
@@ -20,15 +22,32 @@ JoinedJourneyFetcher plannerOf(
   Iterable<Itinerary> known, {
   String id = 'planned',
 }) {
+  final answer = _answerOf(known, id);
+  return (asked, _) async => answer(asked);
+}
+
+Itinerary Function(ItineraryId asked) _answerOf(
+  Iterable<Itinerary> known,
+  String id,
+) {
   final legs = {
     for (final journey in known)
       for (final leg in journey.legs) _keyOf(LegId.fromLeg(leg)): leg,
   };
-  return (asked) async {
+  return (asked) {
+    for (var i = 1; i < asked.legs.length; i++) {
+      if (asked.legs[i - 1].tripId.isEmpty && asked.legs[i].tripId.isEmpty) {
+        throw TransitousApiException(
+          'itinerary id: invalid leg structure '
+          '(two consecutive non-transit legs)',
+          statusCode: 400,
+        );
+      }
+    }
     final answer = [
       for (final legId in asked.legs)
         legs[_keyOf(legId)]?.sourceJson ??
-            (legId.tripId.isEmpty ? _walk(legId) : _ride(legId)),
+            (legId.tripId.isEmpty ? _street(legId) : _ride(legId)),
     ];
     return Itinerary.fromJson({
       'id': id,
@@ -45,7 +64,7 @@ JoinedJourneyFetcher plannerOf(
 /// tests going through the app's own requests. Everything else is out of
 /// reach.
 TransitousClient plannerClient([Iterable<Itinerary> known = const []]) {
-  final planner = plannerOf(known);
+  final answerTo = _answerOf(known, 'planned');
   return TransitousClient(
     httpClient: MockClient((request) async {
       final isRefresh =
@@ -53,9 +72,14 @@ TransitousClient plannerClient([Iterable<Itinerary> known = const []]) {
           request.url.path.endsWith('refresh-itinerary');
       if (!isRefresh) throw http.ClientException('offline');
       final body = jsonDecode(request.body) as Map<String, dynamic>;
-      final answer = await planner(
-        ItineraryId.fromJson(body['id'] as Map<String, dynamic>),
-      );
+      final Itinerary answer;
+      try {
+        answer = answerTo(
+          ItineraryId.fromJson(body['id'] as Map<String, dynamic>),
+        );
+      } on TransitousApiException catch (e) {
+        return http.Response(jsonEncode({'error': e.message}), e.statusCode!);
+      }
       return http.Response(
         jsonEncode(answer.sourceJson),
         200,
@@ -87,9 +111,10 @@ Map<String, dynamic> _place(String id, double lat, double lon) => {
   'lon': lon,
 };
 
-/// The walk the planner works out for [asked]: all the time it was given.
-Map<String, dynamic> _walk(LegId asked) => {
-  'mode': 'WALK',
+/// The walk the planner works out for [asked], or the way in another mode:
+/// all the time it was given.
+Map<String, dynamic> _street(LegId asked) => {
+  'mode': asked.mode,
   'startTime': _at(asked.scheduledStart),
   'endTime': _at(asked.scheduledEnd),
   'duration': asked.scheduledEnd.difference(asked.scheduledStart).inSeconds,
