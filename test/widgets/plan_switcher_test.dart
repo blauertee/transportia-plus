@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -37,7 +38,8 @@ Future<void> _pump(
   required double width,
   String open = 'A',
   double textScale = 1,
-  ValueChanged<SavedTrip>? onTap,
+  ValueChanged<SavedTrip>? onSelect,
+  ValueChanged<SavedTrip>? onLongPress,
 }) => tester.pumpWidget(
   ChangeNotifierProvider<ThemeProvider>(
     create: (_) => ThemeProvider(),
@@ -52,7 +54,8 @@ Future<void> _pump(
             child: PlanSwitcher(
               plans: plans,
               selectedId: open,
-              onTap: onTap ?? (_) {},
+              onSelect: onSelect ?? (_) {},
+              onLongPress: onLongPress ?? (_) {},
             ),
           ),
         ),
@@ -130,18 +133,49 @@ void main() {
     }
   });
 
-  testWidgets('the open plan answers a tap too', (tester) async {
+  testWidgets('a plan held answers before the finger lifts, and only once', (
+    tester,
+  ) async {
     final plans = _plans(3);
-    final tapped = <String>[];
+    // The open plan's too, and those showing only their letter.
+    for (final plan in plans) {
+      final calls = <String>[];
+      await _pump(
+        tester,
+        plans,
+        width: 360,
+        onSelect: (plan) => calls.add('select ${plan.letter}'),
+        onLongPress: (plan) => calls.add('hold ${plan.letter}'),
+      );
+      final finger = await tester.startGesture(
+        tester.getCenter(_segment(plan)),
+      );
+      await tester.pump(kLongPressTimeout - const Duration(milliseconds: 1));
+      expect(calls, isEmpty, reason: plan.letter);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(calls, ['hold ${plan.letter}']);
+
+      await tester.pump(const Duration(seconds: 1));
+      await finger.up();
+      await tester.pump(const Duration(seconds: 1));
+      expect(calls, ['hold ${plan.letter}']);
+    }
+  });
+
+  testWidgets('a tap on the open plan does nothing', (tester) async {
+    final plans = _plans(3);
+    final calls = <String>[];
     await _pump(
       tester,
       plans,
       width: 560,
       open: 'B',
-      onTap: (plan) => tapped.add(plan.letter!),
+      onSelect: (plan) => calls.add('select ${plan.letter}'),
+      onLongPress: (plan) => calls.add('hold ${plan.letter}'),
     );
     await tester.tap(_segment(plans[1]));
-    expect(tapped, ['B']);
+    await tester.pump(kLongPressTimeout);
+    expect(calls, isEmpty);
   });
 
   testWidgets('a letter answers a tap, and once open shows its times', (
@@ -153,7 +187,7 @@ void main() {
       tester,
       plans,
       width: 560,
-      onTap: (plan) => tapped.add(plan.letter!),
+      onSelect: (plan) => tapped.add(plan.letter!),
     );
     await tester.tap(_segment(plans.last));
     expect(tapped, ['D']);
@@ -180,7 +214,7 @@ void main() {
       tester,
       plans,
       width: 360,
-      onTap: (plan) => tapped.add(plan.letter!),
+      onSelect: (plan) => tapped.add(plan.letter!),
     );
     expect(_withTimes(tester, plans), 'A');
     expect(
