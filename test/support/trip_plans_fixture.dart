@@ -93,3 +93,34 @@ Itinerary tripPlanBCancelled() {
   ice['realTime'] = true;
   return Itinerary.fromJson(raw);
 }
+
+/// Plan A to Leipzig Hbf, then a walk to another tram stop there and a tram
+/// 20 min later: both stops without a parent station, so the change shares
+/// no stop id with A's, as a plan joined in the app can have it.
+Itinerary tripPlanATramFromAnotherStop() {
+  final raw = _raw(0);
+  final legs = raw['legs'] as List;
+  String later(String at) => DateTime.parse(
+    at,
+  ).add(const Duration(minutes: 20)).toUtc().toIso8601String();
+  final walk = legs[4] as Map<String, dynamic>;
+  final tram = legs[5] as Map<String, dynamic>;
+  final last = legs[6] as Map<String, dynamic>;
+  final stop = Map<String, dynamic>.of(tram['from'] as Map<String, dynamic>)
+    ..['stopId'] = 'de-DELFI_de:14713:13000::05';
+  walk['to'] = stop;
+  tram['from'] = stop;
+  tram['tripId'] = 'later-tram';
+  for (final leg in [tram, last]) {
+    for (final key in [
+      'startTime',
+      'endTime',
+      'scheduledStartTime',
+      'scheduledEndTime',
+    ]) {
+      if (leg[key] case final String at) leg[key] = later(at);
+    }
+  }
+  raw['endTime'] = last['endTime'];
+  return Itinerary.fromJson(raw);
+}

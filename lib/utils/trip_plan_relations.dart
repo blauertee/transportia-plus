@@ -73,6 +73,7 @@ class PlanRelation {
     required this.role,
     required this.joiningPoints,
     required this.mainRideIndex,
+    this.partingRideIndex,
     this.station,
     this.via,
     this.viaIsLine = false,
@@ -110,15 +111,23 @@ class PlanRelation {
   /// when it has none.
   final int? mainRideIndex;
 
+  /// For the change roles, the other plan's first ride after the ones both
+  /// share, by its index in its legs: where the two part.
+  final int? partingRideIndex;
+
   /// The latest place a rider on the base plan can switch to the other plan
   /// and still catch its main ride: where the two really part, and where
   /// the detail shows it. A later point (the other plan's later tram at
   /// the last stop) is still a way on, but not what the plan is for; on the
   /// day every point counts.
+  ///
+  /// A plan whose main ride is one both share parts where it gets off
+  /// the shared rides.
   JoiningPoint? get branchPoint {
     final main = mainRideIndex;
     if (main == null) return null;
-    return joiningPoints.where((p) => p.rideIndex <= main).lastOrNull;
+    return joiningPoints.where((p) => p.rideIndex <= main).lastOrNull ??
+        joiningPoints.where((p) => p.rideIndex == partingRideIndex).firstOrNull;
   }
 
   /// The role in full, as the card and the detail say it. When the plan
@@ -183,6 +192,7 @@ PlanRelation relatePlans(
       role: leavesLater ? PlanRole.missedChange : PlanRole.earlierFromChange,
       joiningPoints: joiningPoints,
       mainRideIndex: mainRide,
+      partingRideIndex: otherRides[shared].index,
       station: change,
     );
   }
@@ -267,12 +277,37 @@ _presence(List<_Ride> rides) => [
 /// Every place a rider on the base plan could board one of the other
 /// plan's rides, and go on with the other plan from there. A ride both
 /// plans share is no place to switch: the rider is already on it.
+///
+/// Places are matched by station, and where the other plan gets off a
+/// ride both share and goes on with one of its own, by that ride: the
+/// rider on the base plan gets off there too. Stop ids alone can't tell:
+/// a change between two stops whose feed names no parent station has
+/// none in common, and two plans can walk from the same ride to different
+/// stops of one station.
 List<JoiningPoint> _joiningPoints(
   List<_Ride> baseRides,
   List<_Ride> otherRides,
 ) {
   final baseKeys = {for (final r in baseRides) GraphRide.keyOf(r.leg)};
   final points = <String, JoiningPoint>{};
+  final baseByKey = {for (final r in baseRides) GraphRide.keyOf(r.leg): r};
+  for (final (i, ride) in otherRides.indexed.skip(1)) {
+    if (baseKeys.contains(GraphRide.keyOf(ride.leg))) continue;
+    final off = baseByKey[GraphRide.keyOf(otherRides[i - 1].leg)];
+    if (off == null) continue;
+    final station = GraphStation.of(off.leg, arriving: true);
+    points.putIfAbsent(
+      station.key,
+      () => JoiningPoint(
+        stationKey: station.key,
+        stationName: shortStationName(station.name),
+        legIndex: off.index,
+        onArrival: true,
+        ride: ride.leg,
+        rideIndex: ride.index,
+      ),
+    );
+  }
   for (final place in _presence(baseRides)) {
     for (final ride in otherRides) {
       if (baseKeys.contains(GraphRide.keyOf(ride.leg))) continue;
