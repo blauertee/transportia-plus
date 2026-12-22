@@ -55,11 +55,48 @@ class SavedTripsService {
   static final ValueNotifier<List<SavedTrip>> savedTripsListenable =
       ValueNotifier<List<SavedTrip>>(<SavedTrip>[]);
 
-  /// All saved trips, soonest departure first.
+  /// Whether [savedTripsListenable] holds what is stored. Once it does,
+  /// every change through this service keeps it so: nothing else writes
+  /// the list while the app runs.
+  static bool _loaded = false;
+
+  /// The read [ensureLoaded] is waiting on, shared by every caller.
+  static Future<void>? _loading;
+
+  /// How many changes have been written, so a read that began before one
+  /// does not put back what it replaced.
+  static int _writes = 0;
+
+  /// All saved trips, soonest departure first, read from storage.
   static Future<List<SavedTrip>> getSavedTrips() async {
+    final writesBefore = _writes;
     final trips = await _readTrips();
+    _loaded = true;
+    if (_writes != writesBefore) {
+      // A change landed during the read and is already shown; what was read
+      // is older than it.
+      return List.of(savedTripsListenable.value);
+    }
     savedTripsListenable.value = List.unmodifiable(trips);
     return trips;
+  }
+
+  /// Fills [savedTripsListenable] from storage, unless it already holds what
+  /// is stored. For what is built many times over, such as the save button
+  /// on every card of a results list: each reading and decoding the whole
+  /// list again would be wasted.
+  static Future<void> ensureLoaded() {
+    if (_loaded) return Future.value();
+    return _loading ??= getSavedTrips().whenComplete(() => _loading = null);
+  }
+
+  /// Forgets that the list was read, so the next [ensureLoaded] reads
+  /// storage as on a fresh start.
+  @visibleForTesting
+  static void forgetLoaded() {
+    _loaded = false;
+    _loading = null;
+    savedTripsListenable.value = const [];
   }
 
   /// The saved trips as the rider sees them: each with its plans, soonest
@@ -281,6 +318,8 @@ class SavedTripsService {
       return true;
     });
     if (written != null) {
+      _writes++;
+      _loaded = true;
       savedTripsListenable.value = List.unmodifiable(written);
     }
   }
