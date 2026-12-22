@@ -9,6 +9,7 @@ import '../utils/color_utils.dart';
 import 'bottom_overlay_card.dart';
 import 'pressable_highlight.dart';
 import 'route_badge_pill.dart';
+import 'skeletons/skeleton_shimmer.dart';
 
 /// Opens an [ActionSheet] and runs the option picked in it, once the sheet
 /// is closed.
@@ -192,7 +193,21 @@ class SheetOption extends StatelessWidget {
     this.subtitle,
     required this.onTap,
     this.turnIcon = false,
-  }) : leading = null;
+  }) : leading = null,
+       loading = false;
+
+  /// An action still waiting on what it needs, as a share link on the
+  /// planner: its title, with a shimmer where it will say what it does,
+  /// and not yet tappable.
+  const SheetOption.loading({
+    super.key,
+    required IconData this.icon,
+    required this.title,
+  }) : leading = null,
+       subtitle = null,
+       onTap = null,
+       turnIcon = false,
+       loading = true;
 
   /// Led by [leading] instead of one of the app's line icons.
   const SheetOption.led({
@@ -202,7 +217,8 @@ class SheetOption extends StatelessWidget {
     this.subtitle,
     required this.onTap,
   }) : icon = null,
-       turnIcon = false;
+       turnIcon = false,
+       loading = false;
 
   const SheetOption._({
     super.key,
@@ -212,6 +228,7 @@ class SheetOption extends StatelessWidget {
     required this.subtitle,
     required this.onTap,
     required this.turnIcon,
+    required this.loading,
   });
 
   /// This option, handing what it does to [run] when tapped instead of
@@ -226,6 +243,7 @@ class SheetOption extends StatelessWidget {
       subtitle: subtitle,
       onTap: action == null ? null : () => run(action),
       turnIcon: turnIcon,
+      loading: loading,
     );
   }
 
@@ -243,12 +261,16 @@ class SheetOption extends StatelessWidget {
   /// Null when this way of sharing does not work for the trip.
   final VoidCallback? onTap;
 
+  /// Waiting on what the action needs: drawn at full strength, so it reads
+  /// as coming rather than unavailable, but not tappable yet.
+  final bool loading;
+
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
     final subtitle = this.subtitle;
     final row = Opacity(
-      opacity: onTap == null ? 0.4 : 1,
+      opacity: onTap == null && !loading ? 0.4 : 1,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 13, 18, 13),
         child: Row(
@@ -270,7 +292,10 @@ class SheetOption extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title, style: AppText.bodyStrong),
-                  if (subtitle != null) ...[
+                  if (loading) ...[
+                    const SizedBox(height: 6),
+                    const _SubtitleShimmer(),
+                  ] else if (subtitle != null) ...[
                     const SizedBox(height: 2),
                     Text(subtitle, style: AppText.bodyMuted),
                   ],
@@ -284,6 +309,7 @@ class SheetOption extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: onTap != null,
+      hint: loading ? 'Loading' : null,
       // Inside the highlight even when it cannot be tapped, so every row
       // takes the same padding and they line up.
       child: IgnorePointer(
@@ -296,4 +322,21 @@ class SheetOption extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Where an option's subtitle will be, while it waits.
+class _SubtitleShimmer extends StatelessWidget {
+  const _SubtitleShimmer();
+
+  @override
+  Widget build(BuildContext context) => SkeletonShimmer(
+    child: Container(
+      width: 180,
+      height: 12,
+      decoration: BoxDecoration(
+        color: const Color(0xFF000000),
+        borderRadius: BorderRadius.circular(6),
+      ),
+    ),
+  );
 }
