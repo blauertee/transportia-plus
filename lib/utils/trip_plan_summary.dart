@@ -3,6 +3,7 @@ import '../models/trip_group.dart';
 import 'duration_formatter.dart';
 import 'geo_utils.dart';
 import 'station_names.dart';
+import 'time_utils.dart';
 import 'trip_plan_relations.dart';
 
 /// Two plans starting, or ending, further apart than this start, or end,
@@ -66,6 +67,11 @@ String? arrivalCost(DateTime base, DateTime other) {
 }
 
 String _span(Duration d) => formatDuration(d.inSeconds);
+
+/// When [plan] leaves and gets in, as a plan's row and its sheet say it:
+/// "09:12 – 10:40".
+String planTimes(SavedTrip plan) =>
+    '${formatTime(plan.departureTime)} – ${formatTime(plan.arrivalTime)}';
 
 /// [group]'s plans in the order every screen lists them: Plan A, then
 /// [otherPlans].

@@ -7,11 +7,10 @@ import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
-import '../utils/time_utils.dart';
 import '../utils/trip_plan_summary.dart';
 import 'overlay_dialog.dart';
+import 'plan_actions_sheet.dart';
 import 'plan_letter_tag.dart';
-import 'sheet_option.dart';
 
 /// What the rider did in [EditSavedTripOverlay].
 class SavedTripEdit {
@@ -53,8 +52,6 @@ class PlanAction extends TripAction {
   final PlanActionKind kind;
   final SavedTrip plan;
 }
-
-enum PlanActionKind { open, makeMain, keepOnly, remove }
 
 /// Rename or remove a saved trip, and, for a trip with plans, manage each
 /// plan: make it Plan A, keep only it, or remove it.
@@ -116,51 +113,21 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
   /// sheet of their own.
   OverlayRow _planRow(BuildContext context, TripGroup group, SavedTrip plan) {
     final role = plan.isMainPlan ? null : summarizePlan(group.main, plan).role;
-    final tag = PlanLetterTag(letter: plan.letter ?? '', size: 22);
+    final times = planTimes(plan);
     return OverlayRow.item(
-      leading: tag,
-      title: _times(plan),
+      leading: PlanLetterTag(letter: plan.letter ?? '', size: 22),
+      title: times,
       subtitle: role,
       semanticLabel:
-          'Plan ${plan.letter}, ${_times(plan)}${role == null ? '' : ', $role'}',
-      onTap: () => _openPlanActions(plan, role, tag),
+          'Plan ${plan.letter}, $times${role == null ? '' : ', $role'}',
+      onTap: () => unawaited(_openPlanActions(group, plan)),
     );
   }
 
-  void _openPlanActions(SavedTrip plan, String? role, Widget tag) {
-    final times = _times(plan);
-    SheetOption option(IconData icon, String title, PlanActionKind kind) =>
-        SheetOption(
-          icon: icon,
-          title: title,
-          onTap: () => _act(PlanAction(kind, plan)),
-        );
-    unawaited(
-      showActionSheet(
-        context,
-        ActionSheet(
-          title: 'Plan ${plan.letter}',
-          label: 'Plan actions',
-          subtitle: role == null ? times : '$times · $role',
-          leading: tag,
-          options: [
-            option(LucideIcons.arrowRight, 'Open', PlanActionKind.open),
-            if (!plan.isMainPlan)
-              option(
-                LucideIcons.arrowUpToLine,
-                'Make it Plan A',
-                PlanActionKind.makeMain,
-              ),
-            option(
-              LucideIcons.circleCheck,
-              'Keep only this plan',
-              PlanActionKind.keepOnly,
-            ),
-            option(LucideIcons.trash2, 'Remove', PlanActionKind.remove),
-          ],
-        ),
-      ),
-    );
+  Future<void> _openPlanActions(TripGroup group, SavedTrip plan) async {
+    final kind = await context.open(PlanActionsSheet(group: group, plan: plan));
+    if (kind == null || !mounted) return;
+    _act(PlanAction(kind, plan));
   }
 
   @override
@@ -218,6 +185,3 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
     );
   }
 }
-
-String _times(SavedTrip plan) =>
-    '${formatTime(plan.departureTime)} – ${formatTime(plan.arrivalTime)}';

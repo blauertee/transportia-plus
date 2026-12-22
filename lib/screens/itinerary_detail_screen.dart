@@ -23,6 +23,7 @@ import '../services/saved_trips_service.dart';
 import '../models/trip_group.dart';
 import '../widgets/journey/trip_day_notice.dart';
 import '../widgets/journey/plan_branch.dart';
+import '../widgets/plan_actions_sheet.dart';
 import '../widgets/plan_letter_tag.dart';
 import '../utils/still_works.dart';
 import '../utils/trip_plan_summary.dart';
@@ -987,6 +988,12 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     return group.hasPlans ? (plan: plan, group: group) : null;
   }
 
+  /// This plan's letter as stored now, as its tab shows it: an edit to the
+  /// trip's plans moves letters while the screen stays. Null when the trip
+  /// has no other plans.
+  String? get _letter =>
+      _tripOf(SavedTripsService.savedTripsListenable.value)?.plan.letter;
+
   /// On the day, for a plan of a trip: what still works when it breaks, or
   /// which plan takes over at a change at risk. Null when neither.
   Widget? _dayNotice(
@@ -1062,11 +1069,39 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   void _openPlan(SavedTrip plan) {
     AppLog.info(
       _kLog,
-      'Switched from Plan ${widget.savedTrip?.letter ?? '?'} '
+      'Switched from Plan ${_letter ?? '?'} '
       'to Plan ${plan.letter ?? '?'}',
     );
     Haptics.lightTick();
     _showInstead(plan);
+  }
+
+  /// [plan]'s actions, from its tab: the sheet its ⋯ opens in the trip's
+  /// edit dialog. Where the plan on screen goes, what is left of the trip
+  /// takes its place.
+  Future<void> _openPlanActions(
+    ({SavedTrip plan, TripGroup group}) trip,
+    SavedTrip plan,
+  ) async {
+    Haptics.lightTick();
+    final kind = await context.open(
+      PlanActionsSheet(
+        group: trip.group,
+        plan: plan,
+        isOnScreen: plan.id == trip.plan.id,
+      ),
+    );
+    if (kind == null || !mounted) return;
+    AppLog.info(_kLog, 'Plan action from a tab: ${kind.name}');
+    if (kind == PlanActionKind.open) return _openPlan(plan);
+    await changePlan(context, trip.group, plan, kind);
+    if (!mounted) return;
+    final saved = SavedTripsService.savedTripsListenable.value;
+    if (saved.any((t) => t.id == _savedId)) return;
+    final left = TripGroup.fromTrips(
+      saved,
+    ).where((g) => g.id == trip.group.id).firstOrNull;
+    if (left != null) _showInstead(left.main);
   }
 
   void _showInstead(SavedTrip plan) => widget.replaceWith(
@@ -1248,7 +1283,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
               PlanSwitcher(
                 plans: trip.group.plans,
                 selectedId: trip.plan.id,
-                onSelect: _openPlan,
+                onTap: (plan) => unawaited(_openPlanActions(trip, plan)),
               ),
             if (trip != null && role != null)
               PlanRoleLine(letter: trip.plan.letter ?? '', role: role.wording),
@@ -1470,7 +1505,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       linkId: linkId,
       fromName: widget.fromName ?? widget.savedTrip?.fromName,
       toName: widget.toName ?? widget.savedTrip?.toName,
-      planLetter: widget.savedTrip?.letter,
+      planLetter: _letter,
     );
   }
 }

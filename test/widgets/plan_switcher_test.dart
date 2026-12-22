@@ -37,7 +37,7 @@ Future<void> _pump(
   required double width,
   String open = 'A',
   double textScale = 1,
-  ValueChanged<SavedTrip>? onSelect,
+  ValueChanged<SavedTrip>? onTap,
 }) => tester.pumpWidget(
   ChangeNotifierProvider<ThemeProvider>(
     create: (_) => ThemeProvider(),
@@ -52,7 +52,7 @@ Future<void> _pump(
             child: PlanSwitcher(
               plans: plans,
               selectedId: open,
-              onSelect: onSelect ?? (_) {},
+              onTap: onTap ?? (_) {},
             ),
           ),
         ),
@@ -130,19 +130,33 @@ void main() {
     }
   });
 
-  testWidgets('a letter opens its plan, which then shows its times', (
-    tester,
-  ) async {
-    final plans = _plans(4);
-    final opened = <String>[];
+  testWidgets('the open plan answers a tap too', (tester) async {
+    final plans = _plans(3);
+    final tapped = <String>[];
     await _pump(
       tester,
       plans,
       width: 560,
-      onSelect: (plan) => opened.add(plan.letter!),
+      open: 'B',
+      onTap: (plan) => tapped.add(plan.letter!),
+    );
+    await tester.tap(_segment(plans[1]));
+    expect(tapped, ['B']);
+  });
+
+  testWidgets('a letter answers a tap, and once open shows its times', (
+    tester,
+  ) async {
+    final plans = _plans(4);
+    final tapped = <String>[];
+    await _pump(
+      tester,
+      plans,
+      width: 560,
+      onTap: (plan) => tapped.add(plan.letter!),
     );
     await tester.tap(_segment(plans.last));
-    expect(opened, ['D']);
+    expect(tapped, ['D']);
 
     await _pump(tester, plans, width: 560, open: 'D');
     expect(_withTimes(tester, plans), 'AD');
@@ -161,12 +175,12 @@ void main() {
 
   testWidgets('more letters than fit are reached by swiping', (tester) async {
     final plans = _plans(12);
-    final opened = <String>[];
+    final tapped = <String>[];
     await _pump(
       tester,
       plans,
       width: 360,
-      onSelect: (plan) => opened.add(plan.letter!),
+      onTap: (plan) => tapped.add(plan.letter!),
     );
     expect(_withTimes(tester, plans), 'A');
     expect(
@@ -179,7 +193,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getTopRight(_segment(plans.last)).dx, lessThan(360));
     await tester.tap(_segment(plans.last));
-    expect(opened, ['L']);
+    expect(tapped, ['L']);
   });
 
   testWidgets('a row that swipes starts with the open plan in view', (
