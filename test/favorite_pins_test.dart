@@ -1,7 +1,11 @@
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/services/favorites_service.dart';
 import 'package:transportia/utils/favorite_icons.dart';
 import 'package:transportia/utils/favorite_pins.dart';
+
+const Color _accent = Color(0xFF00758C);
 
 FavoritePlace _favourite(
   String id, {
@@ -23,13 +27,13 @@ FavoritePlace _favourite(
 );
 
 List<Map<String, dynamic>> _features(List<FavoritePlace> favourites) =>
-    (favoritePinFeatures(favourites)['features'] as List)
+    (favoritePinFeatures(favourites, _accent)['features'] as List)
         .cast<Map<String, dynamic>>();
 
 void main() {
   group('favoritePinFeatures', () {
     test('no favourites draws no pins', () {
-      final collection = favoritePinFeatures(const []);
+      final collection = favoritePinFeatures(const [], _accent);
 
       expect(collection['type'], 'FeatureCollection');
       expect(collection['features'], isEmpty);
@@ -80,7 +84,7 @@ void main() {
 
       expect(
         feature['properties']['icon'],
-        favoritePinImageId(iconForFavorite('lucide:coffee')),
+        favoritePinImageId(iconForFavorite('lucide:coffee'), _accent),
       );
     });
 
@@ -110,10 +114,25 @@ void main() {
     });
 
     test('two icons never share an image', () {
-      final house = favoritePinImageId(iconForFavorite('lucide:house'));
-      final coffee = favoritePinImageId(iconForFavorite('lucide:coffee'));
+      final house = favoritePinImageId(
+        iconForFavorite('lucide:house'),
+        _accent,
+      );
+      final coffee = favoritePinImageId(
+        iconForFavorite('lucide:coffee'),
+        _accent,
+      );
 
       expect(house, isNot(coffee));
+    });
+
+    test('nor do two accent colours', () {
+      final icon = iconForFavorite('lucide:house');
+
+      expect(
+        favoritePinImageId(icon, _accent),
+        isNot(favoritePinImageId(icon, const Color(0xFF8E24AA))),
+      );
     });
   });
 }
