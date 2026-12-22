@@ -4338,7 +4338,7 @@ class _MapScreenState extends State<MapScreen>
   void _onPlaceChoice(RouteFieldKind kind, MapPoi place) {
     Haptics.lightTick();
     final suggestion = place.toSuggestion();
-    unawaited(_recordSavedPlace(suggestion));
+    _recordSavedPlace(suggestion);
     _setControllerText(kind, suggestion.name);
     _setSelection(kind, suggestion, notify: true);
     _dismissPlaceOverlay();
