@@ -17,17 +17,19 @@ import 'package:transportia/widgets/restore_backup_dialog.dart';
 import '../support/fake_file_exchange.dart';
 
 /// Another phone's backup: three saved places, a dark theme.
-PickedFile _backupFile({String version = '1.0.6'}) => PickedFile(
-  name: 'transportia-backup-2026-12-14.json',
-  bytes: Backup(
-    storageVersion: version,
-    madeAt: DateTime.utc(2026, 12, 14, 12),
-    values: {
-      'app_theme': 'dark',
-      'favorite_places': '[{"id":"a"},{"id":"b"},{"id":"c"}]',
-    },
-  ).encode(),
-);
+PickedFile _backupFile({String version = '1.0.6', String? savedTrips}) =>
+    PickedFile(
+      name: 'transportia-backup-2026-12-14.json',
+      bytes: Backup(
+        storageVersion: version,
+        madeAt: DateTime.utc(2026, 12, 14, 12),
+        values: {
+          'app_theme': 'dark',
+          'favorite_places': '[{"id":"a"},{"id":"b"},{"id":"c"}]',
+          'saved_trips': ?savedTrips,
+        },
+      ).encode(),
+    );
 
 /// This phone's storage, literal key names as 1.0.6 stores them.
 Future<void> _seedPhone() async {
@@ -101,6 +103,39 @@ void main() {
       counts,
       containsAllInOrder(['Saved places', '1', 'Saved trips', '2']),
     );
+  });
+
+  testWidgets('counts a trip once whatever its plans, here and in the file', (
+    tester,
+  ) async {
+    await _seedPhone();
+    await SharedPreferencesAsync().setString(
+      'saved_trips',
+      '[{"id":"a","group":"a","letter":"A"},{"id":"b","group":"a","letter":"B"},'
+          '{"id":"c","group":"c","letter":"A"},{"id":"d","group":"c","letter":"B"}]',
+    );
+    files.next = _backupFile(
+      savedTrips:
+          '[{"id":"x","group":"x","letter":"A"},'
+          '{"id":"y","group":"x","letter":"B"}]',
+    );
+    await _pump(tester, BackupScreen(files: files, restart: restart));
+
+    List<String?> textsIn(Type widget) => tester
+        .widgetList<Text>(
+          find.descendant(of: find.byType(widget), matching: find.byType(Text)),
+        )
+        .map((text) => text.data)
+        .toList();
+
+    final onScreen = textsIn(BackupContentsCard);
+    expect(onScreen[onScreen.indexOf('Saved trips') + 1], '2');
+
+    await _tap(tester, 'Restore backup');
+
+    final inDialog = textsIn(RestoreBackupDialog);
+    final row = inDialog.indexOf('Saved trips');
+    expect(inDialog.sublist(row + 1, row + 3), ['2', '1']);
   });
 
   testWidgets('export hands a backup of this phone to the share sheet', (

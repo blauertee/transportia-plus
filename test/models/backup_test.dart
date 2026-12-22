@@ -46,6 +46,49 @@ void main() {
     expect(summary.madeAt, DateTime.utc(2026, 12, 14, 8));
   });
 
+  group('counts saved trips as the Saved tab lists them', () {
+    int savedTrips(List<Map<String, Object>> stored) => Backup(
+      storageVersion: '1.0.6',
+      madeAt: DateTime.utc(2026),
+      values: {'saved_trips': jsonEncode(stored)},
+    ).summary.savedTrips;
+
+    test('a trip with two plans once', () {
+      expect(
+        savedTrips([
+          {'id': 'a', 'group': 'a', 'letter': 'A'},
+          {'id': 'b', 'group': 'a', 'letter': 'B'},
+        ]),
+        1,
+      );
+    });
+
+    test('trips apart, their plans mixed in the list', () {
+      expect(
+        savedTrips([
+          {'id': 'a', 'group': 'a', 'letter': 'A'},
+          {'id': 'c', 'group': 'c', 'letter': 'A'},
+          {'id': 'b', 'group': 'a', 'letter': 'B'},
+          {'id': 'd', 'group': 'c', 'letter': 'B'},
+          {'id': 'e', 'group': 'e'},
+        ]),
+        3,
+      );
+    });
+
+    test('each on its own in a backup from before trips had plans', () {
+      expect(
+        savedTrips([
+          {'id': 'a'},
+          {'id': 'b'},
+        ]),
+        2,
+      );
+    });
+
+    test('none when there are none', () => expect(savedTrips([]), 0));
+  });
+
   test('a list it cannot read counts as none', () {
     final odd = Backup(
       storageVersion: '1.0.6',
