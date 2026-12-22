@@ -192,19 +192,12 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
 
   /// Remembers a stop resolved from typed text, which never went through the
   /// search's list and so was not remembered there.
-  ///
-  /// Read fresh rather than kept: the search records its own picks, and a
-  /// copy taken when this screen opened would write over them.
-  Future<void> _recordSavedPlace(
-    TransitousLocationSuggestion suggestion,
-  ) async {
-    final places = await SavedPlacesService.loadPlaces(
-      bucket: SavedPlacesBucket.timetable,
-    );
-    SavedPlacesService.recordSelection(
-      bucket: SavedPlacesBucket.timetable,
-      places: places,
-      suggestion: suggestion,
+  void _recordSavedPlace(TransitousLocationSuggestion suggestion) {
+    unawaited(
+      SavedPlacesService.recordSelection(
+        bucket: SavedPlacesBucket.timetable,
+        suggestion: suggestion,
+      ),
     );
   }
 
@@ -381,7 +374,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       if (results.isEmpty) return null;
       final suggestion = results.first;
       if (!mounted) return suggestion;
-      unawaited(_recordSavedPlace(suggestion));
+      _recordSavedPlace(suggestion);
       setState(() {
         _searchController.text = suggestion.name;
         _selectedStop = suggestion;

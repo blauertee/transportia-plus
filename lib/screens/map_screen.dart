@@ -21,7 +21,6 @@ import '../models/routing_options.dart';
 import '../models/transitous/server_config.dart';
 import '../models/itinerary.dart';
 import '../models/my_location.dart';
-import '../models/saved_place.dart';
 import '../models/stop_time.dart';
 import '../models/time_selection.dart';
 import '../models/saved_trip.dart';
@@ -170,7 +169,6 @@ class _MapScreenState extends State<MapScreen>
   VoidCallback? _activateListener;
   TransitousLocationSuggestion? _fromSelection;
   TransitousLocationSuggestion? _toSelection;
-  List<SavedPlace> _savedSearchPlaces = [];
   bool _suppressFromListener = false;
   bool _suppressToListener = false;
   final LayerLink _routeFieldLink = LayerLink();
@@ -377,7 +375,6 @@ class _MapScreenState extends State<MapScreen>
     unawaited(ServerCapabilitiesService.ensureLoaded());
     await _loadShowStopsPreference();
     await _loadQuickSettingsPreferences();
-    await _loadSavedSearchPlaces();
     if (!mounted) return;
     if (!widget.deferInit) {
       _ensureLocationReady();
@@ -2355,7 +2352,7 @@ class _MapScreenState extends State<MapScreen>
       if (!mounted) return suggestion;
       _setControllerText(kind, suggestion.name);
       _setSelection(kind, suggestion, notify: true);
-      unawaited(_recordSavedPlace(suggestion));
+      _recordSavedPlace(suggestion);
       return suggestion;
     } catch (e, stack) {
       logCaught(e, stack, name: _kLog, context: 'resolving a typed place');
@@ -2607,9 +2604,9 @@ class _MapScreenState extends State<MapScreen>
 
   /// Puts [place] into [field]; false when it can't be, having said why.
   ///
-  /// My Location is asked the location permission it will need first, and
-  /// not recorded as a recent place: a recent is replayed by its
-  /// coordinates, and it has none of its own.
+  /// My Location is asked the location permission it will need first. The
+  /// place is not recorded here: the search that answered with it already
+  /// did.
   Future<bool> _fill(
     RouteFieldKind field,
     TransitousLocationSuggestion place,
@@ -2624,8 +2621,6 @@ class _MapScreenState extends State<MapScreen>
         );
         return false;
       }
-    } else {
-      unawaited(_recordSavedPlace(place));
     }
     _setControllerText(field, place.name);
     _setSelection(field, place, notify: true);
@@ -4141,7 +4136,7 @@ class _MapScreenState extends State<MapScreen>
   void _onStopChoice(RouteFieldKind kind, MapStop stop) {
     Haptics.lightTick();
     final suggestion = _suggestionFromStop(stop);
-    unawaited(_recordSavedPlace(suggestion));
+    _recordSavedPlace(suggestion);
     _setControllerText(kind, suggestion.name);
     _setSelection(kind, suggestion, notify: true);
     _dismissStopOverlay();
@@ -4161,7 +4156,7 @@ class _MapScreenState extends State<MapScreen>
       return;
     }
     final suggestion = _suggestionFromStop(stop);
-    unawaited(_recordSavedPlace(suggestion));
+    _recordSavedPlace(suggestion);
     _dismissStopOverlay();
     context.goToTab(ShowTimetable(suggestion));
   }
@@ -4283,28 +4278,16 @@ class _MapScreenState extends State<MapScreen>
     _dismissLongPressOverlay();
   }
 
-  Future<void> _loadSavedSearchPlaces() async {
-    final places = await SavedPlacesService.loadPlaces(
-      bucket: SavedPlacesBucket.search,
+  /// Remembers a place chosen here rather than in the place search: resolved
+  /// from typed text, or a stop picked on the map. The search records its
+  /// own picks.
+  void _recordSavedPlace(TransitousLocationSuggestion suggestion) {
+    unawaited(
+      SavedPlacesService.recordSelection(
+        bucket: SavedPlacesBucket.search,
+        suggestion: suggestion,
+      ),
     );
-    if (!mounted) return;
-    setState(() {
-      _savedSearchPlaces = places;
-    });
-  }
-
-  Future<void> _recordSavedPlace(
-    TransitousLocationSuggestion suggestion,
-  ) async {
-    final updated = SavedPlacesService.recordSelection(
-      bucket: SavedPlacesBucket.search,
-      places: _savedSearchPlaces,
-      suggestion: suggestion,
-    );
-    if (!mounted) return;
-    setState(() {
-      _savedSearchPlaces = updated;
-    });
   }
 
   Future<void> _loadRecentTrips() async {
