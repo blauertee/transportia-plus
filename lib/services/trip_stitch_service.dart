@@ -6,9 +6,23 @@ import '../utils/journey_graph.dart';
 import '../utils/log_caught.dart';
 import '../utils/trip_match.dart';
 import 'journey_graph_service.dart';
-import 'routing_options_service.dart';
 
 const String _kLog = 'TripStitch';
+
+/// Why two journeys could not be joined ([TripStitchService.join]).
+enum JoinProblem {
+  /// One of them has no planner snapshot to store.
+  notStorable,
+
+  /// The planner gave no answer for the whole; asking again may help.
+  unreachable,
+
+  /// The planner answered, and the change between them doesn't work.
+  turnedDown,
+}
+
+/// The joined plan to store, or why there is none: one of the two is null.
+typedef JoinedPlan = ({SavedTrip? trip, JoinProblem? problem});
 
 /// Joins journeys on to saved plans, as one journey (#95): the graph's own
 /// stitching of a locked ride and a search on from it, so the result is
@@ -19,9 +33,12 @@ const String _kLog = 'TripStitch';
 abstract final class TripStitchService {
   /// [candidate] and the plan of [stitch], as one connection to store in the
   /// plan's place ([PlanStitch.extendsPlan]) or as another plan of its trip.
-  /// Null when the two can't be joined: one of them has no planner snapshot
-  /// to store.
-  static Future<SavedTrip?> join(
+  /// Joined at a change, it is the planner's journey for the whole, with
+  /// the walk between worked out ([JourneyGraphService.planWhole]).
+  ///
+  /// Or why they can't be joined ([JoinProblem]). Nothing joined in the app
+  /// goes without its change walk.
+  static Future<JoinedPlan> join(
     SavedTrip candidate,
     PlanStitch stitch, {
     JoinedJourneyFetcher? fetch,
@@ -59,20 +76,34 @@ abstract final class TripStitchService {
     }
     if (joined == null) {
       AppLog.warning(_kLog, 'Could not join at the ${stitch.fit.name} ride');
-      return null;
+      return (trip: null, problem: JoinProblem.notStorable);
     }
-    final whole = upTo == null
-        ? joined
-        : await _plan(joined, upTo, fetch: fetch);
+    // A stopover keeps both journeys' own walks to and from the place.
+    final (journey: whole, :problem) = upTo == null
+        ? (journey: joined, problem: null)
+        : await JourneyGraphService.planWhole(joined, fetch: fetch);
+    if (whole == null) {
+      AppLog.warning(
+        _kLog,
+        'Joined at the ${stitch.fit.name} ride, not planned: ${problem?.name}',
+      );
+      return (
+        trip: null,
+        problem: (problem?.canRetry ?? false)
+            ? JoinProblem.unreachable
+            : JoinProblem.turnedDown,
+      );
+    }
     final startsWithPlan =
         stitch.fit == PlanFit.after || stitch.fit == PlanFit.branchesOff;
-    return _saved(
+    final trip = _saved(
       whole,
       head: startsWithPlan ? plan : candidate,
       tail: startsWithPlan ? candidate : plan,
       label: plan.label,
       parts: [...plan.parts, candidate.id, ...candidate.parts],
     );
+    return (trip: trip, problem: trip == null ? JoinProblem.notStorable : null);
   }
 
   /// [plan] going on to where [candidate] goes ([TripEnd.destination]), or
@@ -104,7 +135,7 @@ abstract final class TripStitchService {
     final fit = stitchWith(candidate, plan, allowReturn: true);
     final wanted = end == TripEnd.destination ? PlanFit.after : PlanFit.before;
     if (fit != null && fit.fit == wanted) {
-      return join(candidate, fit, fetch: fetch);
+      return (await join(candidate, fit, fetch: fetch)).trip;
     }
     try {
       final found = await _search(plan, candidate, end, search, fetch);
@@ -210,34 +241,7 @@ abstract final class TripStitchService {
     // The default way to catch it comes first.
     final caught = page.itineraries.firstOrNull;
     if (caught == null) return null;
-    final key = GraphRide.keyOf(first);
-    final at = caught.legs.indexWhere(
-      (leg) => leg.isRide && GraphRide.keyOf(leg) == key,
-    );
-    final before = at <= 0
-        ? null
-        : caught.legs.sublist(0, at).where((leg) => leg.isRide).lastOrNull;
-    if (before == null) return caught;
-    return _plan(caught, before, fetch: fetch);
-  }
-
-  /// [joined] as the planner plans it whole, joined after [upTo].
-  static Future<Itinerary> _plan(
-    Itinerary joined,
-    Leg upTo, {
-    JoinedJourneyFetcher? fetch,
-  }) async {
-    final fetcher =
-        fetch ??
-        await JourneyGraphService.joinedFetcher(
-          await RoutingOptionsService.load(),
-        );
-    final [planned] = await JourneyGraphService.planJoined(
-      [joined],
-      upTo,
-      fetch: fetcher,
-    );
-    return planned;
+    return (await JourneyGraphService.planWhole(caught, fetch: fetch)).journey;
   }
 
   /// [journey] to store: from where [head] starts to where [tail] ends,

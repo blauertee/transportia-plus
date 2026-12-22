@@ -6,6 +6,7 @@ import '../models/itinerary.dart';
 import '../models/transitous/itinerary_id.dart';
 import 'geo_utils.dart';
 import 'itinerary_leg_utils.dart' show isPlaceholderEndpointName;
+import 'trip_repair.dart' show isRenumberedRide;
 
 /// The shortest a ride is drawn, whatever the zoom: room for its line name.
 const double _kMinRideHeight = 20;
@@ -771,11 +772,12 @@ int _endOf(Itinerary itinerary, Leg upTo) {
 /// [locked] up to and including [upTo], followed by each of [continuations]:
 /// the results of a search from where [upTo] gets off, at its arrival.
 ///
-/// The joined itineraries were never planned as a whole, so they carry no
-/// server id to share or refresh them by and no fare, which covered only
-/// one of the halves; [JourneyGraphService.planJoined] asks the planner for
-/// each as one journey, by [joinedItineraryId]. Their snapshot is the two halves' legs joined, so a joined
-/// journey can still be saved.
+/// The joined itineraries were never planned as a whole: they carry no
+/// server id to share or refresh them by, no fare, which covered only one
+/// of the halves, and often no walk between the locked ride and the next,
+/// since a search from a station starts on the platform. They are not to
+/// be shown as they are: [JourneyGraphService.planWhole] asks the planner
+/// for each as one journey.
 List<Itinerary> continueAfter(
   Itinerary locked,
   Leg upTo,
@@ -837,7 +839,7 @@ Map<String, dynamic>? _joinedSnapshot(
 /// not on its journey.
 ///
 /// The legs of [head] after [upTo] and of [tail] before [from] are left
-/// out; the planner, asked for the whole by [joinedItineraryId], puts in
+/// out; the planner, asked for the whole by [plannerItineraryId], puts in
 /// the walk between.
 Itinerary? joinAt(Itinerary head, Leg upTo, Itinerary tail, Leg from) {
   final end = _endOf(head, upTo);
@@ -848,7 +850,7 @@ Itinerary? joinAt(Itinerary head, Leg upTo, Itinerary tail, Leg from) {
 
 /// [first] then [then], as one journey: a saved trip and a journey on from
 /// where it ends. With the ride of [first] the planner joins them after,
-/// for [JourneyGraphService.planJoined]; null when it is not to be asked.
+/// for [JourneyGraphService.planWhole]; null when it is not to be asked.
 ///
 /// Joined where [first]'s last ride gets off and [then]'s first boards,
 /// by [joinAt], so the planner can plan and refresh the whole as one
@@ -1193,57 +1195,24 @@ Itinerary _concat(List<Leg> legs, List<Object?>? jsonLegs) {
   );
 }
 
-/// The id to ask the planner for [joined] as one journey: its legs, with a
-/// walk put in where [upTo] gets off and the onward part boards straight
-/// away.
-///
-/// Two rides back to back read to the planner as staying seated, and it
-/// merges them into one blank leg. The walk's place and times only say
-/// that there is one: the planner works out the real walk itself. Null when
-/// [upTo] is not on [joined].
-ItineraryId? joinedItineraryId(Itinerary joined, Leg upTo) {
-  final end = _endOf(joined, upTo);
-  if (end < 0) return null;
-  final legs = [for (final leg in joined.legs) LegId.fromLeg(leg)];
-  if (end + 1 < joined.legs.length) {
-    final next = joined.legs[end + 1];
-    if (!next.isStreet) {
-      final off = LegId.fromLeg(upTo);
-      final on = LegId.fromLeg(next);
-      legs.insert(
-        end + 1,
-        LegId(
-          displayName: '',
-          tripId: '',
-          fromId: off.toId,
-          fromLat: off.toLat,
-          fromLon: off.toLon,
-          fromLevel: off.toLevel,
-          toId: on.fromId,
-          toLat: on.fromLat,
-          toLon: on.fromLon,
-          toLevel: on.fromLevel,
-          scheduledStart: off.scheduledEnd,
-          scheduledEnd: on.scheduledStart,
-          mode: 'WALK',
-          scheduled: true,
-        ),
-      );
-    }
-  }
-  return ItineraryId(legs: legs);
-}
-
 /// [journey]'s legs as the planner takes them, to ask it for the whole
-/// journey (and so an id to share and refresh it by) when it was put
-/// together in the app: stitched, caught or joined.
+/// journey (and so an id to share and refresh it by, and every change walk
+/// worked out) when it was put together in the app: stitched, caught or
+/// joined.
 ///
 /// The planner refuses two street legs in a row, so each stopover (see
 /// [hasStopover]) becomes one walk between the stations: the rides and
 /// their times stay, only the place between is left out. Two rides back to
-/// back read to it as staying seated, so a change between two trips gets a
-/// walk put in, as [joinedItineraryId] does. Null when [journey] rides
-/// nothing.
+/// back read to it as staying seated, so every change without a walk
+/// ([Leg.isBareChange]) gets one put in, wherever in the journey it is: a
+/// journey joined on to one joined before may have several. The walk's
+/// place and times only say that there is one; the planner works out the
+/// real walk itself.
+///
+/// The way to the first ride or from the last may be several legs too (a
+/// walk to a shared bike, the bike, a walk on). The planner's own ids write
+/// it as one leg in the mode it is made in ([_stretchMode]), so it is asked
+/// for the same way. Null when [journey] rides nothing.
 ItineraryId? plannerItineraryId(Itinerary journey) {
   final legs = journey.legs;
   if (!legs.any((leg) => leg.isRide)) return null;
@@ -1268,15 +1237,34 @@ ItineraryId? plannerItineraryId(Itinerary journey) {
     );
   }
 
+  LegId stretch(List<Leg> street, {required bool first}) {
+    final from = LegId.fromLeg(street.first);
+    final to = LegId.fromLeg(street.last);
+    return LegId(
+      displayName: '',
+      tripId: '',
+      fromId: from.fromId,
+      fromLat: from.fromLat,
+      fromLon: from.fromLon,
+      fromLevel: from.fromLevel,
+      toId: to.toId,
+      toLat: to.toLat,
+      toLon: to.toLon,
+      toLevel: to.toLevel,
+      scheduledStart: from.scheduledStart,
+      scheduledEnd: to.scheduledEnd,
+      mode: _stretchMode(street, first: first),
+      scheduled: true,
+    );
+  }
+
   final ids = <LegId>[];
   var i = 0;
   while (i < legs.length) {
     final leg = legs[i];
     final before = i > 0 ? legs[i - 1] : null;
     if (!leg.isStreet) {
-      if (before != null &&
-          !before.isStreet &&
-          (before.tripId == null || before.tripId != leg.tripId)) {
+      if (before != null && Leg.isBareChange(before, leg)) {
         ids.add(walk(before, leg));
       }
       ids.add(LegId.fromLeg(leg));
@@ -1288,32 +1276,218 @@ ItineraryId? plannerItineraryId(Itinerary journey) {
       run++;
     }
     final after = run < legs.length ? legs[run] : null;
-    // Only between two rides: walks at either end stay as they are.
-    if (run - i >= 2 && before != null && after != null) {
+    if (run - i == 1) {
+      ids.add(LegId.fromLeg(leg));
+    } else if (before != null && after != null) {
       ids.add(walk(before, after));
     } else {
-      ids.addAll([
-        for (final street in legs.sublist(i, run)) LegId.fromLeg(street),
-      ]);
+      ids.add(stretch(legs.sublist(i, run), first: before == null));
     }
     i = run;
   }
   return ItineraryId(legs: ids);
 }
 
-/// Whether [planned] is [joined] as the planner sees it: the same rides,
-/// between the same stops, in the same order. The planner may route the
-/// walks differently; that is what it was asked for.
+/// The mode the planner makes [street] in: several legs to the [first] ride
+/// of a journey, or from the last.
+///
+/// Its answer says `CAR` and `WALK` both where the car is parked and where
+/// it drops the rider off. A car on the way there is parked, which any
+/// station a car gets to allows; from the last ride on there is no car of
+/// the rider's to fetch, so they are picked up.
+String _stretchMode(List<Leg> street, {required bool first}) {
+  if (street.any((leg) => leg.rental != null)) return 'RENTAL';
+  final mode = street
+      .map((leg) => leg.mode)
+      .firstWhere((mode) => mode != 'WALK', orElse: () => 'WALK');
+  if (mode != 'CAR') return mode;
+  return first ? 'CAR_PARKING' : 'CAR_DROPOFF';
+}
+
+/// Whether [planned] is [joined] as the planner sees it: the same trips,
+/// boarded and left at the same stops, in the same order. The planner may
+/// route the walks differently; that is what it was asked for. A ride the
+/// timetable has renumbered since ([isRenumberedRide]) is still the same
+/// ride.
+///
+/// Trips, not legs: a journey joined on to the train it already rides
+/// (one search to Leipzig on an ICE, the next on from there on the same
+/// one) has the trip in two legs, which the planner answers as one.
 bool isSameJoinedJourney(Itinerary joined, Itinerary planned) {
-  final before = [
-    for (final leg in joined.legs)
-      if (leg.isRide) GraphRide.keyOf(leg),
+  final before = _tripsOf(joined);
+  final after = _tripsOf(planned);
+  if (before.isEmpty || before.length != after.length) return false;
+  for (var i = 0; i < before.length; i++) {
+    final boardA = joined.legs[before[i].first];
+    final boardB = planned.legs[after[i].first];
+    final sameStops =
+        boardA.from.stopId == boardB.from.stopId &&
+        joined.legs[before[i].last].to.stopId ==
+            planned.legs[after[i].last].to.stopId;
+    final sameTrip =
+        boardA.tripId == boardB.tripId || isRenumberedRide(boardA, boardB);
+    if (!sameStops || !sameTrip) return false;
+  }
+  return true;
+}
+
+/// [journey]'s trips, as the indices of the leg each is boarded on and the
+/// leg it is left from: legs following each other in one vehicle with no
+/// change between ([Leg.isBareChange]) are one trip.
+List<({int first, int last})> _tripsOf(Itinerary journey) {
+  final trips = <({int first, int last})>[];
+  for (final (i, leg) in journey.legs.indexed) {
+    if (!leg.isRide) continue;
+    final previous = trips.lastOrNull;
+    final staysOn =
+        previous != null &&
+        previous.last == i - 1 &&
+        !Leg.isBareChange(journey.legs[i - 1], leg);
+    if (staysOn) {
+      trips.last = (first: previous.first, last: i);
+    } else {
+      trips.add((first: i, last: i));
+    }
+  }
+  return trips;
+}
+
+/// Why a journey put together in the app is not to be shown or kept.
+enum NotPlanned {
+  /// The planner gave no answer: out of reach, or overloaded.
+  unreachable,
+
+  /// The planner answered that it takes no such journey.
+  refused,
+
+  /// The answer has no id to share and refresh the journey by.
+  noId,
+
+  /// The answer takes other rides ([isSameJoinedJourney]).
+  otherRides,
+
+  /// A change leaves no time for its walk ([everyChangeFits]).
+  changeDoesNotFit;
+
+  /// Whether asking again may help. Any other answer comes back the same.
+  bool get canRetry => this == unreachable;
+}
+
+/// A journey as the planner planned it whole, or why there is none: one of
+/// the two is null.
+typedef WholeJourney = ({Itinerary? journey, NotPlanned? problem});
+
+/// What stands for [journey], put together in the app, once the planner
+/// has planned it whole as [planned] (asked by [plannerItineraryId]).
+/// Nothing when [planned] has no id, takes other rides, or leaves a change
+/// its walk does not fit in: the planner checks none of that. Asked for a
+/// train that left before the last one gets in, it walks the rider across
+/// anyway, after the train has gone.
+///
+/// Otherwise [planned] itself, with its id and every change walk worked
+/// out and drawn, and with [journey]'s own way there and from the last ride
+/// where it was asked for as one leg ([_withOwnEnds]). A journey that stops
+/// somewhere between two rides ([hasStopover]) is asked for with one walk
+/// past that place, so it keeps its own legs and takes only the walks it
+/// had none of ([withChangeWalksFrom]).
+WholeJourney takePlanned(Itinerary journey, Itinerary planned) {
+  WholeJourney not(NotPlanned problem) => (journey: null, problem: problem);
+  final id = planned.id;
+  if (id == null || id.isEmpty) return not(NotPlanned.noId);
+  if (!isSameJoinedJourney(journey, planned)) return not(NotPlanned.otherRides);
+  final taken = hasStopover(journey)
+      ? withChangeWalksFrom(journey, planned)!
+      : _withOwnEnds(journey, planned);
+  // As the rider gets it: the one walk asked for past a stopover is not.
+  if (!everyChangeFits(taken)) return not(NotPlanned.changeDoesNotFit);
+  return (journey: taken, problem: null);
+}
+
+/// [planned] with [journey]'s own way to the first ride, and from the last,
+/// where the planner was asked for several legs as one: it looks for a
+/// shared vehicle there anew, and may answer with another than the rider
+/// picked. Its id says no more than the mode, so it stands for the journey
+/// either way. A stretch it did not find again keeps [journey]'s too.
+Itinerary _withOwnEnds(Itinerary journey, Itinerary planned) {
+  bool keepsOwn(List<Leg> own, List<Leg> theirs) =>
+      own.length > 1 || theirs.any((leg) => leg.cancelled);
+  final keepsFirst = keepsOwn(journey.firstMileLegs, planned.firstMileLegs);
+  final keepsLast = keepsOwn(journey.lastMileLegs, planned.lastMileLegs);
+  if (!keepsFirst && !keepsLast) return planned;
+  final legs = [
+    ...(keepsFirst ? journey : planned).firstMileLegs,
+    ...planned.rideLegs,
+    ...(keepsLast ? journey : planned).lastMileLegs,
   ];
-  final after = [
-    for (final leg in planned.legs)
-      if (leg.isRide) GraphRide.keyOf(leg),
-  ];
-  return before.isNotEmpty && listEquals(before, after);
+  final snapshot = planned.sourceJson;
+  final json = _jsonOf(legs);
+  if (snapshot == null || json == null) return planned.withLegs(legs);
+  // Not [Itinerary.withLegs], which would keep the start of the planner's
+  // own stretch as when this journey was planned to leave.
+  return Itinerary.fromJson({...snapshot, ..._concat(legs, json).sourceJson!});
+}
+
+/// Whether each change of [journey] can be made: the next ride leaves no
+/// earlier than the walk to it, as the planner worked it out, gets there.
+///
+/// By planned times or by live ones. The searches these journeys come from
+/// go by live times, so a late train may be caught that would have been
+/// missed on time. The other way round, a change a delay costs is for the
+/// live warnings to say (see `Changeover.state`), not a reason to drop a
+/// journey that works as planned. A change the planner found no walk for
+/// comes back cancelled, and does not fit.
+bool everyChangeFits(Itinerary journey) {
+  Leg? lastRide;
+  final walks = <Leg>[];
+  for (final leg in journey.legs) {
+    if (leg.isStreet) {
+      walks.add(leg);
+      continue;
+    }
+    if (lastRide != null && !_changeFits(lastRide, walks, leg)) return false;
+    lastRide = leg;
+    walks.clear();
+  }
+  return true;
+}
+
+bool _changeFits(Leg off, List<Leg> walks, Leg on) {
+  if (off.tripId == on.tripId) return true;
+  if (walks.any((walk) => walk.cancelled)) return false;
+  final walking = Duration(
+    seconds: walks.fold(0, (total, walk) => total + walk.duration),
+  );
+  bool fits(DateTime arrives, DateTime leaves) =>
+      !arrives.add(walking).isAfter(leaves);
+  return fits(off.endTime, on.startTime) ||
+      fits(
+        off.scheduledEndTime ?? off.endTime,
+        on.scheduledStartTime ?? on.startTime,
+      );
+}
+
+/// [journey] with [planned]'s walk at each change it has none at
+/// ([Leg.isBareChange]); every other leg is [journey]'s own. Null when the
+/// two don't take the same rides ([isSameJoinedJourney]).
+///
+/// For a journey the planner can't take whole, or one already stored: the
+/// planner works out the walk, and nothing else of [journey] changes.
+Itinerary? withChangeWalksFrom(Itinerary journey, Itinerary planned) {
+  if (!isSameJoinedJourney(journey, planned)) return null;
+  final mine = _tripsOf(journey);
+  final theirs = _tripsOf(planned);
+  final legs = <Leg>[];
+  for (final (i, leg) in journey.legs.indexed) {
+    // A change with no walk always boards another trip.
+    final trip = mine.indexWhere((t) => t.first == i);
+    if (trip > 0 && Leg.isBareChange(journey.legs[i - 1], leg)) {
+      legs.addAll(
+        planned.legs.sublist(theirs[trip - 1].last + 1, theirs[trip].first),
+      );
+    }
+    legs.add(leg);
+  }
+  return journey.withLegs(legs);
 }
 
 /// The stop after where [upTo] gets off, on [trip]: the whole service
@@ -1368,15 +1542,11 @@ bool _sameStop(TransitPlace a, TransitPlace b) =>
   // A slice that did not take is the whole service, from its first stop.
   if (!_sameStop(ride.from, lock.upTo.from)) return null;
   final legs = [...lock.itinerary.legs.sublist(0, end), ride, ...onward];
-  final rideCount = legs.where((leg) => !leg.isStreet).length;
-  return (
-    Itinerary(
-      duration: legs.last.endTime.difference(legs.first.startTime).inSeconds,
-      startTime: legs.first.startTime,
-      endTime: legs.last.endTime,
-      transfers: rideCount > 0 ? rideCount - 1 : 0,
-      legs: legs,
-    ),
-    ride,
-  );
+  return (_concat(legs, _jsonOf(legs)), ride);
+}
+
+/// Each of [legs]' own planner JSON, or null when one was built in code.
+List<Object?>? _jsonOf(List<Leg> legs) {
+  final json = [for (final leg in legs) leg.sourceJson];
+  return json.contains(null) ? null : json;
 }

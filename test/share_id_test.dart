@@ -83,7 +83,7 @@ void main() {
         final own = _withId(_viaCafe(), 'own');
         final id = await JourneyGraphService.shareableId(
           own,
-          fetch: (_) => throw StateError('not asked'),
+          fetch: (_, _) => throw StateError('not asked'),
         );
         expect(id, 'own');
       },
@@ -96,7 +96,7 @@ void main() {
         ItineraryId? asked;
         final id = await JourneyGraphService.shareableId(
           journey,
-          fetch: (legs) async {
+          fetch: (legs, _) async {
             asked = legs;
             return _withId(journey, 'joined');
           },
@@ -125,7 +125,7 @@ void main() {
         ItineraryId? asked;
         final id = await JourneyGraphService.shareableId(
           plain,
-          fetch: (legs) async {
+          fetch: (legs, _) async {
             asked = legs;
             return _withId(plain, 'planned');
           },
@@ -145,7 +145,7 @@ void main() {
         );
         final id = await JourneyGraphService.shareableId(
           _viaCafe(),
-          fetch: (_) async => _withId(other, 'other'),
+          fetch: (_, _) async => _withId(other, 'other'),
         );
         expect(id, isNull);
       },
@@ -154,7 +154,7 @@ void main() {
     test('with the planner out of reach, there is none', () async {
       final id = await JourneyGraphService.shareableId(
         _viaCafe(),
-        fetch: (_) => throw StateError('offline'),
+        fetch: (_, _) => throw StateError('offline'),
       );
       expect(id, isNull);
     });

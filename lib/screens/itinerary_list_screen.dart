@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import '../models/trip_group.dart';
 import '../models/time_selection.dart';
 import '../widgets/custom_card.dart';
+import '../widgets/buttons/retry_link.dart';
 import '../widgets/empty_state.dart';
 import '../models/itinerary.dart';
 import '../models/itinerary_response.dart';
@@ -775,7 +776,6 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       controller: _locks,
       results: _shown,
       onOpen: _openItinerary,
-      savedPlans: widget.plans != null,
       fromName: widget.params.fromName,
       toName: widget.params.toName,
       onRideDetails: (leg) {
@@ -1220,14 +1220,21 @@ class _LockedJourneyHint extends StatelessWidget {
           ),
           if (status != null) ...[
             const SizedBox(height: 4),
-            Text(
-              status,
-              style: TextStyle(
-                fontSize: 12,
-                color: controller.searching
-                    ? AppColors.black.withValues(alpha: 0.6)
-                    : AppColors.disrupted,
-              ),
+            Wrap(
+              spacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  status,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: controller.searching
+                        ? AppColors.black.withValues(alpha: 0.6)
+                        : AppColors.disrupted,
+                  ),
+                ),
+                if (controller.canRetry) RetryLink(onTap: controller.retry),
+              ],
             ),
           ],
           const SizedBox(height: 8),

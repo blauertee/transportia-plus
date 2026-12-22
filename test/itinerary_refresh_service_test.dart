@@ -2,8 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/api/transitous_api_exception.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/services/itinerary_refresh_service.dart';
-import 'package:transportia/utils/journey_graph.dart' show appendJourney;
+import 'package:transportia/utils/journey_graph.dart'
+    show appendJourney, plannerItineraryId;
 
+import 'support/fake_planner.dart';
 import 'support/journey_fixtures.dart';
 
 Leg _leg({
@@ -296,6 +298,53 @@ void main() {
       );
 
       expect(result.freshness, ItineraryFreshness.changed);
+    });
+
+    test('a stored change with no walk takes the walk the planner works out '
+        'for it', () async {
+      // Joined at Alexanderplatz, and stored when the planner was out of
+      // reach: two rides back to back, no walk to show or draw.
+      final joined = appendJourney(
+        journey(
+          departure: _depart,
+          rides: const [FixtureRide(hauptbahnhof, alexanderplatz, tripId: 'a')],
+        ),
+        journey(
+          departure: _depart.add(const Duration(minutes: 30)),
+          rides: const [FixtureRide(alexanderplatz, potsdam, tripId: 'b')],
+        ),
+      ).journey;
+      expect(joined.hasBareChange, isTrue);
+      final planner = plannerOf([joined]);
+
+      final result = await ItineraryRefreshService.refresh(
+        joined,
+        fetchItinerary: (source) async {
+          // Asked for with a walk at the change, as one journey.
+          final asked = plannerItineraryId(source)!;
+          expect(asked.legs.map((l) => l.mode), [
+            'REGIONAL_RAIL',
+            'WALK',
+            'REGIONAL_RAIL',
+          ]);
+          return planner(asked, source);
+        },
+      );
+
+      expect(result.freshness, ItineraryFreshness.live);
+      final legs = result.itinerary.legs;
+      expect(legs.map((l) => l.mode), [
+        'REGIONAL_RAIL',
+        'WALK',
+        'REGIONAL_RAIL',
+      ]);
+      expect(legs[1].legGeometry, isNotNull);
+      // And stored so: the snapshot has the walk too, and the planner's id
+      // for the journey it now is, to share and refresh it by offline.
+      final stored = Itinerary.fromJson(result.itinerary.sourceJson!);
+      expect(stored.hasBareChange, isFalse);
+      expect(result.itinerary.id, 'planned');
+      expect(stored.id, 'planned');
     });
 
     test('a trip that stops somewhere between rides refreshes ride by ride, '

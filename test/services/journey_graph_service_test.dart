@@ -1,17 +1,32 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:transportia/api/transitous_api_exception.dart';
+import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/itinerary_response.dart';
+import 'package:transportia/models/routing_options.dart';
 import 'package:transportia/models/transitous/itinerary_id.dart';
 import 'package:transportia/services/journey_graph_service.dart';
+import 'package:transportia/utils/app_log.dart';
 import 'package:transportia/utils/journey_graph.dart';
 
 List<Itinerary> _load(String name) => ItineraryResponse.fromJson(
   jsonDecode(File('test/fixtures/transitous/$name.json').readAsStringSync())
       as Map<String, dynamic>,
 ).itineraries;
+
+/// The trips [journey] rides, in order.
+List<String> _tripsOf(Itinerary journey) => [
+  for (final leg in journey.legs)
+    if (leg.isRide) leg.tripId!,
+];
 
 void main() {
   final results = _load('plan_journey_graph');
@@ -28,53 +43,184 @@ void main() {
   Itinerary planned(Itinerary journey, {String id = 'planned'}) =>
       Itinerary.fromJson({...journey.sourceJson!, 'id': id});
 
-  group('planJoined', () {
-    test('takes the planned journey, with its id', () async {
+  group('planEach', () {
+    test('takes each planned journey, with its id', () async {
       final asked = <ItineraryId>[];
       var i = 0;
-      final found = await JourneyGraphService.planJoined(
+      final found = await JourneyGraphService.planEach(
         joined,
-        ice1009,
-        fetch: (id) async {
+        fetch: (id, _) async {
           asked.add(id);
           return planned(joined[i++], id: 'id$i');
         },
       );
 
       expect(asked, hasLength(joined.length));
-      expect(found.map((it) => it.id), ['id1', 'id2']);
+      expect(found.journeys.map((it) => it.id), ['id1', 'id2']);
+      expect(found.unchecked, 0);
     });
 
-    test('keeps the joined journey when planning fails', () async {
-      final found = await JourneyGraphService.planJoined(
-        joined,
-        ice1009,
-        fetch: (_) async => throw Exception('offline'),
+    test('asks with a walk where the locked ride is got off', () async {
+      final asked = <ItineraryId>[];
+      await JourneyGraphService.planEach(
+        [joined.first],
+        fetch: (id, _) async {
+          asked.add(id);
+          return planned(joined.first);
+        },
       );
 
-      expect(found, joined);
+      expect(asked.single.legs, hasLength(joined.first.legs.length + 1));
     });
 
-    test('keeps the joined journey when other rides come back', () async {
-      final found = await JourneyGraphService.planJoined(
+    test('leaves out and counts journeys when planning fails', () async {
+      final found = await JourneyGraphService.planEach(
         joined,
-        ice1009,
-        fetch: (_) async => planned(joined.last),
+        fetch: (_, _) async => throw Exception('offline'),
       );
 
-      expect(found.first, same(joined.first));
-      expect(found.last.id, 'planned');
+      expect(found.journeys, isEmpty);
+      expect(found.unchecked, joined.length);
     });
 
-    test('keeps the joined journey when no id comes back', () async {
-      final found = await JourneyGraphService.planJoined(
+    test('leaves out a journey the planner answers with other rides', () async {
+      final found = await JourneyGraphService.planEach(
         joined,
-        ice1009,
-        fetch: (_) async => Itinerary.fromJson(joined.first.sourceJson!),
+        fetch: (_, _) async => planned(joined.last),
       );
 
-      expect(found.first, same(joined.first));
+      expect(found.journeys.single.id, 'planned');
+      expect(found.unchecked, 0);
+      expect(found.turnedDown, 1);
     });
+
+    test('leaves out a journey that comes back without an id', () async {
+      final found = await JourneyGraphService.planEach([
+        joined.first,
+      ], fetch: (_, _) async => Itinerary.fromJson(joined.first.sourceJson!));
+
+      expect(found.journeys, isEmpty);
+      expect(found.unchecked, 0);
+      expect(found.turnedDown, 1);
+    });
+
+    test('tells no answer apart from a journey turned down', () async {
+      var asked = 0;
+      final found = await JourneyGraphService.planEach(
+        joined,
+        fetch: (_, _) async =>
+            asked++ == 0 ? throw Exception('offline') : planned(joined.first),
+      );
+
+      expect(found.journeys, isEmpty);
+      expect(found.unchecked, 1);
+      expect(found.turnedDown, 1);
+    });
+  });
+
+  group('planWhole', () {
+    test('keeps a journey that has an id of its own', () async {
+      final own = planned(joined.first, id: 'own');
+
+      final whole = await JourneyGraphService.planWhole(
+        own,
+        fetch: (_, _) async => fail('nothing to ask'),
+      );
+
+      expect(whole.journey, same(own));
+    });
+
+    /// What planning [joined]'s first journey comes to when the request
+    /// fails with [error].
+    Future<NotPlanned?> problemWith(Object error) async =>
+        (await JourneyGraphService.planWhole(
+          joined.first,
+          fetch: (_, _) async => throw error,
+        )).problem;
+
+    test('can be tried again when the planner gave no answer', () async {
+      for (final error in [
+        Exception('offline'),
+        TransitousApiException('timed out'),
+        TransitousApiException('too many requests', statusCode: 429),
+        TransitousApiException('bad gateway', statusCode: 502),
+      ]) {
+        final problem = await problemWith(error);
+        expect(problem, NotPlanned.unreachable, reason: '$error');
+        expect(problem!.canRetry, isTrue);
+      }
+    });
+
+    test('is not to be tried again when the planner refused it', () async {
+      final problem = await problemWith(
+        TransitousApiException('invalid leg structure', statusCode: 400),
+      );
+
+      expect(problem, NotPlanned.refused);
+      expect(problem!.canRetry, isFalse);
+    });
+
+    test('logs which check turned a journey down', () async {
+      final logged = <String>[];
+      final sink = AppLog.sink;
+      AppLog.sink = (record, {required toPlatform}) =>
+          logged.add(record.message);
+      addTearDown(() => AppLog.sink = sink);
+
+      await JourneyGraphService.planWhole(
+        joined.first,
+        fetch: (_, _) async => planned(joined.last),
+      );
+      await JourneyGraphService.planWhole(
+        joined.first,
+        fetch: (_, _) async => Itinerary.fromJson(joined.first.sourceJson!),
+      );
+
+      expect(
+        logged,
+        containsAllInOrder([
+          'Joined journey left out: otherRides',
+          'Joined journey left out: noId',
+        ]),
+      );
+    });
+  });
+
+  test('asks for a rented way to the first ride no wider than it is', () async {
+    // Any vehicle within the server's two hours takes it past its timeout.
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    final json =
+        jsonDecode(
+              File(
+                'test/fixtures/transitous/plan_itinerary_rental.json',
+              ).readAsStringSync(),
+            )
+            as Map<String, dynamic>;
+    final journey = Itinerary.fromJson({...json}..remove('id'));
+    http.Request? sent;
+    final before = TransitousClient.instance;
+    addTearDown(() => TransitousClient.instance = before);
+    TransitousClient.instance = TransitousClient(
+      httpClient: MockClient((request) async {
+        sent = request;
+        return http.Response.bytes(utf8.encode(jsonEncode(json)), 200);
+      }),
+    );
+
+    final whole = await JourneyGraphService.planWhole(
+      journey,
+      fetch: await JourneyGraphService.joinedFetcher(RoutingOptions.defaults),
+    );
+
+    expect(whole.journey?.id, json['id']);
+    final query = sent!.url.queryParameters;
+    // 17 minutes, and five of room.
+    expect(query['maxPreTransitTime'], '${22 * 60}');
+    expect(query['preTransitRentalProviders'], 'de-DottBerlin');
+    expect(query['detailedLegs'], 'true');
+    final asked = (jsonDecode(sent!.body) as Map)['id']['legs'] as List;
+    expect(asked.map((leg) => leg['mode']), ['RENTAL', 'SUBWAY', 'WALK']);
   });
 
   group('staying on the locked ride', () {
@@ -149,6 +295,19 @@ void main() {
       expect(joined.legs.where((leg) => leg.tripId == ice1009.tripId), [ride]);
     });
 
+    final staying = [
+      for (final continuation in onward)
+        if (stayOn(
+              lock,
+              ice1009,
+              ice1009.to,
+              continuation,
+              margin: JourneyGraphService.changeMargin,
+            )
+            case (final joined, _))
+          joined,
+    ];
+
     test('plans each as one journey, from the stop after', () async {
       DateTime? searchedAt;
       final found = await JourneyGraphService.stayingOn(
@@ -159,12 +318,35 @@ void main() {
           searchedAt = at;
           return onward;
         },
-        fetch: (id) async => throw Exception('offline'),
+        fetch: (id, _) async => planned(
+          staying.firstWhere(
+            (it) => listEquals(_tripsOf(it), [
+              for (final leg in id.legs)
+                if (leg.tripId.isNotEmpty) leg.tripId,
+            ]),
+          ),
+        ),
       );
 
       expect(searchedAt, ice1009.to.timeAtTerminus);
-      expect(found, isNotEmpty);
-      expect(found.first.legs.any((leg) => leg.tripId == ice1009.tripId), true);
+      expect(found.journeys, isNotEmpty);
+      expect(found.unchecked, 0);
+      expect(
+        found.journeys.first.legs.any((leg) => leg.tripId == ice1009.tripId),
+        true,
+      );
+    });
+
+    test('leaves out and counts what the planner could not plan', () async {
+      final found = await JourneyGraphService.stayingOn(
+        lock,
+        trip: (_) async => ice1009,
+        plan: (_, _) async => onward,
+        fetch: (_, _) async => throw Exception('offline'),
+      );
+
+      expect(found.journeys, isEmpty);
+      expect(found.unchecked, greaterThan(0));
     });
 
     test('finds nothing at the end of the line', () async {
@@ -172,10 +354,11 @@ void main() {
         RideLock(viaIngolstadt, ice1009),
         trip: (_) async => ice1009,
         plan: (_, _) async => fail('nothing to search'),
-        fetch: (_) async => fail('nothing to plan'),
+        fetch: (_, _) async => fail('nothing to plan'),
       );
 
-      expect(found, isEmpty);
+      expect(found.journeys, isEmpty);
+      expect(found.unchecked, 0);
     });
 
     test('merges with the changes, by arrival, each journey once', () {

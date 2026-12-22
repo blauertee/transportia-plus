@@ -510,7 +510,11 @@ class RoutingOptions {
   ///
   /// Geometry is only asked for when it can have changed: a shared vehicle
   /// may be gone, and the one picked instead stands somewhere else, reached
-  /// another way. Every other leg keeps the shape it already has.
+  /// another way. Every other leg keeps the shape it already has. Walks are
+  /// asked for whole when [itinerary] has a change with none
+  /// ([Itinerary.hasBareChange]): the refresh puts the planner's walk in,
+  /// and it has to have a path to draw. With [everyShape], all of them are:
+  /// for a journey joined in the app, which takes the answer's legs.
   ///
   /// Without an [itinerary] — a shared link, known only by its id — there is
   /// nothing to measure, so the limit is [serverLimit] and every shape is
@@ -519,6 +523,7 @@ class RoutingOptions {
     Itinerary? itinerary,
     required Duration serverLimit,
     List<String> rentalProviderGroups = const [],
+    bool everyShape = false,
   }) {
     final firstMile = itinerary?.firstMileLegs ?? const <Leg>[];
     final lastMile = itinerary?.lastMileLegs ?? const <Leg>[];
@@ -528,8 +533,9 @@ class RoutingOptions {
     final rents = [...firstMile, ...lastMile].any((leg) => leg.rental != null);
     return RefreshItineraryOptions(
       requireDisplayNameMatch: true,
-      detailedTransfers: itinerary == null,
-      detailedLegs: itinerary == null || rents,
+      detailedTransfers:
+          everyShape || itinerary == null || itinerary.hasBareChange,
+      detailedLegs: everyShape || itinerary == null || rents,
       withFares: true,
       useRoutedTransfers: useRoutedTransfers,
       pedestrianProfile: wheelchairAccessibleOnly

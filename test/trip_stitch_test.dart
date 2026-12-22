@@ -8,6 +8,7 @@ import 'package:transportia/services/trip_stitch_service.dart';
 import 'package:transportia/utils/journey_graph.dart';
 import 'package:transportia/utils/trip_match.dart';
 
+import 'support/fake_planner.dart';
 import 'support/journey_fixtures.dart';
 
 final _nine = DateTime.utc(2030, 6, 1, 9);
@@ -323,7 +324,7 @@ void main() {
 
       expect(upTo?.tripId, 's1');
       expect(_rides(joined), ['s1', 'm4']);
-      final asked = joinedItineraryId(joined, upTo!)!;
+      final asked = plannerItineraryId(joined)!;
       expect(asked.legs.map((l) => l.mode), [
         'REGIONAL_RAIL',
         'WALK',
@@ -358,7 +359,7 @@ void main() {
         'REGIONAL_RAIL',
         'REGIONAL_RAIL',
       ]);
-      expect(joinedItineraryId(joined, upTo!)!.legs.map((l) => l.mode), [
+      expect(plannerItineraryId(joined)!.legs.map((l) => l.mode), [
         'REGIONAL_RAIL',
         'WALK',
         'REGIONAL_RAIL',
@@ -400,14 +401,16 @@ void main() {
   });
 
   group('TripStitchService.join', () {
-    Future<Itinerary> echo(ItineraryId id) async => throw StateError('offline');
-
     test('a plan going on keeps its start and takes the new end', () async {
       final plan = _toAlex();
       final on = _alexToPotsdam(_nine.add(const Duration(hours: 1)));
       final stitch = stitchWith(on, plan)!;
 
-      final joined = await TripStitchService.join(on, stitch, fetch: echo);
+      final (trip: joined, problem: _) = await TripStitchService.join(
+        on,
+        stitch,
+        fetch: plannerOf([plan.itinerary, on.itinerary]),
+      );
 
       expect(joined, isNotNull);
       expect(joined!.fromName, plan.fromName);
@@ -416,6 +419,44 @@ void main() {
       expect(joined.arrivalTime, on.arrivalTime);
       expect(joined.covers(on.id), isTrue);
       expect(_rides(joined.itinerary), ['s1', 's7']);
+      // The walk between the two rides, as the planner worked it out.
+      expect(joined.itinerary.hasBareChange, isFalse);
+      expect(joined.itinerary.id, 'planned');
+    });
+
+    test('nothing is joined when the planner cannot plan the whole', () async {
+      // Joined as it is, the two rides would follow each other with no walk
+      // between: nothing to draw, and MOTIS reads it as staying seated.
+      final plan = _toAlex();
+      final on = _alexToPotsdam(_nine.add(const Duration(hours: 1)));
+      final stitch = stitchWith(on, plan)!;
+
+      final (trip: joined, :problem) = await TripStitchService.join(
+        on,
+        stitch,
+        fetch: (_, _) => throw StateError('offline'),
+      );
+
+      expect(joined, isNull);
+      expect(problem, JoinProblem.unreachable);
+    });
+
+    test('says so when the planner turns the change down', () async {
+      final plan = _toAlex();
+      final on = _alexToPotsdam(_nine.add(const Duration(hours: 1)));
+
+      final (trip: joined, :problem) = await TripStitchService.join(
+        on,
+        stitchWith(on, plan)!,
+        // Answered with the plan alone: other rides.
+        fetch: (_, _) async => Itinerary.fromJson({
+          ...plan.itinerary.sourceJson!,
+          'id': 'planned',
+        }),
+      );
+
+      expect(joined, isNull);
+      expect(problem, JoinProblem.turnedDown);
     });
 
     test(
@@ -431,10 +472,10 @@ void main() {
           'id': 'whole',
         });
 
-        final joined = await TripStitchService.join(
+        final (trip: joined, problem: _) = await TripStitchService.join(
           on,
           stitch,
-          fetch: (id) async {
+          fetch: (id, _) async {
             asked = id;
             return withId;
           },
@@ -470,7 +511,7 @@ void main() {
       await TripStitchService.join(
         on,
         stitch,
-        fetch: (id) async {
+        fetch: (id, _) async {
           asked = id;
           throw StateError('offline');
         },
@@ -496,7 +537,11 @@ void main() {
       final on = _alexToPotsdam(_nine.add(const Duration(minutes: 25)));
       final stitch = stitchWith(on, plan)!;
 
-      final joined = await TripStitchService.join(on, stitch, fetch: echo);
+      final (trip: joined, problem: _) = await TripStitchService.join(
+        on,
+        stitch,
+        fetch: plannerOf([plan.itinerary, on.itinerary]),
+      );
 
       expect(_rides(joined!.itinerary), ['s1', 's7']);
       expect(joined.toName, on.toName);
@@ -515,7 +560,11 @@ void main() {
       final before = _toAlex(at: _nine.add(const Duration(minutes: 1)));
       final stitch = stitchWith(before, plan)!;
 
-      final joined = await TripStitchService.join(before, stitch, fetch: echo);
+      final (trip: joined, problem: _) = await TripStitchService.join(
+        before,
+        stitch,
+        fetch: plannerOf([before.itinerary, plan.itinerary]),
+      );
 
       expect(_rides(joined!.itinerary), ['s1', 'u5']);
       expect(joined.itinerary.legs.first.from.name, hauptbahnhof.name);
@@ -565,7 +614,7 @@ void main() {
         on,
         TripEnd.destination,
         search: (_) => throw StateError('no search'),
-        fetch: (_) => throw StateError('offline'),
+        fetch: plannerOf([plan.itinerary, on.itinerary]),
       );
 
       expect(extended?.covers(on.id), isTrue);
@@ -672,7 +721,7 @@ void main() {
           whole,
           TripEnd.destination,
           search: (_) => throw StateError('no search'),
-          fetch: (_) => throw StateError('offline'),
+          fetch: (_, _) => throw StateError('offline'),
         );
 
         expect(_rides(extended!.itinerary), ['s1', 's7']);
@@ -708,7 +757,7 @@ void main() {
         added,
         TripEnd.destination,
         search: (_) => throw StateError('no search'),
-        fetch: (_) => throw StateError('offline'),
+        fetch: plannerOf([planB.itinerary, added.itinerary]),
       );
       expect(_rides(extended!.itinerary), ['s2', 's7']);
     });

@@ -67,6 +67,8 @@
 ## Trips & MOTIS Compatibility
 - Every journey the app shows or keeps as one trip (a search result, a saved trip, a plan, one stitched, caught or joined in the app) must be one the MOTIS backend accepts as an itinerary: every itinerary view has a working share link, which other MOTIS apps open through `/refresh-itinerary`.
 - MOTIS refuses two street legs in a row (`invalid leg structure`), and reads two rides back to back as staying seated. A journey put together in the app is asked of the planner whole by `plannerItineraryId` / `JourneyGraphService.planWhole`, which joins stopovers at the stations and puts a walk between two rides; one with no id gets one at share time (`shareableId`).
+- A journey joined at a change is shown or kept only as the planner planned it whole (`takePlanned`), so every change has its walk worked out and drawn; when the planner can't, it is left out and the rider told, never kept walkless. MOTIS does not check that a change can be made: it walks the rider across after the train has gone, so `everyChangeFits` does, by planned or live times.
+- MOTIS takes the way to the first ride, or from the last, as one leg in its mode (`RENTAL`, `CAR_PARKING`), however many legs it answers with. It looks for any vehicle within the limit, and times out on a wide one: ask with the journey's own time and rental provider (`toRefreshParams(itinerary:)`), and keep the journey's own legs there.
 - A new way to build or change a trip ships with a test that it gets an id, and is checked against Transitous before it is called done.
 
 ## Navigation

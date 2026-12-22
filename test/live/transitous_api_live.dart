@@ -11,6 +11,14 @@ library;
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:transportia/models/planner_place.dart';
+import 'package:transportia/models/routing_options.dart';
+import 'package:transportia/models/time_selection.dart';
+import 'package:transportia/services/journey_graph_service.dart';
+import 'package:transportia/services/routing_service.dart';
+import 'package:transportia/utils/journey_graph.dart';
 import 'package:transportia/api/endpoints/geocode_endpoint.dart';
 import 'package:transportia/api/endpoints/map_endpoint.dart';
 import 'package:transportia/api/endpoints/misc_endpoints.dart';
@@ -167,6 +175,372 @@ void main() {
     expect(perTrip.renumbered, current);
     // ignore: avoid_print
     print('found again: ${current.length} ride(s), ${whole.freshness.name}');
+  });
+
+  group('stitched journeys', () {
+    setUp(() {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+    });
+
+    /// Alexanderplatz → Potsdam Hauptbahnhof tomorrow morning, with at
+    /// least one change.
+    Future<(JourneyQuery, Itinerary)> withAChange() async {
+      final now = DateTime.now();
+      final query = JourneyQuery(
+        from: const PlannerPlace.stop(alexanderplatz, 52.5219, 13.4132),
+        to: const PlannerPlace.at(52.3915, 13.0670),
+        time: TimeSelection(
+          dateTime: DateTime(now.year, now.month, now.day + 1, 9),
+          isArriveBy: false,
+        ),
+      );
+      final plan = await RoutingService.findRoutesPaginated(
+        from: query.from,
+        to: query.to,
+        timeSelection: query.time,
+        options: RoutingOptions.defaults,
+      );
+      return (
+        query,
+        plan.itineraries.firstWhere(
+          (it) => it.legs.where((leg) => leg.isRide).length >= 2,
+        ),
+      );
+    }
+
+    /// Each change of [journey] has its walk, with a path to draw.
+    void expectWalkedChanges(Itinerary journey) {
+      expect(journey.hasBareChange, isFalse);
+      expect(everyChangeFits(journey), isTrue);
+      for (final leg in journey.rideLegs.where((leg) => leg.isStreet)) {
+        expect(leg.legGeometry?.points, isNotEmpty);
+      }
+    }
+
+    test('come back from the planner whole, every change walked', () async {
+      final (query, base) = await withAChange();
+      final first = base.legs.firstWhere((leg) => leg.isRide);
+
+      final page = await JourneyGraphService.search(
+        JourneyGraphSearch(query: query, lock: RideLock(base, first)),
+      );
+
+      expect(page.itineraries, isNotEmpty);
+      for (final journey in page.itineraries) {
+        expect(journey.id, isNotEmpty);
+        expectWalkedChanges(journey);
+      }
+      // ignore: avoid_print
+      print(
+        'stitched: ${page.itineraries.length} planned whole, '
+        '${page.unchecked} not',
+      );
+    });
+
+    test('put back the walks a journey joined before lost', () async {
+      final (query, base) = await withAChange();
+      // As a journey joined while the planner was out of reach was stored:
+      // its rides back to back.
+      final bare = base.withLegs([
+        ...base.firstMileLegs,
+        ...base.rideLegs.where((leg) => leg.isRide),
+        ...base.lastMileLegs,
+      ]);
+      expect(bare.hasBareChange, isTrue);
+      final first = bare.legs.firstWhere((leg) => leg.isRide);
+
+      final page = await JourneyGraphService.search(
+        JourneyGraphSearch(query: query, lock: RideLock(bare, first)),
+      );
+
+      expect(page.itineraries, isNotEmpty);
+      page.itineraries.forEach(expectWalkedChanges);
+    });
+
+    test('joined on to the train already ridden is one ride', () async {
+      final (_, base) = await withAChange();
+      // The ride with the most stops, split at one: a journey to there,
+      // and one on from there on the same train.
+      final ride = base.legs
+          .where((leg) => leg.isRide && leg.intermediateStops.isNotEmpty)
+          .reduce(
+            (a, b) =>
+                b.intermediateStops.length > a.intermediateStops.length ? b : a,
+          );
+      final mid = ride.intermediateStops[ride.intermediateStops.length ~/ 2];
+      final halves = base.withLegs([
+        for (final leg in base.legs)
+          if (leg == ride) ...[
+            ride.sliceBetween(ride.from, mid),
+            ride.sliceBetween(mid, ride.to),
+          ] else
+            leg,
+      ]);
+      final fetch = await JourneyGraphService.joinedFetcher(
+        RoutingOptions.defaults,
+      );
+      final asked = Itinerary.fromJson({...halves.sourceJson!}..remove('id'));
+
+      final answer = await fetch(plannerItineraryId(asked)!, asked);
+      final planned = await JourneyGraphService.planWhole(asked, fetch: fetch);
+
+      // MOTIS answers the two legs as one...
+      expect(
+        answer.legs.where((leg) => leg.tripId == ride.tripId),
+        hasLength(1),
+      );
+      // ...which is the journey joined.
+      expect(planned.journey?.id, isNotEmpty);
+    });
+
+    test('a stored change with no walk is repaired, not changed', () async {
+      final (_, base) = await withAChange();
+      // Stored with one change's walk lost, planned and refreshed with the
+      // same settings.
+      final walk = base.rideLegs.firstWhere((leg) => leg.isStreet);
+      final json =
+          jsonDecode(jsonEncode(base.sourceJson)) as Map<String, dynamic>
+            ..remove('id');
+      final stored = Itinerary.fromJson(json);
+      final bare = stored.withLegs([
+        for (final (i, leg) in stored.legs.indexed)
+          if (i != base.legs.indexOf(walk)) leg,
+      ]);
+      expect(bare.hasBareChange, isTrue);
+
+      final result = await ItineraryRefreshService.refresh(
+        bare,
+        options: RoutingOptions.defaults,
+      );
+
+      expect(result.freshness, ItineraryFreshness.live);
+      expect(result.itinerary.hasBareChange, isFalse);
+      expect(result.itinerary.id, isNotEmpty);
+      for (final leg in result.itinerary.rideLegs.where((l) => l.isStreet)) {
+        expect(leg.cancelled, isFalse);
+        expect(leg.legGeometry?.points, isNotEmpty);
+      }
+    });
+
+    test('are not taken with a change made after the train has left', () async {
+      final (_, base) = await withAChange();
+      final arriving = base.legs.firstWhere((leg) => leg.isRide);
+      final end = base.legs.indexOf(arriving);
+      // A train that left the change station before [arriving] gets in.
+      final gone =
+          (await StopTimesEndpoint.stopTimes(
+            stopId: arriving.to.stopId,
+            time: arriving.endTime.subtract(const Duration(minutes: 30)),
+            n: 20,
+          )).stopTimes.firstWhere(
+            (st) =>
+                st.tripId != arriving.tripId &&
+                (st.place.departure?.isBefore(arriving.endTime) ?? false),
+          );
+      final trip = (await TripEndpoint.trip(
+        tripId: gone.tripId,
+        detailedLegs: false,
+      )).legs.firstWhere((leg) => leg.isRide);
+      final stops = [trip.from, ...trip.intermediateStops, trip.to];
+      final at = stops.indexWhere((stop) => stop.stopId == gone.place.stopId);
+      final joined = base.withLegs([
+        ...base.legs.sublist(0, end + 1),
+        trip.sliceBetween(stops[at], stops[at + 1]),
+      ]);
+      final fetch = await JourneyGraphService.joinedFetcher(
+        RoutingOptions.defaults,
+      );
+
+      final planned = await fetch(plannerItineraryId(joined)!, joined);
+
+      // MOTIS plans it, walk and all, after the train has gone...
+      expect(planned.id, isNotEmpty);
+      expect(isSameJoinedJourney(joined, planned), isTrue);
+      // ...so the app turns it down itself.
+      expect(takePlanned(joined, planned).problem, NotPlanned.changeDoesNotFit);
+    });
+
+    // Brandenburger Tor and Potsdam Hauptbahnhof.
+    const gate = PlannerPlace.at(52.5163, 13.3777);
+    const potsdam = PlannerPlace.at(52.3915, 13.0670);
+    const reach = Duration(minutes: 20);
+
+    /// Journeys from [from] to [to], leaving [after] now.
+    Future<List<Itinerary>> soon(
+      PlannerPlace from,
+      PlannerPlace to,
+      RoutingOptions options, {
+      Duration after = const Duration(minutes: 30),
+    }) async => (await RoutingService.findRoutesPaginated(
+      from: from,
+      to: to,
+      timeSelection: TimeSelection(
+        dateTime: DateTime.now().add(after),
+        isArriveBy: false,
+      ),
+      options: options,
+    )).itineraries;
+
+    for (final (name, from, to, options, mode) in [
+      (
+        'a shared vehicle to the first ride',
+        gate,
+        potsdam,
+        const RoutingOptions(
+          firstMileModes: [TransitMode.rental],
+          maxFirstMileTime: reach,
+          lastMileSameAsFirst: false,
+        ),
+        'RENTAL',
+      ),
+      (
+        'a shared vehicle from the last ride',
+        potsdam,
+        gate,
+        const RoutingOptions(
+          lastMileModes: [TransitMode.rental],
+          maxLastMileTime: reach,
+          lastMileSameAsFirst: false,
+        ),
+        'RENTAL',
+      ),
+      (
+        'park and ride',
+        gate,
+        potsdam,
+        const RoutingOptions(
+          firstMileModes: [TransitMode.carParking],
+          maxFirstMileTime: reach,
+          lastMileSameAsFirst: false,
+        ),
+        'CAR',
+      ),
+    ]) {
+      test('with $name are planned whole and keep it', () async {
+        final found = (await soon(from, to, options)).firstWhere(
+          (it) =>
+              it.hasTransit &&
+              [
+                it.firstMileLegs,
+                it.lastMileLegs,
+              ].any((end) => end.length > 1 && end.any((l) => l.mode == mode)),
+        );
+        // As joined in the app: the same legs, with no id.
+        final joined = Itinerary.fromJson({...found.sourceJson!}..remove('id'));
+        final fetch = await JourneyGraphService.joinedFetcher(options);
+
+        // Leg by leg, MOTIS refuses it.
+        await expectLater(
+          fetch(ItineraryId.fromItinerary(joined), joined),
+          throwsA(isA<TransitousApiException>()),
+        );
+        final whole = await JourneyGraphService.planWhole(joined, fetch: fetch);
+
+        expect(whole.problem, isNull);
+        final journey = whole.journey!;
+        expect(journey.legs.map((l) => l.mode), joined.legs.map((l) => l.mode));
+        expect(
+          journey.legs.map((l) => l.rental?.systemName),
+          joined.legs.map((l) => l.rental?.systemName),
+        );
+        for (final leg in journey.legs) {
+          expect(leg.cancelled, isFalse);
+          expect(leg.legGeometry?.points, isNotEmpty);
+        }
+        // The id opens as a journey on the same rides, as a link would.
+        final opened = await TripEndpoint.refreshItinerary(
+          itineraryId: journey.id!,
+        );
+        expect(isSameJoinedJourney(journey, opened), isTrue);
+        // ignore: avoid_print
+        print('$name: ${journey.legs.map((l) => l.mode).join(', ')}');
+      });
+    }
+
+    test('are left out only for changes that fit by no times', () async {
+      var asked = 0, late = 0, left = 0;
+      final fetch = await JourneyGraphService.joinedFetcher(
+        RoutingOptions.defaults,
+      );
+      // Worked out here again, not by the code under test.
+      bool fits(Itinerary journey, {required bool live}) {
+        Leg? off;
+        var walked = Duration.zero;
+        for (final leg in journey.legs) {
+          if (leg.isStreet) {
+            walked += Duration(seconds: leg.duration);
+            continue;
+          }
+          if (off != null) {
+            final arrives = live ? off.endTime : off.scheduledEndTime!;
+            final leaves = live ? leg.startTime : leg.scheduledStartTime!;
+            if (arrives.add(walked).isAfter(leaves)) return false;
+          }
+          off = leg;
+          walked = Duration.zero;
+        }
+        return true;
+      }
+
+      // Flughafen BER and Hauptbahnhof, over the busiest stations between.
+      const airport = PlannerPlace.at(52.3647, 13.5098);
+      const central = PlannerPlace.at(52.5251, 13.3694);
+      for (final (from, to) in [
+        (gate, potsdam),
+        (potsdam, gate),
+        (potsdam, airport),
+        (airport, potsdam),
+        (airport, central),
+        (central, airport),
+      ]) {
+        // Leaving now, where the delays are.
+        for (final base in await soon(
+          from,
+          to,
+          RoutingOptions.defaults,
+          after: Duration.zero,
+        )) {
+          final rides = base.legs.where((leg) => leg.isRide).toList();
+          if (rides.length < 2) continue;
+          final getOff = rides.first.to;
+          final onward = await RoutingService.findRoutesPaginated(
+            from: PlannerPlace.ofTransit(getOff),
+            to: to,
+            timeSelection: TimeSelection(
+              dateTime: rides.first.endTime.add(
+                JourneyGraphService.changeMargin,
+              ),
+              isArriveBy: false,
+            ),
+            options: RoutingOptions.defaults,
+          );
+          for (final joined in continueAfter(
+            base,
+            rides.first,
+            onward.itineraries,
+          )) {
+            final answer = await fetch(plannerItineraryId(joined)!, joined);
+            asked++;
+            final taken = takePlanned(joined, answer);
+            if (taken.journey == null) {
+              left++;
+              if (taken.problem == NotPlanned.changeDoesNotFit) {
+                expect(fits(answer, live: false), isFalse);
+                expect(fits(answer, live: true), isFalse);
+              }
+              // ignore: avoid_print
+              print('left out: ${taken.problem!.name}');
+            } else if (!fits(taken.journey!, live: false)) {
+              late++;
+            }
+          }
+        }
+      }
+      expect(asked, isPositive);
+      // ignore: avoid_print
+      print('$asked joined: $late only by a late train, $left left out');
+    });
   });
 
   test('stoptimes and stop', () async {

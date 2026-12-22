@@ -32,6 +32,10 @@ Map<String, String> _refresh(
   };
 }
 
+/// [leg] as a ride on another trip.
+Leg _otherTrip(Leg leg) =>
+    Leg.fromJson({...leg.sourceJson!, 'tripId': 'another trip'});
+
 void main() {
   // The journey from #35: 24 minutes by bike to Messe Süd, the S3, then 22
   // minutes by bike from Bellevue.
@@ -150,6 +154,16 @@ void main() {
       expect(sent['detailedLegs'], 'true');
       expect(sent['detailedTransfers'], 'false');
     });
+
+    test('is fetched for the walk a change without one is given', () {
+      // Two rides back to back, as a journey joined in the app was stored:
+      // the refresh puts the planner's walk in, which needs a path to draw.
+      final rides = bike.legs.where((leg) => leg.isRide).toList();
+      final bare = bike.withLegs([...rides, ...rides.map(_otherTrip)]);
+      expect(bare.hasBareChange, isTrue);
+
+      expect(_refresh(bare)['detailedTransfers'], 'true');
+    });
   });
 
   group('a shared link, known only by its id', () {
@@ -163,6 +177,29 @@ void main() {
       final sent = _refresh(null);
       expect(sent['detailedLegs'], 'true');
       expect(sent['detailedTransfers'], 'true');
+    });
+  });
+
+  group('a journey joined in the app', () {
+    test('is asked for with every shape, its ends as far as they go', () {
+      final sent = {
+        for (final MapEntry(:key, :value)
+            in RoutingOptions.defaults
+                .toRefreshParams(
+                  itinerary: rental,
+                  serverLimit: _transitousLimit,
+                  everyShape: true,
+                )
+                .toQuery()
+                .entries)
+          key: ?value,
+      };
+
+      expect(sent['detailedLegs'], 'true');
+      expect(sent['detailedTransfers'], 'true');
+      // 17 minutes by scooter with the walks, and five minutes.
+      expect(sent['maxPreTransitTime'], '${1020 + 300}');
+      expect(sent['preTransitRentalProviders'], 'de-DottBerlin');
     });
   });
 

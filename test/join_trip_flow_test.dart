@@ -20,6 +20,7 @@ import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/utils/trip_match.dart' show TripEnd;
 import 'package:transportia/widgets/save_trip_button.dart';
 
+import 'support/fake_planner.dart';
 import 'support/journey_fixtures.dart';
 import 'support/opened.dart';
 
@@ -95,7 +96,10 @@ void main() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     SavedTripsService.savedTripsListenable.value = const [];
+    // Joined at a change, a journey is the planner's for the whole.
+    TransitousClient.instance = plannerClient();
   });
+  tearDown(() => TransitousClient.instance = TransitousClient());
 
   testWidgets('a journey on from where a trip ends asks, then goes on with '
       'it', (tester) async {
@@ -378,14 +382,8 @@ void main() {
   });
 
   group('asked to take a trip further', () {
-    setUp(
-      () => TransitousClient.instance = TransitousClient(
-        httpClient: MockClient(
-          (_) async => throw http.ClientException('offline'),
-        ),
-      ),
-    );
-    tearDown(() => TransitousClient.instance = TransitousClient());
+    // The planner plans what is joined; a search on finds nothing.
+    setUp(() => TransitousClient.instance = plannerClient());
 
     /// A trip of two plans to the café, A at nine and B half an hour on.
     Future<List<SavedTrip>> twoPlans() async {
@@ -518,14 +516,84 @@ void main() {
       await SavedTripsService.getSavedTrips(),
     ).single;
 
-    await _pump(tester, ItineraryListScreen.plansOf(group));
+    await _pump(
+      tester,
+      ItineraryListScreen.plansOf(group),
+      task: AddPlan.to(group.id),
+    );
 
     expect(find.text('Trip Mesh View'), findsOneWidget);
     expect(find.text('Mesh'), findsOneWidget);
-    // The bar names the plan; a tap there removes nothing.
     expect(find.text('Plan A'), findsWidgets);
+
+    // The Mesh edits the trip: the bar removes the plan, with Undo...
     await tester.tap(find.byType(SaveTripButton));
     await tester.pumpAndSettle();
-    expect(await SavedTripsService.getSavedTrips(), hasLength(2));
+    expect(await SavedTripsService.getSavedTrips(), hasLength(1));
+    expect(find.text('Plan A removed'), findsOneWidget);
+    await _letToastExpire(tester);
+
+    // ...and saves it again, as another plan of the same trip.
+    await tester.tap(find.byType(SaveTripButton));
+    await tester.pumpAndSettle();
+    final trips = await SavedTripsService.getSavedTrips();
+    expect(trips, hasLength(2));
+    expect(trips.map((t) => t.group).toSet(), hasLength(1));
+    await _letToastExpire(tester);
+  });
+
+  testWidgets('a join the planner cannot plan saves nothing and says so', (
+    tester,
+  ) async {
+    // Joined at Alexanderplatz, the two rides need the walk between them
+    // worked out, and the planner is out of reach.
+    TransitousClient.instance = TransitousClient(
+      httpClient: MockClient(
+        (_) async => throw http.ClientException('offline'),
+      ),
+    );
+    final trip = _toCafe();
+    await SavedTripsService.saveTrip(trip);
+    final on = _onToPotsdam(const Duration(hours: 1));
+
+    await _pump(tester, SaveTripButton(itinerary: on));
+    await tester.tap(find.byType(SaveTripButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Add to your trip to'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Could not check the change between them. Try again.'),
+      findsOneWidget,
+    );
+    final trips = await SavedTripsService.getSavedTrips();
+    expect(trips.single.id, trip.id);
+    await _letToastExpire(tester);
+  });
+
+  testWidgets('a join the planner turns down says so, with no try again', (
+    tester,
+  ) async {
+    // The planner answers, but takes no such journey.
+    TransitousClient.instance = TransitousClient(
+      httpClient: MockClient(
+        (_) async => http.Response('{"error": "no such journey"}', 400),
+      ),
+    );
+    final trip = _toCafe();
+    await SavedTripsService.saveTrip(trip);
+    final on = _onToPotsdam(const Duration(hours: 1));
+
+    await _pump(tester, SaveTripButton(itinerary: on));
+    await tester.tap(find.byType(SaveTripButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Add to your trip to'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('The change between them doesn\'t work.'), findsOneWidget);
+    expect(find.textContaining('Try again'), findsNothing);
+    final trips = await SavedTripsService.getSavedTrips();
+    expect(trips.single.id, trip.id);
+    await _letToastExpire(tester);
   });
 }

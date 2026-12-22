@@ -94,10 +94,16 @@ class JourneyLocksController extends ChangeNotifier {
   bool get loadingEarlier => _loadingEarlier;
   bool get loadingLater => _loadingLater;
 
-  /// Why the last lock changed nothing: a search that failed or found
-  /// nothing, or a station too many.
+  /// Why the last lock changed nothing, or less than it found: a search
+  /// that failed or found nothing, journeys the planner could not check or
+  /// whose changes don't work, or a station too many.
   String? _problem;
   String? get problem => _problem;
+
+  /// Whether searching again may help with [problem]: the server was out
+  /// of reach, or could not check every journey found.
+  bool _canRetry = false;
+  bool get canRetry => _canRetry && !_searching;
 
   /// Bumped by every search, so an answer that arrives after a newer search
   /// began is dropped.
@@ -160,6 +166,7 @@ class JourneyLocksController extends ChangeNotifier {
         AppLog.info(_kLog, 'Station not kept: ${_via.length} already');
         _problem =
             'At most ${JourneyGraphService.maxVia} stations can be locked.';
+        _canRetry = false;
         notifyListeners();
         return;
       }
@@ -169,6 +176,13 @@ class JourneyLocksController extends ChangeNotifier {
       AppLog.info(_kLog, 'Station let go (${_stations.length} kept)');
     }
     _locks = _locks.toggleStation(station.key);
+    unawaited(_search());
+  }
+
+  /// The last search again, as it was: after one that failed, or that
+  /// left journeys out the planner could not check.
+  void retry() {
+    AppLog.info(_kLog, 'Searching again as it was');
     unawaited(_search());
   }
 
@@ -201,6 +215,7 @@ class JourneyLocksController extends ChangeNotifier {
   Future<void> _search() async {
     final generation = ++_generation;
     _problem = null;
+    _canRetry = false;
     _earlier = _later = null;
     _loadingEarlier = _loadingLater = false;
     if (!isLocked) {
@@ -226,15 +241,18 @@ class JourneyLocksController extends ChangeNotifier {
       _searching = false;
       AppLog.info(
         _kLog,
-        '${found.itineraries.length} journey(s) keep the locks',
+        '${found.itineraries.length} journey(s) keep the locks, '
+        '${found.unchecked} not checked, ${found.turnedDown} turned down',
       );
-      if (found.itineraries.isEmpty) {
-        _problem = 'Nothing found that keeps these locks.';
-      } else {
+      if (found.itineraries.isNotEmpty) {
         _results = found.itineraries;
         _earlier = found.earlier;
         _later = found.later;
       }
+      if (found.itineraries.isEmpty) {
+        _problem = 'Nothing found that keeps these locks.';
+      }
+      _setLeftOut(found, shown: found.itineraries.length);
     } catch (e, stackTrace) {
       AppLog.error(
         _kLog,
@@ -245,6 +263,7 @@ class JourneyLocksController extends ChangeNotifier {
       if (_disposed || generation != _generation) return;
       _searching = false;
       _problem = 'Could not search again. Check your connection.';
+      _canRetry = true;
     }
     notifyListeners();
   }
@@ -289,6 +308,7 @@ class JourneyLocksController extends ChangeNotifier {
         _results = [..._results!, ...page.itineraries];
         _later = page.later;
       }
+      _setLeftOut(page, shown: _results!.length);
     } catch (e, stackTrace) {
       AppLog.error(
         _kLog,
@@ -298,9 +318,37 @@ class JourneyLocksController extends ChangeNotifier {
       );
       if (_disposed || generation != _generation) return;
       _problem = 'Could not load more. Check your connection.';
+      _canRetry = true;
     }
     loading(false);
     notifyListeners();
+  }
+
+  /// Says so when journeys [page]'s search found are left out: without its
+  /// change walk worked out, a journey joined in the app is not one to show.
+  /// [shown] is how many there are to see.
+  ///
+  /// Searching again helps only with those the planner gave no answer for,
+  /// so they come first; the rest it would turn down again.
+  void _setLeftOut(JourneyGraphPage page, {required int shown}) {
+    final unchecked = page.unchecked;
+    if (unchecked > 0) {
+      _canRetry = true;
+      _problem = shown == 0
+          ? 'Could not check the ways found.'
+          : unchecked == 1
+          ? 'Could not check 1 more way.'
+          : 'Could not check $unchecked more ways.';
+      return;
+    }
+    final turnedDown = page.turnedDown;
+    // A page further on says nothing over an earlier one to try again.
+    if (turnedDown == 0 || _canRetry) return;
+    _problem = shown == 0
+        ? 'No way found whose changes work.'
+        : turnedDown == 1
+        ? 'Left out 1 way whose changes don\'t work.'
+        : 'Left out $turnedDown ways whose changes don\'t work.';
   }
 
   @override
