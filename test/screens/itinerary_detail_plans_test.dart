@@ -19,6 +19,7 @@ import 'package:transportia/services/saved_trips_service.dart';
 import 'package:transportia/utils/duration_formatter.dart';
 import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/widgets/plan_actions_sheet.dart';
+import 'package:transportia/widgets/share_trip_sheet.dart';
 
 import '../support/trip_plans_fixture.dart';
 
@@ -101,6 +102,8 @@ Finder _sheetOption(String title) => find.descendant(
   of: find.byType(PlanActionsSheet),
   matching: find.text(title),
 );
+
+final _shareSheet = find.byType(ShareTripSheet);
 
 /// The plan the screen now shows.
 SavedTrip? _onScreen(WidgetTester tester) => tester
@@ -381,6 +384,40 @@ void main() {
       // Still the same connection, now under its new letter.
       expect(_onScreen(tester)?.id, b.id);
       await _letToastExpire(tester);
+    });
+
+    testWidgets('the share sheet names the plan by the letter it has now', (
+      tester,
+    ) async {
+      final plans = await _saveTrip();
+      await _open(tester, plans.firstWhere((p) => p.letter == 'B'));
+
+      Future<void> pick(String letter, String option) async {
+        await tester.tap(_tab(letter));
+        await _settle(tester);
+        await tester.tap(_sheetOption(option));
+        await _settle(tester);
+        await _letToastExpire(tester);
+      }
+
+      Future<void> expectShareTitle(String title) async {
+        await tester.tap(find.text(ShareTripSheet.title));
+        await _settle(tester);
+        expect(tester.widget<ShareTripSheet>(_shareSheet).routeLabel, title);
+        await tester.binding.handlePopRoute();
+        await _settle(tester);
+        expect(_shareSheet, findsNothing);
+      }
+
+      await expectShareTitle('Share Plan B');
+      await pick('B', 'Make it Plan A');
+      await expectShareTitle('Share Plan A');
+      // Another plan made Plan A takes the letter from this one.
+      await pick('C', 'Make it Plan A');
+      await expectShareTitle('Share Plan C');
+      // Alone, the trip has no letters.
+      await pick('C', 'Keep only this plan');
+      await expectShareTitle(ShareTripSheet.title);
     });
 
     testWidgets('removing the plan on screen shows what is left of the trip', (
