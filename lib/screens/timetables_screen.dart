@@ -395,11 +395,8 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   }
 
   Future<void> _loadMore() async {
-    if (_isLoadingMore ||
-        _nextPageCursor == null ||
-        _selectedStop?.id == null) {
-      return;
-    }
+    final stopId = _selectedStop?.stopId;
+    if (_isLoadingMore || _nextPageCursor == null || stopId == null) return;
 
     setState(() {
       _isLoadingMore = true;
@@ -407,7 +404,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
 
     try {
       final response = await StopTimesService.fetchStopTimes(
-        stopId: _selectedStop?.id ?? '',
+        stopId: stopId,
         n: StopTimesService.defaultPageSize,
         pageCursor: _nextPageCursor,
         startTime: _startTimeParam,
@@ -445,9 +442,8 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   }
 
   Future<void> _loadPrevious() async {
-    if (_isLoadingPrevious || !_hasPreviousPage || _selectedStop?.id == null) {
-      return;
-    }
+    final stopId = _selectedStop?.stopId;
+    if (_isLoadingPrevious || !_hasPreviousPage || stopId == null) return;
 
     setState(() {
       _isLoadingPrevious = true;
@@ -455,7 +451,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
 
     try {
       final response = await StopTimesService.fetchStopTimes(
-        stopId: _selectedStop?.id ?? '',
+        stopId: stopId,
         n: StopTimesService.defaultPageSize,
         pageCursor: _previousPageCursor,
         startTime: _startTimeParam,
@@ -500,7 +496,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      scrollPastSeePrevious(_resultsScrollController);
+      scrollToSeePrevious(_resultsScrollController);
       _appliedInitialPreviousOffset = true;
     });
   }
