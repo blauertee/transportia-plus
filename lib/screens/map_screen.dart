@@ -231,6 +231,7 @@ class _MapScreenState extends State<MapScreen>
   Future<void>? _focusedStopsLayerInit;
   Future<void>? _focusedRouteLayerInit;
   Future<void>? _favoritesLayerInit;
+  int _favoritePinsRefresh = 0;
   Color? _focusedStopsColor;
   bool _isTripFocus = false;
   bool _isQuickSettings = false;
@@ -500,6 +501,7 @@ class _MapScreenState extends State<MapScreen>
     _stopAccentColor = accent;
     if (_isMapReady) {
       unawaited(_applyStopAccentColor());
+      unawaited(_refreshFavoritePins());
     }
   }
 
@@ -3175,19 +3177,23 @@ class _MapScreenState extends State<MapScreen>
 
   void _onFavoritesChanged() => unawaited(_refreshFavoritePins());
 
-  /// Draws the rider's favourites as they now are, so hearting a place
-  /// anywhere in the app puts it on the map.
+  /// Draws the rider's favourites as they now are, in the accent colour as it
+  /// now is, so hearting a place anywhere in the app puts it on the map.
   Future<void> _refreshFavoritePins() async {
     final controller = _controller;
     if (controller == null || !_isMapReady) return;
+    final refresh = ++_favoritePinsRefresh;
     final favourites = FavoritesService.favoritesListenable.value;
-    if (!await _ensureFavoritePinImages(favourites)) return;
+    final accent = _stopAccentColor ?? AppColors.accentOf(context);
+    if (!await _ensureFavoritePinImages(favourites, accent)) return;
     await _ensureFavoritesLayer();
     if (!_didAddFavoritesLayer) return;
+    // One that had images to build can finish after a newer one that had none.
+    if (refresh != _favoritePinsRefresh) return;
     try {
       await controller.setGeoJsonSource(
         _kFavoritesSourceId,
-        favoritePinFeatures(favourites),
+        favoritePinFeatures(favourites, accent),
       );
     } catch (e) {
       _mapCallFailed('_refreshFavoritePins', e);
@@ -3195,13 +3201,15 @@ class _MapScreenState extends State<MapScreen>
   }
 
   /// False when an image could not be added, so no pin is drawn without one.
-  Future<bool> _ensureFavoritePinImages(List<FavoritePlace> favourites) async {
+  Future<bool> _ensureFavoritePinImages(
+    List<FavoritePlace> favourites,
+    Color accent,
+  ) async {
     final controller = _controller;
     if (controller == null) return false;
-    final accent = AppColors.accentOf(context);
     try {
       for (final icon in favoritePinIcons(favourites)) {
-        final id = favoritePinImageId(icon);
+        final id = favoritePinImageId(icon, accent);
         if (_favoritePinImages.contains(id)) continue;
         await controller.addImage(id, await buildResultPinImage(accent, icon));
         _favoritePinImages.add(id);
@@ -3258,6 +3266,9 @@ class _MapScreenState extends State<MapScreen>
           textHaloWidth: 1.5,
         ),
         belowLayerId: _didAddVehiclesLayer ? _kVehiclesLayerId : null,
+        // A tap goes to the topmost interactive layer and nowhere else, so
+        // the pin would keep it from the stop under it.
+        enableInteraction: false,
       );
       _didAddFavoritesLayer = true;
       _applyFavoritesLayerVisibility();
