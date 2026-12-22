@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
+import '../file_too_large.dart';
 import 'pin.dart';
 
 const String _kKmlNamespace = 'http://www.opengis.net/kml/2.2';
@@ -68,7 +69,8 @@ Uint8List encodeKmz(Uint8List kml) => ZipEncoder().encodeBytes(
 );
 
 /// The KML inside a KMZ: `doc.kml` when there is one, the first KML
-/// otherwise.
+/// otherwise. Throws [FileTooLarge] when it unpacks to more than a KML
+/// picked on its own may hold.
 Uint8List unzipKmz(Uint8List kmz) {
   final archive = ZipDecoder().decodeBytes(kmz);
   final kmls = archive.files
@@ -79,6 +81,11 @@ Uint8List unzipKmz(Uint8List kmz) {
     (file) => file.name.split('/').last == _kKmzMainFile,
     orElse: () => kmls.first,
   );
+  // The size the zip declares, which unpacking then never goes past; a
+  // negative one would lift that limit.
+  if (main.size < 0 || main.size > FileTooLarge.limitBytes) {
+    throw const FileTooLarge();
+  }
   return main.content;
 }
 
