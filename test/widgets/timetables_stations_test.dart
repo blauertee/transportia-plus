@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/widgets/error_notice.dart';
+import 'package:transportia/widgets/load_more_button.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/models/saved_place.dart';
@@ -348,6 +349,84 @@ void main() {
       await tester.pumpAndSettle();
 
       expect((await remembered()).single.modes, contains(TransitMode.subway));
+    });
+  });
+
+  group('paging a board', () {
+    /// Every departure board asked for, in order.
+    late List<Uri> asked;
+
+    setUp(() {
+      asked = [];
+      TransitousClient.instance = _clientReturning((request) async {
+        asked.add(request.url);
+        return http.Response(
+          File('test/fixtures/transitous/stoptimes.json').readAsStringSync(),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+    });
+
+    /// A stop whose own id is local, as every pick but a geocoder match's
+    /// is: a favourite's 'fav_<micros>', a stop near you 'nearby:<id>'.
+    Future<void> openBoard(WidgetTester tester) async {
+      await FavoritesService.saveFavorite(
+        _favourite(
+          id: 'nearby:a',
+          name: 'Ostkreuz',
+          stopId: 'de-DELFI_stop:42',
+        ),
+      );
+      await _pump(tester);
+      await tester.tap(find.text('Ostkreuz'));
+      await tester.pumpAndSettle();
+    }
+
+    Finder button(String label) => find.ancestor(
+      of: find.text(label),
+      matching: find.byType(LoadMoreButton),
+    );
+
+    void expectSamePageOf(Uri page, Uri first, String cursor) {
+      expect(page.queryParameters['pageCursor'], cursor);
+      expect(page.queryParameters['stopId'], first.queryParameters['stopId']);
+      expect(page.queryParameters['radius'], first.queryParameters['radius']);
+    }
+
+    testWidgets('an earlier page asks about the same stop', (tester) async {
+      // The reported bug: the page was asked for under the pick's own id,
+      // and the server answered 404 "unknown feed id".
+      await openBoard(tester);
+
+      await tester.tap(find.text('See previous'));
+      await tester.pumpAndSettle();
+
+      expect(asked, hasLength(2));
+      expect(asked.first.queryParameters['stopId'], 'de-DELFI_stop:42');
+      expectSamePageOf(asked.last, asked.first, 'EARLIER|1786181820');
+    });
+
+    testWidgets('a later page asks about the same stop', (tester) async {
+      await openBoard(tester);
+
+      await tester.ensureVisible(find.text('Load more'));
+      await tester.tap(find.text('Load more'));
+      await tester.pumpAndSettle();
+
+      expect(asked, hasLength(2));
+      expectSamePageOf(asked.last, asked.first, 'LATER|1786182000');
+    });
+
+    testWidgets('"See previous" opens whole on screen', (tester) async {
+      // It used to open scrolled most of the way past the top edge, so a
+      // tap on the sliver left showing missed it.
+      await openBoard(tester);
+
+      final list = tester.getRect(find.byType(CustomScrollView));
+      final previous = tester.getRect(button('See previous'));
+      expect(previous.top, greaterThanOrEqualTo(list.top));
+      expect(previous.bottom, lessThanOrEqualTo(list.bottom));
     });
   });
 
