@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oktoast/oktoast.dart';
@@ -11,6 +13,7 @@ import 'package:transportia/screens/geo_data_screen.dart';
 import 'package:transportia/screens/import_places_screen.dart';
 import 'package:transportia/services/favorites_service.dart';
 import 'package:transportia/services/file_exchange.dart';
+import 'package:transportia/utils/file_too_large.dart';
 import 'package:transportia/utils/place_files/place_files.dart';
 
 import '../support/fake_file_exchange.dart';
@@ -237,6 +240,27 @@ void main() {
       await _tap(tester, 'Import places');
 
       expect(find.text('That file is too large'), findsOne);
+      await _outlastToast(tester);
+    });
+
+    testWidgets('says so for a KMZ that unpacks too large', (tester) async {
+      files.next = PickedFile(
+        name: 'huge.kmz',
+        bytes: ZipEncoder().encodeBytes(
+          Archive()..add(
+            ArchiveFile.bytes(
+              'doc.kml',
+              Uint8List(FileTooLarge.limitBytes + 1),
+            ),
+          ),
+        ),
+      );
+      await _pump(tester, GeoDataScreen(files: files));
+
+      await _tap(tester, 'Import places');
+
+      expect(find.text('That file is too large'), findsOne);
+      expect(find.byType(ImportPlacesScreen), findsNothing);
       await _outlastToast(tester);
     });
 

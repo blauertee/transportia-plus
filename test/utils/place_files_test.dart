@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/models/geo_file_format.dart';
 import 'package:transportia/services/favorites_service.dart';
+import 'package:transportia/utils/file_too_large.dart';
 import 'package:transportia/utils/place_files/place_files.dart';
 
 final _now = DateTime.utc(2026, 12, 21, 9);
@@ -33,6 +34,17 @@ final _saved = [
 ];
 
 Uint8List _bytes(String text) => utf8.encode(text);
+
+/// Rewrites what the zip's directory says its one file unpacks to.
+void _declareUnpackedSize(Uint8List zip, int size) {
+  const directoryEntry = 0x02014b50; // "PK\x01\x02"
+  const unpackedSizeOffset = 24;
+  final data = ByteData.sublistView(zip);
+  final entry = Iterable<int>.generate(
+    zip.length - 4,
+  ).lastWhere((at) => data.getUint32(at, Endian.little) == directoryEntry);
+  data.setUint32(entry + unpackedSizeOffset, size, Endian.little);
+}
 
 void main() {
   group('a file Transportia+ wrote comes back whole', () {
@@ -274,6 +286,38 @@ void main() {
       expect(
         decodePlaces(_bytes('<kml><Document/></kml>'), now: _now),
         isEmpty,
+      );
+    });
+  });
+
+  group('a KMZ small enough to pick', () {
+    Uint8List kmzOf(int unpackedBytes) => ZipEncoder().encodeBytes(
+      Archive()..add(
+        ArchiveFile.bytes(
+          'doc.kml',
+          Uint8List(unpackedBytes)
+            ..fillRange(0, unpackedBytes, 0x20)
+            ..setAll(0, _bytes('<kml/>')),
+        ),
+      ),
+    );
+
+    test('that unpacks past the limit is refused as too large', () {
+      final kmz = kmzOf(FileTooLarge.limitBytes + 1);
+      expect(kmz.length, lessThan(FileTooLarge.limitBytes));
+      expect(() => decodePlaces(kmz, now: _now), throwsA(isA<FileTooLarge>()));
+    });
+
+    test('that unpacks to the limit exactly is read', () {
+      expect(decodePlaces(kmzOf(FileTooLarge.limitBytes), now: _now), isEmpty);
+    });
+
+    test('that unpacks to more than it says is not unpacked whole', () {
+      final kmz = kmzOf(FileTooLarge.limitBytes + 1);
+      _declareUnpackedSize(kmz, 100);
+      expect(
+        () => decodePlaces(kmz, now: _now),
+        throwsA(isA<UnreadablePlaceFile>()),
       );
     });
   });

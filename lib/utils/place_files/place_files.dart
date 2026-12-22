@@ -5,6 +5,7 @@ import 'package:xml/xml.dart';
 
 import '../../models/geo_file_format.dart';
 import '../../services/favorites_service.dart';
+import '../file_too_large.dart';
 import 'geojson.dart';
 import 'gpx.dart';
 import 'kml.dart';
@@ -62,7 +63,7 @@ GeoFileFormat? sniffPlaceFile(Uint8List bytes) {
 ///
 /// Throws [UnreadablePlaceFile] when the file is none of the formats or
 /// cannot be read as the one it is. A readable file without pins gives an
-/// empty list.
+/// empty list. Throws [FileTooLarge] for a KMZ that unpacks past the limit.
 List<FavoritePlace> decodePlaces(Uint8List bytes, {required DateTime now}) {
   final format = sniffPlaceFile(bytes);
   if (format == null) {

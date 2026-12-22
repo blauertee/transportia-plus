@@ -11,6 +11,7 @@ import '../services/favorites_service.dart';
 import '../services/file_exchange.dart';
 import '../theme/app_text.dart';
 import '../utils/app_log.dart';
+import '../utils/file_too_large.dart';
 import '../utils/place_files/place_files.dart';
 import '../widgets/app_screen.dart';
 import '../widgets/choice_sheet.dart';
@@ -117,6 +118,9 @@ class _GeoDataScreenState extends State<GeoDataScreen> {
     final List<FavoritePlace> found;
     try {
       found = decodePlaces(file.bytes, now: DateTime.now());
+    } on FileTooLarge {
+      showValidationToast(context, 'That file is too large');
+      return;
     } on UnreadablePlaceFile catch (e) {
       AppLog.warning(_kLog, 'Unreadable file', error: e);
       showValidationToast(context, 'Not a ${GeoFileFormat.importable} file');
