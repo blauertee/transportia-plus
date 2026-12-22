@@ -10,6 +10,8 @@ class BackupSummary {
   });
 
   final int savedPlaces;
+
+  /// Trips as the Saved tab lists them: one each, however many plans.
   final int savedTrips;
 
   /// Recent trips and the places recently searched for, together.

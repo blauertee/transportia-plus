@@ -42,7 +42,7 @@ class Backup {
   /// and for this phone, so the two can be set side by side.
   BackupSummary get summary => BackupSummary(
     savedPlaces: _length(PrefsKeys.favoritePlaces),
-    savedTrips: _length(PrefsKeys.savedTrips),
+    savedTrips: _savedTrips,
     recentTrips:
         _length(PrefsKeys.recentTrips) +
         _length(PrefsKeys.savedPlacesSearch) +
@@ -51,15 +51,31 @@ class Backup {
     appVersion: storageVersion,
   );
 
-  /// The length of the JSON list kept under [key]; 0 when there is none.
-  int _length(String key) {
+  /// The trips the Saved tab lists. Every plan is stored as an entry of its
+  /// own, and those of one trip share a group; a backup from before 1.0.5
+  /// has no groups, so there each entry is a trip by its id. Read from the
+  /// JSON as it is, since an older backup's trips may not parse until the
+  /// migrations have run.
+  int get _savedTrips => <Object>{
+    for (final (i, plan) in _list(PrefsKeys.savedTrips).indexed)
+      switch (plan) {
+        {'group': final String group} => group,
+        {'id': final String id} => id,
+        _ => i,
+      },
+  }.length;
+
+  int _length(String key) => _list(key).length;
+
+  /// The JSON list kept under [key]; empty when there is none.
+  List<dynamic> _list(String key) {
     final value = values[key];
-    if (value is! String) return 0;
+    if (value is! String) return const [];
     try {
       final decoded = jsonDecode(value);
-      return decoded is List ? decoded.length : 0;
+      return decoded is List ? decoded : const [];
     } on FormatException {
-      return 0;
+      return const [];
     }
   }
 
