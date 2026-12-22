@@ -56,13 +56,6 @@ class OsmRef {
   /// The id Nominatim's lookup takes.
   String get lookupId => '$type$id';
 
-  /// The id MOTIS gives the same element, `node/[578429141]`: what the
-  /// geocoder calls a place it found there.
-  String get motisId {
-    final kind = _types.entries.firstWhere((e) => e.value == type).key;
-    return '$kind/[$id]';
-  }
-
   @override
   bool operator ==(Object other) =>
       other is OsmRef && other.type == type && other.id == id;

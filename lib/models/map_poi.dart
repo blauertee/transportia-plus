@@ -58,10 +58,11 @@ class MapPoi {
 
   /// The place as a route's origin or destination.
   ///
-  /// Its id is the one the geocoder gives the same element, so a search for
-  /// it and a tap on it are one place in the saved places.
+  /// Its id is its own: the geocoder may list the same place under another
+  /// element, a museum's outline for the museum. That a tap on it and a
+  /// search for it are one recent is up to `SavedPlace.isPickOf`.
   TransitousLocationSuggestion toSuggestion() => TransitousLocationSuggestion(
-    id: ref.motisId,
+    id: 'poi-${ref.lookupId}',
     name: name,
     lat: position.latitude,
     lon: position.longitude,

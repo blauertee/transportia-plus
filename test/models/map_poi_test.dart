@@ -97,10 +97,10 @@ void main() {
     });
   });
 
-  test('as a route end it is the place the geocoder names the same', () {
+  test('as a route end it is a place at its own position', () {
     final suggestion = MapPoi.fromFeature(_feature())!.toSuggestion();
 
-    expect(suggestion.id, 'node/[1661927028]');
+    expect(suggestion.id, 'poi-N1661927028');
     expect(suggestion.name, 'Alexa');
     expect(suggestion.type, 'PLACE');
     expect(suggestion.lat, closeTo(52.5219, 1e-9));
