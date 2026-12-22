@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:shared_preferences_platform_interface/types.dart';
 import 'package:transportia/constants/prefs_keys.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
@@ -41,6 +43,25 @@ class _Recorder implements SavedTripsListener {
 
   @override
   void pruned(List<String> groups) => heard.add('pruned ${groups.length}');
+}
+
+/// Holds the first read of the saved trips until [release], answering it
+/// with what was stored when it was asked.
+final class _HeldFirstRead extends InMemorySharedPreferencesAsync {
+  _HeldFirstRead() : super.empty();
+
+  final Completer<void> _released = Completer<void>();
+  bool _held = false;
+
+  void release() => _released.complete();
+
+  @override
+  Future<String?> getString(String key, SharedPreferencesOptions options) {
+    final stored = super.getString(key, options);
+    if (key != PrefsKeys.savedTrips || _held) return stored;
+    _held = true;
+    return _released.future.then((_) => stored);
+  }
 }
 
 void main() {
@@ -288,6 +309,20 @@ void main() {
         SavedTripsService.savedTripsListenable.value.single.id,
       );
       expect(SavedTripsService.savedTripsListenable.value, isEmpty);
+    });
+
+    test('a save landing while the list is read is still shown', () async {
+      final prefs = _HeldFirstRead();
+      SharedPreferencesAsyncPlatform.instance = prefs;
+      SavedTripsService.forgetLoaded();
+
+      // The read begins first but returns last, with the list as it was.
+      final loading = SavedTripsService.ensureLoaded();
+      await SavedTripsService.saveTrip(_savedTrip(departure: future));
+      prefs.release();
+      await loading;
+
+      expect(SavedTripsService.savedTripsListenable.value, hasLength(1));
     });
 
     test(

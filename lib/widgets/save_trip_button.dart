@@ -111,8 +111,9 @@ class _SaveTripButtonState extends State<SaveTripButton> {
     super.initState();
     _trip = _buildTrip();
     // Populate the listenable so the icon reflects stored state on first
-    // build rather than flicking from unsaved to saved.
-    unawaited(SavedTripsService.getSavedTrips());
+    // build rather than flicking from unsaved to saved. Read once for every
+    // button: a results list builds one per card.
+    unawaited(SavedTripsService.ensureLoaded());
   }
 
   @override

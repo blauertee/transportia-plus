@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/providers/theme_provider.dart';
+import 'package:transportia/services/saved_trips_service.dart';
 
 /// Pumps [home] as the first page of an app shell like app.dart's: theme,
 /// localizations and a navigator, on a phone-sized surface unless [size]
@@ -15,6 +16,8 @@ Future<void> pumpInAppShell(
 }) async {
   SharedPreferencesAsyncPlatform.instance =
       InMemorySharedPreferencesAsync.empty();
+  // Storage starts empty, so what was read of it before is gone too.
+  SavedTripsService.forgetLoaded();
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
