@@ -115,6 +115,8 @@ void main() {
       expect(_ride(a.legs[point.legIndex]), 'ICE 597');
       expect(point.stationName, 'Leipzig Hbf');
       expect(point.ride.tripId, 'later-tram');
+      // 290 m at walking pace, not the planner's padded 5 min.
+      expect(point.walk.inMinutes, 4);
     });
 
     test('its card sits under that change, not at the start', () {
