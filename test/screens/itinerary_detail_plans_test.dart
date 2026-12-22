@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:oktoast/oktoast.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -15,6 +18,7 @@ import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/saved_trips_service.dart';
 import 'package:transportia/utils/duration_formatter.dart';
 import 'package:transportia/utils/time_utils.dart';
+import 'package:transportia/widgets/plan_actions_sheet.dart';
 
 import '../support/trip_plans_fixture.dart';
 
@@ -43,17 +47,26 @@ Future<void> _open(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(const SizedBox.shrink());
   await tester.pumpWidget(
-    ChangeNotifierProvider<ThemeProvider>(
-      create: (_) => ThemeProvider(),
-      child: CupertinoApp(
-        home: ItineraryDetailScreen(
-          itinerary: plan.itinerary,
-          savedTrip: saved ? plan : null,
-          now: now,
-        ),
+    OKToast(
+      child: ChangeNotifierProvider<ThemeProvider>(
+        create: (_) => ThemeProvider(),
+        child: const CupertinoApp(home: Text('home')),
       ),
     ),
+  );
+  // Opened as the app opens it, so a plan switch can take its place.
+  unawaited(
+    tester
+        .element(find.text('home'))
+        .open(
+          ItineraryDetailScreen(
+            itinerary: plan.itinerary,
+            savedTrip: saved ? plan : null,
+            now: now,
+          ),
+        ),
   );
   for (var i = 0; i < 5; i++) {
     await tester.runAsync(
@@ -62,6 +75,37 @@ Future<void> _open(
     await tester.pump(const Duration(milliseconds: 200));
   }
 }
+
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+/// The toast is registered with oktoast for a day; run the clock past it.
+Future<void> _letToastExpire(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 6));
+  await tester.pump(const Duration(days: 2));
+  await tester.pump();
+}
+
+/// [letter]'s segment in the switcher.
+Finder _tab(String letter) =>
+    find.bySemanticsLabel(RegExp('^Plan $letter, \\d'));
+
+/// [title]'s row in the plan's sheet.
+Finder _sheetOption(String title) => find.descendant(
+  of: find.byType(PlanActionsSheet),
+  matching: find.text(title),
+);
+
+/// The plan the screen now shows.
+SavedTrip? _onScreen(WidgetTester tester) => tester
+    .widget<ItineraryDetailScreen>(find.byType(ItineraryDetailScreen))
+    .savedTrip;
 
 void main() {
   setUp(() {
@@ -300,5 +344,73 @@ void main() {
     expect(find.text('Plan C no longer works'), findsOneWidget);
     expect(find.textContaining('ICE 91 left at'), findsOneWidget);
     expect(find.text('Plan B no longer works'), findsNothing);
+  });
+
+  group('a plan\'s tab opens its actions, as its ⋯ in the trip\'s sheet:', () {
+    testWidgets('another plan\'s Open shows that plan', (tester) async {
+      final plans = await _saveTrip();
+      await _open(tester, plans.firstWhere((p) => p.letter == 'A'));
+
+      await tester.tap(_tab('B'));
+      await _settle(tester);
+      expect(find.byType(PlanActionsSheet), findsOneWidget);
+      expect(_sheetOption('Make it Plan A'), findsOneWidget);
+
+      await tester.tap(_sheetOption('Open'));
+      await _settle(tester);
+      expect(find.byType(PlanActionsSheet), findsNothing);
+      expect(_onScreen(tester)?.letter, 'B');
+    });
+
+    testWidgets('the plan on screen has no Open, and can be made Plan A', (
+      tester,
+    ) async {
+      final plans = await _saveTrip();
+      final b = plans.firstWhere((p) => p.letter == 'B');
+      await _open(tester, b);
+
+      await tester.tap(_tab('B'));
+      await _settle(tester);
+      expect(_sheetOption('Open'), findsNothing);
+
+      await tester.tap(_sheetOption('Make it Plan A'));
+      await _settle(tester);
+      final stored = SavedTripsService.savedTripsListenable.value;
+      expect(stored.firstWhere((p) => p.id == b.id).letter, 'A');
+      expect(find.text('Plan B is now Plan A'), findsOneWidget);
+      // Still the same connection, now under its new letter.
+      expect(_onScreen(tester)?.id, b.id);
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('removing the plan on screen shows what is left of the trip', (
+      tester,
+    ) async {
+      final plans = await _saveTrip();
+      final a = plans.firstWhere((p) => p.letter == 'A');
+      await _open(tester, a);
+
+      await tester.tap(_tab('A'));
+      await _settle(tester);
+      await tester.tap(_sheetOption('Remove'));
+      await _settle(tester);
+
+      final stored = SavedTripsService.savedTripsListenable.value;
+      expect(stored.map((p) => p.id), isNot(contains(a.id)));
+      expect(stored, hasLength(2));
+      final shown = _onScreen(tester);
+      expect(shown?.id, isNot(a.id));
+      expect(stored.firstWhere((p) => p.id == shown?.id).isMainPlan, isTrue);
+
+      // Undo puts the trip back exactly as it was.
+      await tester.tap(find.text('Undo'));
+      await _settle(tester);
+      final back = SavedTripsService.savedTripsListenable.value;
+      expect(
+        {for (final p in back) p.id: p.letter},
+        {for (final p in plans) p.id: p.letter},
+      );
+      await _letToastExpire(tester);
+    });
   });
 }
