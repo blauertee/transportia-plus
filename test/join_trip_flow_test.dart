@@ -563,9 +563,35 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Could not plan the change between them. Try again.'),
+      find.text('Could not check the change between them. Try again.'),
       findsOneWidget,
     );
+    final trips = await SavedTripsService.getSavedTrips();
+    expect(trips.single.id, trip.id);
+    await _letToastExpire(tester);
+  });
+
+  testWidgets('a join the planner turns down says so, with no try again', (
+    tester,
+  ) async {
+    // The planner answers, but takes no such journey.
+    TransitousClient.instance = TransitousClient(
+      httpClient: MockClient(
+        (_) async => http.Response('{"error": "no such journey"}', 400),
+      ),
+    );
+    final trip = _toCafe();
+    await SavedTripsService.saveTrip(trip);
+    final on = _onToPotsdam(const Duration(hours: 1));
+
+    await _pump(tester, SaveTripButton(itinerary: on));
+    await tester.tap(find.byType(SaveTripButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Add to your trip to'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('The change between them doesn\'t work.'), findsOneWidget);
+    expect(find.textContaining('Try again'), findsNothing);
     final trips = await SavedTripsService.getSavedTrips();
     expect(trips.single.id, trip.id);
     await _letToastExpire(tester);

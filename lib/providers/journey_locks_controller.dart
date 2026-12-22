@@ -95,8 +95,8 @@ class JourneyLocksController extends ChangeNotifier {
   bool get loadingLater => _loadingLater;
 
   /// Why the last lock changed nothing, or less than it found: a search
-  /// that failed or found nothing, journeys the planner could not check,
-  /// or a station too many.
+  /// that failed or found nothing, journeys the planner could not check or
+  /// whose changes don't work, or a station too many.
   String? _problem;
   String? get problem => _problem;
 
@@ -242,17 +242,17 @@ class JourneyLocksController extends ChangeNotifier {
       AppLog.info(
         _kLog,
         '${found.itineraries.length} journey(s) keep the locks, '
-        '${found.unchecked} not checked',
+        '${found.unchecked} not checked, ${found.turnedDown} turned down',
       );
       if (found.itineraries.isNotEmpty) {
         _results = found.itineraries;
         _earlier = found.earlier;
         _later = found.later;
       }
-      _setUnchecked(found.unchecked, shown: found.itineraries.length);
-      if (found.itineraries.isEmpty && found.unchecked == 0) {
+      if (found.itineraries.isEmpty) {
         _problem = 'Nothing found that keeps these locks.';
       }
+      _setLeftOut(found, shown: found.itineraries.length);
     } catch (e, stackTrace) {
       AppLog.error(
         _kLog,
@@ -308,7 +308,7 @@ class JourneyLocksController extends ChangeNotifier {
         _results = [..._results!, ...page.itineraries];
         _later = page.later;
       }
-      _setUnchecked(page.unchecked, shown: _results!.length);
+      _setLeftOut(page, shown: _results!.length);
     } catch (e, stackTrace) {
       AppLog.error(
         _kLog,
@@ -324,18 +324,31 @@ class JourneyLocksController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Says so when the planner could not check [unchecked] journeys a search
-  /// found, which are left out: without its change walk worked out, a
-  /// journey joined in the app is not one to show. [shown] are those it did
-  /// check.
-  void _setUnchecked(int unchecked, {required int shown}) {
-    if (unchecked == 0) return;
-    _canRetry = true;
+  /// Says so when journeys [page]'s search found are left out: without its
+  /// change walk worked out, a journey joined in the app is not one to show.
+  /// [shown] is how many there are to see.
+  ///
+  /// Searching again helps only with those the planner gave no answer for,
+  /// so they come first; the rest it would turn down again.
+  void _setLeftOut(JourneyGraphPage page, {required int shown}) {
+    final unchecked = page.unchecked;
+    if (unchecked > 0) {
+      _canRetry = true;
+      _problem = shown == 0
+          ? 'Could not check the ways found.'
+          : unchecked == 1
+          ? 'Could not check 1 more way.'
+          : 'Could not check $unchecked more ways.';
+      return;
+    }
+    final turnedDown = page.turnedDown;
+    // A page further on says nothing over an earlier one to try again.
+    if (turnedDown == 0 || _canRetry) return;
     _problem = shown == 0
-        ? 'Could not check the ways found.'
-        : unchecked == 1
-        ? 'Could not check 1 more way.'
-        : 'Could not check $unchecked more ways.';
+        ? 'No way found whose changes work.'
+        : turnedDown == 1
+        ? 'Left out 1 way whose changes don\'t work.'
+        : 'Left out $turnedDown ways whose changes don\'t work.';
   }
 
   @override

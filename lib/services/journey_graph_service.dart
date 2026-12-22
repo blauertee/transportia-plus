@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../api/endpoints/trip_endpoint.dart';
+import '../api/transitous_api_exception.dart';
 import '../models/itinerary.dart';
 import '../models/planner_place.dart';
 import '../models/routing_options.dart';
@@ -71,14 +72,21 @@ class JourneyGraphPage {
     this.earlier,
     this.later,
     this.unchecked = 0,
+    this.turnedDown = 0,
   });
 
   final List<Itinerary> itineraries;
 
-  /// Journeys found and joined in the app that the planner could not plan
-  /// whole (see [JourneyGraphService.planWhole]), and so are not among
+  /// Journeys found and joined in the app that the planner gave no answer
+  /// for (see [JourneyGraphService.planWhole]), and so are not among
   /// [itineraries]: none of them would have its change walks worked out.
+  /// The same search again may find them.
   final int unchecked;
+
+  /// Those the planner did answer for, but not with a journey to take: a
+  /// change with no time for its walk, or other rides. The same search
+  /// again leaves them out again.
+  final int turnedDown;
 
   /// Null when there is no page that way. A search on from a locked ride
   /// has none earlier: those would leave before the ride gets in.
@@ -89,12 +97,18 @@ class JourneyGraphPage {
 typedef JourneyGraphSearcher =
     Future<JourneyGraphPage> Function(JourneyGraphSearch search);
 
-/// Asks the planner for one journey by its legs.
-typedef JoinedJourneyFetcher = Future<Itinerary> Function(ItineraryId id);
+/// Asks the planner for [journey], put together in the app, by [id].
+typedef JoinedJourneyFetcher =
+    Future<Itinerary> Function(ItineraryId id, Itinerary journey);
 
-/// Journeys joined in the app as the planner planned them, and how many it
-/// could not ([JourneyGraphPage.unchecked]).
-typedef PlannedJourneys = ({List<Itinerary> journeys, int unchecked});
+/// Journeys joined in the app as the planner planned them, and how many
+/// were left out ([JourneyGraphPage.unchecked],
+/// [JourneyGraphPage.turnedDown]).
+typedef PlannedJourneys = ({
+  List<Itinerary> journeys,
+  int unchecked,
+  int turnedDown,
+});
 
 /// The searches behind the journey graph's locks.
 ///
@@ -178,24 +192,36 @@ class JourneyGraphService {
           fetch: fetch,
         )
       else
-        Future.value((journeys: const <Itinerary>[], unchecked: 0)),
+        Future.value(_noJourneys),
     ]);
     return JourneyGraphPage(
       mergeOnward(changing.journeys, staying.journeys),
       later: response.nextPageCursor,
       unchecked: changing.unchecked + staying.unchecked,
+      turnedDown: changing.turnedDown + staying.turnedDown,
     );
   }
 
+  static const PlannedJourneys _noJourneys = (
+    journeys: [],
+    unchecked: 0,
+    turnedDown: 0,
+  );
+
   /// Asks the planner for a joined journey under [options], the way
-  /// [planWhole] needs it.
+  /// [planWhole] needs it: every shape, and the way to the first ride and
+  /// from the last looked for no further than it goes, by the shared vehicle
+  /// it rents. Within all the server allows, by any vehicle, that search
+  /// alone takes it past its own ten-second timeout.
   static Future<JoinedJourneyFetcher> joinedFetcher(
     RoutingOptions options,
   ) async {
     final rentalGroups = await RentalProvidersService.activeGroupIds();
-    return (id) => TripEndpoint.refreshItineraryById(
+    return (id, journey) => TripEndpoint.refreshItineraryById(
       id: id,
       options: options.toRefreshParams(
+        itinerary: journey,
+        everyShape: true,
         serverLimit:
             ServerCapabilitiesService.capabilities.value.maxPrePostTransitTime,
         rentalProviderGroups: rentalGroups,
@@ -238,7 +264,11 @@ class JourneyGraphService {
     // out and a way saved from here (a Plan B, say) has an id to share and
     // refresh it by, as a search's own have.
     final planned = await planEach(caught, fetch: await joinedFetcher(options));
-    return JourneyGraphPage(planned.journeys, unchecked: planned.unchecked);
+    return JourneyGraphPage(
+      planned.journeys,
+      unchecked: planned.unchecked,
+      turnedDown: planned.turnedDown,
+    );
   }
 
   /// [lock]'s journey staying on the locked ride one stop further, and on
@@ -253,14 +283,13 @@ class JourneyGraphService {
     plan,
     required JoinedJourneyFetcher fetch,
   }) async {
-    const none = (journeys: <Itinerary>[], unchecked: 0);
     final tripId = lock.upTo.tripId;
-    if (tripId == null || tripId.isEmpty) return none;
+    if (tripId == null || tripId.isEmpty) return _noJourneys;
     try {
       final service = await trip(tripId);
       final next = stopAfter(service, lock.upTo);
       final at = next?.timeAtTerminus;
-      if (next == null || at == null) return none;
+      if (next == null || at == null) return _noJourneys;
       final found = await plan(next, at);
       return planEach([
         for (final continuation in found)
@@ -270,7 +299,7 @@ class JourneyGraphService {
       ], fetch: fetch);
     } catch (e, stackTrace) {
       logCaught(e, stackTrace, name: _kLog, context: 'staying on the ride');
-      return none;
+      return _noJourneys;
     }
   }
 
@@ -335,7 +364,7 @@ class JourneyGraphService {
   }) async {
     final own = journey.id;
     if (own != null && own.isNotEmpty) return own;
-    final planned = await _askWhole(journey, fetch);
+    final planned = (await _askWhole(journey, fetch)).journey;
     if (planned == null || !isSameJoinedJourney(journey, planned)) return null;
     final id = planned.id;
     return id == null || id.isEmpty ? null : id;
@@ -346,23 +375,23 @@ class JourneyGraphService {
   /// journey joined in the app may have none of. [journey] itself when it
   /// has an id already.
   ///
-  /// Null when the planner can't be reached, plans other rides, or plans a
-  /// change the rider can't make: such a journey is not to be shown or
-  /// kept, since there is no telling how the rider gets from one ride to
-  /// the next.
-  static Future<Itinerary?> planWhole(
+  /// Or why not ([NotPlanned]): the planner can't be reached, plans other
+  /// rides, or plans a change the rider can't make. Such a journey is not to
+  /// be shown or kept, since there is no telling how the rider gets from one
+  /// ride to the next.
+  static Future<WholeJourney> planWhole(
     Itinerary journey, {
     JoinedJourneyFetcher? fetch,
   }) async {
     final own = journey.id;
-    if (own != null && own.isNotEmpty) return journey;
-    final planned = await _askWhole(journey, fetch);
-    if (planned == null) return null;
-    final taken = takePlanned(journey, planned);
-    if (taken == null) {
-      AppLog.info(_kLog, 'Planned whole, it is not a journey to take');
+    if (own != null && own.isNotEmpty) return (journey: journey, problem: null);
+    final asked = await _askWhole(journey, fetch);
+    final planned = asked.journey;
+    final whole = planned == null ? asked : takePlanned(journey, planned);
+    if (whole.problem case final problem?) {
+      AppLog.info(_kLog, 'Joined journey left out: ${problem.name}');
     }
-    return taken;
+    return whole;
   }
 
   /// Each of [journeys] as [planWhole] plans it, in order, leaving out
@@ -374,29 +403,52 @@ class JourneyGraphService {
     final answers = await Future.wait([
       for (final journey in journeys) planWhole(journey, fetch: fetch),
     ]);
-    final planned = answers.nonNulls.toList();
-    final unchecked = answers.length - planned.length;
-    if (unchecked > 0) {
-      AppLog.info(_kLog, '$unchecked of ${answers.length} not planned whole');
+    final problems = [for (final answer in answers) ?answer.problem];
+    final unchecked = problems.where((problem) => problem.canRetry).length;
+    if (problems.isNotEmpty) {
+      AppLog.info(
+        _kLog,
+        '${problems.length} of ${answers.length} joined journeys left out, '
+        '$unchecked of them with no answer',
+      );
     }
-    return (journeys: planned, unchecked: unchecked);
+    return (
+      journeys: [for (final answer in answers) ?answer.journey],
+      unchecked: unchecked,
+      turnedDown: problems.length - unchecked,
+    );
   }
 
-  /// The planner's answer for [journey] asked whole, as it comes; null when
-  /// it rides nothing or the planner can't be reached.
-  static Future<Itinerary?> _askWhole(
+  /// The planner's answer for [journey] asked whole, as it comes.
+  static Future<WholeJourney> _askWhole(
     Itinerary journey,
     JoinedJourneyFetcher? fetch,
   ) async {
     final id = plannerItineraryId(journey);
-    if (id == null) return null;
+    // It rides nothing.
+    if (id == null) return (journey: null, problem: NotPlanned.refused);
     try {
       final fetcher =
           fetch ?? await joinedFetcher(await RoutingOptionsService.load());
-      return await fetcher(id);
+      return (journey: await fetcher(id, journey), problem: null);
     } catch (e, stackTrace) {
       logCaught(e, stackTrace, name: _kLog, context: 'planning it whole');
-      return null;
+      return (
+        journey: null,
+        problem: _isRefusal(e) ? NotPlanned.refused : NotPlanned.unreachable,
+      );
     }
+  }
+
+  static const int _kTimedOut = 408;
+  static const int _kTooManyRequests = 429;
+
+  /// Whether [error] is the server's answer to this very request, which
+  /// asking again won't change, rather than trouble reaching it.
+  static bool _isRefusal(Object error) {
+    final status = error is TransitousApiException ? error.statusCode : null;
+    if (status == null) return false;
+    if (status == _kTimedOut || status == _kTooManyRequests) return false;
+    return status >= 400 && status < 500;
   }
 }
