@@ -19,6 +19,7 @@ import 'package:transportia/widgets/journey/place_pin.dart';
 import 'package:transportia/widgets/saved_trip_card.dart';
 
 import 'support/app_shell.dart';
+import 'support/evening_plans_fixture.dart';
 import 'support/plan_fixtures.dart';
 import 'support/trip_plans_fixture.dart';
 
@@ -307,6 +308,27 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a plan leaving before a broken Plan A is the one to take', (
+    tester,
+  ) async {
+    final group = _plans([eveningPlanA(), eveningPlanC(), eveningPlanE()]);
+    await _pump(
+      tester,
+      SavedTripCard.plans(group: group, now: evening(22, 20)),
+    );
+
+    expect(find.text('NO LONGER WORKS'), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp('^Plan B, From Alexanderplatz 22:55')),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(RegExp('likely missed, Plan B arrives 00:22')),
+      findsOneWidget,
+    );
+    expect(_isFaint(tester, find.text('S7')), isFalse);
   });
 
   testWidgets('a cancelled ride is struck through, and only what comes after '
