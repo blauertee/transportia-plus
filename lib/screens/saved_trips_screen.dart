@@ -131,6 +131,12 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     );
   }
 
+  void _openInMesh(TripGroup group) {
+    unawaited(
+      context.start(AddPlan.to(group.id), ItineraryListScreen.plansOf(group)),
+    );
+  }
+
   Future<void> _editTrip(TripGroup group) async {
     final trip = group.main;
     final edit = await context.open(
@@ -157,12 +163,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
           ),
         );
       case ViewTripInMesh():
-        unawaited(
-          context.start(
-            AddPlan.to(group.id),
-            ItineraryListScreen.plansOf(group),
-          ),
-        );
+        _openInMesh(group);
       case PlanAction(kind: PlanActionKind.open, :final plan):
         _openTrip(plan);
       case PlanAction(:final kind, :final plan):
@@ -253,6 +254,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
       group: group,
       onTap: () => _openTrip(group.main),
       onOpenPlan: _openTrip,
+      onOpenMesh: () => _openInMesh(group),
       onLongPress: () => unawaited(_editTrip(group)),
       recovery: ItineraryListScreen.recoveryFor(context, group, _now),
       now: widget.now,

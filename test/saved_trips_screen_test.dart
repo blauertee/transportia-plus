@@ -149,6 +149,6 @@ void main() {
       tester.getTopLeft(find.text('B')).dy,
       greaterThan(tester.getTopLeft(find.text('A')).dy),
     );
-    expect(find.textContaining('Later'), findsOneWidget);
+    expect(find.bySemanticsLabel('View in Mesh'), findsOneWidget);
   });
 }

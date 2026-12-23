@@ -120,9 +120,10 @@ void main() {
     expect(find.text('Backups from Ingolstadt Hbf.'), findsOne);
     expect(find.text('Search from Wildau'), findsOne);
     expect(from.where((place) => !place.contains(',')), isNotEmpty);
-    // Every result listed starts with the fixed part.
-    expect(find.text('ICE 1009'), findsWidgets);
-    expect(find.text('ICE 1507'), findsNothing);
+    // Every result listed starts with the fixed part, its train named in
+    // full or by its number.
+    expect(find.textContaining('1009'), findsWidgets);
+    expect(find.textContaining('1507'), findsNothing);
   });
 
   testWidgets('searching from the start drops the lock', (tester) async {
@@ -132,7 +133,7 @@ void main() {
     await answer(tester);
 
     expect(find.textContaining('Backups from'), findsNothing);
-    expect(find.text('ICE 1507'), findsWidgets);
+    expect(find.textContaining('1507'), findsWidgets);
   });
 
   testWidgets('the graph shows the same lock', (tester) async {

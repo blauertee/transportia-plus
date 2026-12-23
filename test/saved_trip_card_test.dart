@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/models/itinerary.dart';
@@ -9,10 +8,11 @@ import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/models/trip_group.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/theme/app_colors.dart';
-import 'package:transportia/utils/color_utils.dart';
+import 'package:transportia/utils/journey_colors.dart';
 import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/services/itinerary_refresh_service.dart';
-import 'package:transportia/widgets/route_badge_pill.dart';
+import 'package:transportia/utils/journey_bars.dart';
+import 'package:transportia/widgets/journey/journey_bars.dart';
 import 'package:transportia/widgets/saved_trip_card.dart';
 
 import 'support/plan_fixtures.dart';
@@ -64,12 +64,19 @@ TripGroup _plans(List<Itinerary> plans) {
   ]).single;
 }
 
-/// The [at]th badge reading [name], Plan A's row first.
-Rect _badge(WidgetTester tester, String name, {int at = 0}) => tester.getRect(
-  find
-      .ancestor(of: find.text(name), matching: find.byType(RouteBadgePill))
-      .at(at),
-);
+/// The [row]th row of bars on the card, Plan A's first.
+JourneyBarRow _row(WidgetTester tester, int row) =>
+    tester.widgetList<JourneyBarRow>(find.byType(JourneyBarRow)).elementAt(row);
+
+/// The bar of the ride [name] in [row], whether or not it has room to say so.
+PlacedBar _bar(JourneyBarRow row, String name) =>
+    row.bars.singleWhere((placed) => placed.bar.leg.displayName == name);
+
+/// The rides of [row] drawn as strips: the ones it shares or skips.
+List<String?> _strips(JourneyBarRow row) => [
+  for (final placed in row.bars)
+    if (row.look!.strips.contains(placed.bar.key)) placed.bar.leg.displayName,
+];
 
 bool _isFaint(WidgetTester tester, Finder finder) => find
     .ancestor(of: finder, matching: find.byType(Opacity))
@@ -94,6 +101,22 @@ void main() {
     expect(to.bottom, lessThanOrEqualTo(from.top));
     expect(find.text('RE7'), findsOneWidget);
     expect(find.textContaining(RegExp(r'^in \d')), findsOneWidget);
+  });
+
+  testWidgets('a trip of one plan has its times beside its bars', (
+    tester,
+  ) async {
+    final trip = SavedTrip.fromItinerary(itinerary: tripPlanA());
+    await _pump(tester, SavedTripCard(trip: trip, now: _dayBefore));
+
+    final bars = tester.getRect(find.byType(JourneyBars));
+    final leaves = tester.getRect(find.text(formatTime(trip.departureTime)));
+    final arrives = tester.getRect(find.text(formatTime(trip.arrivalTime)));
+    expect(leaves.right, lessThan(bars.left));
+    expect(arrives.left, greaterThan(bars.right));
+    expect(leaves.center.dy, closeTo(bars.center.dy, 1));
+    // The line above is left with the day.
+    expect(find.text('Tomorrow'), findsOneWidget);
   });
 
   testWidgets('prefers a user label and still shows the route', (tester) async {
@@ -219,26 +242,20 @@ void main() {
     );
     expect(find.text('STILL WORKS'), findsOneWidget);
     expect(find.text('OTHER PLANS'), findsNothing);
-    // On A's row, ICE 597 is where it breaks, struck out, and the tram
-    // after it is no longer taken; B is boarded at Berlin Hbf, so its S3
-    // is not either.
-    final ice597 = tester.widget<RouteBadgePill>(
-      find.ancestor(
-        of: find.text('ICE 597'),
-        matching: find.byType(RouteBadgePill),
-      ),
-    );
-    expect(ice597.struck, isTrue);
+    // On A's row, ICE 597 is where it breaks, struck through, and the tram
+    // after it is gone; B is boarded at Berlin Hbf, so its S3 is skipped.
+    final rowA = _row(tester, 0);
+    expect(rowA.look!.struck, _bar(rowA, 'ICE 597').bar.key);
+    expect(rowA.look!.gone, contains(_bar(rowA, '4').bar.key));
+    expect(rowA.look!.gone, isNot(contains(_bar(rowA, 'S5').bar.key)));
     expect(
-      tester
-          .widgetList<RouteBadgePill>(find.byType(RouteBadgePill))
-          .where((b) => b.struck),
-      hasLength(1),
+      tester.widget<Text>(find.text('ICE 597')).style!.decoration,
+      TextDecoration.lineThrough,
     );
-    expect(_isFaint(tester, find.text('4')), isTrue);
-    expect(_isFaint(tester, find.text('S5')), isFalse);
-    expect(_isFaint(tester, find.text('S3')), isTrue);
-    expect(_isFaint(tester, find.text('ICE 373')), isFalse);
+    expect(find.text('4'), findsNothing);
+    expect(_strips(rowA), isEmpty);
+    expect(_strips(_row(tester, 1)), ['S3']);
+    expect(find.text('S3'), findsNothing);
     expect(find.textContaining('From Berlin Hbf'), findsOneWidget);
     // A's arrival is struck through, and B's is the one still made.
     expect(
@@ -278,11 +295,13 @@ void main() {
       ),
     );
 
-    final struck = tester
-        .widgetList<RouteBadgePill>(find.byType(RouteBadgePill))
-        .singleWhere((badge) => badge.struck);
+    final name = tester
+        .widgetList<Text>(find.textContaining('597'))
+        .singleWhere(
+          (text) => text.style?.decoration == TextDecoration.lineThrough,
+        );
     expect(
-      contrastRatio(struck.background, AppColors.white),
+      contrastRatio(name.style!.color!, AppColors.white),
       greaterThanOrEqualTo(4.5),
     );
   });
@@ -317,12 +336,13 @@ void main() {
     expect(find.text('NO LONGER WORKS'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('NO LONGER WORKS')).dy,
-      greaterThan(tester.getTopLeft(find.text('S3')).dy),
+      greaterThan(tester.getTopLeft(find.text('B')).dy),
     );
     // B's other place to board it, worded as the detail words it.
     expect(find.textContaining(', or from Alexanderplatz '), findsOneWidget);
     // Its row drawn faint, all of it.
-    expect(_isFaint(tester, find.text('ICE 91')), isTrue);
+    expect(_isFaint(tester, find.byType(JourneyBarRow).at(2)), isTrue);
+    expect(_isFaint(tester, find.byType(JourneyBarRow).at(1)), isFalse);
     expect(_isFaint(tester, find.text('C')), isTrue);
   });
 
@@ -345,9 +365,9 @@ void main() {
     expect(find.text('On the way'), findsOneWidget);
   });
 
-  group('a trip with plans lays them out as a table', () {
-    testWidgets('a ride plans share, or rides leaving one station, in one '
-        'column', (tester) async {
+  group('a trip with plans', () {
+    testWidgets('has all of them on one time axis, a shared ride a strip in '
+        'the same place', (tester) async {
       await _pump(
         tester,
         SavedTripCard.plans(
@@ -355,33 +375,57 @@ void main() {
           now: _dayBefore,
         ),
         // Wide enough for every train name whole in the test font.
-        width: 560,
+        width: 760,
       );
 
       // Rows A, then C (the backup for A's change), then B.
-      final s5 = _badge(tester, 'S5');
-      final s5OnC = _badge(tester, 'S5', at: 1);
-      final s3 = _badge(tester, 'S3');
-      expect(s5OnC.left, s5.left);
-      expect(s3.left, s5.left);
-      expect(s5OnC.top, greaterThan(s5.top));
-      expect(s3.top, greaterThan(s5OnC.top));
+      final (a, c, b) = (_row(tester, 0), _row(tester, 1), _row(tester, 2));
+      expect(_strips(a), isEmpty);
+      expect(_strips(c), ['S5']);
+      expect(_strips(b), isEmpty);
+      expect(_bar(c, 'S5').left, _bar(a, 'S5').left);
+      expect(_bar(c, 'S5').width, _bar(a, 'S5').width);
+      // Named on A's row only: a strip says it is the same.
+      expect(find.text('S5'), findsOneWidget);
 
-      // The trains leaving Berlin Hbf, one column, as wide as its widest.
-      final ice597 = _badge(tester, 'ICE 597');
-      for (final name in ['ICE 91', 'ICE 373']) {
-        expect(_badge(tester, name).left, ice597.left, reason: name);
-        expect(_badge(tester, name).width, ice597.width, reason: name);
-      }
+      // Later is further right, on every row.
+      expect(_bar(c, 'ICE 91').left, greaterThan(_bar(a, 'ICE 597').left));
+      expect(_bar(b, 'ICE 373').left, greaterThan(_bar(c, 'ICE 91').left));
+      expect(find.text('IC 2235'), findsOneWidget);
+    });
 
-      // B's extra change, at Halle, gets a column of its own; the trams in
-      // Leipzig line up after it.
-      final ic = _badge(tester, 'IC 2235');
-      final tram = _badge(tester, '4');
-      expect(ic.left, greaterThan(_badge(tester, 'ICE 373').right));
-      expect(tram.left, greaterThan(ic.right));
-      expect(_badge(tester, '4', at: 1).left, tram.left);
-      expect(_badge(tester, '15').left, tram.left);
+    testWidgets('joins shared rides up where they walk between them', (
+      tester,
+    ) async {
+      // B is A's journey but for its last tram.
+      await _pump(
+        tester,
+        SavedTripCard.plans(
+          group: _plans([tripPlanA(), tripPlanATramFromAnotherStop()]),
+          now: _dayBefore,
+        ),
+        width: 560,
+      );
+      final row = _row(tester, 1);
+      expect(_strips(row), ['S5', 'ICE 597']);
+
+      Rect joinIn(int row) => tester.getRect(
+        find.descendant(
+          of: find.byType(JourneyBarRow).at(row),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is DecoratedBox &&
+                widget.decoration is BoxDecoration &&
+                (widget.decoration as BoxDecoration).color == kStreetLegColor,
+          ),
+        ),
+      );
+      final from = tester.getRect(find.byType(JourneyBarRow).at(1)).left;
+      expect(joinIn(1).left, lessThan(from + _bar(row, 'S5').right));
+      expect(joinIn(1).right, greaterThan(from + _bar(row, 'ICE 597').left));
+      // As thick as the strips it joins, and none on Plan A's own row.
+      expect(joinIn(1).height, 6);
+      expect(() => joinIn(0), throwsFlutterError);
     });
 
     testWidgets('times stand in columns of their own, Plan A\'s faint on '
@@ -416,40 +460,24 @@ void main() {
       expect(alpha(cLeaves), lessThan(alpha(aLeaves)));
       expect(alpha(bLeaves), alpha(aLeaves));
       expect(alpha(arrivals[1]), alpha(arrivals[0]));
-      // So is the ride C shares with A.
-      expect(_isFaint(tester, find.text('S5').at(1)), isTrue);
-      expect(_isFaint(tester, find.text('S5').at(0)), isFalse);
-      expect(_isFaint(tester, find.text('ICE 91')), isFalse);
-
-      // What each is for, and what it costs.
-      expect(find.text('If you miss the change at Berlin Hbf'), findsOneWidget);
-      expect(find.text('+30m'), findsOneWidget);
-      expect(find.text('Later, via Halle Hbf'), findsOneWidget);
-      expect(find.text('+1h 31m'), findsOneWidget);
+      // The bars and times say what each is for and costs.
+      expect(find.textContaining('If you miss'), findsNothing);
+      expect(find.textContaining('Later'), findsNothing);
+      expect(find.text('+30m'), findsNothing);
     });
 
-    testWidgets('shows rides by their names, without walks or mode icons', (
+    testWidgets('says where a plan ends when that is somewhere else', (
       tester,
     ) async {
       await _pump(
         tester,
         SavedTripCard.plans(
-          group: _plans([tripPlanA(), tripPlanB()]),
+          // B ends where its S5 gets in.
+          group: _plans([tripPlanA(), tripPlanSlice(0, 0, 2)]),
           now: _dayBefore,
         ),
       );
-      expect(find.byIcon(LucideIcons.footprints), findsNothing);
-      expect(find.byType(RouteBadgePill), findsNWidgets(7));
-
-      // A trip on its own keeps them.
-      await _pump(
-        tester,
-        SavedTripCard(
-          trip: SavedTrip.fromItinerary(itinerary: tripPlanA()),
-          now: _dayBefore,
-        ),
-      );
-      expect(find.byIcon(LucideIcons.footprints), findsWidgets);
+      expect(find.text('To Berlin Hbf'), findsOneWidget);
     });
 
     testWidgets('a plan boarding Plan A\'s train on the way starts under it', (
@@ -464,11 +492,25 @@ void main() {
         ),
         width: 400,
       );
-      expect(
-        _badge(tester, 'ICE 597', at: 1).left,
-        _badge(tester, 'ICE 597').left,
+      final (a, b) = (_row(tester, 0), _row(tester, 1));
+      expect(_bar(b, 'ICE 597').left, _bar(a, 'ICE 597').left);
+      expect(_bar(b, '4').left, _bar(a, '4').left);
+      expect(_strips(b), ['ICE 597', '4']);
+    });
+
+    testWidgets('has a button to its Mesh', (tester) async {
+      var mesh = 0;
+      await _pump(
+        tester,
+        SavedTripCard.plans(
+          group: _plans([tripPlanA(), tripPlanB()]),
+          now: _dayBefore,
+          onOpenMesh: () => mesh++,
+          onTap: () => fail('opened the trip'),
+        ),
       );
-      expect(_badge(tester, '4', at: 1).left, _badge(tester, '4').left);
+      await tester.tap(find.bySemanticsLabel('View in Mesh'));
+      expect(mesh, 1);
     });
 
     testWidgets('tapping a plan opens it, the rest of the card Plan A', (
@@ -487,9 +529,9 @@ void main() {
         width: 560,
       );
 
-      await tester.tap(find.text('ICE 91'));
-      await tester.tap(find.text('Later, via Halle Hbf'));
-      await tester.tap(find.text('ICE 597'));
+      await tester.tap(find.byType(JourneyBarRow).at(1));
+      await tester.tap(find.text(formatTime(tripPlanB().endTime)));
+      await tester.tap(find.text('A'));
       expect(opened, ['C', 'B']);
       expect(card, 1);
     });
@@ -538,16 +580,10 @@ void main() {
           textScale: 1.5,
         );
         expect(tester.takeException(), isNull);
-        final card = tester.getRect(find.byType(SavedTripCard));
-        for (final badge in tester.widgetList<RouteBadgePill>(
-          find.byType(RouteBadgePill),
-        )) {
-          final rect = tester.getRect(find.byWidget(badge));
-          expect(
-            rect.right,
-            lessThanOrEqualTo(card.right),
-            reason: badge.label,
-          );
+        for (var i = 0; i < 3; i++) {
+          final row = _row(tester, i);
+          final room = tester.getSize(find.byType(JourneyBarRow).at(i)).width;
+          expect(row.bars.last.right, lessThanOrEqualTo(room + 0.01));
         }
       }
     });
@@ -566,16 +602,17 @@ void main() {
         textScale: 1.5,
       );
 
-      final labels = [
-        for (final badge in tester.widgetList<RouteBadgePill>(
-          find.byType(RouteBadgePill),
-        ))
-          badge.label,
-      ];
-      expect(labels, contains('597'));
-      expect(labels, isNot(contains('ICE 597')));
-      // Short lines fit whole.
-      expect(labels, contains('S5'));
+      expect(find.text('597'), findsOneWidget);
+      expect(find.text('ICE 597'), findsNothing);
+      // Whole or not at all, never smaller.
+      for (final name in tester.widgetList<Text>(
+        find.descendant(
+          of: find.byType(JourneyBarRow),
+          matching: find.byType(Text),
+        ),
+      )) {
+        expect(name.style!.fontSize, 12, reason: name.data);
+      }
     });
   });
 }
