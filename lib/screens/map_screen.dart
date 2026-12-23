@@ -20,6 +20,7 @@ import '../providers/backend_provider.dart';
 import '../providers/theme_provider.dart';
 import '../providers/trip_task.dart';
 import '../models/map_poi.dart';
+import '../models/tapped_place.dart';
 import '../models/place_details.dart';
 import '../models/route_field_kind.dart';
 import '../models/routing_options.dart';
@@ -52,7 +53,6 @@ import '../services/trip_details_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/system_bars.dart';
 import '../utils/color_utils.dart';
-import '../utils/favorite_pins.dart';
 import '../utils/geo_utils.dart';
 import '../utils/map_framing.dart';
 import '../utils/map_visibility.dart';
@@ -80,6 +80,7 @@ import '../widgets/stop_departures_sheet.dart';
 import '../widgets/journey/trip_details_view.dart';
 import '../widgets/journey/trip_timeline.dart' show StopTapCallback;
 import '../widgets/floating_nav_bar.dart';
+import '../widgets/map/favorite_pins_layer.dart';
 import '../widgets/map/bottom_sheet_chrome.dart';
 import '../widgets/map/sheet_scroll_controller.dart';
 import '../widgets/map/long_press_selection_modal.dart';
@@ -226,15 +227,14 @@ class _MapScreenState extends State<MapScreen>
   bool _didAddFocusedVehiclesLayer = false;
   bool _didAddFocusedStopsLayer = false;
   bool _didAddFocusedRouteLayer = false;
-  bool _didAddFavoritesLayer = false;
-  final Set<String> _favoritePinImages = {};
+  late final FavoritePinsLayer _favoritePins = FavoritePinsLayer(
+    onFailed: (e) => _mapCallFailed('_refreshFavoritePins', e),
+  );
   Future<void>? _vehicleLayerInit;
   Future<void>? _stopsLayerInit;
   Future<void>? _focusedVehiclesLayerInit;
   Future<void>? _focusedStopsLayerInit;
   Future<void>? _focusedRouteLayerInit;
-  Future<void>? _favoritesLayerInit;
-  int _favoritePinsRefresh = 0;
   Color? _focusedStopsColor;
   bool _isTripFocus = false;
   bool _isQuickSettings = false;
@@ -256,8 +256,9 @@ class _MapScreenState extends State<MapScreen>
   String? _stopTimesError;
   List<StopTime> _stopTimesPreview = [];
 
-  /// A place the map labels, tapped, with what OpenStreetMap knows of it.
-  MapPoi? _selectedPlace;
+  /// A place the map labels or a favourite, tapped, with what OpenStreetMap
+  /// knows of it.
+  TappedPlace? _selectedPlace;
   PlaceDetails? _placeDetails;
   bool _isPlaceDetailsLoading = false;
   bool _isPlaceOverlayClosing = false;
@@ -778,14 +779,12 @@ class _MapScreenState extends State<MapScreen>
     _didAddFocusedVehiclesLayer = false;
     _didAddFocusedStopsLayer = false;
     _didAddFocusedRouteLayer = false;
-    _didAddFavoritesLayer = false;
-    _favoritePinImages.clear();
+    _favoritePins.reset();
     _vehicleLayerInit = null;
     _stopsLayerInit = null;
     _focusedVehiclesLayerInit = null;
     _focusedStopsLayerInit = null;
     _focusedRouteLayerInit = null;
-    _favoritesLayerInit = null;
     _focusedStopsColor = null;
     _vehicleMarkerImages.clear();
     _focusedVehicles.clear();
@@ -2166,7 +2165,7 @@ class _MapScreenState extends State<MapScreen>
       if (place != null)
         Positioned.fill(
           child: PlaceSelectionModal(
-            key: ValueKey(place.ref),
+            key: ValueKey(place.identity),
             place: place,
             details: _placeDetails,
             isLoading: _isPlaceDetailsLoading,
@@ -2882,8 +2881,6 @@ class _MapScreenState extends State<MapScreen>
   static const String _kFocusedStopsLayerId = 'map-focused-stops-layer';
   static const String _kFocusedRouteSourceId = 'map-focused-route-source';
   static const String _kFocusedRouteLayerId = 'map-focused-route-layer';
-  static const String _kFavoritesSourceId = 'map-favorites-source';
-  static const String _kFavoritesLayerId = 'map-favorites-layer';
 
   Future<void> _ensureMarkerImages() async {
     if (_didAddMarkerImages) return;
@@ -3175,106 +3172,21 @@ class _MapScreenState extends State<MapScreen>
 
   /// Draws the rider's favourites as they now are, in the accent colour as it
   /// now is, so hearting a place anywhere in the app puts it on the map.
-  Future<void> _refreshFavoritePins() async {
-    final controller = _controller;
-    if (controller == null || !_isMapReady) return;
-    final refresh = ++_favoritePinsRefresh;
-    final favourites = FavoritesService.favoritesListenable.value;
-    final accent = _stopAccentColor ?? AppColors.accentOf(context);
-    if (!await _ensureFavoritePinImages(favourites, accent)) return;
-    await _ensureFavoritesLayer();
-    if (!_didAddFavoritesLayer) return;
-    // One that had images to build can finish after a newer one that had none.
-    if (refresh != _favoritePinsRefresh) return;
-    try {
-      await controller.setGeoJsonSource(
-        _kFavoritesSourceId,
-        favoritePinFeatures(favourites, accent),
-      );
-    } catch (e) {
-      _mapCallFailed('_refreshFavoritePins', e);
-    }
-  }
-
-  /// False when an image could not be added, so no pin is drawn without one.
-  Future<bool> _ensureFavoritePinImages(
-    List<FavoritePlace> favourites,
-    Color accent,
-  ) async {
-    final controller = _controller;
-    if (controller == null) return false;
-    try {
-      for (final icon in favoritePinIcons(favourites)) {
-        final id = favoritePinImageId(icon, accent);
-        if (_favoritePinImages.contains(id)) continue;
-        await controller.addImage(id, await buildResultPinImage(accent, icon));
-        _favoritePinImages.add(id);
-      }
-      return true;
-    } catch (e) {
-      _mapCallFailed('_ensureFavoritePinImages', e);
-      return false;
-    }
-  }
-
+  ///
   /// Above the stops, so a favourite station is not hidden under its own
   /// stop marker, and below the vehicles passing it.
-  Future<void> _ensureFavoritesLayer() async {
-    if (_didAddFavoritesLayer) return;
-    final inFlight = _favoritesLayerInit;
-    if (inFlight != null) return inFlight;
-    final completer = Completer<void>();
-    _favoritesLayerInit = completer.future;
+  Future<void> _refreshFavoritePins() async {
+    if (_controller == null || !_isMapReady) return;
+    await _ensureStopsLayer();
     final controller = _controller;
-    try {
-      if (controller == null || !_isMapReady) return;
-      await _ensureStopsLayer();
-      final sourceIds = (await controller.getSourceIds()).cast<String>();
-      if (!sourceIds.contains(_kFavoritesSourceId)) {
-        await controller.addGeoJsonSource(
-          _kFavoritesSourceId,
-          _emptyFeatureCollection(),
-        );
-      }
-      final layerIds = (await controller.getLayerIds()).cast<String>();
-      if (layerIds.contains(_kFavoritesLayerId)) {
-        _didAddFavoritesLayer = true;
-        _applyFavoritesLayerVisibility();
-        return;
-      }
-      await controller.addSymbolLayer(
-        _kFavoritesSourceId,
-        _kFavoritesLayerId,
-        const SymbolLayerProperties(
-          iconImage: [Expressions.get, 'icon'],
-          iconAllowOverlap: true,
-          iconIgnorePlacement: true,
-          symbolSortKey: [Expressions.get, 'sortKey'],
-          // Names only where there is room; the pins always show.
-          textField: [Expressions.get, 'name'],
-          textFont: ['Noto Sans Bold'],
-          textSize: 12,
-          textAnchor: 'top',
-          textOffset: [0, 1.4],
-          textOptional: true,
-          textColor: '#000000',
-          textHaloColor: '#ffffff',
-          textHaloWidth: 1.5,
-        ),
-        belowLayerId: _didAddVehiclesLayer ? _kVehiclesLayerId : null,
-        // A tap goes to the topmost interactive layer and nowhere else, so
-        // the pin would keep it from the stop under it.
-        enableInteraction: false,
-      );
-      _didAddFavoritesLayer = true;
-      _applyFavoritesLayerVisibility();
-    } catch (e) {
-      _mapCallFailed('_ensureFavoritesLayer', e);
-      _didAddFavoritesLayer = false;
-    } finally {
-      _favoritesLayerInit = null;
-      if (!completer.isCompleted) completer.complete();
-    }
+    if (!mounted || controller == null || !_isMapReady) return;
+    await _favoritePins.show(
+      controller,
+      FavoritesService.favoritesListenable.value,
+      accent: _stopAccentColor ?? AppColors.accentOf(context),
+      belowLayerId: () => _didAddVehiclesLayer ? _kVehiclesLayerId : null,
+    );
+    _applyFavoritesLayerVisibility();
   }
 
   Future<void> _ensureVehicleLayer() async {
@@ -3547,8 +3459,10 @@ class _MapScreenState extends State<MapScreen>
   /// A focused trip has the map to itself, as the route's own pins do.
   void _applyFavoritesLayerVisibility() {
     final controller = _controller;
-    if (controller == null || !_didAddFavoritesLayer) return;
-    unawaited(controller.setLayerVisibility(_kFavoritesLayerId, !_isTripFocus));
+    if (controller == null || !_favoritePins.isAdded) return;
+    unawaited(
+      controller.setLayerVisibility(FavoritePinsLayer.layerId, !_isTripFocus),
+    );
   }
 
   void _applyVehiclesLayerVisibility() {
@@ -3952,10 +3866,49 @@ class _MapScreenState extends State<MapScreen>
       _enterTripFocus(id);
       return;
     }
+    if (layerId == FavoritePinsLayer.layerId) {
+      final favourite = _favoritePins.tapped(layerId: layerId, featureId: id);
+      _onFavouriteTap(favourite, point, coordinate);
+      return;
+    }
     if (layerId != _kStopsLayerId) return;
     if (!_isSheetCollapsed) return;
     final stop = _visibleStops[id];
     if (stop == null) return;
+    _openStop(stop);
+  }
+
+  /// Opens a favourite as any other place on the map: a station's stop card,
+  /// with its departures, or else the card a shop opens.
+  void _onFavouriteTap(
+    FavoritePlace? favourite,
+    math.Point<double> point,
+    LatLng coordinate,
+  ) {
+    // With the search up, a tap on the map puts it down, on a pin too.
+    if (favourite == null || !_isSheetCollapsed) {
+      _onMapTap(point, coordinate);
+      return;
+    }
+    if (_isTripFocus || _isQuickSettings) return;
+    if (favourite.hasTimetable) {
+      _openStop(
+        MapStop(
+          id: favourite.stopId!,
+          stopId: favourite.stopId,
+          name: favourite.displayName,
+          lat: favourite.lat,
+          lon: favourite.lon,
+        ),
+      );
+      return;
+    }
+    _dismissStopOverlay(animated: false);
+    _dismissLongPressOverlay();
+    unawaited(_openPlace(TappedPlace.favourite(favourite)));
+  }
+
+  void _openStop(MapStop stop) {
     Haptics.lightTick();
     _dismissLongPressOverlay();
     _dismissPlaceOverlay();
@@ -4295,11 +4248,16 @@ class _MapScreenState extends State<MapScreen>
       return;
     }
     if (!mounted || !_isSheetCollapsed || _selectedStop != null) return;
-    final place = features.map(MapPoi.fromFeature).nonNulls.firstOrNull;
-    if (place == null) return;
+    final poi = features.map(MapPoi.fromFeature).nonNulls.firstOrNull;
+    if (poi == null) return;
+    await _openPlace(TappedPlace.poi(poi));
+  }
+
+  Future<void> _openPlace(TappedPlace place) async {
     Haptics.lightTick();
     final backend = BackendProvider.instance;
-    final asksDetails = backend?.placeDetailsEnabled ?? true;
+    final ref = place.ref;
+    final asksDetails = ref != null && (backend?.placeDetailsEnabled ?? true);
     final requestId = ++_placeDetailsRequestId;
     setState(() {
       _selectedPlace = place;
@@ -4309,7 +4267,7 @@ class _MapScreenState extends State<MapScreen>
     });
     if (!asksDetails) return;
     final details = await NominatimClient.instance.lookup(
-      place.ref,
+      ref,
       host: backend?.nominatimHost ?? NominatimClient.defaultHost,
     );
     if (!mounted || requestId != _placeDetailsRequestId) return;
@@ -4342,9 +4300,9 @@ class _MapScreenState extends State<MapScreen>
     });
   }
 
-  void _onPlaceChoice(RouteFieldKind kind, MapPoi place) {
+  void _onPlaceChoice(RouteFieldKind kind, TappedPlace place) {
     Haptics.lightTick();
-    final suggestion = place.toSuggestion();
+    final suggestion = place.suggestion;
     _recordSavedPlace(suggestion);
     _setControllerText(kind, suggestion.name);
     _setSelection(kind, suggestion, notify: true);
