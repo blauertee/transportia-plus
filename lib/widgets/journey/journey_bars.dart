@@ -12,6 +12,7 @@ import '../../utils/journey_bars.dart';
 import '../../utils/journey_colors.dart';
 import '../../utils/leg_helper.dart';
 import '../../utils/time_utils.dart';
+import 'place_pin.dart';
 
 /// The Mesh's corners, which a bar shares.
 const double _kRadius = 6;
@@ -244,10 +245,16 @@ class JourneyBarLook {
   Set<String> get marked => {?missed, ?atRisk};
 }
 
+/// A pin at an end of a row, its middle at [middle].
+typedef PlacedPin = ({String mark, double middle, bool isFaint});
+
 /// Bars where they were laid out, as one row.
 class JourneyBarRow extends StatelessWidget {
   const JourneyBarRow({super.key, required this.bars, required this.height})
-    : look = null;
+    : look = null,
+      startPin = null,
+      endPin = null,
+      pinScale = 1;
 
   /// One of several rows on the same time axis, a thin line running behind
   /// its bars from the first to the last.
@@ -256,11 +263,20 @@ class JourneyBarRow extends StatelessWidget {
     required this.bars,
     required this.height,
     required JourneyBarLook this.look,
+    this.startPin,
+    this.endPin,
+    this.pinScale = 1,
   });
 
   final List<PlacedBar> bars;
   final double height;
   final JourneyBarLook? look;
+
+  /// Which place the journey starts at and ends at, where that differs
+  /// between the rows.
+  final PlacedPin? startPin;
+  final PlacedPin? endPin;
+  final double pinScale;
 
   @override
   Widget build(BuildContext context) {
@@ -273,6 +289,14 @@ class JourneyBarRow extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 if (look != null) _line(),
+                if (startPin case final pin?) ...[
+                  _way(pin.middle, bars.first.left + _kRadius / 2),
+                  _pin(pin),
+                ],
+                if (endPin case final pin?) ...[
+                  _way(bars.last.right - _kRadius / 2, pin.middle),
+                  _pin(pin),
+                ],
                 for (final placed in bars) _placed(context, placed, look),
                 if (look != null) ..._marks(look),
               ],
@@ -280,10 +304,22 @@ class JourneyBarRow extends StatelessWidget {
     );
   }
 
-  Widget _line() => Positioned(
-    // Its ends under the bars', which are round.
-    left: bars.first.left + _kRadius / 2,
-    width: math.max(0, bars.last.right - bars.first.left - _kRadius),
+  // Its ends under the bars', which are round.
+  Widget _line() =>
+      _way(bars.first.left + _kRadius / 2, bars.last.right - _kRadius / 2);
+
+  Widget _pin(PlacedPin pin) {
+    final size = PlacePin.size * pinScale;
+    return Positioned(
+      left: pin.middle - size.width / 2,
+      top: (height - size.height) / 2,
+      child: PlacePin(mark: pin.mark, isFaint: pin.isFaint, scale: pinScale),
+    );
+  }
+
+  Widget _way(double from, double to) => Positioned(
+    left: from,
+    width: math.max(0, to - from),
     top: (height - _kLineHeight) / 2,
     height: _kLineHeight,
     child: ColoredBox(color: kStreetLegColor.withValues(alpha: 0.6)),

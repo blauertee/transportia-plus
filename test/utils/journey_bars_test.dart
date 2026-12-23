@@ -55,11 +55,17 @@ List<PlacedBar> _own(List<Map<String, dynamic>> legs, double room) =>
 List<List<PlacedBar>> _plans(
   List<List<Map<String, dynamic>>> plans,
   double room,
-) => layOutPlans(
-  [for (final legs in plans) journeyBarsOf(_journey(legs))],
-  room,
-  _width,
+) => _bars(
+  layOutPlans(
+    [for (final legs in plans) journeyBarsOf(_journey(legs))],
+    room,
+    _width,
+  ),
 );
+
+List<List<PlacedBar>> _bars(List<PlacedRow> rows) => [
+  for (final row in rows) row.bars,
+];
 
 List<String?> _names(List<PlacedBar> row) => [for (final p in row) p.name];
 
@@ -254,7 +260,7 @@ void main() {
           journeyBarsOf(plan),
       ];
       for (final room in [90.0, 200.0, 500.0]) {
-        final placed = layOutPlans(rows, room, _width);
+        final placed = _bars(layOutPlans(rows, room, _width));
         final (s5, s5OnC) = (placed[0].first, placed[1].first);
         expect(s5OnC.bar.key, s5.bar.key);
         expect(s5OnC.left, s5.left);
@@ -263,7 +269,11 @@ void main() {
           _expectInside(row, room);
         }
       }
-      expect(_names(layOutPlans(rows, 700, _width)[0]), ['S5', 'ICE 597', '4']);
+      expect(_names(layOutPlans(rows, 700, _width)[0].bars), [
+        'S5',
+        'ICE 597',
+        '4',
+      ]);
     });
 
     test('a marked change has room for its mark', () {
@@ -277,7 +287,7 @@ void main() {
       ];
       final [off, on] = rows.single;
       double gap(Set<String> marked) {
-        final row = layOutPlans(rows, 200, _width, marked: marked).single;
+        final row = layOutPlans(rows, 200, _width, marked: marked).single.bars;
         _expectInside(row, 200);
         return row.last.left - row.first.right;
       }
@@ -296,7 +306,7 @@ void main() {
           300,
           _width,
           marked: {bars[1].key},
-        ).single;
+        ).single.bars;
         expect(row[1].left - row[0].right, closeTo(kChangeMarkGap, 0.5));
       }
     });
@@ -327,7 +337,7 @@ void main() {
         300,
         _width,
       );
-      expect(alone.single.single.name, isNull);
+      expect(alone.single.bars.single.name, isNull);
       final both = layOutPlans(
         [
           [bars.single.unnamed],
@@ -336,16 +346,120 @@ void main() {
         300,
         _width,
       );
-      expect(both[1].single.name, 'ICE 597');
+      expect(both[1].bars.single.name, 'ICE 597');
     });
 
     test('a train getting in after the next one left doesn\'t cover it', () {
       final rows = [
         for (final plan in [tripPlanALate(6), tripPlanB()]) journeyBarsOf(plan),
       ];
-      for (final row in layOutPlans(rows, 260, _width)) {
+      for (final row in _bars(layOutPlans(rows, 260, _width))) {
         _expectInside(row, 260);
       }
+    });
+  });
+
+  group('pins at the ends', () {
+    const width = 14.0;
+    const gap = 3.0;
+    List<PlacedRow> place(
+      List<List<Map<String, dynamic>>> plans,
+      List<(int?, int?)> pins,
+      double room, {
+      double overhang = 0,
+    }) => layOutPlans(
+      [for (final legs in plans) journeyBarsOf(_journey(legs))],
+      room,
+      _width,
+      pins: PinRoom(
+        times: [
+          for (final (start, end) in pins)
+            (
+              start: start == null
+                  ? null
+                  : minutesOf(_nine.add(Duration(minutes: start))),
+              end: end == null
+                  ? null
+                  : minutesOf(_nine.add(Duration(minutes: end))),
+            ),
+        ],
+        width: width,
+        gap: gap,
+        overhang: overhang,
+      ),
+    );
+
+    test('stand at their time, the way on foot between', () {
+      final row = place(
+        [
+          [_leg('BUS', 10, 20, name: '1')],
+        ],
+        [(0, 30)],
+        400,
+      ).single;
+      final bus = row.bars.single;
+      final scale = (row.endPin! - row.startPin!) / 30;
+      expect(bus.left - row.startPin!, closeTo(10 * scale, kBarGap));
+      expect(row.endPin! - bus.right, closeTo(10 * scale, kBarGap));
+      // The first and last things there are.
+      expect(row.startPin, closeTo(width / 2, 0.01));
+      expect(row.endPin, closeTo(400 - width / 2, 0.01));
+    });
+
+    test('keep clear of the bars where there is no time for them', () {
+      for (final room in [30.0, 200.0]) {
+        final row = place(
+          [
+            [_leg('BUS', 0, 600, name: '1')],
+          ],
+          [(0, 600)],
+          room,
+        ).single;
+        final bus = row.bars.single;
+        expect(bus.left - row.startPin!, closeTo(width / 2 + gap, 0.01));
+        expect(row.endPin! - bus.right, closeTo(width / 2 + gap, 0.01));
+      }
+    });
+
+    test('of one moment stand under each other', () {
+      final rows = place(
+        [
+          [_leg('BUS', 0, 30, name: '1')],
+          [_leg('TRAM', 2, 28, name: '4')],
+        ],
+        [(0, 30), (0, 30)],
+        300,
+      );
+      expect(rows[1].startPin, rows[0].startPin);
+      expect(rows[1].endPin, rows[0].endPin);
+      expect(rows[0].startPin, lessThan(rows[0].bars.first.left));
+    });
+
+    test('may stand out as far as they are told, and only where asked', () {
+      final row = place(
+        [
+          [_leg('BUS', 0, 60, name: '1')],
+        ],
+        [(null, 60)],
+        200,
+        overhang: 6,
+      ).single;
+      expect(row.startPin, isNull);
+      expect(row.bars.first.left, closeTo(0, 0.01));
+      expect(row.endPin! + width / 2, closeTo(206, 0.01));
+    });
+
+    test('none on a plan without legs', () {
+      final rows = place(
+        [
+          [_leg('BUS', 0, 60, name: '1')],
+          [],
+        ],
+        [(0, 60), (0, 60)],
+        200,
+      );
+      expect(rows[1].startPin, isNull);
+      expect(rows[1].endPin, isNull);
     });
   });
 

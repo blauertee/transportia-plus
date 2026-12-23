@@ -10,6 +10,7 @@ import '../services/itinerary_refresh_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/readable_text_scaler.dart';
 import '../theme/text_formats.dart';
+import '../utils/plan_places.dart';
 import '../utils/station_names.dart';
 import '../utils/still_works.dart';
 import '../utils/journey_bars.dart';
@@ -26,6 +27,7 @@ import 'draggable_rows.dart';
 import 'group_heading.dart';
 import 'icon_badge.dart';
 import 'journey/journey_bars.dart';
+import 'journey/place_pin.dart';
 import 'plan_letter_tag.dart';
 
 /// How long either side of departure a trip reads "Departing now".
@@ -463,6 +465,9 @@ class _CardButton extends StatelessWidget {
 /// They are in the order of their letters, which is the rider's: a row held
 /// and dragged moves its plan, and the one at the top is Plan A. Dragged to
 /// the bin at the bottom of the screen, it is removed.
+///
+/// Once one of them starts, or ends, somewhere else, a pin on every row says
+/// where: its time is then not to be compared with another place's.
 class _Plans extends StatelessWidget {
   const _Plans({
     required this.group,
@@ -846,11 +851,19 @@ class _Line {
   final bool lost;
 
   /// Whether it leaves, or gets in, when the plan above does.
-  bool get leavesAsAbove => _isAt(plan.departureTime, _above?.departureTime);
-  bool get arrivesAsAbove => _isAt(plan.arrivalTime, _above?.arrivalTime);
-
-  static bool _isAt(DateTime time, DateTime? other) =>
-      other != null && _sameMinute(time, other);
+  /// A time somewhere else is another one.
+  bool get leavesAsAbove => switch (_above) {
+    final above? =>
+      _sameMinute(plan.departureTime, above.departureTime) &&
+          !startsElsewhere(above, plan),
+    null => false,
+  };
+  bool get arrivesAsAbove => switch (_above) {
+    final above? =>
+      _sameMinute(plan.arrivalTime, above.arrivalTime) &&
+          !endsElsewhere(above, plan),
+    null => false,
+  };
 
   /// Plan A's arrival, once Plan A broke: struck through.
   final bool arrivalMissed;
@@ -890,6 +903,7 @@ class _Line {
 /// the rows line up however far apart they sit on the card.
 class _Grid {
   _Grid._(
+    this._lines,
     this._rows,
     this._marked,
     this._size,
@@ -899,6 +913,7 @@ class _Grid {
 
   factory _Grid.of(BuildContext context, List<_Line> lines) {
     return _Grid._(
+      lines,
       [
         for (final line in lines)
           [
@@ -919,7 +934,41 @@ class _Grid {
       !look.strips.contains(bar.key) &&
       (!look.lost.contains(bar.key) || bar.key == look.missed);
 
+  final List<_Line> _lines;
   final List<List<JourneyBar>> _rows;
+
+  /// Which place each row's plan starts and ends at, where that differs.
+  late final List<PlaceMarks> _marks = placeMarksOf([
+    for (final line in _lines) line.plan,
+  ]);
+
+  /// The least between a pin and the bar or the time beside it.
+  static const double _pinToBar = 3;
+  static const double _pinToTime = 2;
+
+  /// The pins' part in larger text, whose bars are higher.
+  double get pinScale => isStacked ? 1.5 : 1;
+
+  PinRoom? get _pins {
+    if (_marks.every((marks) => marks == kNoPlaceMarks)) return null;
+    return PinRoom(
+      times: [
+        for (final (i, line) in _lines.indexed)
+          (
+            start: _marks[i].start == null
+                ? null
+                : minutesOf(line.plan.departureTime),
+            end: _marks[i].end == null
+                ? null
+                : minutesOf(line.plan.arrivalTime),
+          ),
+      ],
+      width: PlacePin.size.width * pinScale,
+      gap: _pinToBar,
+      // Into the space before the times, but where they are above.
+      overhang: isStacked ? 0 : kJourneyTimeGap - _pinToTime,
+    );
+  }
 
   /// The rides with a mark in front of them, which needs room.
   final Set<String> _marked;
@@ -929,7 +978,7 @@ class _Grid {
   /// The bars under the times rather than between them, for large text.
   final bool isStacked;
 
-  (double, List<List<PlacedBar>>)? _laidOut;
+  (double, List<PlacedRow>)? _laidOut;
 
   double get barHeight => _size.height;
 
@@ -937,15 +986,41 @@ class _Grid {
   double get barsStart =>
       isStacked ? 0 : _kLetter + _kLetterGap + timeWidth + kJourneyTimeGap;
 
-  /// Row [row]'s bars, in the [room] every row has for them.
-  List<PlacedBar> barsIn(double room, int row) {
+  /// Row [row] in the [room] every row has for its bars.
+  PlacedRow rowIn(double room, int row) {
     if (_laidOut case (final laidOutFor, final rows) when laidOutFor == room) {
       return rows[row];
     }
-    final rows = layOutPlans(_rows, room, _size.widthOf, marked: _marked);
+    final rows = layOutPlans(
+      _rows,
+      room,
+      _size.widthOf,
+      marked: _marked,
+      pins: _pins,
+    );
     _laidOut = (room, rows);
     return rows[row];
   }
+
+  /// The pins of [placed], row [row].
+  PlacedPin? startPinOf(PlacedRow placed, int row) =>
+      switch ((_marks[row].start, placed.startPin)) {
+        (final mark?, final middle?) => (
+          mark: mark,
+          middle: middle,
+          isFaint: false,
+        ),
+        _ => null,
+      };
+  PlacedPin? endPinOf(PlacedRow placed, int row) =>
+      switch ((_marks[row].end, placed.endPin)) {
+        (final mark?, final middle?) => (
+          mark: mark,
+          middle: middle,
+          isFaint: _lines[row].arrivalMissed,
+        ),
+        _ => null,
+      };
 }
 
 /// One plan's row: its letter, when it leaves, its bars and when it gets
@@ -1032,11 +1107,17 @@ class _PlanRow extends StatelessWidget {
   }
 
   Widget _bars() => LayoutBuilder(
-    builder: (context, constraints) => JourneyBarRow.compared(
-      bars: grid.barsIn(constraints.maxWidth, row),
-      height: grid.barHeight,
-      look: line.look,
-    ),
+    builder: (context, constraints) {
+      final placed = grid.rowIn(constraints.maxWidth, row);
+      return JourneyBarRow.compared(
+        bars: placed.bars,
+        height: grid.barHeight,
+        look: line.look,
+        startPin: grid.startPinOf(placed, row),
+        endPin: grid.endPinOf(placed, row),
+        pinScale: grid.pinScale,
+      );
+    },
   );
 }
 

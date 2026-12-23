@@ -98,6 +98,40 @@ class PlacedBar {
   double get right => left + width;
 }
 
+/// One plan's bars where they stand, and the middle of the pins at its ends.
+class PlacedRow {
+  const PlacedRow(this.bars, {this.startPin, this.endPin});
+
+  final List<PlacedBar> bars;
+  final double? startPin;
+  final double? endPin;
+}
+
+/// When each row's plan starts and ends, in minutes since the epoch, for a
+/// pin there; null for no pin.
+typedef PinTimes = ({double? start, double? end});
+
+/// What the pins at the plans' ends need.
+class PinRoom {
+  const PinRoom({
+    required this.times,
+    required this.width,
+    required this.gap,
+    required this.overhang,
+  });
+
+  /// For each row.
+  final List<PinTimes> times;
+
+  final double width;
+
+  /// The least between a pin and the bar beside it.
+  final double gap;
+
+  /// How far a pin may reach past the bars' room.
+  final double overhang;
+}
+
 /// A ride's name as its feed gives it; null when it names it nothing.
 String? rideNameOf(Leg ride) => [
   ride.displayName,
@@ -173,12 +207,12 @@ List<JourneyBar> journeyBarsOf(Itinerary itinerary) {
   final bars = <JourneyBar>[];
   for (final (i, (:leg, :key, :index)) in shown.indexed) {
     final start = math.max(
-      _minutes(leg.startTime),
+      minutesOf(leg.startTime),
       i == 0 ? double.negativeInfinity : bars.last.end,
     );
-    var end = _minutes(leg.endTime);
+    var end = minutesOf(leg.endTime);
     if (i + 1 < shown.length) {
-      final next = _minutes(shown[i + 1].leg.startTime);
+      final next = minutesOf(shown[i + 1].leg.startTime);
       // A train running late can get in after the next one leaves. The change
       // between them still keeps a minute, to be somewhere on the row.
       final walksOn = shown[i + 1].index > index + 1;
@@ -198,7 +232,8 @@ List<JourneyBar> journeyBarsOf(Itinerary itinerary) {
   return bars;
 }
 
-double _minutes(DateTime time) =>
+/// [time] as [JourneyBar.start] and [PinTimes] count it.
+double minutesOf(DateTime time) =>
     time.millisecondsSinceEpoch / Duration.millisecondsPerMinute;
 
 /// One journey over [room]: each bar as wide as it needs, and what is left
@@ -209,19 +244,26 @@ List<PlacedBar> layOutJourney(
   BarWidth widthOf,
 ) => _withWalksGivingWay([
   bars,
-], (rows) => [_ownScale(rows.single, room, widthOf)]).single;
+], (rows) => [PlacedRow(_ownScale(rows.single, room, widthOf))]).single.bars;
 
 /// Several journeys over [room] on one time axis: the same moment stands at
 /// the same place in every row, so a ride they share does too. The axis
 /// stretches where short rides need the room, and where the change in front
 /// of a ride is [marked], by the ride's key.
-List<List<PlacedBar>> layOutPlans(
+///
+/// The [pins] stand on it too, where their plan starts and ends: what is
+/// between a pin and the bars is the way on foot. Where there is no room for
+/// that they stand as near to it as they can.
+List<PlacedRow> layOutPlans(
   List<List<JourneyBar>> rows,
   double room,
   BarWidth widthOf, {
   Set<String> marked = const {},
-}) =>
-    _withWalksGivingWay(rows, (rows) => _timeAxis(rows, room, widthOf, marked));
+  PinRoom? pins,
+}) => _withWalksGivingWay(
+  rows,
+  (rows) => _timeAxis(rows, room, widthOf, marked, pins),
+);
 
 /// Each bar's name, by key, as far as [fits] allows: first the shortest one
 /// for as many rides as possible, then the whole one, the rides that matter
@@ -317,17 +359,22 @@ List<PlacedBar> _ownScale(
   return placed;
 }
 
-List<List<PlacedBar>> _timeAxis(
+List<PlacedRow> _timeAxis(
   List<List<JourneyBar>> rows,
   double room,
   BarWidth widthOf,
   Set<String> marked,
+  PinRoom? pins,
 ) {
   final bars = [for (final row in rows) ...row];
-  if (bars.isEmpty) return [for (final _ in rows) const []];
+  if (bars.isEmpty) return [for (final _ in rows) const PlacedRow([])];
   final space = math.max(0.0, room) + kBarGap;
   final times = {
     for (final bar in bars) ...[bar.start, bar.end],
+    for (final pin in pins?.times ?? const <PinTimes>[]) ...[
+      ?pin.start,
+      ?pin.end,
+    ],
   }.toList()..sort();
   final at = {for (final (i, time) in times.indexed) time: i};
   final endingAt = [for (final _ in times) <JourneyBar>[]];
@@ -364,42 +411,120 @@ List<List<PlacedBar>> _timeAxis(
     return x;
   }
 
-  final names = _named(bars, (names) => axis(names, 0).last <= space);
-  final x = axis(names, _largestScale(space, (s) => axis(names, s).last));
-  final squeeze = _squeeze(x.last, space);
+  /// Every row on the axis [x], [squeeze]d and then [shift]ed.
+  List<PlacedRow> placeOn(
+    List<double> x, {
+    double squeeze = 1,
+    double shift = 0,
+  }) {
+    double xOf(double time) => shift + x[at[time]!] * squeeze;
 
-  PlacedBar place(JourneyBar bar) {
-    final left = x[at[bar.start]!] * squeeze;
-    final width = math.max(0.0, x[at[bar.end]!] * squeeze - kBarGap - left);
-    final icon = widthOf(null);
-    if (bar.stretches || width <= icon) {
-      return PlacedBar(
-        bar,
-        left: left,
-        width: width,
-        name: _nameIn(bar, width, widthOf),
-      );
+    PlacedBar place(JourneyBar bar) {
+      final left = xOf(bar.start);
+      final width = math.max(0.0, xOf(bar.end) - kBarGap - left);
+      final icon = widthOf(null);
+      if (bar.stretches || width <= icon) {
+        return PlacedBar(
+          bar,
+          left: left,
+          width: width,
+          name: _nameIn(bar, width, widthOf),
+        );
+      }
+      // A walk stays a square, in the middle of its time.
+      return PlacedBar(bar, left: left + (width - icon) / 2, width: icon);
     }
-    // A walk stays a square, in the middle of its time.
-    return PlacedBar(bar, left: left + (width - icon) / 2, width: icon);
+
+    final placed = [
+      for (final row in rows) [for (final bar in row) place(bar)],
+    ];
+    if (pins == null) return [for (final row in placed) PlacedRow(row)];
+    return _withPins(placed, pins, xOf);
   }
 
+  /// From where to where the bars reach on [x], and the pins but for what
+  /// may stand out.
+  (double, double) reachOf(List<double> x) {
+    if (pins == null) return (0, x.last);
+    final half = pins.width / 2 - pins.overhang;
+    var (from, to) = (double.infinity, double.negativeInfinity);
+    for (final row in placeOn(x)) {
+      if (row.bars.isEmpty) continue;
+      from = math.min(from, row.bars.first.left);
+      to = math.max(to, row.bars.last.right + kBarGap);
+      if (row.startPin case final pin?) from = math.min(from, pin - half);
+      if (row.endPin case final pin?) to = math.max(to, pin + half + kBarGap);
+    }
+    return (from, to);
+  }
+
+  double lengthOf(List<double> x) {
+    final (from, to) = reachOf(x);
+    return to - from;
+  }
+
+  final names = _named(bars, (names) => lengthOf(axis(names, 0)) <= space);
+  final x = axis(names, _largestScale(space, (s) => lengthOf(axis(names, s))));
+  final (from, to) = reachOf(x);
+  final squeeze = _squeeze(to - from, space);
+  return placeOn(x, squeeze: squeeze, shift: -from * squeeze);
+}
+
+/// [rows] with their pins: each at its time, by [xOf], or as near to it as
+/// the bar beside it lets it. Pins of one moment stand under each other, and
+/// one of an earlier moment never after one of a later.
+List<PlacedRow> _withPins(
+  List<List<PlacedBar>> rows,
+  PinRoom pins,
+  double Function(double time) xOf,
+) {
+  final reach = pins.gap + pins.width / 2;
+  final starts = <double, double>{};
+  final ends = <double, double>{};
+  for (final (i, row) in rows.indexed) {
+    if (row.isEmpty) continue;
+    if (pins.times[i].start case final time?) {
+      starts[time] = math.min(
+        starts[time] ?? xOf(time),
+        row.first.left - reach,
+      );
+    }
+    if (pins.times[i].end case final time?) {
+      ends[time] = math.max(
+        ends[time] ?? xOf(time) - kBarGap,
+        row.last.right + reach,
+      );
+    }
+  }
+  var next = double.infinity;
+  for (final time in starts.keys.toList()..sort((a, b) => b.compareTo(a))) {
+    next = starts[time] = math.min(next, starts[time]!);
+  }
+  var last = double.negativeInfinity;
+  for (final time in ends.keys.toList()..sort()) {
+    last = ends[time] = math.max(last, ends[time]!);
+  }
   return [
-    for (final row in rows) [for (final bar in row) place(bar)],
+    for (final (i, row) in rows.indexed)
+      PlacedRow(
+        row,
+        startPin: row.isEmpty ? null : starts[pins.times[i].start],
+        endPin: row.isEmpty ? null : ends[pins.times[i].end],
+      ),
   ];
 }
 
 /// Lays [rows] out, leaving walks out from the shortest up while that gets
 /// a ride the journey is known by its name: the ranking's two ends.
-List<List<PlacedBar>> _withWalksGivingWay(
+List<PlacedRow> _withWalksGivingWay(
   List<List<JourneyBar>> rows,
-  List<List<PlacedBar>> Function(List<List<JourneyBar>> rows) layOut,
+  List<PlacedRow> Function(List<List<JourneyBar>> rows) layOut,
 ) {
   bool wantsName(JourneyBar bar) => bar._isMainRide && bar.names.isNotEmpty;
   bool givesWay(JourneyBar bar) => bar.isWalk && !bar.stretches;
-  int namedIn(List<List<PlacedBar>> placed) => [
+  int namedIn(List<PlacedRow> placed) => [
     for (final row in placed)
-      ...row.where((p) => p.name != null && wantsName(p.bar)),
+      ...row.bars.where((p) => p.name != null && wantsName(p.bar)),
   ].length;
 
   final wanted = [for (final row in rows) ...row.where(wantsName)].length;

@@ -15,6 +15,7 @@ import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/services/itinerary_refresh_service.dart';
 import 'package:transportia/utils/journey_bars.dart';
 import 'package:transportia/widgets/journey/journey_bars.dart';
+import 'package:transportia/widgets/journey/place_pin.dart';
 import 'package:transportia/widgets/saved_trip_card.dart';
 
 import 'support/app_shell.dart';
@@ -968,6 +969,123 @@ void main() {
         find.bySemanticsLabel(RegExp('^Plan C, starts at Berlin Hbf, leaves')),
         findsOneWidget,
       );
+    });
+
+    group('pins', () {
+      /// The marks on each row, start and end.
+      List<String> pins(WidgetTester tester) => [
+        for (final row in tester.widgetList<JourneyBarRow>(
+          find.byType(JourneyBarRow),
+        ))
+          '${row.startPin?.mark ?? '-'}${row.endPin?.mark ?? '-'}',
+      ];
+
+      testWidgets('none while every plan goes from and to the same place', (
+        tester,
+      ) async {
+        await _pump(
+          tester,
+          SavedTripCard.plans(
+            group: _plans([tripPlanA(), tripPlanB(), tripPlanC()]),
+            now: _dayBefore,
+          ),
+        );
+        expect(find.byType(PlacePin), findsNothing);
+      });
+
+      testWidgets('on every plan once one ends somewhere else', (tester) async {
+        await _pump(
+          tester,
+          SavedTripCard.plans(
+            group: _plans([
+              tripPlanA(),
+              // As far as Berlin Hbf.
+              tripPlanSlice(0, 0, 2),
+              tripPlanB(),
+            ]),
+            now: _dayBefore,
+          ),
+        );
+        expect(pins(tester), ['-a', '-b', '-a']);
+      });
+
+      testWidgets('on both sides, and on a card with a warning too', (
+        tester,
+      ) async {
+        await _pump(
+          tester,
+          SavedTripCard.plans(
+            group: _plans([
+              _iceCancelled(),
+              tripPlanSlice(1, 0, 2),
+              // From Berlin Hbf.
+              tripPlanSlice(1, 3),
+            ]),
+            now: tripPlanA().startTime.subtract(const Duration(minutes: 40)),
+          ),
+        );
+        expect(pins(tester), ['1a', '1b', '2a']);
+        // Where Plan A no longer gets to.
+        final a = _row(tester, 0);
+        expect(a.startPin!.isFaint, isFalse);
+        expect(a.endPin!.isFaint, isTrue);
+      });
+
+      testWidgets('a time somewhere else isn\'t the same time', (tester) async {
+        final elsewhere = tripPlanA().sourceJson!;
+        final end = (elsewhere['legs'] as List).last['to'] as Map;
+        end['lat'] = (end['lat'] as num) + 0.05;
+        await _pump(
+          tester,
+          SavedTripCard.plans(
+            group: _plans([
+              tripPlanA(),
+              Itinerary.fromJson({
+                ...elsewhere,
+                'legs': [
+                  for (final leg in elsewhere['legs'] as List)
+                    {
+                      ...leg as Map<String, dynamic>,
+                      if (leg['tripId'] != null) 'tripId': 'x',
+                    },
+                ],
+              }),
+            ]),
+            now: _dayBefore,
+          ),
+        );
+        final times = tester
+            .widgetList<JourneyTime>(find.byType(JourneyTime))
+            .toList();
+        // B leaves where and when A does, and gets in then elsewhere.
+        expect(times[2].isFaint, isTrue);
+        expect(times[3].isFaint, isFalse);
+      });
+
+      testWidgets('fit a narrow phone, with large text too', (tester) async {
+        for (final textScale in [1.0, 1.5]) {
+          await _pump(
+            tester,
+            SavedTripCard.plans(
+              group: _plans([
+                tripPlanA(),
+                tripPlanSlice(2, 0, 4),
+                tripPlanSlice(1, 3),
+              ]),
+              now: _dayBefore,
+            ),
+            width: 360,
+            textScale: textScale,
+          );
+          expect(tester.takeException(), isNull);
+          final card = tester.getRect(find.byType(SavedTripCard));
+          for (final pin in find.byType(PlacePin).evaluate()) {
+            final rect = tester.getRect(find.byWidget(pin.widget));
+            expect(rect.left, greaterThan(card.left));
+            expect(rect.right, lessThan(card.right));
+          }
+        }
+      });
     });
 
     testWidgets('reads each plan out as one', (tester) async {
