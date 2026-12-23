@@ -45,7 +45,7 @@ runs:
         END
 
     - name: Restore and save
-      if: always()
+      if: github.ref == 'refs/heads/master'
       uses: actions/cache@v6
       with:
         path: ${{ steps.cache.outputs.path }}
@@ -53,7 +53,7 @@ runs:
         restore-keys: ${{ steps.cache.outputs.restore-keys }}
 
     - name: Restore
-      if: false
+      if: github.ref != 'refs/heads/master'
       uses: actions/cache/restore@v6
       with:
         path: ${{ steps.cache.outputs.path }}
