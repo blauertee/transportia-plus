@@ -633,6 +633,33 @@ void main() {
 
       expect(extended, isNull);
     });
+
+    group('from an earlier start, by a way to catch its first ride', () {
+      // Leaves Alexanderplatz 10:00; the journey there gets in too late.
+      final plan = _alexToPotsdam(_nine.add(const Duration(hours: 1)));
+      final from = _toAlex(at: _nine.add(const Duration(minutes: 50)));
+      final way = appendJourney(_toAlex().itinerary, plan.itinerary).journey;
+
+      Future<SavedTrip?> extend(List<Itinerary> found) =>
+          TripStitchService.extend(
+            plan,
+            from,
+            TripEnd.start,
+            search: (_) async => JourneyGraphPage(found),
+            fetch: plannerOf([_toAlex().itinerary, plan.itinerary]),
+          );
+
+      test('takes a way from there, not the plan\'s own', () async {
+        final extended = await extend([plan.itinerary, way]);
+
+        expect(_rides(extended!.itinerary), ['s1', 's7']);
+        expect(extended.fromName, hauptbahnhof.name);
+      });
+
+      test('only the plan\'s own way left leaves the plan as it is', () async {
+        expect(await extend([plan.itinerary]), isNull);
+      });
+    });
   });
 
   group('a journey found in the Mesh with the plan locked', () {

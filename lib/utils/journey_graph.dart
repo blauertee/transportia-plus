@@ -1057,7 +1057,9 @@ const Duration kCatchComfort = Duration(minutes: 5);
 /// them all.
 ///
 /// [journey]'s own way to it is always among them, so a saved plan stays
-/// in its own graph; a found way taking the same rides gives way to it.
+/// in its own graph; a found way taking the same rides gives way to it. It
+/// stays once it has left at [now] too, since the rider may be on it, while
+/// a found way that has left by then is no way to the ride any more.
 ///
 /// The default way to it is the latest one leaving at least [margin] plus
 /// [kCatchComfort] at the boarding stop, else the latest. It comes first,
@@ -1066,6 +1068,7 @@ List<Itinerary> catchRide({
   required Itinerary journey,
   required Leg ride,
   required List<Itinerary> waysTo,
+  required DateTime now,
   Duration margin = Duration.zero,
 }) {
   final at = _endOf(journey, ride);
@@ -1077,7 +1080,7 @@ List<Itinerary> catchRide({
   final ownRides = _ridesBefore(own);
   final found = [
     for (final way in waysTo)
-      if (!way.endTime.isAfter(leaves))
+      if (way.startTime.isAfter(now) && !way.endTime.isAfter(leaves))
         if (_withRide(way, ride, rideJson) case final prefix?)
           if (!listEquals(_ridesBefore(prefix), ownRides)) prefix,
   ];

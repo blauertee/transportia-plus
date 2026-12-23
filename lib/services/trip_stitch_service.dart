@@ -2,6 +2,7 @@ import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import '../models/time_selection.dart';
 import '../utils/app_log.dart';
+import '../utils/geo_utils.dart';
 import '../utils/journey_graph.dart';
 import '../utils/log_caught.dart';
 import '../utils/trip_match.dart';
@@ -238,10 +239,26 @@ abstract final class TripStitchService {
         catchRide: RideLock(plan.itinerary, first),
       ),
     );
-    // The default way to catch it comes first.
-    final caught = page.itineraries.firstOrNull;
+    // The default way to catch it comes first. The plan's own way is among
+    // them wherever the plan starts, and is no start from [candidate]'s.
+    final caught = page.itineraries
+        .where((way) => _startsWhere(way, candidate))
+        .firstOrNull;
     if (caught == null) return null;
     return (await JourneyGraphService.planWhole(caught, fetch: fetch)).journey;
+  }
+
+  /// Whether [way] starts where [candidate] does.
+  static bool _startsWhere(Itinerary way, SavedTrip candidate) {
+    final start = way.legs.firstOrNull;
+    if (start == null) return false;
+    return coordinateDistanceInMeters(
+          start.fromLat,
+          start.fromLon,
+          candidate.fromLat,
+          candidate.fromLon,
+        ) <=
+        kSameEndMeters;
   }
 
   /// [journey] to store: from where [head] starts to where [tail] ends,

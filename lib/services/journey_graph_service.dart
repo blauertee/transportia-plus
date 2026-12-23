@@ -253,6 +253,7 @@ class JourneyGraphService {
       journey: target.itinerary,
       ride: ride,
       waysTo: waysTo.itineraries,
+      now: DateTime.now(),
       margin: changeMargin,
     );
     AppLog.info(
