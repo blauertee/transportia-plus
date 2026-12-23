@@ -58,11 +58,22 @@ Pin? _pinOf(Object? geometry, Object? properties) {
     if (value is String) fields[key.substring(kPinPrefix.length + 1)] = value;
   }
   return Pin(
-    name: _text(props['name']) ?? _text(props['title']),
+    name: _nameIn(props),
     lat: lat.toDouble(),
     lon: lon.toDouble(),
     fields: fields,
   );
+}
+
+/// What [properties] call their pin. Google Takeout names a starred place
+/// within its `location`, and older exports of it under `Title`.
+String? _nameIn(Map<Object?, Object?> properties) {
+  final location = properties['location'];
+  return _text(properties['name']) ??
+      _text(properties['title']) ??
+      _text(properties['label']) ??
+      _text(location is Map ? location['name'] : null) ??
+      _text(properties['Title']);
 }
 
 List<Object?> _list(Object? value) => value is List ? value : const [];

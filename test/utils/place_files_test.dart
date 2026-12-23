@@ -220,6 +220,64 @@ void main() {
       expect(decodePlaces(point, now: _now).single.name, 'Unnamed pin');
     });
 
+    group('GeoJSON: a pin named by', () {
+      String nameOf(Map<String, Object?> properties) => decodePlaces(
+        _bytes(
+          jsonEncode({
+            'type': 'Feature',
+            'geometry': {
+              'type': 'Point',
+              'coordinates': [13.4094, 52.5208],
+            },
+            'properties': properties,
+          }),
+        ),
+        now: _now,
+      ).single.name;
+
+      final cases = <String, Map<String, Object?>>{
+        'label': {'label': 'Fernsehturm'},
+        'Google Takeout': {
+          'date': '2026-01-02T03:04:05Z',
+          'google_maps_url': 'http://maps.google.com/?cid=1',
+          'location': {
+            'address': 'Panoramastraße 1A, Berlin',
+            'country_code': 'DE',
+            'name': 'Fernsehturm',
+          },
+        },
+        'an older Google Takeout': {
+          'Google Maps URL': 'http://maps.google.com/?cid=1',
+          'Location': {'Business Name': 'Fernsehturm', 'Country Code': 'DE'},
+          'Title': 'Fernsehturm',
+        },
+        'name, before anything else': {
+          'location': {'name': 'Alexanderplatz'},
+          'label': 'A',
+          'title': 'Sights',
+          'name': 'Fernsehturm',
+        },
+        'label, when the name is blank': {'name': ' ', 'label': 'Fernsehturm'},
+      };
+      for (final MapEntry(key: source, value: properties) in cases.entries) {
+        test(source, () => expect(nameOf(properties), 'Fernsehturm'));
+      }
+
+      test('nothing, for a pin dropped on Google Maps', () {
+        expect(
+          nameOf({'google_maps_url': 'http://maps.google.com/?q=52.5,13.4'}),
+          'Unnamed pin',
+        );
+        expect(nameOf({'location': 'Berlin'}), 'Unnamed pin');
+        expect(
+          nameOf({
+            'location': {'country_code': 'DE'},
+          }),
+          'Unnamed pin',
+        );
+      });
+    });
+
     test('pins off the Earth, or at 0,0, are left out', () {
       final places = decodePlaces(
         _bytes(
