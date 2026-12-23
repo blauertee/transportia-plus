@@ -230,10 +230,7 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: TextFormats.bodySemibold.copyWith(color: AppColors.black),
-          ),
+          Text(title, style: AppText.heading),
           const SizedBox(height: 8),
           child,
         ],
@@ -270,7 +267,7 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
           flex: 3,
           child: Text(
             key,
-            style: TextFormats.captionSemibold.copyWith(color: AppColors.black),
+            style: TextFormats.caption.copyWith(color: AppColors.black),
           ),
         ),
         const SizedBox(width: 8),
@@ -320,7 +317,7 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
       children: [
         Text(
           '${place.name} (${place.type})',
-          style: TextFormats.footnoteSemibold.copyWith(color: AppColors.black),
+          style: TextFormats.footnote.copyWith(color: AppColors.black),
         ),
         if (metaLabel.isNotEmpty) Text(metaLabel, style: _metaLine),
         Text(coords, style: _metaLine),
@@ -348,7 +345,7 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
       children: [
         Text(
           place.name,
-          style: TextFormats.footnoteSemibold.copyWith(color: AppColors.black),
+          style: TextFormats.footnote.copyWith(color: AppColors.black),
         ),
         Text(coords, style: _metaLine),
         Text(
@@ -377,7 +374,7 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
       children: [
         Text(
           '${trip.fromName} \u2192 ${trip.toName}',
-          style: TextFormats.footnoteSemibold.copyWith(color: AppColors.black),
+          style: TextFormats.footnote.copyWith(color: AppColors.black),
         ),
         Text(
           '${trip.departureTime.toIso8601String()} '
@@ -411,7 +408,7 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
       children: [
         Text(
           '$from → $to',
-          style: TextFormats.footnoteSemibold.copyWith(color: AppColors.black),
+          style: TextFormats.footnote.copyWith(color: AppColors.black),
         ),
         Text(
           'opened ${trip.savedAt.toIso8601String()} · '

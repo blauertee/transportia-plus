@@ -119,10 +119,7 @@ class _RequestLogScreenState extends State<RequestLogScreen> {
           children: [
             Icon(LucideIcons.trash2, size: 18, color: accent),
             const SizedBox(width: 4),
-            Text(
-              'Clear',
-              style: TextFormats.calloutMedium.copyWith(color: accent),
-            ),
+            Text('Clear', style: TextFormats.callout.copyWith(color: accent)),
           ],
         ),
       ),
@@ -239,11 +236,7 @@ class _FilterChip extends StatelessWidget {
         ),
         child: Text(
           '$label  $count',
-          style:
-              (selected
-                      ? TextFormats.footnoteSemibold
-                      : TextFormats.footnoteMedium)
-                  .copyWith(color: color),
+          style: TextFormats.footnote.copyWith(color: color),
         ),
       ),
     );
@@ -287,7 +280,7 @@ class _RequestCard extends StatelessWidget {
                 _MethodTag(method: record.method),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(record.endpoint.label, style: AppText.bodyStrong),
+                  child: Text(record.endpoint.label, style: AppText.body),
                 ),
                 _StatusTag(record: record),
               ],
@@ -356,10 +349,7 @@ class _StatusTag extends StatelessWidget {
         AppColors.accentOf(context),
       ),
     };
-    return Text(
-      label,
-      style: TextFormats.footnoteSemibold.copyWith(color: color),
-    );
+    return Text(label, style: TextFormats.footnote.copyWith(color: color));
   }
 }
 
@@ -486,7 +476,7 @@ class _Section extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(title, style: AppText.listTitle),
+          Text(title, style: AppText.heading),
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.all(12),
@@ -522,12 +512,12 @@ class _KeyValues extends StatelessWidget {
                 children: [
                   TextSpan(
                     text: '${entries[i].key}  ',
-                    style: _mono(
-                      format: TextFormats.captionSemibold,
-                      color: AppColors.black,
-                    ),
+                    style: _mono(color: AppColors.black),
                   ),
-                  TextSpan(text: entries[i].value, style: _mono()),
+                  TextSpan(
+                    text: entries[i].value,
+                    style: _mono(color: AppColors.muted),
+                  ),
                 ],
               ),
             ),

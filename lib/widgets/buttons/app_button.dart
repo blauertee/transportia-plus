@@ -104,9 +104,7 @@ class _AppButtonState extends State<AppButton> {
                     child: Text(
                       widget.label,
                       textAlign: TextAlign.center,
-                      style: TextFormats.subheadlineSemibold.copyWith(
-                        color: ink,
-                      ),
+                      style: TextFormats.subheadlineMedium.copyWith(color: ink),
                     ),
                   ),
                 ],

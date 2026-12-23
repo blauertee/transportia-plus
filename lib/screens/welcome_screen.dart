@@ -2,11 +2,12 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'dart:ui' as ui;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../environment.dart';
 import '../constants/prefs_keys.dart';
-import '../widgets/buttons/app_button.dart';
+import '../widgets/pressable_highlight.dart';
 import '../widgets/validation_toast.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_colors.dart';
@@ -160,9 +161,31 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                                               ),
                                             ),
                                             const SizedBox(height: 28),
-                                            AppButton.primary(
-                                              label: "Let's go",
-                                              onTap: _onContinue,
+                                            PressableHighlight(
+                                              onPressed: _onContinue,
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(
+                                                    "Let's go",
+                                                    style: TextFormats.callout
+                                                        .copyWith(
+                                                          color:
+                                                              AppColors.accentOf(
+                                                                context,
+                                                              ),
+                                                        ),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Icon(
+                                                    LucideIcons.chevronRight,
+                                                    size: 20,
+                                                    color: AppColors.accentOf(
+                                                      context,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
                                             ),
                                           ],
                                         ),
@@ -203,13 +226,13 @@ class _WelcomeScreenState extends State<WelcomeScreen>
           const TextSpan(text: 'By continuing, you agree to the '),
           TextSpan(
             text: 'Privacy Policy',
-            style: TextFormats.captionSemibold.copyWith(color: accent),
+            style: TextFormats.caption.copyWith(color: accent),
             recognizer: _privacyTapRecognizer,
           ),
           const TextSpan(text: ' and '),
           TextSpan(
             text: 'Terms of Service',
-            style: TextFormats.captionSemibold.copyWith(color: accent),
+            style: TextFormats.caption.copyWith(color: accent),
             recognizer: _termsTapRecognizer,
           ),
           const TextSpan(text: '.'),

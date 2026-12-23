@@ -29,12 +29,7 @@ class ErrorNotice extends StatelessWidget {
         : const EdgeInsets.all(16);
     final radius = BorderRadius.circular(compact ? 12 : 16);
     final iconSize = compact ? 18.0 : 22.0;
-    final format = compact
-        ? TextFormats.footnoteMedium
-        : TextFormats.subheadlineMedium;
-    final actionFormat = compact
-        ? TextFormats.footnoteSemibold
-        : TextFormats.subheadlineSemibold;
+    final format = compact ? TextFormats.footnote : TextFormats.subheadline;
     final spacing = compact ? 6.0 : 8.0;
 
     return Container(
@@ -72,7 +67,7 @@ class ErrorNotice extends StatelessWidget {
                     color: accent,
                   ),
                   const SizedBox(width: 6),
-                  Text(retryLabel, style: actionFormat.copyWith(color: accent)),
+                  Text(retryLabel, style: format.copyWith(color: accent)),
                 ],
               ),
             ),

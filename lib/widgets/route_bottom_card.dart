@@ -448,9 +448,7 @@ class _RecentTripTile extends StatelessWidget {
                       Expanded(
                         child: Text(
                           trip.toName,
-                          style: TextFormats.footnoteMedium.copyWith(
-                            color: muted,
-                          ),
+                          style: TextFormats.footnote.copyWith(color: muted),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -466,7 +464,7 @@ class _RecentTripTile extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(formatTime(trip.departureTime), style: AppText.bodyStrong),
+                Text(formatTime(trip.departureTime), style: AppText.body),
                 const SizedBox(height: 2),
                 Text(
                   formatRelativeDay(trip.departureTime),

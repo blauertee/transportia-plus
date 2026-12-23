@@ -20,12 +20,12 @@ abstract final class AppText {
 
   /// The title line of a row in a list.
   static TextStyle get listTitle =>
-      TextFormats.subheadlineSemibold.copyWith(color: AppColors.black);
+      TextFormats.subheadline.copyWith(color: AppColors.black);
 
-  /// The line you are meant to read first inside a row or a card: a duration,
-  /// a price, a headsign, a departure time.
-  static TextStyle get bodyStrong =>
-      TextFormats.bodySemibold.copyWith(color: AppColors.black);
+  /// The text of a row or a card that is there to be read: a duration, a
+  /// price, a headsign, a departure time.
+  static TextStyle get body =>
+      TextFormats.body.copyWith(color: AppColors.black);
 
   /// Body text that explains rather than states — a paragraph, a hint, an
   /// empty-list note.
@@ -39,7 +39,7 @@ abstract final class AppText {
 
   /// The subtitle under a title.
   static TextStyle get subtitle =>
-      TextFormats.footnoteMedium.copyWith(color: AppColors.faint);
+      TextFormats.footnote.copyWith(color: AppColors.faint);
 
   /// Small print appended under a row's main content.
   static TextStyle get footnote =>
@@ -56,7 +56,6 @@ abstract final class AppText {
   );
 
   /// Something to tap that is only words: "See previous", "Dismiss".
-  static TextStyle actionOf(BuildContext context) => TextFormats
-      .subheadlineSemibold
-      .copyWith(color: AppColors.accentOf(context));
+  static TextStyle actionOf(BuildContext context) =>
+      TextFormats.subheadline.copyWith(color: AppColors.accentOf(context));
 }

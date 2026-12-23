@@ -200,11 +200,7 @@ class MapModalHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildLine(title, format: TextFormats.calloutBold),
-              _buildLine(
-                subtitle,
-                format: TextFormats.footnoteMedium,
-                alpha: 0.6,
-              ),
+              _buildLine(subtitle, format: TextFormats.footnote, alpha: 0.6),
             ],
           ),
         ),
@@ -296,7 +292,7 @@ class OriginDestinationPicker extends StatelessWidget {
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.fade,
-      style: TextFormats.subheadlineMedium.copyWith(color: AppColors.black),
+      style: TextFormats.subheadline.copyWith(color: AppColors.black),
     );
 
     return Expanded(

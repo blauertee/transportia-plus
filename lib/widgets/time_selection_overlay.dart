@@ -337,7 +337,7 @@ class _ToggleSegment extends StatelessWidget {
         child: Center(
           child: Text(
             label,
-            style: TextFormats.bodySemibold.copyWith(
+            style: TextFormats.body.copyWith(
               color: isSelected ? AppColors.onFill : AppColors.black,
             ),
           ),
@@ -485,7 +485,7 @@ class _DayTile extends StatelessWidget {
       top: (foreground) => Text(
         _dayName,
         semanticsLabel: _isTomorrow ? 'Tomorrow' : null,
-        style: TextFormats.footnoteSemibold.copyWith(color: foreground),
+        style: TextFormats.footnote.copyWith(color: foreground),
       ),
       bottom: formatDayMonth(day),
     );
@@ -714,11 +714,9 @@ class _CalendarDay extends StatelessWidget {
             child: Center(
               child: Text(
                 '${day.day}',
-                style:
-                    (isToday || isSelected
-                            ? TextFormats.subheadlineSemibold
-                            : TextFormats.subheadlineMedium)
-                        .copyWith(color: _textColor(context)),
+                style: TextFormats.subheadline.copyWith(
+                  color: _textColor(context),
+                ),
               ),
             ),
           ),
@@ -767,7 +765,9 @@ class _TimeWheels extends StatelessWidget {
               ),
               Text(
                 ':',
-                style: TextFormats.largeTitle.copyWith(color: AppColors.black),
+                style: TextFormats.largeTitleRegular.copyWith(
+                  color: AppColors.black,
+                ),
               ),
               _TimeWheel(
                 key: const ValueKey('minuteWheel'),
@@ -814,7 +814,7 @@ class _TimeWheel extends StatelessWidget {
               Center(
                 child: Text(
                   value.toString().padLeft(2, '0'),
-                  style: TextFormats.largeTitle.copyWith(
+                  style: TextFormats.largeTitleRegular.copyWith(
                     color: AppColors.black,
                   ),
                 ),
@@ -854,9 +854,7 @@ class _QuickOffsetChip extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(
               _label,
-              style: TextFormats.footnoteSemibold.copyWith(
-                color: AppColors.black,
-              ),
+              style: TextFormats.footnote.copyWith(color: AppColors.black),
             ),
           ),
         ),

@@ -207,9 +207,7 @@ class _SuggestionRow extends StatelessWidget {
                 children: [
                   Text(
                     group.name.trim(),
-                    style: TextFormats.bodySemibold.copyWith(
-                      color: AppColors.black,
-                    ),
+                    style: TextFormats.body.copyWith(color: AppColors.black),
                   ),
                   if (details.isNotEmpty) ...[
                     const SizedBox(height: 2),

@@ -130,10 +130,7 @@ class _ShowButton extends StatelessWidget {
             children: [
               Icon(LucideIcons.eye, size: 14, color: accent),
               const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextFormats.footnoteSemibold.copyWith(color: accent),
-              ),
+              Text(label, style: TextFormats.footnote.copyWith(color: accent)),
             ],
           ),
         ),
@@ -168,7 +165,7 @@ class OverrunTags extends StatelessWidget {
                 Expanded(
                   child: Text(
                     overrunTagText(overrun),
-                    style: TextFormats.footnoteSemibold.copyWith(
+                    style: TextFormats.footnote.copyWith(
                       color: AppColors.black.withValues(alpha: 0.7),
                     ),
                   ),

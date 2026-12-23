@@ -60,7 +60,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
                         const SizedBox(width: 4),
                         Text(
                           'Back',
-                          style: TextFormats.calloutMedium.copyWith(
+                          style: TextFormats.callout.copyWith(
                             color: AppColors.accentOf(context),
                           ),
                         ),

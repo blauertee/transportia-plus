@@ -95,7 +95,7 @@ class TripEndStep extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       // As big as the other links on the line.
-                      style: TextFormats.footnoteSemibold.copyWith(
+                      style: TextFormats.footnote.copyWith(
                         height: _labelHeight / 13,
                         color: accent,
                       ),

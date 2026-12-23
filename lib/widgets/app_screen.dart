@@ -190,9 +190,7 @@ class _ScreenTitle extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             subtitle,
-            style: TextFormats.subheadlineMedium.copyWith(
-              color: AppColors.faint,
-            ),
+            style: TextFormats.subheadline.copyWith(color: AppColors.faint),
           ),
         ],
       ],

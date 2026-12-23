@@ -820,7 +820,10 @@ class _JourneySummaryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Journey overview', style: AppText.bodyStrong),
+          Text(
+            'Journey overview',
+            style: TextFormats.bodyMedium.copyWith(color: AppColors.black),
+          ),
           const SizedBox(height: 12),
           // Top-aligned: a delay under one of the times makes its column
           // taller, and centring would pull the labels out of line.
@@ -844,7 +847,7 @@ class _JourneySummaryCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       formatDuration(itinerary.duration),
-                      style: AppText.bodyStrong,
+                      style: AppText.body,
                     ),
                   ],
                 ),
@@ -911,7 +914,7 @@ class _StopInfoPopup extends StatelessWidget {
               children: [
                 Text(
                   stop.name?.isNotEmpty == true ? stop.name! : 'Stop',
-                  style: TextFormats.subheadlineSemibold.copyWith(
+                  style: TextFormats.subheadlineMedium.copyWith(
                     color: AppColors.black,
                   ),
                   maxLines: 1,
@@ -924,14 +927,14 @@ class _StopInfoPopup extends StatelessWidget {
                       stop.arrivalTime,
                       label: 'Arrival',
                       isArrival: hasDeparture,
-                      format: TextFormats.footnoteSemibold,
+                      format: TextFormats.footnote,
                     ),
                   if (hasArrival && hasDeparture) const SizedBox(height: 2),
                   if (hasDeparture)
                     DelayedTime.start(
                       stop.departureTime,
                       label: 'Departure',
-                      format: TextFormats.footnoteSemibold,
+                      format: TextFormats.footnote,
                     ),
                 ] else ...[
                   const SizedBox(height: 4),
@@ -949,7 +952,7 @@ class _StopInfoPopup extends StatelessWidget {
                       children: [
                         Text(
                           'See all departures',
-                          style: TextFormats.footnoteSemibold.copyWith(
+                          style: TextFormats.footnote.copyWith(
                             color: AppColors.accentOf(context),
                           ),
                         ),
@@ -1049,7 +1052,7 @@ class _LegCarouselCard extends StatelessWidget {
             headline,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextFormats.bodySemibold.copyWith(color: AppColors.black),
+            style: TextFormats.bodyMedium.copyWith(color: AppColors.black),
           ),
           const SizedBox(height: 4),
           Text(
@@ -1159,12 +1162,10 @@ class _TransferCarouselCard extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 'Transfer',
-                style: TextFormats.bodySemibold.copyWith(
-                  color: AppColors.black,
-                ),
+                style: TextFormats.bodyMedium.copyWith(color: AppColors.black),
               ),
               const Spacer(),
-              Text(formatDuration(leg.duration), style: AppText.bodyStrong),
+              Text(formatDuration(leg.duration), style: AppText.body),
             ],
           ),
           const SizedBox(height: 8),
@@ -1227,12 +1228,12 @@ class _JourneyTimeTile extends StatelessWidget {
       children: [
         Text(
           label,
-          style: TextFormats.captionMedium.copyWith(color: AppColors.faint),
+          style: TextFormats.caption.copyWith(color: AppColors.faint),
         ),
         const SizedBox(height: 4),
         alignEnd
-            ? DelayedTime.end(time, format: TextFormats.title)
-            : DelayedTime.start(time, format: TextFormats.title),
+            ? DelayedTime.end(time, format: TextFormats.titleRegular)
+            : DelayedTime.start(time, format: TextFormats.titleRegular),
       ],
     );
   }
@@ -1265,7 +1266,7 @@ class _LegStopRow extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextFormats.bodyMedium.copyWith(color: AppColors.muted),
+            style: TextFormats.body.copyWith(color: AppColors.muted),
           ),
         ),
       ],

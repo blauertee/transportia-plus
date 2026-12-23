@@ -120,7 +120,7 @@ class _TextAction extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Text(
             label,
-            style: TextFormats.captionSemibold.copyWith(
+            style: TextFormats.caption.copyWith(
               color: enabled
                   ? (emphasised
                         ? accent

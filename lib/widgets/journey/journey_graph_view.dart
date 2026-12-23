@@ -59,10 +59,10 @@ const double _kStreetTimeGap = 6;
 const double _kStreetTimeHeight = 14;
 
 TextStyle get _streetTimeStyle =>
-    TextFormats.tinySemibold.copyWith(color: AppColors.muted);
+    TextFormats.tiny.copyWith(color: AppColors.muted);
 
 TextStyle get _durationStyle =>
-    TextFormats.tinySemibold.copyWith(color: AppColors.black);
+    TextFormats.tiny.copyWith(color: AppColors.black);
 
 /// Room a plan's tag takes beside a duration in the header, gap included.
 const double _kPlanTagRoom = 17;
@@ -558,9 +558,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
                           const SizedBox(height: 4),
                           Text(
                             left ? 'Earlier' : 'Later',
-                            style: TextFormats.tinySemibold.copyWith(
-                              color: muted,
-                            ),
+                            style: TextFormats.tiny.copyWith(color: muted),
                           ),
                         ],
                       ),
@@ -1243,7 +1241,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
           Text(
             formatTime(departure.time),
             textAlign: TextAlign.center,
-            style: TextFormats.captionSemibold.copyWith(color: AppColors.black),
+            style: TextFormats.caption.copyWith(color: AppColors.black),
           ),
         ),
       ),
@@ -1397,9 +1395,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
               Icon(LucideIcons.chevronDown, size: 14, color: AppColors.black),
             Text(
               formatTime(arrival.time),
-              style: TextFormats.captionSemibold.copyWith(
-                color: AppColors.black,
-              ),
+              style: TextFormats.caption.copyWith(color: AppColors.black),
             ),
           ],
         ),
@@ -1514,7 +1510,7 @@ class _RideBar extends StatelessWidget {
   static const double textSide = 2;
 
   static TextStyle nameStyle(Color color) =>
-      TextFormats.captionSemibold.copyWith(color: color, height: 1.15);
+      TextFormats.captionMedium.copyWith(color: color, height: 1.15);
 
   /// What the name carries in brackets, often the train's number: under
   /// it, smaller and in a lighter weight.
@@ -1528,7 +1524,7 @@ class _RideBar extends StatelessWidget {
   static double heightFor(_Name name, TextScaler scaler) =>
       _textTop +
       name.main.length *
-          scaler.scale(TextFormats.captionSemibold.fontSize!) *
+          scaler.scale(TextFormats.captionMedium.fontSize!) *
           1.15 +
       name.note.length * scaler.scale(TextFormats.tiny.fontSize!) * 1.15 +
       _textTop;
@@ -1573,7 +1569,7 @@ class _StationMarker extends StatelessWidget {
   static double chrome({required bool locked}) => 6 + (locked ? 11 : 0);
 
   static TextStyle textStyle(Color color) =>
-      TextFormats.tinySemibold.copyWith(color: color);
+      TextFormats.tiny.copyWith(color: color);
 
   /// The box [positioned] puts a label in.
   static Rect boxOf({

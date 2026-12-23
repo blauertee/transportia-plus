@@ -188,7 +188,7 @@ class SheetLineBadge extends StatelessWidget {
       background: fill,
       foreground: onLineColorOrAccent(ride.routeColor, ride.routeTextColor),
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      format: TextFormats.bodySemibold,
+      format: TextFormats.bodyMedium,
     );
   }
 }
@@ -328,10 +328,8 @@ class SheetOption extends StatelessWidget {
                   Text(
                     title,
                     style: destructive
-                        ? AppText.bodyStrong.copyWith(
-                            color: AppColors.destructive,
-                          )
-                        : AppText.bodyStrong,
+                        ? AppText.body.copyWith(color: AppColors.destructive)
+                        : AppText.body,
                   ),
                   if (loading) ...[
                     const SizedBox(height: 6),

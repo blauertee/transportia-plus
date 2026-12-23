@@ -248,7 +248,7 @@ class _DepartureTile extends StatelessWidget {
                 background: badgeColor,
                 foreground: badgeTextColor,
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                format: TextFormats.footnoteSemibold,
+                format: TextFormats.footnoteMedium,
                 minWidth: RouteBadgePill.stackedMinWidth,
               ),
               const SizedBox(width: 10),
@@ -260,7 +260,7 @@ class _DepartureTile extends StatelessWidget {
                 children: [
                   Text(
                     stopTime.headsign,
-                    style: AppText.bodyStrong,
+                    style: AppText.body,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),

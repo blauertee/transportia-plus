@@ -306,7 +306,7 @@ class _ToastCard extends StatelessWidget {
                         ),
                         child: Text(
                           label,
-                          style: TextFormats.subheadlineSemibold.copyWith(
+                          style: TextFormats.subheadline.copyWith(
                             color: AppColors.accentOf(context),
                           ),
                         ),

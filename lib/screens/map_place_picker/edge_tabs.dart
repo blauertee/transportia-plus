@@ -223,7 +223,7 @@ class _EdgeLabel extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.visible,
       softWrap: false,
-      style: TextFormats.captionSemibold.copyWith(
+      style: TextFormats.caption.copyWith(
         color: AppColors.solidBlack,
         shadows: [
           Shadow(color: AppColors.solidWhite, blurRadius: 3),

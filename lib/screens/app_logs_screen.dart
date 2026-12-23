@@ -112,7 +112,7 @@ class _AppLogsScreenState extends State<AppLogsScreen> {
             children: [
               Text(
                 span?.describe(now: now) ?? '${lines.length} lines',
-                style: AppText.bodyStrong,
+                style: AppText.body,
               ),
               const SizedBox(height: 4),
               Text(

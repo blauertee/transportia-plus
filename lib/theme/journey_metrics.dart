@@ -53,7 +53,7 @@ abstract final class JourneyMetrics {
   /// [timeColumn], widened for larger text so that a time still fits on its
   /// one line. Smaller text leaves it as it is.
   static double timeColumnOf(BuildContext context) {
-    final scale = textGrowthOf(context, TextFormats.bodySemibold);
+    final scale = textGrowthOf(context, TextFormats.body);
     return timeGap + (timeColumn - timeGap) * math.max(1, scale);
   }
 

@@ -300,7 +300,7 @@ class LegPanel extends StatelessWidget {
             look: HeadingLook.value,
             trailing: option.value == null
                 ? const Icon(LucideIcons.infinity, size: 18)
-                : Text(option.value!, style: TextFormats.bodySemibold),
+                : Text(option.value!, style: TextFormats.body),
           ),
           Padding(
             // The slider's own track is inset by its thumb; this lines the
@@ -359,9 +359,7 @@ class _SwitchRow extends StatelessWidget {
                   children: [
                     Text(
                       option.title,
-                      style: TextFormats.bodyMedium.copyWith(
-                        color: AppColors.black,
-                      ),
+                      style: TextFormats.body.copyWith(color: AppColors.black),
                     ),
                     const SizedBox(height: 1),
                     Text(
@@ -506,7 +504,7 @@ class _MoreLink extends StatelessWidget {
               const SizedBox(width: 6),
               Text(
                 expanded ? 'Fewer options' : 'All options',
-                style: TextFormats.footnoteSemibold.copyWith(color: accent),
+                style: TextFormats.footnote.copyWith(color: accent),
               ),
               const SizedBox(width: 2),
               Icon(

@@ -230,9 +230,7 @@ class _ConnectionInfoScreenState extends State<ConnectionInfoScreen> {
     return Center(
       child: EmptyState(
         title: 'No trip data available',
-        titleStyle: TextFormats.subheadlineSemibold.copyWith(
-          color: AppColors.faint,
-        ),
+        titleStyle: TextFormats.subheadline.copyWith(color: AppColors.faint),
       ),
     );
   }

@@ -436,7 +436,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
               child: Text(
                 caption,
                 maxLines: 2,
-                style: TextFormats.footnoteSemibold.copyWith(
+                style: TextFormats.footnote.copyWith(
                   color: AppColors.black.withValues(alpha: 0.75),
                 ),
               ),

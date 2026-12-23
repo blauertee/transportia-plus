@@ -84,7 +84,7 @@ class TripDayNotice extends StatelessWidget {
               Expanded(
                 child: Text(
                   _sentence,
-                  style: TextFormats.footnoteSemibold.copyWith(
+                  style: TextFormats.footnote.copyWith(
                     color: AppColors.black.withValues(alpha: 0.8),
                   ),
                 ),
@@ -99,7 +99,7 @@ class TripDayNotice extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 12, left: 4, bottom: 2),
                 child: Text(
                   '${recovery.label} ›',
-                  style: TextFormats.bodySemibold.copyWith(
+                  style: TextFormats.body.copyWith(
                     color: AppColors.accentOf(context),
                   ),
                 ),

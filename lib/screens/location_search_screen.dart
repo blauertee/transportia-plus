@@ -1060,7 +1060,7 @@ class _ShowMoreRow extends StatelessWidget {
             children: [
               Text(
                 isLoading ? 'Loading…' : 'Show more results',
-                style: TextFormats.subheadlineSemibold.copyWith(color: accent),
+                style: TextFormats.subheadline.copyWith(color: accent),
               ),
               if (!isLoading) ...[
                 const SizedBox(width: 6),

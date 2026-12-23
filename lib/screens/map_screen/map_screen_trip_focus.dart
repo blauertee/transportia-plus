@@ -135,9 +135,7 @@ class _TripFocusContent extends StatelessWidget {
     return Center(
       child: EmptyState(
         title: 'No trip data available',
-        titleStyle: TextFormats.subheadlineSemibold.copyWith(
-          color: AppColors.faint,
-        ),
+        titleStyle: TextFormats.subheadline.copyWith(color: AppColors.faint),
       ),
     );
   }

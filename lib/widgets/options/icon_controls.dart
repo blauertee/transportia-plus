@@ -162,11 +162,8 @@ class _Bubble extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 230),
               child: Text(
                 text,
-                style:
-                    (compact
-                            ? TextFormats.tinySemibold
-                            : TextFormats.captionSemibold)
-                        .copyWith(color: AppColors.white),
+                style: (compact ? TextFormats.tiny : TextFormats.caption)
+                    .copyWith(color: AppColors.white),
               ),
             ),
           ],
@@ -449,7 +446,7 @@ class _ValueChipState extends State<ValueChip> {
               else
                 Text(
                   widget.value ?? '',
-                  style: TextFormats.footnoteSemibold.copyWith(
+                  style: TextFormats.footnote.copyWith(
                     color: active ? accent : AppColors.black,
                   ),
                 ),
@@ -491,10 +488,7 @@ class ModeChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                label,
-                style: TextFormats.tinySemibold.copyWith(color: accent),
-              ),
+              Text(label, style: TextFormats.tiny.copyWith(color: accent)),
               const SizedBox(width: 5),
               Icon(LucideIcons.x, size: 11, color: accent),
             ],

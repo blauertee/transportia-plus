@@ -48,7 +48,7 @@ class SelectableIconCard extends StatelessWidget {
             Expanded(
               child: Text(
                 label,
-                style: TextFormats.footnoteSemibold.copyWith(
+                style: TextFormats.footnote.copyWith(
                   color: selected ? accent : AppColors.black,
                 ),
               ),

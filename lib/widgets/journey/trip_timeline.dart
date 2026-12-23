@@ -227,7 +227,7 @@ class _StopContents extends StatelessWidget {
               arrival,
               label: 'Arr',
               isArrival: departure != null,
-              format: TextFormats.footnoteMedium,
+              format: TextFormats.footnote,
             ),
           );
     final departureRow = departure == null
@@ -236,7 +236,7 @@ class _StopContents extends StatelessWidget {
             DelayedTime.inline(
               departure,
               label: 'Dep',
-              format: TextFormats.footnoteMedium,
+              format: TextFormats.footnote,
             ),
           );
 
@@ -271,9 +271,7 @@ class _StopContents extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 'CANCELLED',
-                style: TextFormats.captionSemibold.copyWith(
-                  color: AppColors.cancelled,
-                ),
+                style: TextFormats.caption.copyWith(color: AppColors.cancelled),
               ),
             ],
             GtfsFieldsRow(fields: {'stop': stop.stopId}),
@@ -296,7 +294,7 @@ class _StopContents extends StatelessWidget {
           stop.name,
           style:
               (isTerminal || isUpcoming
-                      ? TextFormats.bodySemibold
+                      ? TextFormats.bodyMedium
                       : TextFormats.body)
                   .copyWith(
                     color: isPassed
@@ -328,7 +326,7 @@ class _UpcomingBadge extends StatelessWidget {
       ),
       child: Text(
         'Upcoming',
-        style: TextFormats.tinySemibold.copyWith(color: routeColor),
+        style: TextFormats.tiny.copyWith(color: routeColor),
       ),
     );
   }

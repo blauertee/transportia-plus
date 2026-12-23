@@ -587,7 +587,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                     const SizedBox(width: 8),
                     Text(
                       _timeSelection.toDisplayString(),
-                      style: TextFormats.subheadlineMedium.copyWith(
+                      style: TextFormats.subheadline.copyWith(
                         color: AppColors.black,
                       ),
                     ),
@@ -747,7 +747,7 @@ class _StopTimeCard extends StatelessWidget {
                       horizontal: 6,
                       vertical: 6,
                     ),
-                    format: TextFormats.subheadlineSemibold,
+                    format: TextFormats.subheadlineMedium,
                     minWidth: RouteBadgePill.stackedMinWidth,
                   ),
                   const SizedBox(height: 8),

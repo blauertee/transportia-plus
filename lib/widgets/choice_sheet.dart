@@ -125,16 +125,14 @@ class _ChoiceTile<T> extends StatelessWidget {
                     option.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextFormats.bodySemibold.copyWith(color: textColor),
+                    style: TextFormats.body.copyWith(color: textColor),
                   ),
                   if (option.subtitle != null)
                     Text(
                       option.subtitle!,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
-                      style: TextFormats.captionMedium.copyWith(
-                        color: subtitleColor,
-                      ),
+                      style: TextFormats.caption.copyWith(color: subtitleColor),
                     ),
                 ],
               ),
@@ -148,7 +146,7 @@ class _ChoiceTile<T> extends StatelessWidget {
                 ),
                 child: Text(
                   'Soon',
-                  style: TextFormats.tinySemibold.copyWith(
+                  style: TextFormats.tiny.copyWith(
                     color: AppColors.black.withValues(alpha: 0.4),
                   ),
                 ),

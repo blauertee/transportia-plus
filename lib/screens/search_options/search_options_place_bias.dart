@@ -77,7 +77,7 @@ class _DefaultHint extends StatelessWidget {
           color: AppColors.faint,
         ),
         children: [
-          const TextSpan(text: 'Why 1.5: ', style: TextFormats.captionSemibold),
+          const TextSpan(text: 'Why 1.5: ', style: TextFormats.captionMedium),
           const TextSpan(
             text:
                 'it still finds the shops around you, while far-away '
@@ -91,7 +91,7 @@ class _DefaultHint extends StatelessWidget {
               onTap: onReset,
               child: Text(
                 'Back to 1.5',
-                style: TextFormats.captionSemibold.copyWith(color: accent),
+                style: TextFormats.caption.copyWith(color: accent),
               ),
             ),
           ),

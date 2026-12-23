@@ -129,10 +129,7 @@ class BottomSheetBackButton extends StatelessWidget {
             children: [
               Icon(LucideIcons.chevronLeft, size: 18, color: accent),
               const SizedBox(width: 6),
-              Text(
-                'Back',
-                style: TextFormats.bodySemibold.copyWith(color: accent),
-              ),
+              Text('Back', style: TextFormats.body.copyWith(color: accent)),
             ],
           ),
         ),

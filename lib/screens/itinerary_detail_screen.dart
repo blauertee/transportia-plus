@@ -105,7 +105,7 @@ const double kSpineDelayLineHeight = 14;
 /// a ring's worth of room.
 const double kSpineMinorNodeCenter = 11;
 
-final TextStyle kSpineNameStyle = TextFormats.calloutBold.onLine(
+final TextStyle kSpineNameStyle = TextFormats.calloutMedium.onLine(
   kSpineNameLineHeight,
 );
 
@@ -237,13 +237,6 @@ class SpineTimes extends StatelessWidget {
     );
   }
 
-  TextStyle _format(bool isArrival) => switch ((compact, isArrival)) {
-    (true, true) => TextFormats.footnoteMedium,
-    (true, false) => TextFormats.footnoteSemibold,
-    (false, true) => TextFormats.bodyMedium,
-    (false, false) => TextFormats.bodySemibold,
-  };
-
   Widget _time(
     ReportedTime time, {
     required bool isArrival,
@@ -255,7 +248,7 @@ class SpineTimes extends StatelessWidget {
       // a tight fit, and it would put the columns out of step.
       maxLines: 1,
       softWrap: false,
-      style: _format(isArrival)
+      style: (compact ? TextFormats.footnote : TextFormats.body)
           .onLine(lineHeight)
           .copyWith(
             color: spineTimeColor(
@@ -277,9 +270,7 @@ class SpineTimes extends StatelessWidget {
 Widget? buildSpineDelay(SpinePoint point, {bool compact = false}) {
   final delay = point.delayToShow;
   if (delay == null) return null;
-  final format = compact
-      ? TextFormats.tinySemibold
-      : TextFormats.captionSemibold;
+  final format = compact ? TextFormats.tiny : TextFormats.caption;
   return Padding(
     padding: const EdgeInsets.only(top: 1),
     child: Text(
@@ -345,7 +336,7 @@ class SpineTracks extends StatelessWidget {
           ? null
           : _track(arrival, lineHeight: lineHeight, alpha: 0.4),
       anchor: departure != null
-          ? _track(departure, lineHeight: lineHeight, alpha: 0.8, strong: true)
+          ? _track(departure, lineHeight: lineHeight, alpha: 0.8)
           : _track('—', lineHeight: lineHeight, alpha: 0.3),
     );
   }
@@ -354,14 +345,8 @@ class SpineTracks extends StatelessWidget {
     String track, {
     required double lineHeight,
     required double alpha,
-    bool strong = false,
   }) {
-    final format = switch ((compact, strong)) {
-      (true, true) => TextFormats.captionSemibold,
-      (true, false) => TextFormats.captionMedium,
-      (false, true) => TextFormats.footnoteSemibold,
-      (false, false) => TextFormats.footnoteMedium,
-    };
+    final format = compact ? TextFormats.caption : TextFormats.footnote;
     return Text(
       track == '—' ? 'Track —' : 'Track $track',
       maxLines: 1,
@@ -1540,7 +1525,7 @@ class _JourneyNotice extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: TextFormats.footnoteSemibold.copyWith(
+              style: TextFormats.footnote.copyWith(
                 color: AppColors.black.withValues(alpha: 0.8),
               ),
             ),
@@ -1555,7 +1540,7 @@ class _JourneyNotice extends StatelessWidget {
                 children: [
                   Text(
                     actionLabel,
-                    style: TextFormats.footnoteSemibold.copyWith(color: color),
+                    style: TextFormats.footnote.copyWith(color: color),
                   ),
                   const SizedBox(width: 2),
                   Icon(LucideIcons.chevronRight, size: 15, color: color),
@@ -1621,7 +1606,7 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
   /// plan that still works gets in under it.
   Widget _arrival() {
     final time = formatTime(itinerary.endTime);
-    final style = TextFormats.title.copyWith(color: AppColors.black);
+    final style = TextFormats.titleRegular.copyWith(color: AppColors.black);
     if (!widget.arrivalLost) return Text(time, style: style);
     final instead = widget.arrivalInstead;
     final insteadTime = instead == null ? null : formatTime(instead.time);
@@ -1638,7 +1623,7 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
         children: [
           Text(
             time,
-            style: (instead == null ? style : AppText.bodyStrong).copyWith(
+            style: (instead == null ? style : AppText.body).copyWith(
               color: AppColors.black.withValues(alpha: 0.45),
               decoration: TextDecoration.lineThrough,
               decorationColor: AppColors.black.withValues(alpha: 0.45),
@@ -1671,7 +1656,7 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
     final planned = formatDuration(itinerary.duration);
     final instead = widget.arrivalInstead;
     if (!widget.arrivalLost || instead == null) {
-      return [Text(planned, style: AppText.bodyStrong)];
+      return [Text(planned, style: AppText.body)];
     }
     final takes = formatDuration(
       instead.time.difference(itinerary.startTime).inSeconds,
@@ -1690,7 +1675,7 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
       Text(
         takes,
         semanticsLabel: 'Plan ${instead.letter} takes $takes',
-        style: AppText.bodyStrong,
+        style: AppText.body,
       ),
     ];
   }
@@ -1733,7 +1718,9 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
                     const SizedBox(height: 4),
                     Text(
                       formatTime(itinerary.startTime),
-                      style: TextFormats.title.copyWith(color: AppColors.black),
+                      style: TextFormats.titleRegular.copyWith(
+                        color: AppColors.black,
+                      ),
                     ),
                   ],
                 ),
@@ -1877,10 +1864,7 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
           children: [
             Icon(LucideIcons.banknote, size: 16, color: accent),
             const SizedBox(width: 4),
-            Text(
-              price,
-              style: TextFormats.bodySemibold.copyWith(color: accent),
-            ),
+            Text(price, style: TextFormats.body.copyWith(color: accent)),
           ],
         ),
       ),
@@ -1940,9 +1924,7 @@ class _TicketFaresState extends State<TicketFares> {
                 children: [
                   Text(
                     'Valid for',
-                    style: TextFormats.captionSemibold.copyWith(
-                      color: AppColors.faint,
-                    ),
+                    style: TextFormats.caption.copyWith(color: AppColors.faint),
                   ),
                   ...legInfo.routeBadges.map(_buildRouteBadge),
                 ],
@@ -1975,7 +1957,7 @@ class _TicketFaresState extends State<TicketFares> {
           enableHaptics: false,
           child: Text(
             isTicketLink ? 'Buy tickets' : 'More info',
-            style: TextFormats.footnoteSemibold.copyWith(color: accent),
+            style: TextFormats.footnote.copyWith(color: accent),
           ),
         ),
       ),
@@ -2034,7 +2016,7 @@ class _TicketFaresState extends State<TicketFares> {
               ],
             ),
           ),
-          Text(price, style: AppText.bodyStrong),
+          Text(price, style: AppText.body),
         ],
       ),
     );
@@ -2258,7 +2240,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
             if (subtitle != null)
               Text(
                 subtitle,
-                style: AppText.bodyStrong,
+                style: AppText.body,
                 overflow: TextOverflow.ellipsis,
                 maxLines: 2,
               ),
@@ -2294,7 +2276,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
             children: [
               Text(
                 _isExpanded ? 'Hide stops' : 'Show stops',
-                style: TextFormats.footnoteSemibold.copyWith(
+                style: TextFormats.footnote.copyWith(
                   color: AppColors.accentOf(context),
                 ),
               ),
@@ -2443,9 +2425,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
             const SizedBox(height: 2),
             Text(
               'CANCELLED',
-              style: TextFormats.captionSemibold.copyWith(
-                color: AppColors.cancelled,
-              ),
+              style: TextFormats.caption.copyWith(color: AppColors.cancelled),
             ),
           ],
           GtfsFieldsRow(fields: {'stop': stop.stopId}),
@@ -2531,7 +2511,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
         background: bg ?? const Color(0x00000000),
         foreground: txt,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        format: TextFormats.calloutBold,
+        format: TextFormats.calloutMedium,
       );
       if (isWalkLeg || !widget.leg.isRide) return badge;
       return GestureDetector(
@@ -2543,7 +2523,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
     }
     return Text(
       getTransitModeName(widget.leg.mode),
-      style: TextFormats.calloutBold.copyWith(color: AppColors.black),
+      style: TextFormats.callout.copyWith(color: AppColors.black),
       overflow: TextOverflow.ellipsis,
       maxLines: 1,
     );
@@ -2693,7 +2673,7 @@ class TransferLegCard extends StatelessWidget {
               // Missed: no time to give, and the notice says so.
               null => 'Change',
             },
-            style: TextFormats.bodySemibold.copyWith(
+            style: TextFormats.body.copyWith(
               color: AppColors.black.withValues(alpha: 0.75),
             ),
           ),
@@ -2835,7 +2815,7 @@ class SpineLink extends StatelessWidget {
                   label,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextFormats.footnoteSemibold.copyWith(color: accent),
+                  style: TextFormats.footnote.copyWith(color: accent),
                 ),
               ),
               const SizedBox(width: 2),

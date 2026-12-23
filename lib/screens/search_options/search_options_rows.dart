@@ -128,7 +128,7 @@ class OptionsRow extends StatelessWidget {
                   padding: const EdgeInsets.only(left: 10),
                   child: Text(
                     value,
-                    style: TextFormats.bodySemibold.copyWith(
+                    style: TextFormats.body.copyWith(
                       color: muted ? quiet : accent,
                     ),
                   ),

@@ -168,13 +168,13 @@ class _TripHeaderCard extends StatelessWidget {
                     horizontal: 8,
                     vertical: 4,
                   ),
-                  format: TextFormats.calloutBold,
+                  format: TextFormats.calloutMedium,
                 ),
                 if (headsign != null) ...[
                   const SizedBox(height: 8),
                   Text(
                     '${getTransitModeName(leg.mode)} · $headsign',
-                    style: TextFormats.calloutBold.copyWith(
+                    style: TextFormats.calloutMedium.copyWith(
                       color: AppColors.black,
                     ),
                   ),
@@ -302,9 +302,7 @@ class _TripJourneyCard extends StatelessWidget {
             EmptyState(
               title: 'No stops available',
               padding: EdgeInsets.zero,
-              titleStyle: TextFormats.bodySemibold.copyWith(
-                color: AppColors.muted,
-              ),
+              titleStyle: TextFormats.body.copyWith(color: AppColors.muted),
             )
           else
             TripTimeline(

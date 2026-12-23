@@ -482,7 +482,7 @@ class _Bubble extends StatelessWidget {
           const SizedBox(width: 3),
           Text(
             label,
-            style: TextFormats.captionMedium.copyWith(
+            style: TextFormats.caption.copyWith(
               decoration: TextDecoration.none,
               color: AppColors.black.withValues(alpha: 0.8),
             ),

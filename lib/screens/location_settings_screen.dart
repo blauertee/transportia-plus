@@ -182,10 +182,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
       icon: icon,
       iconColor: color,
       title: title,
-      trailing: Text(
-        status,
-        style: TextFormats.bodySemibold.copyWith(color: color),
-      ),
+      trailing: Text(status, style: TextFormats.body.copyWith(color: color)),
     ),
   );
 

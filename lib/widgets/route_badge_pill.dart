@@ -19,7 +19,7 @@ class RouteBadgePill extends StatelessWidget {
     required this.background,
     required this.foreground,
     this.padding = const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-    this.format = TextFormats.captionSemibold,
+    this.format = TextFormats.captionMedium,
     this.minWidth,
   }) : struck = false;
 
@@ -31,7 +31,7 @@ class RouteBadgePill extends StatelessWidget {
     required this.label,
     required this.background,
     this.padding = const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-    this.format = TextFormats.captionSemibold,
+    this.format = TextFormats.captionMedium,
     this.minWidth,
   }) : struck = true,
        foreground = background;

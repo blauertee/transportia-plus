@@ -212,9 +212,7 @@ class _QuickSettingsContent extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       'All settings',
-                      style: TextFormats.subheadlineSemibold.copyWith(
-                        color: accent,
-                      ),
+                      style: TextFormats.subheadline.copyWith(color: accent),
                     ),
                   ],
                 ),
@@ -308,7 +306,7 @@ class _QuickButtonSelectFieldState extends State<_QuickButtonSelectField> {
                 selected.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppText.bodyStrong,
+                style: AppText.body,
               ),
             ),
             Icon(
@@ -351,7 +349,7 @@ class _QuickToggleRow extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextFormats.footnoteSemibold.copyWith(color: labelColor),
+                style: TextFormats.footnote.copyWith(color: labelColor),
               ),
             ),
             AppToggleSwitch(value: value),

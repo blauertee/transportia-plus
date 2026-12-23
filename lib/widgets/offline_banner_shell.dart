@@ -148,7 +148,7 @@ class _OfflineBanner extends StatelessWidget {
             Expanded(
               child: Text(
                 'No internet connection, please reconnect.',
-                style: TextFormats.captionSemibold.copyWith(
+                style: TextFormats.caption.copyWith(
                   color: AppColors.solidWhite,
                   height: 1.3,
                 ),

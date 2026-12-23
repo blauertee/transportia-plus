@@ -307,7 +307,7 @@ class _SaveLabel extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextFormats.subheadlineSemibold.copyWith(color: accent),
+              style: TextFormats.subheadlineMedium.copyWith(color: accent),
             ),
           ),
           if (saved != null) ...[

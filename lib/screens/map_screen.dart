@@ -3001,8 +3001,8 @@ class _MapScreenState extends State<MapScreen>
     if (visual.text != null) {
       final text = visual.text!.toUpperCase();
       final format = text.length <= 2
-          ? TextFormats.calloutBold
-          : TextFormats.bodySemibold;
+          ? TextFormats.calloutMedium
+          : TextFormats.bodyMedium;
       final painter = TextPainter(
         textDirection: TextDirection.ltr,
         text: TextSpan(

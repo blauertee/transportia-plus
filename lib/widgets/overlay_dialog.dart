@@ -347,7 +347,7 @@ class OverlayField extends StatelessWidget {
             Expanded(
               child: Text(
                 label,
-                style: TextFormats.footnoteSemibold.copyWith(
+                style: TextFormats.footnote.copyWith(
                   color: AppColors.black.withValues(alpha: 0.7),
                 ),
               ),
@@ -393,10 +393,7 @@ class OverlayFieldAction extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                label,
-                style: TextFormats.footnoteSemibold.copyWith(color: accent),
-              ),
+              Text(label, style: TextFormats.footnote.copyWith(color: accent)),
               Icon(LucideIcons.chevronRight, size: 16, color: accent),
             ],
           ),
@@ -467,7 +464,7 @@ class _OverlayTextFieldState extends State<OverlayTextField> {
             ? Border.all(color: AppColors.accentOf(context), width: 2)
             : Border.all(color: AppColors.black.withValues(alpha: 0.2)),
       ),
-      style: TextFormats.calloutMedium.copyWith(color: AppColors.black),
+      style: TextFormats.callout.copyWith(color: AppColors.black),
       onSubmitted: widget.onSubmitted,
     );
   }
@@ -525,7 +522,7 @@ class OverlayDialogActions extends StatelessWidget {
     final confirm = _destructive
         ? AppButton.destructive(label: confirmLabel, onTap: onConfirm)
         : AppButton.primary(label: confirmLabel, onTap: onConfirm);
-    final growth = textGrowthOf(context, TextFormats.subheadlineSemibold);
+    final growth = textGrowthOf(context, TextFormats.subheadlineMedium);
     if (growth > _stackAtScale) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -606,7 +603,7 @@ class OverlayDestructiveAction extends StatelessWidget {
               Flexible(
                 child: Text(
                   label,
-                  style: TextFormats.subheadlineSemibold.copyWith(color: color),
+                  style: TextFormats.subheadline.copyWith(color: color),
                 ),
               ),
             ],
@@ -705,7 +702,7 @@ class OverlayRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: AppText.bodyStrong),
+                  Text(title, style: AppText.body),
                   if (subtitle != null)
                     Text(
                       subtitle,
@@ -718,9 +715,7 @@ class OverlayRow extends StatelessWidget {
                       outcome,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextFormats.footnoteSemibold.copyWith(
-                        color: accent,
-                      ),
+                      style: TextFormats.footnote.copyWith(color: accent),
                     ),
                 ],
               ),

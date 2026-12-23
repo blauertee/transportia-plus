@@ -100,7 +100,7 @@ class LegalScreen extends StatelessWidget with Screen<Never> {
                   const SizedBox(height: 8),
                   Text(
                     'Your data is never sold to third parties.',
-                    style: TextFormats.footnoteSemibold.copyWith(
+                    style: TextFormats.footnote.copyWith(
                       color: AppColors.accentOf(context),
                     ),
                   ),
@@ -154,7 +154,7 @@ class LegalScreen extends StatelessWidget with Screen<Never> {
         children: [
           Text(
             '• ',
-            style: TextFormats.bodySemibold.copyWith(
+            style: TextFormats.body.copyWith(
               color: AppColors.accentOf(context),
             ),
           ),

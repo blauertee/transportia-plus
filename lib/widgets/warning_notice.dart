@@ -4,7 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/app_colors.dart';
 import '../theme/text_formats.dart';
 
-/// The app's yellow warning card: an icon, a bold title, the explanation
+/// The app's yellow warning card: an icon, a title, the explanation
 /// under it, and, where there is something to do about it, an action.
 class WarningNotice extends StatelessWidget {
   const WarningNotice({
@@ -15,7 +15,7 @@ class WarningNotice extends StatelessWidget {
     this.action,
   }) : padding = const EdgeInsets.all(12),
        borderRadius = 8,
-       titleFormat = TextFormats.bodySemibold,
+       titleFormat = TextFormats.body,
        bodyFormat = TextFormats.footnote,
        onDismiss = null;
 
@@ -30,7 +30,7 @@ class WarningNotice extends StatelessWidget {
     required VoidCallback this.onDismiss,
   }) : padding = const EdgeInsets.all(12),
        borderRadius = 8,
-       titleFormat = TextFormats.bodySemibold,
+       titleFormat = TextFormats.body,
        bodyFormat = TextFormats.footnote;
 
   /// The tighter proportions used where the warning sits inside a leg of a
@@ -43,7 +43,7 @@ class WarningNotice extends StatelessWidget {
     this.action,
   }) : padding = const EdgeInsets.all(8),
        borderRadius = 4,
-       titleFormat = TextFormats.footnoteSemibold,
+       titleFormat = TextFormats.footnote,
        bodyFormat = TextFormats.caption,
        onDismiss = null;
 

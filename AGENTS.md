@@ -68,6 +68,10 @@
 - Text takes a format from `lib/theme/text_formats.dart`, or a role from
   `app_text.dart` built on one. `test/theme/text_formats_test.dart` fails on
   any `fontSize` or `fontWeight` written outside `lib/theme/`.
+- Text is regular. Bold is for headings and the start and finish of a
+  search; medium for the one line of a card or stop to land on (a station,
+  a saved trip's name) and for labels on buttons and line badges. Other
+  emphasis comes from colour.
 - Quiet text is `AppColors.muted` or `AppColors.faint`; fainter is for what
   is over, taken or switched off.
 - Text grows with the phone's setting through one app-wide scaler

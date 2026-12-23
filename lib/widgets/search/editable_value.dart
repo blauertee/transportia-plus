@@ -11,7 +11,8 @@ import '../../theme/text_formats.dart';
 /// so the card should read as a statement ("My Location, leave now"), with
 /// the accent chevron after each value the one sign that it can be changed.
 class EditableValue extends StatefulWidget {
-  /// Where the trip starts.
+  /// Where the trip starts. Bold like the destination: the two ends are what
+  /// the card is about, and the options between them only qualify them.
   const EditableValue.origin({
     super.key,
     required this.label,
@@ -28,7 +29,7 @@ class EditableValue extends StatefulWidget {
     required this.onTap,
     this.semanticsLabel,
   }) : placeholder = null,
-       _format = TextFormats.subheadlineMedium,
+       _format = TextFormats.subheadline,
        _muted = true;
 
   /// Where it goes: the one value every search has to be given, so a size up,

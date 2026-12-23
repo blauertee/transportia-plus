@@ -890,9 +890,7 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
                 const SizedBox(width: 8),
                 Text(
                   _isSearchingArea ? 'Searching…' : 'Search in this area',
-                  style: TextFormats.subheadlineSemibold.copyWith(
-                    color: accent,
-                  ),
+                  style: TextFormats.subheadline.copyWith(color: accent),
                 ),
               ],
             ),

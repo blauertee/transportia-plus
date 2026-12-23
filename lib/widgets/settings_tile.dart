@@ -48,7 +48,7 @@ class SettingsTile extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: TextFormats.calloutBold.copyWith(color: AppColors.black),
+                style: TextFormats.callout.copyWith(color: AppColors.black),
               ),
               if (subtitle != null) ...[
                 const SizedBox(height: 2),

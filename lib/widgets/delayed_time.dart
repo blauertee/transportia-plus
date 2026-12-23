@@ -24,7 +24,7 @@ class DelayedTime extends StatelessWidget {
     super.key,
     this.label,
     this.isArrival = false,
-    this.format = TextFormats.bodySemibold,
+    this.format = TextFormats.body,
   }) : _placement = _DelayPlacement.underStart;
 
   /// The delay under the time's last digit — for a column of times against
@@ -34,7 +34,7 @@ class DelayedTime extends StatelessWidget {
     super.key,
     this.label,
     this.isArrival = false,
-    this.format = TextFormats.bodySemibold,
+    this.format = TextFormats.body,
   }) : _placement = _DelayPlacement.underEnd;
 
   /// The delay after the time, on the same line — for a stack of labelled
@@ -46,7 +46,7 @@ class DelayedTime extends StatelessWidget {
     super.key,
     this.label,
     this.isArrival = false,
-    this.format = TextFormats.bodySemibold,
+    this.format = TextFormats.body,
   }) : _placement = _DelayPlacement.after;
 
   /// Null prints a placeholder, so a row of arrivals and departures keeps its
@@ -72,8 +72,8 @@ class DelayedTime extends StatelessWidget {
 
   /// Smaller than the time, never so small it stops being legible.
   TextStyle get _delayFormat => format.fontSize! >= _kLargeTime
-      ? TextFormats.subheadlineSemibold
-      : TextFormats.captionSemibold;
+      ? TextFormats.subheadline
+      : TextFormats.caption;
 
   @override
   Widget build(BuildContext context) {
@@ -112,7 +112,7 @@ class DelayedTime extends StatelessWidget {
     '$label ',
     maxLines: 1,
     softWrap: false,
-    style: TextFormats.footnoteMedium.copyWith(color: AppColors.muted),
+    style: TextFormats.footnote.copyWith(color: AppColors.muted),
   );
 
   Widget _clock() {

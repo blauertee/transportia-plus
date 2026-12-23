@@ -141,7 +141,7 @@ class _StopTimesPreview extends StatelessWidget {
     if (stopTimes.isEmpty) {
       return Text(
         'No upcoming departures.',
-        style: TextFormats.bodyMedium.copyWith(color: AppColors.muted),
+        style: TextFormats.body.copyWith(color: AppColors.muted),
       );
     }
     return Column(
@@ -277,11 +277,11 @@ class _StopTimePreviewRow extends StatelessWidget {
 
     final arrives = Text(
       'Arr $arrival',
-      style: TextFormats.captionSemibold.copyWith(color: AppColors.black),
+      style: TextFormats.caption.copyWith(color: AppColors.black),
     );
     final leaves = Text(
       'Dep $departure',
-      style: TextFormats.captionMedium.copyWith(color: AppColors.muted),
+      style: TextFormats.caption.copyWith(color: AppColors.muted),
     );
     // Under the name with large text, which leaves it no room beside them.
     final timesBelow = isTextLarge(context);
@@ -292,7 +292,7 @@ class _StopTimePreviewRow extends StatelessWidget {
           background: routeColor,
           foreground: routeTextColor,
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          format: TextFormats.footnoteSemibold,
+          format: TextFormats.footnoteMedium,
           minWidth: RouteBadgePill.stackedMinWidth,
         ),
         const SizedBox(width: 10),
@@ -304,7 +304,7 @@ class _StopTimePreviewRow extends StatelessWidget {
                 stopTime.headsign,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: AppText.bodyStrong,
+                style: AppText.body,
               ),
               if (timesBelow) Wrap(spacing: 10, children: [arrives, leaves]),
             ],

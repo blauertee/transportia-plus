@@ -13,7 +13,7 @@ class _MapControlPills extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextStyle quickLabelStyle = TextFormats.bodyMedium.copyWith(
+    final TextStyle quickLabelStyle = TextFormats.body.copyWith(
       color: quickButton.color,
     );
 
@@ -50,7 +50,7 @@ class _MapControlPills extends StatelessWidget {
               label: Text(
                 'Locate',
                 textAlign: TextAlign.center,
-                style: TextFormats.bodyMedium.copyWith(color: AppColors.black),
+                style: TextFormats.body.copyWith(color: AppColors.black),
               ),
             ),
             const SizedBox(width: 8),

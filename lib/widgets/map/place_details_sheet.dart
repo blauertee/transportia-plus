@@ -310,7 +310,7 @@ class _Chip extends StatelessWidget {
         text,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: TextFormats.captionSemibold.copyWith(
+        style: TextFormats.caption.copyWith(
           color: AppColors.black.withValues(alpha: 0.7),
         ),
       ),
@@ -410,7 +410,7 @@ class _DepartureRow extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             formatTime(departs),
-            style: TextFormats.bodySemibold.copyWith(
+            style: TextFormats.body.copyWith(
               color: stopTime.cancelled ? AppColors.cancelled : AppColors.black,
               decoration: stopTime.cancelled
                   ? TextDecoration.lineThrough

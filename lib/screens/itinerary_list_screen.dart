@@ -819,9 +819,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   Widget _buildEmpty() => Center(
     child: EmptyState(
       title: 'No routes found.',
-      titleStyle: TextFormats.subheadlineSemibold.copyWith(
-        color: AppColors.faint,
-      ),
+      titleStyle: TextFormats.subheadline.copyWith(color: AppColors.faint),
     ),
   );
 
@@ -925,14 +923,14 @@ class _ItineraryCardState extends State<ItineraryCard>
                   children: [
                     Text(
                       formatDuration(itinerary.duration),
-                      style: TextFormats.calloutBold.copyWith(
+                      style: TextFormats.calloutMedium.copyWith(
                         color: AppColors.black,
                       ),
                     ),
                     if (departure != null)
                       Text(
                         departure.text,
-                        style: TextFormats.footnoteSemibold.copyWith(
+                        style: TextFormats.footnote.copyWith(
                           color: departure.hasDeparted
                               ? AppColors.disrupted
                               : AppColors.black.withValues(alpha: 0.7),
@@ -947,7 +945,7 @@ class _ItineraryCardState extends State<ItineraryCard>
                   if (itinerary.isDirect) ...[
                     Text(
                       'Direct',
-                      style: TextFormats.bodySemibold.copyWith(
+                      style: TextFormats.body.copyWith(
                         color: AppColors.accentOf(context),
                       ),
                     ),
@@ -979,7 +977,7 @@ class _ItineraryCardState extends State<ItineraryCard>
           const SizedBox(height: 8),
           Text(
             '${formatTime(itinerary.startTime)} – ${formatTime(itinerary.endTime)}',
-            style: AppText.bodyStrong,
+            style: AppText.bodyMuted,
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -1069,7 +1067,7 @@ class _ItineraryCardState extends State<ItineraryCard>
                 children: [
                   Text(
                     'More',
-                    style: TextFormats.bodySemibold.copyWith(
+                    style: TextFormats.body.copyWith(
                       color: AppColors.accentOf(context),
                     ),
                   ),
@@ -1149,7 +1147,7 @@ class LegWidget extends StatelessWidget {
             background: badgeColor,
             foreground: labelColor,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            format: TextFormats.bodySemibold,
+            format: TextFormats.bodyMedium,
           ),
       ],
     );
@@ -1189,7 +1187,7 @@ class _LockedJourneyHint extends StatelessWidget {
         children: [
           Text(
             '${_capitalised(parts.join(', '))}.',
-            style: TextFormats.footnoteSemibold.copyWith(
+            style: TextFormats.footnote.copyWith(
               color: AppColors.black.withValues(alpha: 0.8),
             ),
           ),
@@ -1226,7 +1224,7 @@ class _LockedJourneyHint extends StatelessWidget {
                     originName == null
                         ? 'Search from the start'
                         : 'Search from $originName',
-                    style: TextFormats.footnoteSemibold.copyWith(color: accent),
+                    style: TextFormats.footnote.copyWith(color: accent),
                   ),
                 ],
               ),
@@ -1293,7 +1291,7 @@ class _SearchLine extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 'Change',
-                style: TextFormats.footnoteSemibold.copyWith(color: accent),
+                style: TextFormats.footnote.copyWith(color: accent),
               ),
               Icon(LucideIcons.chevronRight, size: 14, color: accent),
             ],
@@ -1377,14 +1375,7 @@ class ResultsViewTabs extends StatelessWidget {
               children: [
                 Icon(icon, size: 16, color: ink),
                 const SizedBox(width: 6),
-                Text(
-                  label,
-                  style:
-                      (isSelected
-                              ? TextFormats.bodySemibold
-                              : TextFormats.bodyMedium)
-                          .copyWith(color: ink),
-                ),
+                Text(label, style: TextFormats.body.copyWith(color: ink)),
               ],
             ),
           ),

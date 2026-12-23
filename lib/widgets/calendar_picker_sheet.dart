@@ -63,7 +63,7 @@ class CalendarPickerSheet extends StatelessWidget with Sheet<DeviceCalendar> {
                   padding: const EdgeInsets.fromLTRB(10, 8, 10, 2),
                   child: Text(
                     heading,
-                    style: AppText.caption.merge(TextFormats.captionSemibold),
+                    style: AppText.caption.merge(TextFormats.captionMedium),
                   ),
                 ),
                 for (final calendar in group)

@@ -75,7 +75,7 @@ class LegNoticeStack extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               '+$hidden more',
-              style: TextFormats.footnoteSemibold.copyWith(
+              style: TextFormats.footnote.copyWith(
                 color: AppColors.accentOf(context),
               ),
             ),
@@ -141,7 +141,7 @@ class _NoticeBlock extends StatelessWidget {
               children: [
                 Text(
                   notice.title,
-                  style: TextFormats.footnoteSemibold
+                  style: TextFormats.footnote
                       .onLine(LegNoticeStack.lineHeight)
                       .copyWith(
                         color: notice.severity == NoticeSeverity.problem

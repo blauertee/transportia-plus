@@ -32,10 +32,7 @@ class RetryLink extends StatelessWidget {
             children: [
               Icon(LucideIcons.refreshCw, size: 12, color: accent),
               const SizedBox(width: 4),
-              Text(
-                'Retry',
-                style: TextFormats.captionSemibold.copyWith(color: accent),
-              ),
+              Text('Retry', style: TextFormats.caption.copyWith(color: accent)),
             ],
           ),
         ),
