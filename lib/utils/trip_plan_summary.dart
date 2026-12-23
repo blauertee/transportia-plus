@@ -26,18 +26,10 @@ class PlanSummary {
 
 /// [plan] against [main], its trip's Plan A.
 PlanSummary summarizePlan(SavedTrip main, SavedTrip plan) {
-  final startsElsewhere =
-      coordinateDistanceInMeters(
-        main.fromLat,
-        main.fromLon,
-        plan.fromLat,
-        plan.fromLon,
-      ) >
-      kSameStartMeters;
   final relation = relatePlans(
     main.itinerary,
     plan.itinerary,
-    startsElsewhere: startsElsewhere,
+    startsElsewhere: startsElsewhere(main, plan),
   );
   return PlanSummary(
     relation: relation,
@@ -47,6 +39,16 @@ PlanSummary summarizePlan(SavedTrip main, SavedTrip plan) {
         : arrivalCost(main.arrivalTime, plan.arrivalTime),
   );
 }
+
+/// Whether [plan] starts at another place than [main].
+bool startsElsewhere(SavedTrip main, SavedTrip plan) =>
+    coordinateDistanceInMeters(
+      main.fromLat,
+      main.fromLon,
+      plan.fromLat,
+      plan.fromLon,
+    ) >
+    kSameStartMeters;
 
 /// Whether [plan] ends at another place than [main], as a plan joined on
 /// to only one of a trip's plans does.

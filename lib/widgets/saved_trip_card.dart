@@ -8,9 +8,9 @@ import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../services/itinerary_refresh_service.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_text.dart';
 import '../theme/readable_text_scaler.dart';
 import '../theme/text_formats.dart';
+import '../utils/station_names.dart';
 import '../utils/still_works.dart';
 import '../utils/journey_bars.dart';
 import '../utils/journey_colors.dart';
@@ -642,14 +642,19 @@ class _Plans extends StatelessWidget {
     return _Line(
       plan: plan,
       above: above,
-      purpose: summary.relation.wordingBesideRides,
-      cost: summary.cost,
+      startsAt: _startOf(plan),
+      endsAt: _endOf(plan),
+      // Where it starts or ends is said with the times.
+      purpose: startsElsewhere(main, plan)
+          ? null
+          : summary.relation.wordingBesideRides,
+      cost: endsElsewhere(main, plan) ? null : summary.cost,
       onTap: _opener(plan),
     );
   }
 
-  /// A plan that still works: every place it can be boarded, latest
-  /// first. Under the row of [above]. [withCost] while Plan A still works: once
+  /// A plan that still works, with every place it can be boarded read out,
+  /// latest first. Under the row of [above]. [withCost] while Plan A still works: once
   /// it broke, there is no arrival of A's left to cost a plan against.
   _Line _workingLine(
     WorkingPlan option, {
@@ -657,31 +662,45 @@ class _Plans extends StatelessWidget {
     bool withCost = false,
   }) {
     final places = option.places;
-    // The time and track kept together: a line breaks before them, not
-    // inside them.
     final place = places.first;
-    final when = boardingTime(place).replaceAll(' ', '\u00A0');
-    final first = 'From ${place.boardingName} $when';
+    final first = 'From ${place.boardingName} ${boardingTime(place)}';
     // Worded as the detail's banner words it.
     final also = alsoBoardedText(option);
-    final caption = also == null ? first : '$first, $also';
     final plan = option.plan;
     return _Line(
       plan: plan,
       above: above,
-      caption: caption,
-      cost: withCost ? arrivalCost(main.arrivalTime, plan.arrivalTime) : null,
+      startsAt: _startOf(plan),
+      endsAt: _endOf(plan),
+      purpose: also == null ? first : '$first, $also',
+      // An arrival somewhere else costs nothing against Plan A's.
+      cost: withCost && !endsElsewhere(main, plan)
+          ? arrivalCost(main.arrivalTime, plan.arrivalTime)
+          : null,
       onTap: _opener(plan),
     );
   }
 
-  /// A plan that no longer works, on the day: faint, and why.
+  /// A plan that no longer works, on the day: faint, and why read out.
   _Line _lostLine(SavedTrip plan) {
     final why =
         'No longer works · '
         '${whyNoLongerWorks(main.itinerary, plan, now: now)}';
-    return _Line(plan: plan, lost: true, caption: why, onTap: _opener(plan));
+    return _Line(
+      plan: plan,
+      startsAt: _startOf(plan),
+      endsAt: _endOf(plan),
+      lost: true,
+      purpose: why,
+      onTap: _opener(plan),
+    );
   }
+
+  /// Where [plan] starts, or ends, when that is not where Plan A does.
+  String? _startOf(SavedTrip plan) =>
+      startsElsewhere(main, plan) ? shortStationName(plan.fromName) : null;
+  String? _endOf(SavedTrip plan) =>
+      endsElsewhere(main, plan) ? shortStationName(plan.toName) : null;
 
   /// A hairline, then [label] over the rows under it.
   static Widget _heading(String label) => Column(
@@ -786,7 +805,8 @@ class _Line {
     required this.plan,
     JourneyBarLook? look,
     SavedTrip? above,
-    this.caption,
+    this.startsAt,
+    this.endsAt,
     this.purpose,
     this.cost,
     this.lost = false,
@@ -811,16 +831,18 @@ class _Line {
         },
       );
 
-  /// Under the bars, on the day: where the plan can still be boarded, or why
-  /// it no longer works.
-  final String? caption;
-
-  /// What the plan is for, and what it costs against Plan A: only read
-  /// out, since the bars and times say both to the eye.
+  /// What the plan is for, on the day where it can still be boarded or why it
+  /// no longer works, and what it costs against Plan A. Only read out: text
+  /// on the card is for the warning alone.
   final String? purpose;
   final String? cost;
 
-  /// No longer works, on the day: the row faint, [caption] saying why.
+  /// Where it starts, or ends, when that is not where Plan A does: only read
+  /// out.
+  final String? startsAt;
+  final String? endsAt;
+
+  /// No longer works, on the day: the row faint.
   final bool lost;
 
   /// Whether it leaves, or gets in, when the plan above does.
@@ -852,8 +874,10 @@ class _Line {
     final rides = plan.itinerary.legs.where((leg) => leg.isRide);
     return [
       'Plan ${plan.letter}',
-      ?(purpose ?? caption),
+      ?purpose,
+      if (startsAt case final place?) 'starts at $place',
       'leaves ${formatTime(plan.departureTime)}',
+      if (endsAt case final place?) 'ends at $place',
       'arrives $arrives$missedArrival',
       ?cost,
       if (rides.isNotEmpty) 'rides ${rides.map(rideInWords).join(', ')}',
@@ -937,22 +961,11 @@ class _PlanRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final caption = line.caption;
     Widget times = _times();
     if (line.lost) times = Opacity(opacity: kLostOpacity, child: times);
     final content = Padding(
       padding: EdgeInsets.symmetric(vertical: grid.isStacked ? 6 : 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          times,
-          if (caption != null)
-            Padding(
-              padding: EdgeInsets.only(left: grid.barsStart, top: 3),
-              child: Text(caption, style: AppText.caption),
-            ),
-        ],
-      ),
+      child: times,
     );
     final onTap = line.onTap;
     return Semantics(

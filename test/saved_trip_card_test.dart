@@ -290,7 +290,12 @@ void main() {
     // B's S3 is on no other plan, so it is in full, boarded later or not.
     expect(_strips(_row(tester, 1)), isEmpty);
     expect(find.text('S3'), findsOneWidget);
-    expect(find.textContaining('From Berlin Hbf'), findsOneWidget);
+    // Text is for the warning alone; where B is boarded is only read out.
+    expect(find.textContaining('From Berlin Hbf'), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp('^Plan B, From Berlin Hbf')),
+      findsOneWidget,
+    );
     // A's arrival is struck through, and B's is the one still made.
     expect(
       find.bySemanticsLabel(
@@ -426,10 +431,8 @@ void main() {
     final now = tripPlanB().startTime.subtract(const Duration(minutes: 10));
     await _pump(tester, SavedTripCard.plans(group: group, now: now));
 
-    expect(
-      find.textContaining(RegExp('^No longer works · ICE 91 left at')),
-      findsOneWidget,
-    );
+    // Under its heading, with no text of its own.
+    expect(find.textContaining('ICE 91 left'), findsNothing);
     expect(
       find.bySemanticsLabel(RegExp('^Plan C, No longer works · ICE 91 left')),
       findsOneWidget,
@@ -443,7 +446,10 @@ void main() {
       greaterThan(tester.getTopLeft(find.text('B')).dy),
     );
     // B's other place to board it, worded as the detail words it.
-    expect(find.textContaining(', or from Alexanderplatz '), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('^Plan B, .*, or from Alexanderplatz ')),
+      findsOneWidget,
+    );
     // Its row drawn faint, all of it.
     expect(_isFaint(tester, find.byType(JourneyBarRow).at(2)), isTrue);
     expect(_isFaint(tester, find.byType(JourneyBarRow).at(1)), isFalse);
@@ -865,7 +871,7 @@ void main() {
       );
       expect(find.textContaining('Berlin Hbf'), findsNothing);
       expect(
-        find.bySemanticsLabel(RegExp('^Plan B, .*to Berlin Hbf')),
+        find.bySemanticsLabel(RegExp('^Plan B, .*ends at Berlin Hbf, arrives')),
         findsOneWidget,
       );
     });
@@ -924,6 +930,44 @@ void main() {
       await tester.tap(find.text('A'));
       expect(opened, ['B', 'C']);
       expect(card, 1);
+    });
+
+    testWidgets('reads out where a plan starts or ends, on the day too', (
+      tester,
+    ) async {
+      // The backup for A's change, but on to another part of the city.
+      final backup = tripPlanC().sourceJson!;
+      final end = (backup['legs'] as List).last['to'] as Map<String, dynamic>;
+      end['name'] = 'Connewitz';
+      end['lat'] = (end['lat'] as num) - 0.03;
+      final group = _plans([
+        tripPlanALate(1),
+        Itinerary.fromJson(backup),
+        // From Berlin Hbf.
+        tripPlanSlice(1, 3),
+      ]);
+      await _pump(
+        tester,
+        SavedTripCard.plans(
+          group: group,
+          now: tripPlanA().startTime.add(const Duration(minutes: 8)),
+        ),
+      );
+      expect(find.text('IF YOU MISS IT'), findsOneWidget);
+      // With no "+30m": its arrival is somewhere else.
+      expect(
+        find.bySemanticsLabel(
+          RegExp(
+            r'^Plan B, From Berlin Hbf.*, ends at Connewitz, '
+            r'arrives \d\d:\d\d, rides',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(RegExp('^Plan C, starts at Berlin Hbf, leaves')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('reads each plan out as one', (tester) async {
