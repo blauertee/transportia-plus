@@ -35,6 +35,21 @@ final _saved = [
 
 Uint8List _bytes(String text) => utf8.encode(text);
 
+/// A KML of one pin at [coordinates], "lon,lat".
+String _kmlPin(String name, String coordinates) =>
+    '<kml><Placemark><name>$name</name>'
+    '<Point><coordinates>$coordinates</coordinates></Point>'
+    '</Placemark></kml>';
+
+/// A zip of [files], their text by name.
+Uint8List _kmz(Map<String, String> files) {
+  final archive = Archive();
+  for (final MapEntry(key: name, value: text) in files.entries) {
+    archive.add(ArchiveFile.bytes(name, _bytes(text)));
+  }
+  return ZipEncoder().encodeBytes(archive);
+}
+
 /// Rewrites what the zip's directory says its one file unpacks to.
 void _declareUnpackedSize(Uint8List zip, int size) {
   const directoryEntry = 0x02014b50; // "PK\x01\x02"
@@ -152,6 +167,36 @@ void main() {
       );
       final places = decodePlaces(kmz, now: _now);
       expect(places.single.name, 'Museumsinsel');
+    });
+
+    test('a KMZ of several lists, as CoMaps and Organic Maps export them', () {
+      final kmz = _kmz({
+        'doc.kml':
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<kml xmlns="http://earth.google.com/kml/2.0"><Document>'
+            '<name>CoMaps Bookmarks and Tracks</name>'
+            '<NetworkLink><name>Sights</name>'
+            '<Link><href>files/Sights.kml</href></Link></NetworkLink>'
+            '<NetworkLink><name>CoMaps_1</name>'
+            '<Link><href>files/CoMaps_1.kml</href></Link></NetworkLink>'
+            '</Document></kml>',
+        'files/Sights.kml': _kmlPin('Fernsehturm', '13.4094,52.5208'),
+        'files/CoMaps_1.kml': _kmlPin('Museumsinsel', '13.3989,52.5169'),
+      });
+      final places = decodePlaces(kmz, now: _now);
+      expect(places.map((place) => place.name), [
+        'Fernsehturm',
+        'Museumsinsel',
+      ]);
+      expect(places.map((place) => place.id).toSet(), hasLength(2));
+    });
+
+    test('a KMZ zipped on macOS, with its hidden files', () {
+      final kmz = _kmz({
+        'doc.kml': _kmlPin('Fernsehturm', '13.4094,52.5208'),
+        '__MACOSX/._doc.kml': 'Mac OS X',
+      });
+      expect(decodePlaces(kmz, now: _now).single.name, 'Fernsehturm');
     });
 
     test('GPX: waypoints only, not route or track points', () {
@@ -305,6 +350,12 @@ void main() {
     test('that unpacks past the limit is refused as too large', () {
       final kmz = kmzOf(FileTooLarge.limitBytes + 1);
       expect(kmz.length, lessThan(FileTooLarge.limitBytes));
+      expect(() => decodePlaces(kmz, now: _now), throwsA(isA<FileTooLarge>()));
+    });
+
+    test('whose KMLs only together unpack past the limit is refused', () {
+      final half = '<kml/>'.padRight(FileTooLarge.limitBytes ~/ 2 + 1);
+      final kmz = _kmz({'files/a.kml': half, 'files/b.kml': half});
       expect(() => decodePlaces(kmz, now: _now), throwsA(isA<FileTooLarge>()));
     });
 

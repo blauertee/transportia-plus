@@ -72,7 +72,10 @@ List<FavoritePlace> decodePlaces(Uint8List bytes, {required DateTime now}) {
   final List<Pin> pins;
   try {
     pins = switch (format) {
-      GeoFileFormat.kmz => decodeKml(XmlDocument.parse(_text(unzipKmz(bytes)))),
+      GeoFileFormat.kmz => [
+        for (final kml in unzipKmz(bytes))
+          ...decodeKml(XmlDocument.parse(_text(kml))),
+      ],
       GeoFileFormat.kml => decodeKml(XmlDocument.parse(_text(bytes))),
       GeoFileFormat.gpx => decodeGpx(XmlDocument.parse(_text(bytes))),
       GeoFileFormat.geoJson => decodeGeoJson(jsonDecode(_text(bytes))),
