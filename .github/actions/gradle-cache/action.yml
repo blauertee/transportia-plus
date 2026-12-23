@@ -1,0 +1,35 @@
+name: "Cache Gradle downloads"
+description: "Restores what Gradle downloaded for an earlier build. Saves it only where the workflow's cache-mode allows that."
+
+# Without it every build fetches the Android and Kotlin plugins again, and
+# Maven Central now and then turns that away with a 429.
+# Run it after Set Up Flutter and before the build.
+
+inputs:
+  flutter-version:
+    description: "Flutter version of the build; its engine is a Gradle download too"
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v6
+      with:
+        # Downloads only. The rest of ~/.gradle is large and quick to make
+        # again. Gradle asks to leave out its locks and gc.properties, and
+        # doesn't need the wrapper's zip once it is unpacked.
+        # A pattern can only leave out what another one matches by itself, so
+        # these end in /* instead of naming the folder.
+        path: |
+          ~/.gradle/caches/modules-2/*
+          !~/.gradle/caches/modules-2/*.lock
+          !~/.gradle/caches/modules-2/gc.properties
+          ~/.gradle/wrapper/dists/*/*/*
+          !~/.gradle/wrapper/dists/*/*/*.zip
+          !~/.gradle/wrapper/dists/*/*/*.lck
+        # pubspec.lock, because plugins bring Android dependencies along.
+        key: gradle-${{ runner.os }}-${{ inputs.flutter-version }}-${{ hashFiles('pubspec.lock', 'android/*.gradle.kts', 'android/app/*.gradle.kts', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+        # After a change, the latest entry still holds nearly everything.
+        restore-keys: |
+          gradle-${{ runner.os }}-${{ inputs.flutter-version }}-
+          gradle-${{ runner.os }}-

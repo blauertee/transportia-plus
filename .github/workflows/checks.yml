@@ -9,17 +9,26 @@ on:
       - master
       - main
       - dev
+  # On master also to fill the caches: a PR can read master's, but never
+  # another PR's.
   push:
     branches:
+      - master
       - main
       - dev
 
 permissions:
   contents: read
 
+# Only master saves caches. A PR's own copy would be 2 GB that no other PR can
+# read, and a few of those push master's out of the repo's 10 GB.
+cache-mode: ${{ github.ref == 'refs/heads/master' && 'write' || 'read' }}
+
+# A run on master is left to finish, or quick merges would keep it from ever
+# saving its caches.
 concurrency:
   group: checks-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   check:
@@ -62,11 +71,17 @@ jobs:
           java-version: '25'
 
       - name: Set Up Flutter
+        id: flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.38.1'
           channel: stable
           cache: true
+
+      - name: Cache Gradle Downloads
+        uses: ./.github/actions/gradle-cache
+        with:
+          flutter-version: ${{ steps.flutter.outputs.VERSION }}
 
       - name: Install Dependencies
         run: flutter pub get

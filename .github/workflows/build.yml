@@ -18,6 +18,7 @@ on:
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - '.github/workflows/build.yml'
+      - '.github/actions/gradle-cache/**'
   push:
     branches:
       - main
@@ -29,9 +30,14 @@ on:
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - '.github/workflows/build.yml'
+      - '.github/actions/gradle-cache/**'
 
 permissions:
   contents: read
+
+# Reads the caches checks.yml saves on master, and leaves none of its own:
+# this job handles the signing key.
+cache-mode: read
 
 concurrency:
   group: build-${{ github.ref }}
@@ -53,10 +59,16 @@ jobs:
           java-version: '25'
 
       - name: Set Up Flutter
+        id: flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.38.1'
           channel: 'stable'
+
+      - name: Restore Gradle Downloads
+        uses: ./.github/actions/gradle-cache
+        with:
+          flutter-version: ${{ steps.flutter.outputs.VERSION }}
 
       - name: Install Dependencies
         run: flutter pub get
