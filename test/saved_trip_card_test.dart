@@ -1,6 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/models/itinerary.dart';
@@ -9,12 +10,15 @@ import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/models/trip_group.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/theme/app_colors.dart';
-import 'package:transportia/utils/color_utils.dart';
+import 'package:transportia/utils/journey_colors.dart';
 import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/services/itinerary_refresh_service.dart';
-import 'package:transportia/widgets/route_badge_pill.dart';
+import 'package:transportia/utils/journey_bars.dart';
+import 'package:transportia/widgets/journey/journey_bars.dart';
+import 'package:transportia/widgets/journey/place_pin.dart';
 import 'package:transportia/widgets/saved_trip_card.dart';
 
+import 'support/app_shell.dart';
 import 'support/plan_fixtures.dart';
 import 'support/trip_plans_fixture.dart';
 
@@ -64,12 +68,49 @@ TripGroup _plans(List<Itinerary> plans) {
   ]).single;
 }
 
-/// The [at]th badge reading [name], Plan A's row first.
-Rect _badge(WidgetTester tester, String name, {int at = 0}) => tester.getRect(
-  find
-      .ancestor(of: find.text(name), matching: find.byType(RouteBadgePill))
-      .at(at),
-);
+/// The [row]th row of bars on the card, Plan A's first.
+JourneyBarRow _row(WidgetTester tester, int row) =>
+    tester.widgetList<JourneyBarRow>(find.byType(JourneyBarRow)).elementAt(row);
+
+/// The bar of the ride [name] in [row], whether or not it has room to say so.
+PlacedBar _bar(JourneyBarRow row, String name) =>
+    row.bars.singleWhere((placed) => placed.bar.leg.displayName == name);
+
+/// The rides of [row] drawn as strips: the ones it shares.
+List<String?> _strips(JourneyBarRow row) => [
+  for (final placed in row.bars)
+    if (row.look!.strips.contains(placed.bar.key)) placed.bar.leg.displayName,
+];
+
+/// The rides of [row] the rider no longer gets to.
+List<String?> _lost(JourneyBarRow row) => [
+  for (final placed in row.bars)
+    if (row.look!.lost.contains(placed.bar.key)) placed.bar.leg.displayName,
+];
+
+bool _isStruck(WidgetTester tester, String name) =>
+    tester.widget<Text>(find.text(name)).style!.decoration ==
+    TextDecoration.lineThrough;
+
+/// Plan A with its ICE 597 cancelled.
+Itinerary _iceCancelled() {
+  final json = tripPlanA().sourceJson!;
+  (json['legs'] as List)[3]['cancelled'] = true;
+  return Itinerary.fromJson(json);
+}
+
+/// [plan], from Plan A, with its walk at Berlin Hbf 7 min long.
+Itinerary _longerWalk(Itinerary plan) {
+  final json = plan.sourceJson!;
+  final legs = json['legs'] as List;
+  final earlier = plan.legs[1].endTime
+      .subtract(const Duration(minutes: 4))
+      .toUtc()
+      .toIso8601String();
+  legs[1]['endTime'] = earlier;
+  legs[2]['startTime'] = earlier;
+  return Itinerary.fromJson(json);
+}
 
 bool _isFaint(WidgetTester tester, Finder finder) => find
     .ancestor(of: finder, matching: find.byType(Opacity))
@@ -94,6 +135,22 @@ void main() {
     expect(to.bottom, lessThanOrEqualTo(from.top));
     expect(find.text('RE7'), findsOneWidget);
     expect(find.textContaining(RegExp(r'^in \d')), findsOneWidget);
+  });
+
+  testWidgets('a trip of one plan has its times beside its bars', (
+    tester,
+  ) async {
+    final trip = SavedTrip.fromItinerary(itinerary: tripPlanA());
+    await _pump(tester, SavedTripCard(trip: trip, now: _dayBefore));
+
+    final bars = tester.getRect(find.byType(JourneyBars));
+    final leaves = tester.getRect(find.text(formatTime(trip.departureTime)));
+    final arrives = tester.getRect(find.text(formatTime(trip.arrivalTime)));
+    expect(leaves.right, lessThan(bars.left));
+    expect(arrives.left, greaterThan(bars.right));
+    expect(leaves.center.dy, closeTo(bars.center.dy, 1));
+    // The line above is left with the day.
+    expect(find.text('Tomorrow'), findsOneWidget);
   });
 
   testWidgets('prefers a user label and still shows the route', (tester) async {
@@ -219,27 +276,27 @@ void main() {
     );
     expect(find.text('STILL WORKS'), findsOneWidget);
     expect(find.text('OTHER PLANS'), findsNothing);
-    // On A's row, ICE 597 is where it breaks, struck out, and the tram
-    // after it is no longer taken; B is boarded at Berlin Hbf, so its S3
-    // is not either.
-    final ice597 = tester.widget<RouteBadgePill>(
-      find.ancestor(
-        of: find.text('ICE 597'),
-        matching: find.byType(RouteBadgePill),
-      ),
-    );
-    expect(ice597.struck, isTrue);
-    expect(
-      tester
-          .widgetList<RouteBadgePill>(find.byType(RouteBadgePill))
-          .where((b) => b.struck),
-      hasLength(1),
-    );
-    expect(_isFaint(tester, find.text('4')), isTrue);
+    // On A's row the change to ICE 597 is marked, and what comes after it is
+    // faint. Not struck through: the train runs.
+    final rowA = _row(tester, 0);
+    expect(tester.widget<ChangeMark>(find.byType(ChangeMark)).isMissed, isTrue);
+    final mark = tester.getRect(find.byType(ChangeMark));
+    expect(mark.left, greaterThan(tester.getRect(find.text('S5')).right));
+    expect(mark.right, lessThan(tester.getRect(find.text('ICE 597')).left));
+    expect(_lost(rowA), ['ICE 597', '4']);
+    expect(_isFaint(tester, find.text('ICE 597')), isTrue);
     expect(_isFaint(tester, find.text('S5')), isFalse);
-    expect(_isFaint(tester, find.text('S3')), isTrue);
-    expect(_isFaint(tester, find.text('ICE 373')), isFalse);
-    expect(find.textContaining('From Berlin Hbf'), findsOneWidget);
+    expect(_isStruck(tester, 'ICE 597'), isFalse);
+    expect(_strips(rowA), isEmpty);
+    // B's S3 is on no other plan, so it is in full, boarded later or not.
+    expect(_strips(_row(tester, 1)), isEmpty);
+    expect(find.text('S3'), findsOneWidget);
+    // Text is for the warning alone; where B is boarded is only read out.
+    expect(find.textContaining('From Berlin Hbf'), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp('^Plan B, From Berlin Hbf')),
+      findsOneWidget,
+    );
     // A's arrival is struck through, and B's is the one still made.
     expect(
       find.bySemanticsLabel(
@@ -252,9 +309,82 @@ void main() {
     );
   });
 
-  testWidgets('the ride a plan breaks at reads on the dark theme too', (
+  testWidgets('a cancelled ride is struck through, and only what comes after '
+      'it faint', (tester) async {
+    await _pump(
+      tester,
+      SavedTripCard.plans(
+        group: _plans([_iceCancelled(), tripPlanB()]),
+        now: tripPlanA().startTime.subtract(const Duration(minutes: 40)),
+      ),
+    );
+
+    expect(find.text('ICE 597 is cancelled.'), findsOneWidget);
+    expect(_isStruck(tester, 'ICE 597'), isTrue);
+    expect(_isFaint(tester, find.text('ICE 597')), isFalse);
+    expect(_lost(_row(tester, 0)), ['4']);
+    // No change is missed: the train doesn't come.
+    expect(find.byType(ChangeMark), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp('rides S5, ICE 597 cancelled, 4')),
+      findsOneWidget,
+    );
+    // The trip isn't: B still works.
+    expect(find.text('Cancelled'), findsNothing);
+    expect(find.text('in 40m'), findsOneWidget);
+  });
+
+  testWidgets('a change at risk is marked, and nothing on the row faint', (
     tester,
   ) async {
+    await _pump(
+      tester,
+      SavedTripCard.plans(
+        group: _plans([tripPlanALate(1), tripPlanB(), tripPlanC()]),
+        now: tripPlanA().startTime.add(const Duration(minutes: 8)),
+      ),
+      width: 560,
+    );
+
+    expect(find.text('IF YOU MISS IT'), findsOneWidget);
+    expect(
+      tester.widget<ChangeMark>(find.byType(ChangeMark)).isMissed,
+      isFalse,
+    );
+    expect(_lost(_row(tester, 0)), isEmpty);
+    // The plan that takes over has its S5 in full, though A has it too.
+    expect(_strips(_row(tester, 1)), isEmpty);
+  });
+
+  testWidgets('a plan in a warning is not what the others are compared with', (
+    tester,
+  ) async {
+    // C and D both take A's S5. D goes on with C's ICE 91, to another tram.
+    final d = tripPlanC().sourceJson!;
+    ((d['legs'] as List).lastWhere((leg) => leg['mode'] == 'TRAM')
+            as Map<String, dynamic>)['tripId'] =
+        'another-tram';
+    await _pump(
+      tester,
+      SavedTripCard.plans(
+        group: _plans([tripPlanALate(6), tripPlanC(), Itinerary.fromJson(d)]),
+        now: tripPlanA().startTime.add(const Duration(minutes: 8)),
+      ),
+      width: 760,
+    );
+
+    // The first of them has its bars in full, and leaves in full.
+    expect(_strips(_row(tester, 0)), isEmpty);
+    expect(_strips(_row(tester, 1)), isEmpty);
+    expect(_strips(_row(tester, 2)), ['S5', 'ICE 91']);
+    final departures = tester
+        .widgetList<JourneyTime>(find.byType(JourneyTime))
+        .where((time) => time.time == tripPlanC().startTime)
+        .map((time) => time.isFaint);
+    expect(departures, [false, false, true]);
+  });
+
+  testWidgets('a cancelled ride reads on the dark theme too', (tester) async {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     final theme = ThemeProvider();
@@ -265,10 +395,7 @@ void main() {
       }
       await theme.setAppThemeMode(AppThemeMode.dark);
     });
-    // A dark red line, as a regional train's is.
-    final late = tripPlanALate(6).sourceJson!;
-    (late['legs'] as List)[3]['routeColor'] = 'B50D1A';
-    final group = _plans([Itinerary.fromJson(late), tripPlanB()]);
+    final group = _plans([_iceCancelled(), tripPlanB()]);
 
     await _pump(
       tester,
@@ -278,11 +405,13 @@ void main() {
       ),
     );
 
-    final struck = tester
-        .widgetList<RouteBadgePill>(find.byType(RouteBadgePill))
-        .singleWhere((badge) => badge.struck);
+    final name = tester
+        .widgetList<Text>(find.textContaining('597'))
+        .singleWhere(
+          (text) => text.style?.decoration == TextDecoration.lineThrough,
+        );
     expect(
-      contrastRatio(struck.background, AppColors.white),
+      contrastRatio(name.style!.color!, AppColors.white),
       greaterThanOrEqualTo(4.5),
     );
   });
@@ -303,10 +432,8 @@ void main() {
     final now = tripPlanB().startTime.subtract(const Duration(minutes: 10));
     await _pump(tester, SavedTripCard.plans(group: group, now: now));
 
-    expect(
-      find.textContaining(RegExp('^No longer works · ICE 91 left at')),
-      findsOneWidget,
-    );
+    // Under its heading, with no text of its own.
+    expect(find.textContaining('ICE 91 left'), findsNothing);
     expect(
       find.bySemanticsLabel(RegExp('^Plan C, No longer works · ICE 91 left')),
       findsOneWidget,
@@ -317,12 +444,16 @@ void main() {
     expect(find.text('NO LONGER WORKS'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('NO LONGER WORKS')).dy,
-      greaterThan(tester.getTopLeft(find.text('S3')).dy),
+      greaterThan(tester.getTopLeft(find.text('B')).dy),
     );
     // B's other place to board it, worded as the detail words it.
-    expect(find.textContaining(', or from Alexanderplatz '), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('^Plan B, .*, or from Alexanderplatz ')),
+      findsOneWidget,
+    );
     // Its row drawn faint, all of it.
-    expect(_isFaint(tester, find.text('ICE 91')), isTrue);
+    expect(_isFaint(tester, find.byType(JourneyBarRow).at(2)), isTrue);
+    expect(_isFaint(tester, find.byType(JourneyBarRow).at(1)), isFalse);
     expect(_isFaint(tester, find.text('C')), isTrue);
   });
 
@@ -345,43 +476,361 @@ void main() {
     expect(find.text('On the way'), findsOneWidget);
   });
 
-  group('a trip with plans lays them out as a table', () {
-    testWidgets('a ride plans share, or rides leaving one station, in one '
-        'column', (tester) async {
+  group('a trip with plans', () {
+    testWidgets('has a strip where the next bar up is the same ride', (
+      tester,
+    ) async {
+      // C takes A's S5, and B between them has nothing at that time.
       await _pump(
         tester,
         SavedTripCard.plans(
           group: _plans([tripPlanA(), tripPlanB(), tripPlanC()]),
           now: _dayBefore,
         ),
+        width: 760,
+      );
+      expect(_strips(_row(tester, 0)), isEmpty);
+      expect(_strips(_row(tester, 1)), isEmpty);
+      expect(_strips(_row(tester, 2)), ['S5']);
+      expect(find.text('S5'), findsOneWidget);
+
+      // Here the ICE 91 is between the two ICE 597.
+      await _pump(
+        tester,
+        SavedTripCard.plans(
+          group: _plans([tripPlanA(), tripPlanC(), tripPlanA()]),
+          now: _dayBefore,
+        ),
+        width: 760,
+      );
+      expect(_strips(_row(tester, 2)), isNot(contains('ICE 597')));
+      expect(_strips(_row(tester, 2)), contains('S5'));
+    });
+
+    group('is put in order by dragging:', () {
+      late List<String> moves;
+      late List<String> opened;
+      late int held;
+
+      Future<void> pump(WidgetTester tester, List<Itinerary> plans) async {
+        moves = [];
+        opened = [];
+        held = 0;
+        var group = _plans(plans);
+        final original = {for (final p in group.plans) p.id: p.letter!};
+        await pumpInAppShell(
+          tester,
+          StatefulBuilder(
+            builder: (context, setState) => SingleChildScrollView(
+              child: SavedTripCard.plans(
+                group: group,
+                now: _dayBefore,
+                onTap: () => opened.add('A'),
+                onOpenPlan: (plan) => opened.add(original[plan.id]!),
+                onLongPress: () => held++,
+                onOrderPlans: (order, moved) async {
+                  moves.add(
+                    '${original[moved.id]}: '
+                    '${order.map((p) => original[p.id]).join()}',
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      }
+
+      Future<void> drag(WidgetTester tester, int from, int to) async {
+        final rows = find.byType(JourneyBarRow);
+        final start = tester.getCenter(rows.at(from));
+        final way = tester.getCenter(rows.at(to)) - start;
+        final gesture = await tester.startGesture(start);
+        await tester.pump(const Duration(milliseconds: 450));
+        // A little past it, as a finger goes.
+        for (var i = 1; i <= 12; i++) {
+          await gesture.moveTo(start + way * (i / 10));
+          await tester.pump(const Duration(milliseconds: 40));
+        }
+        await gesture.up();
+        await tester.pumpAndSettle();
+      }
+
+      final plans = [tripPlanA(), tripPlanB(), tripPlanC()];
+
+      testWidgets('up to the top, and it is Plan A', (tester) async {
+        await pump(tester, plans);
+        await drag(tester, 2, 0);
+        expect(moves, ['C: CAB']);
+        expect(opened, isEmpty);
+        expect(held, 0);
+      });
+
+      testWidgets('Plan A down', (tester) async {
+        await pump(tester, plans);
+        await drag(tester, 0, 1);
+        expect(moves, ['A: BAC']);
+      });
+
+      testWidgets('a tap still opens the plan', (tester) async {
+        await pump(tester, plans);
+        await tester.tap(find.byType(JourneyBarRow).at(1));
+        await tester.tap(find.byType(JourneyBarRow).at(0));
+        expect(opened, ['B', 'A']);
+        expect(moves, isEmpty);
+      });
+
+      testWidgets('held without moving, it is a long press on the card', (
+        tester,
+      ) async {
+        await pump(tester, plans);
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(JourneyBarRow).at(1)),
+        );
+        await tester.pump(const Duration(milliseconds: 700));
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(held, 1);
+        expect(moves, isEmpty);
+      });
+    });
+
+    testWidgets('lists every plan, however many', (tester) async {
+      Itinerary numbered(int i) {
+        final json = tripPlanB().sourceJson!;
+        (json['legs'] as List)[1]['tripId'] = 'another-$i';
+        return Itinerary.fromJson(json);
+      }
+
+      await _pump(
+        tester,
+        SavedTripCard.plans(
+          group: _plans([tripPlanA(), for (var i = 0; i < 7; i++) numbered(i)]),
+          now: _dayBefore,
+        ),
+      );
+      expect(find.byType(JourneyBarRow), findsNWidgets(8));
+      expect(find.text('H'), findsOneWidget);
+      expect(find.textContaining('more plan'), findsNothing);
+    });
+
+    testWidgets('dragged to the bin at the bottom, a plan is removed', (
+      tester,
+    ) async {
+      final group = _plans([tripPlanA(), tripPlanB(), tripPlanC()]);
+      final removed = <String?>[];
+      final stored = Completer<void>();
+      var moves = 0;
+      await pumpInAppShell(
+        tester,
+        SingleChildScrollView(
+          child: SavedTripCard.plans(
+            group: group,
+            now: _dayBefore,
+            onOrderPlans: (_, _) async => moves++,
+            onRemovePlan: (plan) {
+              removed.add(plan.letter);
+              return stored.future;
+            },
+          ),
+        ),
+      );
+      expect(find.text('Drag here to remove'), findsNothing);
+
+      Future<TestGesture> lift(int row) async {
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(JourneyBarRow).at(row)),
+        );
+        await tester.pump(const Duration(milliseconds: 450));
+        await gesture.moveBy(const Offset(0, 30));
+        await tester.pump();
+        return gesture;
+      }
+
+      // Over it and back out: nothing is removed.
+      var gesture = await lift(0);
+      final start = tester.getCenter(find.byType(JourneyBarRow).at(0));
+      await gesture.moveTo(tester.getCenter(find.text('Drag here to remove')));
+      await tester.pump();
+      expect(find.text('Let go to remove'), findsOneWidget);
+      await gesture.moveTo(start);
+      await tester.pump();
+      expect(find.text('Drag here to remove'), findsOneWidget);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(removed, isEmpty);
+      expect(find.text('Drag here to remove'), findsNothing);
+      moves = 0;
+
+      gesture = await lift(0);
+      await gesture.moveTo(tester.getCenter(find.text('Drag here to remove')));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(removed, hasLength(1));
+      // Not moved to the end on its way there, and gone at once, before it
+      // is stored.
+      expect(moves, 0);
+      expect(find.byType(JourneyBarRow), findsNWidgets(2));
+      expect(find.textContaining('to remove'), findsNothing);
+
+      stored.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a card gone in the middle of a drag takes its bin along', (
+      tester,
+    ) async {
+      final shown = ValueNotifier(true);
+      addTearDown(shown.dispose);
+      await pumpInAppShell(
+        tester,
+        ValueListenableBuilder(
+          valueListenable: shown,
+          builder: (_, isShown, _) => !isShown
+              ? const SizedBox.shrink()
+              : SingleChildScrollView(
+                  child: SavedTripCard.plans(
+                    group: _plans([tripPlanA(), tripPlanB()]),
+                    now: _dayBefore,
+                    onOrderPlans: (_, _) async {},
+                    onRemovePlan: (_) async => fail('removed'),
+                  ),
+                ),
+        ),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(JourneyBarRow).at(0)),
+      );
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump();
+      shown.value = false;
+      await tester.pump();
+      // An overlay lets go of what is removed mid-frame in the next one.
+      await tester.pump();
+      expect(find.textContaining('to remove'), findsNothing);
+      await gesture.moveBy(const Offset(0, 40));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('no bin is left behind by a drag cut short', (tester) async {
+      await pumpInAppShell(
+        tester,
+        SingleChildScrollView(
+          child: SavedTripCard.plans(
+            group: _plans([tripPlanA(), tripPlanB()]),
+            now: _dayBefore,
+            onOrderPlans: (_, _) async {},
+            onRemovePlan: (_) async => fail('removed'),
+          ),
+        ),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(JourneyBarRow).at(0)),
+      );
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump();
+      expect(find.text('Drag here to remove'), findsOneWidget);
+      await gesture.moveTo(tester.getCenter(find.text('Drag here to remove')));
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('to remove'), findsNothing);
+    });
+
+    testWidgets('dragged past a heading, only the plans count', (tester) async {
+      final group = _plans([tripPlanALate(1), tripPlanB(), tripPlanC()]);
+      List<String?>? order;
+      await pumpInAppShell(
+        tester,
+        SingleChildScrollView(
+          child: SavedTripCard.plans(
+            group: group,
+            now: tripPlanA().startTime.add(const Duration(minutes: 8)),
+            onOrderPlans: (plans, _) async =>
+                order = [for (final plan in plans) plan.letter],
+          ),
+        ),
+      );
+      // C is what to take if it is missed, and B is listed after it.
+      expect(find.text('IF YOU MISS IT'), findsOneWidget);
+      expect(find.text('OTHER PLANS'), findsOneWidget);
+      final rows = find.byType(JourneyBarRow);
+      final start = tester.getCenter(rows.at(0));
+      final way = tester.getCenter(rows.at(1)) - start;
+      final gesture = await tester.startGesture(start);
+      await tester.pump(const Duration(milliseconds: 450));
+      for (var i = 1; i <= 12; i++) {
+        await gesture.moveTo(start + way * (i / 10));
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(order, hasLength(3));
+      expect(order!.first, 'C');
+    });
+
+    testWidgets('has all of them on one time axis, a shared ride a strip in '
+        'the same place', (tester) async {
+      await _pump(
+        tester,
+        SavedTripCard.plans(
+          group: _plans([tripPlanA(), tripPlanC(), tripPlanB()]),
+          now: _dayBefore,
+        ),
         // Wide enough for every train name whole in the test font.
+        width: 760,
+      );
+
+      // Rows A, then the backup for A's change, then the later way.
+      final (a, c, b) = (_row(tester, 0), _row(tester, 1), _row(tester, 2));
+      expect(_strips(a), isEmpty);
+      expect(_strips(c), ['S5']);
+      expect(_strips(b), isEmpty);
+      expect(_bar(c, 'S5').left, _bar(a, 'S5').left);
+      expect(_bar(c, 'S5').width, _bar(a, 'S5').width);
+      // Named on A's row only: a strip says it is the same.
+      expect(find.text('S5'), findsOneWidget);
+
+      // Later is further right, on every row.
+      expect(_bar(c, 'ICE 91').left, greaterThan(_bar(a, 'ICE 597').left));
+      expect(_bar(b, 'ICE 373').left, greaterThan(_bar(c, 'ICE 91').left));
+      expect(find.text('IC 2235'), findsOneWidget);
+    });
+
+    testWidgets('has a strip for a shared walk only where Plan A has a bar '
+        'for it', (tester) async {
+      Finder greyStrips(int row) => find.descendant(
+        of: find.byType(JourneyBarRow).at(row),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).color == kStreetLegColor,
+        ),
+      );
+      Future<void> pump(Itinerary a, Itinerary b) => _pump(
+        tester,
+        SavedTripCard.plans(group: _plans([a, b]), now: _dayBefore),
         width: 560,
       );
 
-      // Rows A, then C (the backup for A's change), then B.
-      final s5 = _badge(tester, 'S5');
-      final s5OnC = _badge(tester, 'S5', at: 1);
-      final s3 = _badge(tester, 'S3');
-      expect(s5OnC.left, s5.left);
-      expect(s3.left, s5.left);
-      expect(s5OnC.top, greaterThan(s5.top));
-      expect(s3.top, greaterThan(s5OnC.top));
+      // B is A's journey but for its last tram. The walk between the S5 and
+      // the ICE takes 3 min, which A has no bar for.
+      await pump(tripPlanA(), tripPlanATramFromAnotherStop());
+      expect(_strips(_row(tester, 1)), ['S5', 'ICE 597']);
+      expect(greyStrips(1), findsNothing);
 
-      // The trains leaving Berlin Hbf, one column, as wide as its widest.
-      final ice597 = _badge(tester, 'ICE 597');
-      for (final name in ['ICE 91', 'ICE 373']) {
-        expect(_badge(tester, name).left, ice597.left, reason: name);
-        expect(_badge(tester, name).width, ice597.width, reason: name);
-      }
-
-      // B's extra change, at Halle, gets a column of its own; the trams in
-      // Leipzig line up after it.
-      final ic = _badge(tester, 'IC 2235');
-      final tram = _badge(tester, '4');
-      expect(ic.left, greaterThan(_badge(tester, 'ICE 373').right));
-      expect(tram.left, greaterThan(ic.right));
-      expect(_badge(tester, '4', at: 1).left, tram.left);
-      expect(_badge(tester, '15').left, tram.left);
+      // The same walk, from an S5 four minutes earlier.
+      await pump(
+        _longerWalk(tripPlanA()),
+        _longerWalk(tripPlanATramFromAnotherStop()),
+      );
+      expect(_row(tester, 0).bars[1].bar.isWalk, isTrue);
+      expect(greyStrips(0), findsNothing);
+      expect(greyStrips(1), findsOneWidget);
+      expect(tester.getSize(greyStrips(1)).height, 6);
+      expect(_row(tester, 1).bars[1].left, _row(tester, 0).bars[1].left);
     });
 
     testWidgets('times stand in columns of their own, Plan A\'s faint on '
@@ -391,7 +840,7 @@ void main() {
       final c = tripPlanC();
       await _pump(
         tester,
-        SavedTripCard.plans(group: _plans([a, b, c]), now: _dayBefore),
+        SavedTripCard.plans(group: _plans([a, c, b]), now: _dayBefore),
         width: 400,
       );
 
@@ -416,40 +865,28 @@ void main() {
       expect(alpha(cLeaves), lessThan(alpha(aLeaves)));
       expect(alpha(bLeaves), alpha(aLeaves));
       expect(alpha(arrivals[1]), alpha(arrivals[0]));
-      // So is the ride C shares with A.
-      expect(_isFaint(tester, find.text('S5').at(1)), isTrue);
-      expect(_isFaint(tester, find.text('S5').at(0)), isFalse);
-      expect(_isFaint(tester, find.text('ICE 91')), isFalse);
-
-      // What each is for, and what it costs.
-      expect(find.text('If you miss the change at Berlin Hbf'), findsOneWidget);
-      expect(find.text('+30m'), findsOneWidget);
-      expect(find.text('Later, via Halle Hbf'), findsOneWidget);
-      expect(find.text('+1h 31m'), findsOneWidget);
+      // The bars and times say what each is for and costs.
+      expect(find.textContaining('If you miss'), findsNothing);
+      expect(find.textContaining('Later'), findsNothing);
+      expect(find.text('+30m'), findsNothing);
     });
 
-    testWidgets('shows rides by their names, without walks or mode icons', (
+    testWidgets('only reads out where a plan ends when that is elsewhere', (
       tester,
     ) async {
       await _pump(
         tester,
         SavedTripCard.plans(
-          group: _plans([tripPlanA(), tripPlanB()]),
+          // B ends where its S5 gets in.
+          group: _plans([tripPlanA(), tripPlanSlice(0, 0, 2)]),
           now: _dayBefore,
         ),
       );
-      expect(find.byIcon(LucideIcons.footprints), findsNothing);
-      expect(find.byType(RouteBadgePill), findsNWidgets(7));
-
-      // A trip on its own keeps them.
-      await _pump(
-        tester,
-        SavedTripCard(
-          trip: SavedTrip.fromItinerary(itinerary: tripPlanA()),
-          now: _dayBefore,
-        ),
+      expect(find.textContaining('Berlin Hbf'), findsNothing);
+      expect(
+        find.bySemanticsLabel(RegExp('^Plan B, .*ends at Berlin Hbf, arrives')),
+        findsOneWidget,
       );
-      expect(find.byIcon(LucideIcons.footprints), findsWidgets);
     });
 
     testWidgets('a plan boarding Plan A\'s train on the way starts under it', (
@@ -464,11 +901,25 @@ void main() {
         ),
         width: 400,
       );
-      expect(
-        _badge(tester, 'ICE 597', at: 1).left,
-        _badge(tester, 'ICE 597').left,
+      final (a, b) = (_row(tester, 0), _row(tester, 1));
+      expect(_bar(b, 'ICE 597').left, _bar(a, 'ICE 597').left);
+      expect(_bar(b, '4').left, _bar(a, '4').left);
+      expect(_strips(b), ['ICE 597', '4']);
+    });
+
+    testWidgets('has a button to its Mesh', (tester) async {
+      var mesh = 0;
+      await _pump(
+        tester,
+        SavedTripCard.plans(
+          group: _plans([tripPlanA(), tripPlanB()]),
+          now: _dayBefore,
+          onOpenMesh: () => mesh++,
+          onTap: () => fail('opened the trip'),
+        ),
       );
-      expect(_badge(tester, '4', at: 1).left, _badge(tester, '4').left);
+      await tester.tap(find.bySemanticsLabel('View in Mesh'));
+      expect(mesh, 1);
     });
 
     testWidgets('tapping a plan opens it, the rest of the card Plan A', (
@@ -487,11 +938,166 @@ void main() {
         width: 560,
       );
 
-      await tester.tap(find.text('ICE 91'));
-      await tester.tap(find.text('Later, via Halle Hbf'));
-      await tester.tap(find.text('ICE 597'));
-      expect(opened, ['C', 'B']);
+      await tester.tap(find.byType(JourneyBarRow).at(1));
+      await tester.tap(find.text(formatTime(tripPlanC().endTime)));
+      await tester.tap(find.text('A'));
+      expect(opened, ['B', 'C']);
       expect(card, 1);
+    });
+
+    testWidgets('reads out where a plan starts or ends, on the day too', (
+      tester,
+    ) async {
+      // The backup for A's change, but on to another part of the city.
+      final backup = tripPlanC().sourceJson!;
+      final end = (backup['legs'] as List).last['to'] as Map<String, dynamic>;
+      end['name'] = 'Connewitz';
+      end['lat'] = (end['lat'] as num) - 0.03;
+      final group = _plans([
+        tripPlanALate(1),
+        Itinerary.fromJson(backup),
+        // From Berlin Hbf.
+        tripPlanSlice(1, 3),
+      ]);
+      await _pump(
+        tester,
+        SavedTripCard.plans(
+          group: group,
+          now: tripPlanA().startTime.add(const Duration(minutes: 8)),
+        ),
+      );
+      expect(find.text('IF YOU MISS IT'), findsOneWidget);
+      // With no "+30m": its arrival is somewhere else.
+      expect(
+        find.bySemanticsLabel(
+          RegExp(
+            r'^Plan B, From Berlin Hbf.*, ends at Connewitz, '
+            r'arrives \d\d:\d\d, rides',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(RegExp('^Plan C, starts at Berlin Hbf, leaves')),
+        findsOneWidget,
+      );
+    });
+
+    group('pins', () {
+      /// The marks on each row, start and end.
+      List<String> pins(WidgetTester tester) => [
+        for (final row in tester.widgetList<JourneyBarRow>(
+          find.byType(JourneyBarRow),
+        ))
+          '${row.startPin?.mark ?? '-'}${row.endPin?.mark ?? '-'}',
+      ];
+
+      testWidgets('none while every plan goes from and to the same place', (
+        tester,
+      ) async {
+        await _pump(
+          tester,
+          SavedTripCard.plans(
+            group: _plans([tripPlanA(), tripPlanB(), tripPlanC()]),
+            now: _dayBefore,
+          ),
+        );
+        expect(find.byType(PlacePin), findsNothing);
+      });
+
+      testWidgets('on every plan once one ends somewhere else', (tester) async {
+        await _pump(
+          tester,
+          SavedTripCard.plans(
+            group: _plans([
+              tripPlanA(),
+              // As far as Berlin Hbf.
+              tripPlanSlice(0, 0, 2),
+              tripPlanB(),
+            ]),
+            now: _dayBefore,
+          ),
+        );
+        expect(pins(tester), ['-a', '-b', '-a']);
+      });
+
+      testWidgets('on both sides, and on a card with a warning too', (
+        tester,
+      ) async {
+        await _pump(
+          tester,
+          SavedTripCard.plans(
+            group: _plans([
+              _iceCancelled(),
+              tripPlanSlice(1, 0, 2),
+              // From Berlin Hbf.
+              tripPlanSlice(1, 3),
+            ]),
+            now: tripPlanA().startTime.subtract(const Duration(minutes: 40)),
+          ),
+        );
+        expect(pins(tester), ['1a', '1b', '2a']);
+        // Where Plan A no longer gets to.
+        final a = _row(tester, 0);
+        expect(a.startPin!.isFaint, isFalse);
+        expect(a.endPin!.isFaint, isTrue);
+      });
+
+      testWidgets('a time somewhere else isn\'t the same time', (tester) async {
+        final elsewhere = tripPlanA().sourceJson!;
+        final end = (elsewhere['legs'] as List).last['to'] as Map;
+        end['lat'] = (end['lat'] as num) + 0.05;
+        await _pump(
+          tester,
+          SavedTripCard.plans(
+            group: _plans([
+              tripPlanA(),
+              Itinerary.fromJson({
+                ...elsewhere,
+                'legs': [
+                  for (final leg in elsewhere['legs'] as List)
+                    {
+                      ...leg as Map<String, dynamic>,
+                      if (leg['tripId'] != null) 'tripId': 'x',
+                    },
+                ],
+              }),
+            ]),
+            now: _dayBefore,
+          ),
+        );
+        final times = tester
+            .widgetList<JourneyTime>(find.byType(JourneyTime))
+            .toList();
+        // B leaves where and when A does, and gets in then elsewhere.
+        expect(times[2].isFaint, isTrue);
+        expect(times[3].isFaint, isFalse);
+      });
+
+      testWidgets('fit a narrow phone, with large text too', (tester) async {
+        for (final textScale in [1.0, 1.5]) {
+          await _pump(
+            tester,
+            SavedTripCard.plans(
+              group: _plans([
+                tripPlanA(),
+                tripPlanSlice(2, 0, 4),
+                tripPlanSlice(1, 3),
+              ]),
+              now: _dayBefore,
+            ),
+            width: 360,
+            textScale: textScale,
+          );
+          expect(tester.takeException(), isNull);
+          final card = tester.getRect(find.byType(SavedTripCard));
+          for (final pin in find.byType(PlacePin).evaluate()) {
+            final rect = tester.getRect(find.byWidget(pin.widget));
+            expect(rect.left, greaterThan(card.left));
+            expect(rect.right, lessThan(card.right));
+          }
+        }
+      });
     });
 
     testWidgets('reads each plan out as one', (tester) async {
@@ -538,16 +1144,10 @@ void main() {
           textScale: 1.5,
         );
         expect(tester.takeException(), isNull);
-        final card = tester.getRect(find.byType(SavedTripCard));
-        for (final badge in tester.widgetList<RouteBadgePill>(
-          find.byType(RouteBadgePill),
-        )) {
-          final rect = tester.getRect(find.byWidget(badge));
-          expect(
-            rect.right,
-            lessThanOrEqualTo(card.right),
-            reason: badge.label,
-          );
+        for (var i = 0; i < 3; i++) {
+          final row = _row(tester, i);
+          final room = tester.getSize(find.byType(JourneyBarRow).at(i)).width;
+          expect(row.bars.last.right, lessThanOrEqualTo(room + 0.01));
         }
       }
     });
@@ -566,16 +1166,17 @@ void main() {
         textScale: 1.5,
       );
 
-      final labels = [
-        for (final badge in tester.widgetList<RouteBadgePill>(
-          find.byType(RouteBadgePill),
-        ))
-          badge.label,
-      ];
-      expect(labels, contains('597'));
-      expect(labels, isNot(contains('ICE 597')));
-      // Short lines fit whole.
-      expect(labels, contains('S5'));
+      expect(find.text('597'), findsOneWidget);
+      expect(find.text('ICE 597'), findsNothing);
+      // Whole or not at all, never smaller.
+      for (final name in tester.widgetList<Text>(
+        find.descendant(
+          of: find.byType(JourneyBarRow),
+          matching: find.byType(Text),
+        ),
+      )) {
+        expect(name.style!.fontSize, 12, reason: name.data);
+      }
     });
   });
 }

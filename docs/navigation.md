@@ -163,6 +163,8 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
 - **Saved trips** (tab; back: to Routing)
   - Itinerary detail — as under Itinerary list; a trip's card opens Plan A,
     a plan's row opens that plan
+  - Trip Mesh View (the Mesh icon on the card of a trip with several plans):
+    the trip's plans in the Mesh, as Itinerary list → …
   - Trip sheet (long press or ⋯) — back closes it
     - Itinerary detail of a plan (its Open)
     - Trip Mesh View (View in Mesh, on a trip of several plans) — *closes

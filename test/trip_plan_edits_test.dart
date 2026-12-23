@@ -159,7 +159,7 @@ void main() {
       expect(_letters(trips, a), {'a': 'A', 'c': 'C', 'd': 'B'});
     });
 
-    test('removing A makes the plan leaving first Plan A', () {
+    test('removing A makes the next plan Plan A', () {
       final trips = abc();
       final a = trips.firstWhere((t) => t.letter == 'A');
       final change = TripPlanEdits.apply(
@@ -167,8 +167,8 @@ void main() {
         (l) => TripPlanEdits.remove(l, a.id),
       );
 
-      // C (40 min) leaves before B (90 min).
-      expect(_letters(trips, trips.first), {'b': 'B', 'c': 'A'});
+      // Though C (40 min) leaves before B (90 min): the order is the rider's.
+      expect(_letters(trips, trips.first), {'b': 'A', 'c': 'C'});
       expect(change.mainChanged, {a.group});
       expect(change.removed, isEmpty);
     });
@@ -222,6 +222,47 @@ void main() {
 
       expect(_letters(trips, a), {'a': 'C', 'b': 'B', 'c': 'A'});
       expect(change.mainChanged, {a.id});
+    });
+
+    group('another order', () {
+      (List<SavedTrip>, SavedTrip) trip() {
+        final trips = <SavedTrip>[];
+        final a = _plan('a');
+        TripPlanEdits.apply(trips, (l) => TripPlanEdits.add(l, a));
+        for (final name in ['b', 'c', 'd']) {
+          TripPlanEdits.apply(
+            trips,
+            (l) => TripPlanEdits.add(l, _plan(name), into: a.id),
+          );
+        }
+        return (trips, a);
+      }
+
+      String idOf(String name) => _plan(name).id;
+
+      test('gives the letters out down the list', () {
+        final (trips, a) = trip();
+        final change = TripPlanEdits.apply(
+          trips,
+          (l) => TripPlanEdits.orderPlans(l, a.id, [
+            for (final name in ['c', 'a', 'b', 'd']) idOf(name),
+          ]),
+        );
+        expect(_letters(trips, a), {'a': 'B', 'b': 'C', 'c': 'A', 'd': 'D'});
+        expect(change.mainChanged, {a.id});
+      });
+
+      test('keeps the letters there are, and plans it is not told of', () {
+        final (trips, a) = trip();
+        TripPlanEdits.apply(trips, (l) => TripPlanEdits.remove(l, idOf('b')));
+        final change = TripPlanEdits.apply(
+          trips,
+          (l) =>
+              TripPlanEdits.orderPlans(l, a.id, [idOf('a'), idOf('d'), 'gone']),
+        );
+        expect(_letters(trips, a), {'a': 'A', 'c': 'D', 'd': 'C'});
+        expect(change.isEmpty, isTrue);
+      });
     });
 
     test('Keep only this plan leaves a plain trip', () {

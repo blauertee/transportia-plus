@@ -80,7 +80,11 @@
 - Labels on an accent fill are `AppColors.onFill`, never white.
 - Before drawing one of these again, use the shared one: `AppButton`,
   `TextAction`, `GroupHeading`, `SettingsCard` with `SettingsTile`,
-  `ActionSheetCard`, `OverlayDialogCard`.
+  `ActionSheetCard`, `OverlayDialogCard`, `JourneyBars` for a journey's
+  rides in a row.
+- Which transport type matters more, when only some can be named or drawn, is
+  `kTransitModeRanking` (`lib/models/transit_mode_ranking.dart`). Ask it by
+  `mode.rank`; don't write another order.
 - Titles and labels are in sentence case and British English.
 
 ## Trips & MOTIS Compatibility

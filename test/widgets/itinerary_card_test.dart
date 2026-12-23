@@ -1,0 +1,113 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:transportia/constants/mode_looks.dart';
+import 'package:transportia/models/itinerary.dart';
+import 'package:transportia/providers/theme_provider.dart';
+import 'package:transportia/screens/itinerary_list_screen.dart';
+import 'package:transportia/utils/time_utils.dart';
+import 'package:transportia/widgets/journey/journey_bars.dart';
+
+import '../support/trip_plans_fixture.dart';
+
+Future<void> _pump(
+  WidgetTester tester,
+  Itinerary itinerary, {
+  double width = 400,
+  double textScale = 1,
+}) => tester.pumpWidget(
+  ChangeNotifierProvider(
+    create: (_) => ThemeProvider(),
+    child: Directionality(
+      textDirection: TextDirection.ltr,
+      child: MediaQuery(
+        data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            width: width,
+            child: ItineraryCard(itinerary: itinerary),
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+void main() {
+  setUp(() {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+  });
+
+  testWidgets('a result is its rides as bars, between the times it leaves '
+      'and gets in', (tester) async {
+    final itinerary = tripPlanA();
+    await _pump(tester, itinerary);
+
+    final bars = tester.getRect(find.byType(JourneyBars));
+    final start = tester.getRect(find.text(formatTime(itinerary.startTime)));
+    final end = tester.getRect(find.text(formatTime(itinerary.endTime)));
+    expect(start.right, lessThan(bars.left));
+    expect(end.left, greaterThan(bars.right));
+    expect(start.center.dy, closeTo(bars.center.dy, 1));
+    expect(end.center.dy, closeTo(bars.center.dy, 1));
+
+    // Each ride with its icon.
+    final train = find.descendant(
+      of: find.byType(JourneyBars),
+      matching: find.byIcon(lookOf(TransitMode.highspeedRail).icon),
+    );
+    expect(train, findsOneWidget);
+    expect(find.textContaining('597'), findsOneWidget);
+    expect(find.bySemanticsLabel('S5, ICE 597, 4'), findsOneWidget);
+    expect(find.bySemanticsLabel('2 changes'), findsOneWidget);
+  });
+
+  testWidgets('a cancelled ride is struck through', (tester) async {
+    await _pump(tester, tripPlanBCancelled());
+    final names = tester.widgetList<Text>(
+      find.descendant(
+        of: find.byType(JourneyBars),
+        matching: find.byType(Text),
+      ),
+    );
+    expect(
+      [
+        for (final name in names)
+          if (name.style!.decoration == TextDecoration.lineThrough) name.data,
+      ],
+      [contains('373')],
+    );
+    expect(
+      find.bySemanticsLabel(RegExp('ICE 373 cancelled, IC 2235')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('counts the legs off schedule', (tester) async {
+    await _pump(tester, tripPlanALate(6));
+    expect(find.bySemanticsLabel(RegExp(r'^\d off schedule$')), findsOneWidget);
+    await _pump(tester, tripPlanA());
+    expect(find.bySemanticsLabel(RegExp('off schedule')), findsNothing);
+  });
+
+  testWidgets('fits a narrow phone with large text', (tester) async {
+    tester.view.physicalSize = const Size(800, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // The test font is twice as wide as a real one.
+    for (final textScale in [1.0, 1.5]) {
+      await _pump(tester, tripPlanB(), width: 360, textScale: textScale);
+      expect(tester.takeException(), isNull);
+      // Large text has the times over the bars, which get the whole width.
+      final bars = tester.getRect(find.byType(JourneyBars));
+      final start = tester.getRect(
+        find.text(formatTime(tripPlanB().startTime)),
+      );
+      expect(start.bottom <= bars.top, textScale > 1.35);
+    }
+  });
+}

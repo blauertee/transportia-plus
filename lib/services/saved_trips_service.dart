@@ -122,8 +122,8 @@ class SavedTripsService {
         (trips) => TripPlanEdits.replace(trips, replacements),
       );
 
-  /// Removes the connection [id]. A trip that loses its Plan A gets the plan
-  /// leaving first as Plan A; one left with a single plan is a plain trip.
+  /// Removes the connection [id]. A trip that loses its Plan A gets the next
+  /// plan as Plan A; one left with a single plan is a plain trip.
   static Future<void> removeTrip(String id) => _edit(
     'Removed a trip or plan',
     (trips) => TripPlanEdits.remove(trips, id),
@@ -138,6 +138,13 @@ class SavedTripsService {
   /// Makes [id] its trip's Plan A; the plan that was A takes its letter.
   static Future<void> makeMain(String id) =>
       _edit('Made a plan Plan A', (trips) => TripPlanEdits.makeMain(trips, id));
+
+  /// Puts the plans of the trip [group] in the order of [ids], the first
+  /// being Plan A. The letters follow the order.
+  static Future<void> orderPlans(String group, List<String> ids) => _edit(
+    'Put plans in another order',
+    (trips) => TripPlanEdits.orderPlans(trips, group, ids),
+  );
 
   /// Keeps only [id] of its trip, removing the other plans.
   static Future<void> keepOnly(String id) => _edit(

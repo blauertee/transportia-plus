@@ -1,4 +1,5 @@
 import '../models/saved_trip.dart';
+import '../models/trip_group.dart';
 
 /// What an edit did to the saved trips, as far as anything outside the list
 /// cares: which trips have a different Plan A now (or are new), and which
@@ -22,8 +23,9 @@ class TripPlanChange {
 ///
 /// * a trip with one plan has no letter;
 /// * a trip with plans always has a Plan A: the plan that was there first
-///   when a second one joins, else (Plan A removed) the one leaving first;
-/// * letters, once given, never move, except when "Make it Plan A" swaps two;
+///   when a second one joins, else (Plan A removed) the next in order;
+/// * letters, once given, never move, except when "Make it Plan A" swaps two
+///   or the rider puts the plans in another order ([orderPlans]);
 /// * a new plan gets the first letter not in use.
 ///
 /// Pure: the caller ([SavedTripsService]) runs these inside its storage
@@ -97,8 +99,8 @@ abstract final class TripPlanEdits {
     }
   }
 
-  /// Removes the connection [id]. Removing Plan A makes the plan leaving
-  /// first Plan A; the last plan left becomes a plain trip.
+  /// Removes the connection [id]. Removing Plan A makes the next plan
+  /// Plan A; the last plan left becomes a plain trip.
   static void remove(List<SavedTrip> trips, String id) {
     trips.removeWhere((t) => t.id == id);
   }
@@ -121,6 +123,28 @@ abstract final class TripPlanEdits {
     if (mainIndex != -1) {
       final main = trips[mainIndex];
       trips[mainIndex] = main.asPlan(group: main.group, letter: plan.letter);
+    }
+  }
+
+  /// Puts the plans of the trip [group] in the order of [ids], the first
+  /// being Plan A. The letters in use stay the same, in order down the list.
+  /// A plan not in [ids] (saved since they were read) goes on at the end.
+  static void orderPlans(
+    List<SavedTrip> trips,
+    String group,
+    List<String> ids,
+  ) {
+    final plans = trips.where((t) => t.group == group).toList()
+      ..sort(TripGroup.compareLetters);
+    final ordered = [
+      for (final id in ids) ...plans.where((plan) => plan.id == id),
+      ...plans.where((plan) => !ids.contains(plan.id)),
+    ];
+    for (final (i, plan) in ordered.indexed) {
+      trips[trips.indexOf(plan)] = plan.asPlan(
+        group: group,
+        letter: plans[i].letter,
+      );
     }
   }
 
@@ -181,13 +205,12 @@ abstract final class TripPlanEdits {
     if (!hasMain) {
       // The plan that was there first is the one without a letter that
       // comes first; edits add new plans at the end. With none, Plan A was
-      // removed, and the plan leaving first takes its place.
+      // removed, and the next in the rider's order takes its place.
       final unlettered = members.where((i) => trips[i].letter == null);
       final heir =
           unlettered.firstOrNull ??
           members.reduce(
-            (a, b) =>
-                trips[b].departureTime.isBefore(trips[a].departureTime) ? b : a,
+            (a, b) => TripGroup.compareLetters(trips[b], trips[a]) < 0 ? b : a,
           );
       set(heir, kMainPlanLetter);
     }

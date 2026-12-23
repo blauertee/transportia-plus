@@ -12,6 +12,16 @@ class PlanLetterTag extends StatelessWidget {
       _radius = size * 0.3,
       _outlineOnly = false;
 
+  /// Beside the plan's rides drawn as bars: an outline alone, Plan A's too,
+  /// since a filled square reads as one of the bars.
+  const PlanLetterTag.outlined({
+    super.key,
+    required this.letter,
+    this.size = 18,
+  }) : _letterSize = size * 0.62,
+       _radius = size * 0.3,
+       _outlineOnly = true;
+
   /// Standing for the whole plan in the plan switcher: as tall as a plan
   /// written out there, with the same corners. Never filled, not even Plan
   /// A's: at this size a fill outweighs the plan that is open.

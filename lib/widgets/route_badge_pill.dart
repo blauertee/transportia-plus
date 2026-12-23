@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import '../theme/text_formats.dart';
+import '../utils/journey_colors.dart';
 
 /// The small rounded chip a route's short name is drawn in — the line number
 /// on a departure row, on a leg, or on a saved trip.
@@ -21,20 +22,18 @@ class RouteBadgePill extends StatelessWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
     this.format = TextFormats.captionMedium,
     this.minWidth,
-  }) : struck = false;
+  }) : isCancelled = false;
 
-  /// A ride no longer taken, as a plan that broke at it shows it: only its
-  /// outline, in [background], and its name struck through in that colour.
-  /// Set apart from rides merely faint, without a warning's red.
-  const RouteBadgePill.struck({
+  /// For a ride that doesn't run: red, its name struck through.
+  RouteBadgePill.cancelled({
     super.key,
     required this.label,
-    required this.background,
     this.padding = const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
     this.format = TextFormats.captionMedium,
-    this.minWidth,
-  }) : struck = true,
-       foreground = background;
+  }) : background = cancelledRideColors().wash,
+       foreground = cancelledRideColors().ink,
+       minWidth = null,
+       isCancelled = true;
 
   static const double cornerRadius = 4;
 
@@ -53,12 +52,7 @@ class RouteBadgePill extends StatelessWidget {
   /// See [stackedMinWidth]. Null lets the badge size to its own text.
   final double? minWidth;
 
-  /// See [RouteBadgePill.struck].
-  final bool struck;
-
-  /// The outline of a [RouteBadgePill.struck], drawn inside its padding so
-  /// it is as big as the badge it stands in for.
-  static const double _kOutline = 1;
+  final bool isCancelled;
 
   @override
   Widget build(BuildContext context) {
@@ -66,26 +60,17 @@ class RouteBadgePill extends StatelessWidget {
       constraints: minWidth == null
           ? null
           : BoxConstraints(minWidth: minWidth!),
-      padding: struck
-          ? padding.subtract(const EdgeInsets.all(_kOutline))
-          : padding,
+      padding: padding,
       decoration: BoxDecoration(
-        color: struck ? background.withValues(alpha: 0.06) : background,
+        color: background,
         borderRadius: BorderRadius.circular(cornerRadius),
-        border: struck
-            ? Border.all(
-                color: background.withValues(alpha: 0.5),
-                width: _kOutline,
-              )
-            : null,
       ),
       child: Text(
         label,
         style: format.copyWith(
-          color: struck ? foreground.withValues(alpha: 0.75) : foreground,
-          decoration: struck ? TextDecoration.lineThrough : null,
+          color: foreground,
+          decoration: isCancelled ? TextDecoration.lineThrough : null,
           decorationColor: foreground,
-          decorationThickness: 1.6,
         ),
         textAlign: TextAlign.center,
         maxLines: 1,

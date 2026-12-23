@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/utils/color_utils.dart';
+import 'package:transportia/utils/journey_colors.dart' show cancelledRideColors;
 import 'package:transportia/widgets/route_badge_pill.dart';
 
 const Color _feedBackground = Color(0xFF0F62FE);
@@ -15,6 +16,16 @@ Future<void> _pump(WidgetTester tester, Widget badge) => tester.pumpWidget(
 
 void main() {
   group('the pill itself', () {
+    testWidgets('strikes the name of a cancelled ride through, in red', (
+      tester,
+    ) async {
+      await _pump(tester, RouteBadgePill.cancelled(label: 'S41'));
+
+      final style = tester.widget<Text>(find.text('S41')).style!;
+      expect(style.decoration, TextDecoration.lineThrough);
+      expect(style.color, cancelledRideColors().ink);
+    });
+
     testWidgets('prints the label in the colours it was handed', (
       tester,
     ) async {

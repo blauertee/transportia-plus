@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:transportia/services/transitous_geocode_service.dart';
 import 'package:transportia/navigation/routes.dart';
-import 'package:transportia/utils/leg_helper.dart';
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
@@ -36,7 +35,6 @@ import '../widgets/custom_app_bar.dart';
 import '../utils/still_works.dart';
 import '../utils/departure_label.dart';
 import '../utils/leg_notices.dart';
-import '../utils/color_utils.dart';
 import '../utils/duration_formatter.dart';
 import '../utils/journey_graph.dart';
 import '../utils/app_log.dart';
@@ -47,12 +45,13 @@ import 'connection_info_screen.dart';
 import 'search_card_screen.dart';
 import 'itinerary_detail_screen.dart';
 import '../widgets/bidirectional_paged_list.dart';
+import '../widgets/journey/journey_bars.dart';
 import '../widgets/journey/journey_graph_panel.dart';
-import '../widgets/route_badge_pill.dart';
 import '../widgets/save_trip_button.dart';
 import '../widgets/skeletons/skeleton_list.dart';
 import '../widgets/street_leg_notices.dart';
 import '../theme/app_text.dart';
+import '../theme/readable_text_scaler.dart';
 import '../theme/text_formats.dart';
 
 const String _kLog = 'ItineraryListScreen';
@@ -847,7 +846,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   Widget _buildLoadingSkeleton() {
     return const SkeletonList(
       itemCount: 5,
-      itemHeight: 100,
+      itemHeight: 80,
       itemMargin: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     );
   }
@@ -902,12 +901,14 @@ class _ItineraryCardState extends State<ItineraryCard>
     final showCalories = context.select<ThemeProvider, bool>(
       (theme) => theme.showCalories,
     );
-    final delaySummary = _delaySummaryLabel();
     final departure = departureLabel(itinerary, now: DateTime.now());
     final firstNonWalkingLeg = itinerary.legs
         .where((leg) => leg.mode != 'WALK')
         .firstOrNull;
     final hasFirstLegRealTime = firstNonWalkingLeg?.realTime ?? false;
+    final facts = _facts(showCalories: showCalories);
+    // On a line of their own once the first one is full.
+    final isLarge = isTextLarge(context);
     return CustomCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -942,6 +943,13 @@ class _ItineraryCardState extends State<ItineraryCard>
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (!isLarge)
+                    for (final fact in facts) ...[
+                      const SizedBox(width: 12),
+                      fact,
+                    ],
+                  if (itinerary.isDirect || hasFirstLegRealTime)
+                    const SizedBox(width: 12),
                   if (itinerary.isDirect) ...[
                     Text(
                       'Direct',
@@ -974,182 +982,93 @@ class _ItineraryCardState extends State<ItineraryCard>
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            '${formatTime(itinerary.startTime)} – ${formatTime(itinerary.endTime)}',
-            style: AppText.bodyMuted,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8.0,
-            runSpacing: 4.0,
-            children: itinerary.legs.map((leg) => LegWidget(leg: leg)).toList(),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Container(height: 1, color: AppColors.hairline),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    LucideIcons.repeat,
-                    size: 16,
-                    color: AppColors.black.withValues(alpha: 0.6),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    '${itinerary.transfers}',
-                    style: TextFormats.body.copyWith(
-                      color: AppColors.black.withValues(alpha: 0.8),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  if (showCalories && itinerary.walkingDistance > 0) ...[
-                    Icon(
-                      LucideIcons.flame,
-                      size: 16,
-                      color: AppColors.black.withValues(alpha: 0.6),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${itinerary.calories}',
-                      style: TextFormats.body.copyWith(
-                        color: AppColors.black.withValues(alpha: 0.8),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                  ],
-                  if (delaySummary != null) ...[
-                    Icon(
-                      LucideIcons.clock,
-                      size: 16,
-                      color: AppColors.black.withValues(alpha: 0.5),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      delaySummary,
-                      style: TextFormats.body.copyWith(
-                        color: AppColors.black.withValues(alpha: 0.8),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                  ],
-                  // The same count the itinerary's header gives.
-                  if (journeyNotices(itinerary.legs).length case final count
-                      when count > 0) ...[
-                    Icon(
-                      LucideIcons.triangleAlert,
-                      size: 16,
-                      color: AppColors.black.withValues(alpha: 0.6),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '$count',
-                      style: TextFormats.body.copyWith(
-                        color: AppColors.black.withValues(alpha: 0.8),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                  ],
-                  if (itinerary.hasTicketInfo)
-                    Icon(
-                      LucideIcons.ticket,
-                      size: 16,
-                      color: AppColors.black.withValues(alpha: 0.6),
-                    ),
-                ],
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'More',
-                    style: TextFormats.body.copyWith(
-                      color: AppColors.accentOf(context),
-                    ),
-                  ),
-                  SizedBox(width: 4),
-                  Icon(
-                    LucideIcons.chevronRight,
-                    size: 16,
-                    color: AppColors.accentOf(context),
-                  ),
-                ],
-              ),
-            ],
-          ),
+          const SizedBox(height: 10),
+          TimedJourneyBars(itinerary: itinerary),
+          if (isLarge) ...[
+            const SizedBox(height: 6),
+            Wrap(spacing: 12, runSpacing: 4, children: facts),
+          ],
         ],
       ),
     );
   }
 
-  String? _delaySummaryLabel() {
-    int affected = 0;
-    bool hasPositive(Duration? d) => d != null && d.inMinutes > 0;
-    bool hasNegative(Duration? d) => d != null && d.inMinutes < 0;
+  /// What else tells results apart, each an icon and a count.
+  List<Widget> _facts({required bool showCalories}) {
+    final itinerary = widget.itinerary;
+    final offSchedule = _legsOffSchedule();
+    // The same count the itinerary's header gives.
+    final notices = journeyNotices(itinerary.legs).length;
+    String counted(int count, String one, String many) =>
+        '$count ${count == 1 ? one : many}';
+    return [
+      _Fact(
+        icon: LucideIcons.repeat,
+        count: itinerary.transfers,
+        label: counted(itinerary.transfers, 'change', 'changes'),
+      ),
+      if (showCalories && itinerary.walkingDistance > 0)
+        _Fact(
+          icon: LucideIcons.flame,
+          count: itinerary.calories,
+          label: counted(itinerary.calories, 'calorie', 'calories'),
+        ),
+      if (offSchedule > 0)
+        _Fact(
+          icon: LucideIcons.clock,
+          count: offSchedule,
+          label: '$offSchedule off schedule',
+        ),
+      if (notices > 0)
+        _Fact(
+          icon: LucideIcons.triangleAlert,
+          count: notices,
+          label: counted(notices, 'notice', 'notices'),
+        ),
+      if (itinerary.hasTicketInfo)
+        const _Fact(icon: LucideIcons.ticket, label: 'Ticket information'),
+    ];
+  }
 
-    for (final leg in widget.itinerary.legs) {
-      final depDelay = computeDelay(leg.scheduledStartTime, leg.startTime);
-      final arrDelay = computeDelay(leg.scheduledEndTime, leg.endTime);
-      if (hasPositive(depDelay) ||
-          hasPositive(arrDelay) ||
-          hasNegative(depDelay) ||
-          hasNegative(arrDelay)) {
-        affected++;
-      }
-    }
-
-    if (affected == 0) return null;
-    return '$affected';
+  /// How many legs leave or get in at another time than planned.
+  int _legsOffSchedule() {
+    bool isOff(DateTime? planned, DateTime actual) =>
+        (computeDelay(planned, actual)?.inMinutes ?? 0) != 0;
+    return widget.itinerary.legs
+        .where(
+          (leg) =>
+              isOff(leg.scheduledStartTime, leg.startTime) ||
+              isOff(leg.scheduledEndTime, leg.endTime),
+        )
+        .length;
   }
 }
 
-class LegWidget extends StatelessWidget {
-  final Leg leg;
+/// An icon and how many of what it stands for, on a result's card.
+class _Fact extends StatelessWidget {
+  const _Fact({required this.icon, required this.label, this.count});
 
-  const LegWidget({super.key, required this.leg});
+  final IconData icon;
+  final int? count;
+
+  /// Read out in the icon's place.
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    IconData icon = getLegIcon(leg.mode);
-    final routeColor = lineColor(leg.routeColor);
-    final badgeColor =
-        routeColor ??
-        (leg.mode == 'WALK'
-            ? const Color(0x00000000)
-            : AppColors.accentOf(context));
-    final labelColor = routeColor != null
-        ? onLineColor(routeColor, leg.routeTextColor)
-        : (leg.mode != 'WALK' ? AppColors.onFill : AppColors.black);
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          height: 18,
-          child: Center(
-            child: Icon(
-              icon,
-              size: 16,
-              color: AppColors.black.withValues(alpha: 0.5),
-            ),
-          ),
-        ),
-        const SizedBox(width: 4),
-        if (leg.displayName != null)
-          RouteBadgePill(
-            label: leg.displayName!.isNotEmpty
-                ? leg.displayName!
-                : getTransitModeName(leg.mode),
-            background: badgeColor,
-            foreground: labelColor,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            format: TextFormats.bodyMedium,
-          ),
-      ],
+    return Semantics(
+      label: label,
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: AppColors.muted),
+          if (count != null) ...[
+            const SizedBox(width: 4),
+            Text('$count', style: AppText.footnote),
+          ],
+        ],
+      ),
     );
   }
 }

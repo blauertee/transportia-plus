@@ -145,10 +145,7 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
         if (group != null)
           OverlayRowGroup(
             rows: [
-              // In the order the card lists them: backups for Plan A's
-              // changes first.
-              for (final plan in plansInOrder(group))
-                _planRow(context, group, plan),
+              for (final plan in group.plans) _planRow(context, group, plan),
             ],
           ),
         // Apart from the plans, so it doesn't read as one more.
