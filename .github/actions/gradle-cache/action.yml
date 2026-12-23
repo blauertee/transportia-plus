@@ -1,9 +1,8 @@
 name: "Cache Gradle downloads"
-description: "Restores what Gradle downloaded for an earlier build. Saves it only where the workflow's cache-mode allows that."
+description: "Restores what Gradle downloaded for an earlier build. Only a run on master saves it."
 
 # Without it every build fetches the Android and Kotlin plugins again, and
 # Maven Central now and then turns that away with a 429.
-# Run it after Set Up Flutter and before the build.
 
 inputs:
   flutter-version:
@@ -13,23 +12,50 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/cache@v6
+    # Downloads only: the rest of ~/.gradle is large and made again by the
+    # build. Gradle asks to leave out its locks and gc.properties, and doesn't
+    # need the wrapper's zip once it is unpacked.
+    # A pattern can only leave out what another one matches by itself, so
+    # these end in /* instead of naming the folder.
+    #
+    # The key has pubspec.lock because plugins bring Android dependencies
+    # along. After a change, the latest older entry still holds nearly all.
+    - name: Describe the cache
+      id: cache
+      shell: bash
+      env:
+        PREFIX: gradle-${{ runner.os }}-
+        VERSION: ${{ inputs.flutter-version }}
+        FILES: ${{ hashFiles('pubspec.lock', 'android/*.gradle.kts', 'android/app/*.gradle.kts', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+      run: |
+        cat >> "$GITHUB_OUTPUT" <<END
+        path<<EOF
+        ~/.gradle/caches/modules-2/*
+        !~/.gradle/caches/modules-2/*.lock
+        !~/.gradle/caches/modules-2/gc.properties
+        ~/.gradle/wrapper/dists/*/*/*
+        !~/.gradle/wrapper/dists/*/*/*.zip
+        !~/.gradle/wrapper/dists/*/*/*.lck
+        EOF
+        key=$PREFIX$VERSION-$FILES
+        restore-keys<<EOF
+        $PREFIX$VERSION-
+        $PREFIX
+        EOF
+        END
+
+    - name: Restore and save
+      if: github.ref == 'refs/heads/master'
+      uses: actions/cache@v6
       with:
-        # Downloads only. The rest of ~/.gradle is large and quick to make
-        # again. Gradle asks to leave out its locks and gc.properties, and
-        # doesn't need the wrapper's zip once it is unpacked.
-        # A pattern can only leave out what another one matches by itself, so
-        # these end in /* instead of naming the folder.
-        path: |
-          ~/.gradle/caches/modules-2/*
-          !~/.gradle/caches/modules-2/*.lock
-          !~/.gradle/caches/modules-2/gc.properties
-          ~/.gradle/wrapper/dists/*/*/*
-          !~/.gradle/wrapper/dists/*/*/*.zip
-          !~/.gradle/wrapper/dists/*/*/*.lck
-        # pubspec.lock, because plugins bring Android dependencies along.
-        key: gradle-${{ runner.os }}-${{ inputs.flutter-version }}-${{ hashFiles('pubspec.lock', 'android/*.gradle.kts', 'android/app/*.gradle.kts', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}
-        # After a change, the latest entry still holds nearly everything.
-        restore-keys: |
-          gradle-${{ runner.os }}-${{ inputs.flutter-version }}-
-          gradle-${{ runner.os }}-
+        path: ${{ steps.cache.outputs.path }}
+        key: ${{ steps.cache.outputs.key }}
+        restore-keys: ${{ steps.cache.outputs.restore-keys }}
+
+    - name: Restore
+      if: github.ref != 'refs/heads/master'
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.cache.outputs.path }}
+        key: ${{ steps.cache.outputs.key }}
+        restore-keys: ${{ steps.cache.outputs.restore-keys }}

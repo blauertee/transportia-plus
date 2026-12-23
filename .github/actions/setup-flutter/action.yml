@@ -1,0 +1,55 @@
+name: "Set up Flutter with master's caches"
+description: "Installs Flutter from the cache, along with the pub packages. Only a run on master saves them."
+
+# flutter-action's own `cache: true` saves a copy wherever it finds none. In a
+# PR that is 1.7 GB no other PR can read, and a few of those push master's out
+# of the repo's 10 GB. (`cache-mode` would say this in one line, but takes no
+# expressions.)
+
+inputs:
+  flutter-version:
+    description: "Flutter version to install, from the stable channel"
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Set up and save
+      if: github.ref == 'refs/heads/master'
+      uses: subosito/flutter-action@v2
+      with:
+        flutter-version: ${{ inputs.flutter-version }}
+        channel: stable
+        cache: true
+
+    # Elsewhere, look the same caches up by flutter-action's own keys and
+    # paths. It then downloads only what they didn't have.
+    - name: Look up keys
+      id: flutter
+      if: github.ref != 'refs/heads/master'
+      uses: subosito/flutter-action@v2
+      with:
+        flutter-version: ${{ inputs.flutter-version }}
+        channel: stable
+        dry-run: true
+
+    - name: Restore Flutter
+      if: github.ref != 'refs/heads/master'
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.flutter.outputs.CACHE-PATH }}
+        key: ${{ steps.flutter.outputs.CACHE-KEY }}
+
+    - name: Restore pub packages
+      if: github.ref != 'refs/heads/master'
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.flutter.outputs.PUB-CACHE-PATH }}
+        key: ${{ steps.flutter.outputs.PUB-CACHE-KEY }}-${{ hashFiles('**/pubspec.lock') }}
+
+    - name: Set up
+      if: github.ref != 'refs/heads/master'
+      uses: subosito/flutter-action@v2
+      with:
+        flutter-version: ${{ inputs.flutter-version }}
+        channel: stable
