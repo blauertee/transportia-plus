@@ -61,7 +61,7 @@ enum _QuickButtonAction {
   changeMapStyle,
 }
 
-enum _VehicleModeGroup { train, metro, tram, bus, ferry, lift, other }
+typedef _VehicleModeGroup = VehicleModeGroup;
 
 class _QuickButtonOption {
   const _QuickButtonOption({

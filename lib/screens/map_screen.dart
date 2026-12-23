@@ -31,6 +31,7 @@ import '../models/my_location.dart';
 import '../models/stop_time.dart';
 import '../models/time_selection.dart';
 import '../models/saved_trip.dart';
+import '../models/vehicle_mode_group.dart';
 import '../screens/itinerary_detail_screen.dart';
 import '../screens/itinerary_list_screen.dart';
 import '../screens/location_settings_screen.dart';
@@ -1366,34 +1367,8 @@ class _MapScreenState extends State<MapScreen>
 
   bool _passesVehicleFilters(MapTripSegment segment) {
     if (_hideNonRealtimeVehicles && !segment.realTime) return false;
-    final group = _vehicleModeGroupFor(segment.mode);
+    final group = VehicleModeGroup.fromWire(segment.mode);
     return _vehicleModeVisibility[group] ?? true;
-  }
-
-  _VehicleModeGroup _vehicleModeGroupFor(String? mode) {
-    final value = (mode ?? '').toUpperCase();
-    if (value.contains('RAIL') || value == 'TRAIN') {
-      return _VehicleModeGroup.train;
-    }
-    if (value == 'SUBWAY' || value == 'METRO') {
-      return _VehicleModeGroup.metro;
-    }
-    if (value == 'TRAM' || value == 'STREETCAR') {
-      return _VehicleModeGroup.tram;
-    }
-    if (value.contains('BUS') || value == 'COACH') {
-      return _VehicleModeGroup.bus;
-    }
-    if (value == 'FERRY') {
-      return _VehicleModeGroup.ferry;
-    }
-    if (value == 'GONDOLA' ||
-        value == 'CABLE_CAR' ||
-        value == 'FUNICULAR' ||
-        value == 'LIFT') {
-      return _VehicleModeGroup.lift;
-    }
-    return _VehicleModeGroup.other;
   }
 
   Future<void> _updateVehiclesFromSegments(
