@@ -454,9 +454,9 @@ class _CardButton extends StatelessWidget {
 /// The trip's plans, Plan A first: a row each, with when it leaves, its
 /// rides as bars and when it gets in. All bars stand on one time axis, so a
 /// ride several plans take is in the same place on each of their rows, and
-/// the times have columns of their own to be compared down the card. What a
-/// plan shares with the one right above it is a thin strip, so what differs
-/// stands out.
+/// the times have columns of their own to be compared down the card. A
+/// ride is a thin strip where the next bar up from it is the same one, past
+/// plans with nothing at that time, so what differs stands out.
 ///
 /// What live data says about Plan A goes under its bars, and the rows after
 /// it are then the plans that still work. Nothing is compared with a plan in
@@ -532,10 +532,13 @@ class _Plans extends StatelessWidget {
         [_mainLine(risky: risky), _workingLine(ifMissed, withCost: true)],
         warning: warning,
         label: 'IF YOU MISS IT',
-        more: _plannedLines([
-          for (final plan in others)
-            if (plan.id != ifMissed.plan.id) plan,
-        ], above: ifMissed.plan),
+        more: _plannedLines(
+          [
+            for (final plan in others)
+              if (plan.id != ifMissed.plan.id) plan,
+          ],
+          above: [ifMissed.plan],
+        ),
         moreLabel: 'OTHER PLANS',
       );
     }
@@ -544,7 +547,7 @@ class _Plans extends StatelessWidget {
       [
         _mainLine(risky: risky),
         // Under a warning, the first has no row to be compared with.
-        ..._plannedLines(others, above: warning == null ? main : null),
+        ..._plannedLines(others, above: [if (warning == null) main]),
       ],
       warning: warning,
       // Under a warning, the other rows need saying what they are; on
@@ -570,7 +573,10 @@ class _Plans extends StatelessWidget {
           instead: soonestArriving(working, base: group.main),
         ),
         for (final (i, option) in working.indexed)
-          _workingLine(option, above: i == 0 ? null : working[i - 1].plan),
+          _workingLine(
+            option,
+            above: [for (final option in working.take(i)) option.plan],
+          ),
       ],
       // A plan the rider counted on doesn't just vanish: it says why, under
       // a heading of its own once others still work.
@@ -631,18 +637,18 @@ class _Plans extends StatelessWidget {
     );
   }
 
-  /// [plans] in rows under each other, the first under that of [above].
+  /// [plans] in rows under each other, the first under those of [above].
   List<_Line> _plannedLines(
     List<SavedTrip> plans, {
-    required SavedTrip? above,
+    required List<SavedTrip> above,
   }) => [
     for (final (i, plan) in plans.indexed)
-      _plannedLine(plan, above: i == 0 ? above : plans[i - 1]),
+      _plannedLine(plan, above: [...above, ...plans.take(i)]),
   ];
 
-  /// A plan as planned, under the row of [above]: its bars and times alone,
+  /// A plan as planned, under the rows of [above]: its bars and times alone,
   /// what it is for only read out.
-  _Line _plannedLine(SavedTrip plan, {required SavedTrip? above}) {
+  _Line _plannedLine(SavedTrip plan, {required List<SavedTrip> above}) {
     final summary = summarizePlan(main, plan);
     return _Line(
       plan: plan,
@@ -659,11 +665,12 @@ class _Plans extends StatelessWidget {
   }
 
   /// A plan that still works, with every place it can be boarded read out,
-  /// latest first. Under the row of [above]. [withCost] while Plan A still works: once
-  /// it broke, there is no arrival of A's left to cost a plan against.
+  /// latest first. Under the rows of [above]. [withCost] while Plan A still
+  /// works: once it broke, there is no arrival of A's left to cost a plan
+  /// against.
   _Line _workingLine(
     WorkingPlan option, {
-    SavedTrip? above,
+    List<SavedTrip> above = const [],
     bool withCost = false,
   }) {
     final places = option.places;
@@ -809,7 +816,7 @@ class _Line {
   _Line({
     required this.plan,
     JourneyBarLook? look,
-    SavedTrip? above,
+    List<SavedTrip> above = const [],
     this.startsAt,
     this.endsAt,
     this.purpose,
@@ -824,16 +831,18 @@ class _Line {
   final SavedTrip plan;
   final JourneyBarLook? _look;
 
-  /// The plan in the row right above, which this one is compared with. Null
-  /// where there is none to compare it with.
-  final SavedTrip? _above;
+  /// The plans in the rows above which this one is compared with, from the
+  /// top down. Empty where there is none to compare it with.
+  final List<SavedTrip> _above;
+
+  late final List<JourneyBar> bars = journeyBarsOf(plan.itinerary);
 
   late final JourneyBarLook look =
       _look ??
       JourneyBarLook(
-        strips: {
-          if (_above case final above?) ...legKeys(above.itinerary.legs),
-        },
+        strips: sharedWithAbove(bars, [
+          for (final plan in _above) journeyBarsOf(plan.itinerary),
+        ]),
       );
 
   /// What the plan is for, on the day where it can still be boarded or why it
@@ -850,15 +859,15 @@ class _Line {
   /// No longer works, on the day: the row faint.
   final bool lost;
 
-  /// Whether it leaves, or gets in, when the plan above does.
+  /// Whether it leaves, or gets in, when the plan right above does.
   /// A time somewhere else is another one.
-  bool get leavesAsAbove => switch (_above) {
+  bool get leavesAsAbove => switch (_above.lastOrNull) {
     final above? =>
       _sameMinute(plan.departureTime, above.departureTime) &&
           !startsElsewhere(above, plan),
     null => false,
   };
-  bool get arrivesAsAbove => switch (_above) {
+  bool get arrivesAsAbove => switch (_above.lastOrNull) {
     final above? =>
       _sameMinute(plan.arrivalTime, above.arrivalTime) &&
           !endsElsewhere(above, plan),
@@ -917,7 +926,7 @@ class _Grid {
       [
         for (final line in lines)
           [
-            for (final bar in journeyBarsOf(line.plan.itinerary))
+            for (final bar in line.bars)
               _isNamed(bar, line.look) ? bar : bar.unnamed,
           ],
       ],

@@ -477,10 +477,10 @@ void main() {
   });
 
   group('a trip with plans', () {
-    testWidgets('has a strip only for what the row right above has too', (
+    testWidgets('has a strip where the next bar up is the same ride', (
       tester,
     ) async {
-      // C takes A's S5, but B between them doesn't.
+      // C takes A's S5, and B between them has nothing at that time.
       await _pump(
         tester,
         SavedTripCard.plans(
@@ -489,10 +489,22 @@ void main() {
         ),
         width: 760,
       );
-      for (final row in [0, 1, 2]) {
-        expect(_strips(_row(tester, row)), isEmpty);
-      }
-      expect(find.text('S5'), findsNWidgets(2));
+      expect(_strips(_row(tester, 0)), isEmpty);
+      expect(_strips(_row(tester, 1)), isEmpty);
+      expect(_strips(_row(tester, 2)), ['S5']);
+      expect(find.text('S5'), findsOneWidget);
+
+      // Here the ICE 91 is between the two ICE 597.
+      await _pump(
+        tester,
+        SavedTripCard.plans(
+          group: _plans([tripPlanA(), tripPlanC(), tripPlanA()]),
+          now: _dayBefore,
+        ),
+        width: 760,
+      );
+      expect(_strips(_row(tester, 2)), isNot(contains('ICE 597')));
+      expect(_strips(_row(tester, 2)), contains('S5'));
     });
 
     group('is put in order by dragging:', () {

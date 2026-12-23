@@ -141,6 +141,98 @@ void main() {
     });
   });
 
+  group('what a row shares with those above it', () {
+    final bus = _leg('BUS', 0, 10, name: '100');
+    final tram = _leg('TRAM', 20, 40, name: '4');
+    final otherTram = _leg('TRAM', 30, 50, name: '5');
+
+    List<String?> shared(
+      List<Map<String, dynamic>> row,
+      List<List<Map<String, dynamic>>> above,
+    ) {
+      final bars = journeyBarsOf(_journey(row));
+      final keys = sharedWithAbove(bars, [
+        for (final legs in above) journeyBarsOf(_journey(legs)),
+      ]);
+      return [
+        for (final bar in bars)
+          if (keys.contains(bar.key)) bar.leg.displayName,
+      ];
+    }
+
+    test('is a ride right above, or past rows with nothing at its time', () {
+      expect(
+        shared(
+          [bus, tram],
+          [
+            [bus],
+          ],
+        ),
+        ['100'],
+      );
+      expect(
+        shared(
+          [bus, tram],
+          [
+            [bus],
+            [otherTram],
+            [otherTram],
+          ],
+        ),
+        ['100'],
+      );
+    });
+
+    test('is not a ride with another one between', () {
+      expect(
+        shared(
+          [tram],
+          [
+            [tram],
+            [otherTram],
+          ],
+        ),
+        isEmpty,
+      );
+      expect(
+        shared(
+          [tram],
+          [
+            [otherTram],
+            [tram],
+          ],
+        ),
+        ['4'],
+      );
+    });
+
+    test('looks past a ride that ends as this one starts, or a wait', () {
+      final before = _leg('BUS', 10, 20, name: '200');
+      final after = _leg('BUS', 40, 50, name: '200');
+      expect(
+        shared(
+          [tram],
+          [
+            [tram],
+            [before, after],
+          ],
+        ),
+        ['4'],
+      );
+    });
+
+    test('is nothing with no rows above, or empty ones', () {
+      expect(shared([bus], []), isEmpty);
+      expect(shared([bus], [[], []]), isEmpty);
+      expect(
+        shared([], [
+          [bus],
+        ]),
+        isEmpty,
+      );
+    });
+  });
+
   group('one journey', () {
     test('fills the width, longer rides wider', () {
       final row = _own([

@@ -229,8 +229,8 @@ class JourneyBarLook {
     this.atRisk,
   });
 
-  /// The bars drawn as thin strips, by key: what the row shares with the one
-  /// it is compared to, which has them in full.
+  /// The bars drawn as thin strips, by key: what the row shares with
+  /// those above it, one of which has it in full.
   final Set<String> strips;
 
   /// The bars the rider no longer gets to, once the journey breaks: faint.

@@ -65,6 +65,10 @@ class JourneyBar {
   final bool stretches;
 
   double get minutes => end - start;
+
+  /// Whether both run at one time. One starting as the other ends doesn't.
+  bool overlaps(JourneyBar other) => start < other.end && other.start < end;
+
   bool get isWalk => leg.transitMode == TransitMode.walk;
   int get rank => leg.transitMode?.rank ?? kUnrankedMode;
 
@@ -230,6 +234,27 @@ List<JourneyBar> journeyBarsOf(Itinerary itinerary) {
     );
   }
   return bars;
+}
+
+/// Which of [bars] a row need not show again, by key: looking up from the bar
+/// through the rows [above], given from the top down, the first with anything
+/// at its time has the same leg. Rows with nothing there are looked past.
+Set<String> sharedWithAbove(
+  List<JourneyBar> bars,
+  List<List<JourneyBar>> above,
+) {
+  bool isShared(JourneyBar bar) {
+    for (final row in above.reversed) {
+      if (row.any((other) => other.key == bar.key)) return true;
+      if (row.any((other) => other.overlaps(bar))) return false;
+    }
+    return false;
+  }
+
+  return {
+    for (final bar in bars)
+      if (isShared(bar)) bar.key,
+  };
 }
 
 /// [time] as [JourneyBar.start] and [PinTimes] count it.
