@@ -50,6 +50,7 @@ class SavedTripCard extends StatefulWidget {
        onOpenPlan = null,
        onOpenMesh = null,
        onOrderPlans = null,
+       onRemovePlan = null,
        recovery = null;
 
   /// A trip with plans: a row for each, Plan A first, their rides on one
@@ -62,6 +63,7 @@ class SavedTripCard extends StatefulWidget {
     this.onOpenPlan,
     this.onOpenMesh,
     this.onOrderPlans,
+    this.onRemovePlan,
     this.margin,
     this.recovery,
     this.now,
@@ -84,14 +86,15 @@ class SavedTripCard extends StatefulWidget {
   final Future<void> Function(List<SavedTrip> plans, SavedTrip moved)?
   onOrderPlans;
 
+  /// Removes a plan, its row dragged to the bin. Completes once it is stored.
+  final Future<void> Function(SavedTrip plan)? onRemovePlan;
+
   /// The way out when Plan A breaks, shown under the plans that still work.
   final ({String label, VoidCallback onTap})? recovery;
 
   /// The clock, for tests; the real one when null.
   final DateTime? now;
 
-  /// Rows shown for the plans besides A; the rest are counted.
-  static const int maxPlanRows = 3;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
@@ -108,24 +111,39 @@ class SavedTripCard extends StatefulWidget {
 class _SavedTripCardState extends State<SavedTripCard> {
   Timer? _countdownTicker;
 
-  /// The trip as the rider just put its plans, until that is stored: the row
-  /// let go of stays where it was dropped.
-  TripGroup? _moved;
+  /// The trip as the rider just left its plans, until that is stored: a row
+  /// let go of stays where it was dropped, or is gone.
+  TripGroup? _edited;
 
-  TripGroup? get _group => _moved ?? widget.group;
+  TripGroup? get _group => _edited ?? widget.group;
   SavedTrip get _trip => _group?.main ?? widget.trip;
 
-  Future<void> _orderPlans(List<SavedTrip> order, SavedTrip plan) async {
-    final group = _group!;
-    final plans = List.of(group.plans);
-    TripPlanEdits.orderPlans(plans, group.id, [for (final p in order) p.id]);
-    final moved = TripGroup.fromTrips(plans).single;
-    setState(() => _moved = moved);
+  Future<void> _orderPlans(List<SavedTrip> order, SavedTrip plan) => _edit(
+    (plans) => TripPlanEdits.orderPlans(plans, plan.group, [
+      for (final p in order) p.id,
+    ]),
+    () => widget.onOrderPlans!(order, plan),
+  );
+
+  Future<void> _removePlan(SavedTrip plan) => _edit(
+    (plans) => TripPlanEdits.remove(plans, plan.id),
+    () => widget.onRemovePlan!(plan),
+  );
+
+  /// Shows [edit] done to the plans while [store] does it for good.
+  Future<void> _edit(
+    void Function(List<SavedTrip> plans) edit,
+    Future<void> Function() store,
+  ) async {
+    final plans = List.of(_group!.plans);
+    TripPlanEdits.apply(plans, edit);
+    final edited = TripGroup.fromTrips(plans).single;
+    setState(() => _edited = edited);
     try {
-      await widget.onOrderPlans!(order, plan);
+      await store();
     } finally {
-      // Unless another was moved since.
-      if (mounted && identical(_moved, moved)) setState(() => _moved = null);
+      // Unless another edit was made since.
+      if (mounted && identical(_edited, edited)) setState(() => _edited = null);
     }
   }
 
@@ -235,6 +253,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
                 onOpenPlan: widget.onOpenPlan,
                 onPastPlans: widget.onLongPress,
                 onOrder: widget.onOrderPlans == null ? null : _orderPlans,
+                onRemove: widget.onRemovePlan == null ? null : _removePlan,
                 onHold: widget.onLongPress,
                 recovery: widget.recovery,
                 now: _now,
@@ -442,7 +461,8 @@ class _CardButton extends StatelessWidget {
 /// a warning: the rider can't count on it.
 ///
 /// They are in the order of their letters, which is the rider's: a row held
-/// and dragged moves its plan, and the one at the top is Plan A.
+/// and dragged moves its plan, and the one at the top is Plan A. Dragged to
+/// the bin at the bottom of the screen, it is removed.
 class _Plans extends StatelessWidget {
   const _Plans({
     required this.group,
@@ -450,6 +470,7 @@ class _Plans extends StatelessWidget {
     required this.onOpenPlan,
     required this.onPastPlans,
     required this.onOrder,
+    required this.onRemove,
     required this.onHold,
     required this.recovery,
     required this.now,
@@ -465,6 +486,9 @@ class _Plans extends StatelessWidget {
 
   /// See [SavedTripCard.onOrderPlans].
   final void Function(List<SavedTrip> plans, SavedTrip moved)? onOrder;
+
+  /// See [SavedTripCard.onRemovePlan].
+  final ValueChanged<SavedTrip>? onRemove;
 
   /// A row held but not dragged.
   final VoidCallback? onHold;
@@ -503,24 +527,24 @@ class _Plans extends StatelessWidget {
         [_mainLine(risky: risky), _workingLine(ifMissed, withCost: true)],
         warning: warning,
         label: 'IF YOU MISS IT',
-        hidden: others.length - 1,
+        more: _plannedLines([
+          for (final plan in others)
+            if (plan.id != ifMissed.plan.id) plan,
+        ], above: ifMissed.plan),
+        moreLabel: 'OTHER PLANS',
       );
     }
-    final shown = others.take(SavedTripCard.maxPlanRows).toList();
-    // Under a warning, the first has no row to be compared with.
-    final above = [warning == null ? main : null, ...shown];
     return _table(
       context,
       [
         _mainLine(risky: risky),
-        for (final (i, plan) in shown.indexed)
-          _plannedLine(plan, above: above[i]),
+        // Under a warning, the first has no row to be compared with.
+        ..._plannedLines(others, above: warning == null ? main : null),
       ],
       warning: warning,
       // Under a warning, the other rows need saying what they are; on
       // their own, under Plan A, they are the rest of the table.
       label: warning == null ? null : 'OTHER PLANS',
-      hidden: others.length - shown.length,
     );
   }
 
@@ -545,11 +569,11 @@ class _Plans extends StatelessWidget {
       ],
       // A plan the rider counted on doesn't just vanish: it says why, under
       // a heading of its own once others still work.
-      lost: [
+      more: [
         for (final plan in others)
           if (!workingIds.contains(plan.id)) _lostLine(plan),
       ],
-      lostLabel: working.isEmpty ? null : 'NO LONGER WORKS',
+      moreLabel: working.isEmpty ? null : 'NO LONGER WORKS',
       warning: (text: breakMessage(broken, now: now), atRisk: false),
       label: working.isEmpty ? 'NO OTHER PLAN STILL WORKS' : 'STILL WORKS',
       footer: recovery == null
@@ -601,6 +625,15 @@ class _Plans extends StatelessWidget {
       instead: instead,
     );
   }
+
+  /// [plans] in rows under each other, the first under that of [above].
+  List<_Line> _plannedLines(
+    List<SavedTrip> plans, {
+    required SavedTrip? above,
+  }) => [
+    for (final (i, plan) in plans.indexed)
+      _plannedLine(plan, above: i == 0 ? above : plans[i - 1]),
+  ];
 
   /// A plan as planned, under the row of [above]: its bars and times alone,
   /// what it is for only read out.
@@ -668,19 +701,18 @@ class _Plans extends StatelessWidget {
   }
 
   /// Plan A's row first, with the [warning] about it, then the other rows
-  /// under [label], then [lost] under [lostLabel]: every row on the same
+  /// under [label], then [more] under [moreLabel]: every row on the same
   /// time axis.
   Widget _table(
     BuildContext context,
     List<_Line> lines, {
     ({String text, bool atRisk})? warning,
     String? label,
-    List<_Line> lost = const [],
-    String? lostLabel,
-    int hidden = 0,
+    List<_Line> more = const [],
+    String? moreLabel,
     Widget? footer,
   }) {
-    final all = [...lines, ...lost];
+    final all = [...lines, ...more];
     final grid = _Grid.of(context, all);
     Widget rowOf(int row) => _PlanRow(line: all[row], grid: grid, row: row);
     final rows = <({SavedTrip? plan, Widget child})>[
@@ -697,12 +729,13 @@ class _Plans extends StatelessWidget {
       ),
       if (label != null) (plan: null, child: _heading(label)),
       for (var row = 1; row < all.length; row++) ...[
-        if (row == lines.length && lostLabel != null)
-          (plan: null, child: _heading(lostLabel)),
+        if (row == lines.length && moreLabel != null)
+          (plan: null, child: _heading(moreLabel)),
         (plan: all[row].plan, child: rowOf(row)),
       ],
     ];
     final onOrder = this.onOrder;
+    final onRemove = this.onRemove;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -719,6 +752,9 @@ class _Plans extends StatelessWidget {
                 ),
             ],
             onHold: onHold,
+            onRemove: onRemove == null
+                ? null
+                : (index) => onRemove(rows[index].plan!),
             onMove: (from, to) {
               // Among the plans: a heading between them is no place.
               final shown = [for (final row in rows) ?row.plan];
@@ -731,14 +767,6 @@ class _Plans extends StatelessWidget {
                 plan,
               );
             },
-          ),
-        if (hidden > 0)
-          Padding(
-            padding: EdgeInsets.only(left: grid.barsStart, top: 2),
-            child: Text(
-              hidden == 1 ? '1 more plan' : '$hidden more plans',
-              style: AppText.footnote,
-            ),
           ),
         ?footer,
       ],

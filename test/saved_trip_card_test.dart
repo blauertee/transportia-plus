@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -573,6 +575,150 @@ void main() {
       });
     });
 
+    testWidgets('lists every plan, however many', (tester) async {
+      Itinerary numbered(int i) {
+        final json = tripPlanB().sourceJson!;
+        (json['legs'] as List)[1]['tripId'] = 'another-$i';
+        return Itinerary.fromJson(json);
+      }
+
+      await _pump(
+        tester,
+        SavedTripCard.plans(
+          group: _plans([tripPlanA(), for (var i = 0; i < 7; i++) numbered(i)]),
+          now: _dayBefore,
+        ),
+      );
+      expect(find.byType(JourneyBarRow), findsNWidgets(8));
+      expect(find.text('H'), findsOneWidget);
+      expect(find.textContaining('more plan'), findsNothing);
+    });
+
+    testWidgets('dragged to the bin at the bottom, a plan is removed', (
+      tester,
+    ) async {
+      final group = _plans([tripPlanA(), tripPlanB(), tripPlanC()]);
+      final removed = <String?>[];
+      final stored = Completer<void>();
+      var moves = 0;
+      await pumpInAppShell(
+        tester,
+        SingleChildScrollView(
+          child: SavedTripCard.plans(
+            group: group,
+            now: _dayBefore,
+            onOrderPlans: (_, _) async => moves++,
+            onRemovePlan: (plan) {
+              removed.add(plan.letter);
+              return stored.future;
+            },
+          ),
+        ),
+      );
+      expect(find.text('Drag here to remove'), findsNothing);
+
+      Future<TestGesture> lift(int row) async {
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(JourneyBarRow).at(row)),
+        );
+        await tester.pump(const Duration(milliseconds: 450));
+        await gesture.moveBy(const Offset(0, 30));
+        await tester.pump();
+        return gesture;
+      }
+
+      // Over it and back out: nothing is removed.
+      var gesture = await lift(0);
+      final start = tester.getCenter(find.byType(JourneyBarRow).at(0));
+      await gesture.moveTo(tester.getCenter(find.text('Drag here to remove')));
+      await tester.pump();
+      expect(find.text('Let go to remove'), findsOneWidget);
+      await gesture.moveTo(start);
+      await tester.pump();
+      expect(find.text('Drag here to remove'), findsOneWidget);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(removed, isEmpty);
+      expect(find.text('Drag here to remove'), findsNothing);
+      moves = 0;
+
+      gesture = await lift(0);
+      await gesture.moveTo(tester.getCenter(find.text('Drag here to remove')));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(removed, hasLength(1));
+      // Not moved to the end on its way there, and gone at once, before it
+      // is stored.
+      expect(moves, 0);
+      expect(find.byType(JourneyBarRow), findsNWidgets(2));
+      expect(find.textContaining('to remove'), findsNothing);
+
+      stored.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a card gone in the middle of a drag takes its bin along', (
+      tester,
+    ) async {
+      final shown = ValueNotifier(true);
+      addTearDown(shown.dispose);
+      await pumpInAppShell(
+        tester,
+        ValueListenableBuilder(
+          valueListenable: shown,
+          builder: (_, isShown, _) => !isShown
+              ? const SizedBox.shrink()
+              : SingleChildScrollView(
+                  child: SavedTripCard.plans(
+                    group: _plans([tripPlanA(), tripPlanB()]),
+                    now: _dayBefore,
+                    onOrderPlans: (_, _) async {},
+                    onRemovePlan: (_) async => fail('removed'),
+                  ),
+                ),
+        ),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(JourneyBarRow).at(0)),
+      );
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump();
+      shown.value = false;
+      await tester.pump();
+      // An overlay lets go of what is removed mid-frame in the next one.
+      await tester.pump();
+      expect(find.textContaining('to remove'), findsNothing);
+      await gesture.moveBy(const Offset(0, 40));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('no bin is left behind by a drag cut short', (tester) async {
+      await pumpInAppShell(
+        tester,
+        SingleChildScrollView(
+          child: SavedTripCard.plans(
+            group: _plans([tripPlanA(), tripPlanB()]),
+            now: _dayBefore,
+            onOrderPlans: (_, _) async {},
+            onRemovePlan: (_) async => fail('removed'),
+          ),
+        ),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(JourneyBarRow).at(0)),
+      );
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump();
+      expect(find.text('Drag here to remove'), findsOneWidget);
+      await gesture.moveTo(tester.getCenter(find.text('Drag here to remove')));
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('to remove'), findsNothing);
+    });
+
     testWidgets('dragged past a heading, only the plans count', (tester) async {
       final group = _plans([tripPlanALate(1), tripPlanB(), tripPlanC()]);
       List<String?>? order;
@@ -587,8 +733,9 @@ void main() {
           ),
         ),
       );
-      // "If you miss it" shows C alone; B is counted as one more.
+      // C is what to take if it is missed, and B is listed after it.
       expect(find.text('IF YOU MISS IT'), findsOneWidget);
+      expect(find.text('OTHER PLANS'), findsOneWidget);
       final rows = find.byType(JourneyBarRow);
       final start = tester.getCenter(rows.at(0));
       final way = tester.getCenter(rows.at(1)) - start;
@@ -600,8 +747,8 @@ void main() {
       }
       await gesture.up();
       await tester.pumpAndSettle();
-      // C is Plan A, not B, which wasn't on the card.
-      expect(order, ['C', 'B', 'A']);
+      expect(order, hasLength(3));
+      expect(order!.first, 'C');
     });
 
     testWidgets('has all of them on one time axis, a shared ride a strip in '

@@ -122,8 +122,8 @@ class SavedTripsService {
         (trips) => TripPlanEdits.replace(trips, replacements),
       );
 
-  /// Removes the connection [id]. A trip that loses its Plan A gets the plan
-  /// leaving first as Plan A; one left with a single plan is a plain trip.
+  /// Removes the connection [id]. A trip that loses its Plan A gets the next
+  /// plan as Plan A; one left with a single plan is a plain trip.
   static Future<void> removeTrip(String id) => _edit(
     'Removed a trip or plan',
     (trips) => TripPlanEdits.remove(trips, id),

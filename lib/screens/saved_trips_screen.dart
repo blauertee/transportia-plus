@@ -253,7 +253,9 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
                 ),
                 if (upcoming.any((group) => group.hasPlans))
                   const TextSpan(
-                    text: ' Hold a plan and drag it to change the order.',
+                    text:
+                        ' Hold a plan and drag it to change the order, or '
+                        'to the bin to remove it.',
                   ),
               ],
             ),
@@ -283,6 +285,8 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
       onOpenPlan: _openTrip,
       onOpenMesh: () => _openInMesh(group),
       onOrderPlans: (plans, moved) => _orderPlans(group, plans, moved),
+      onRemovePlan: (plan) =>
+          changePlan(context, group, plan, PlanActionKind.remove),
       onLongPress: () => unawaited(_editTrip(group)),
       recovery: ItineraryListScreen.recoveryFor(context, group, _now),
       now: widget.now,

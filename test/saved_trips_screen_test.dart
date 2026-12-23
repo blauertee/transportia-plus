@@ -203,4 +203,39 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(days: 1));
   });
+
+  testWidgets('dragging a plan to the bin removes it, and Undo brings it '
+      'back', (tester) async {
+    final departure = DateTime.now().add(const Duration(days: 1));
+    final a = _trip(departure: departure, to: 'Airport');
+    final b = _trip(
+      departure: departure.add(const Duration(hours: 1)),
+      to: 'Airport ',
+    );
+    await SavedTripsService.saveTrip(a);
+    await SavedTripsService.saveTrip(b, into: a.group);
+    await _pump(tester);
+
+    final gesture = await tester.startGesture(tester.getCenter(find.text('A')));
+    await tester.pump(const Duration(milliseconds: 450));
+    await gesture.moveBy(const Offset(0, 30));
+    await tester.pump();
+    await gesture.moveTo(tester.getCenter(find.text('Drag here to remove')));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    // B is a trip of its own now.
+    final left = (await SavedTripsService.getSavedTrips()).single;
+    expect((left.id, left.letter), (b.id, null));
+    expect(find.byType(SavedTripCard), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(await SavedTripsService.getSavedTrips(), hasLength(2));
+    expect(find.text('B'), findsOneWidget);
+    // The toast package keeps a timer of a day for each toast.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(days: 1));
+  });
 }

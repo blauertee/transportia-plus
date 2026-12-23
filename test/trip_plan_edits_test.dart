@@ -159,7 +159,7 @@ void main() {
       expect(_letters(trips, a), {'a': 'A', 'c': 'C', 'd': 'B'});
     });
 
-    test('removing A makes the plan leaving first Plan A', () {
+    test('removing A makes the next plan Plan A', () {
       final trips = abc();
       final a = trips.firstWhere((t) => t.letter == 'A');
       final change = TripPlanEdits.apply(
@@ -167,8 +167,8 @@ void main() {
         (l) => TripPlanEdits.remove(l, a.id),
       );
 
-      // C (40 min) leaves before B (90 min).
-      expect(_letters(trips, trips.first), {'b': 'B', 'c': 'A'});
+      // Though C (40 min) leaves before B (90 min): the order is the rider's.
+      expect(_letters(trips, trips.first), {'b': 'A', 'c': 'C'});
       expect(change.mainChanged, {a.group});
       expect(change.removed, isEmpty);
     });
