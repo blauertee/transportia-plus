@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/semantics.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../constants/mode_looks.dart';
 import '../models/quick_access_layout.dart';
 import '../models/street_leg_choice.dart';
 import '../models/transit_mode_group.dart';
@@ -22,14 +23,20 @@ import '../theme/text_formats.dart';
 import '../widgets/buttons/text_action.dart';
 
 /// Icons offered first when a transport section's icon is changed.
-const List<String> _transitSuggestions = [
-  'lucide:train-front',
-  'lucide:train-front-tunnel',
-  'lucide:tram-front',
-  'lucide:bus',
-  'lucide:ship',
-  'lucide:plane',
-  'lucide:cable-car',
+final List<String> _transitSuggestions = [
+  for (final mode in const [
+    TransitMode.rail,
+    TransitMode.longDistance,
+    TransitMode.suburban,
+    TransitMode.subway,
+    TransitMode.tram,
+    TransitMode.bus,
+    TransitMode.coach,
+    TransitMode.ferry,
+    TransitMode.airplane,
+    TransitMode.aerialLift,
+  ])
+    lookOf(mode).iconName,
 ];
 
 /// Icons offered first when a street section's icon is changed.

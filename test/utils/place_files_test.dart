@@ -35,6 +35,21 @@ final _saved = [
 
 Uint8List _bytes(String text) => utf8.encode(text);
 
+/// A KML of one pin at [coordinates], "lon,lat".
+String _kmlPin(String name, String coordinates) =>
+    '<kml><Placemark><name>$name</name>'
+    '<Point><coordinates>$coordinates</coordinates></Point>'
+    '</Placemark></kml>';
+
+/// A zip of [files], their text by name.
+Uint8List _kmz(Map<String, String> files) {
+  final archive = Archive();
+  for (final MapEntry(key: name, value: text) in files.entries) {
+    archive.add(ArchiveFile.bytes(name, _bytes(text)));
+  }
+  return ZipEncoder().encodeBytes(archive);
+}
+
 /// Rewrites what the zip's directory says its one file unpacks to.
 void _declareUnpackedSize(Uint8List zip, int size) {
   const directoryEntry = 0x02014b50; // "PK\x01\x02"
@@ -154,6 +169,36 @@ void main() {
       expect(places.single.name, 'Museumsinsel');
     });
 
+    test('a KMZ of several lists, as CoMaps and Organic Maps export them', () {
+      final kmz = _kmz({
+        'doc.kml':
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<kml xmlns="http://earth.google.com/kml/2.0"><Document>'
+            '<name>CoMaps Bookmarks and Tracks</name>'
+            '<NetworkLink><name>Sights</name>'
+            '<Link><href>files/Sights.kml</href></Link></NetworkLink>'
+            '<NetworkLink><name>CoMaps_1</name>'
+            '<Link><href>files/CoMaps_1.kml</href></Link></NetworkLink>'
+            '</Document></kml>',
+        'files/Sights.kml': _kmlPin('Fernsehturm', '13.4094,52.5208'),
+        'files/CoMaps_1.kml': _kmlPin('Museumsinsel', '13.3989,52.5169'),
+      });
+      final places = decodePlaces(kmz, now: _now);
+      expect(places.map((place) => place.name), [
+        'Fernsehturm',
+        'Museumsinsel',
+      ]);
+      expect(places.map((place) => place.id).toSet(), hasLength(2));
+    });
+
+    test('a KMZ zipped on macOS, with its hidden files', () {
+      final kmz = _kmz({
+        'doc.kml': _kmlPin('Fernsehturm', '13.4094,52.5208'),
+        '__MACOSX/._doc.kml': 'Mac OS X',
+      });
+      expect(decodePlaces(kmz, now: _now).single.name, 'Fernsehturm');
+    });
+
     test('GPX: waypoints only, not route or track points', () {
       final places = decodePlaces(
         _bytes('''<?xml version="1.0"?>
@@ -218,6 +263,64 @@ void main() {
 
       final point = _bytes('{"type":"Point","coordinates":[13.3777,52.5163]}');
       expect(decodePlaces(point, now: _now).single.name, 'Unnamed pin');
+    });
+
+    group('GeoJSON: a pin named by', () {
+      String nameOf(Map<String, Object?> properties) => decodePlaces(
+        _bytes(
+          jsonEncode({
+            'type': 'Feature',
+            'geometry': {
+              'type': 'Point',
+              'coordinates': [13.4094, 52.5208],
+            },
+            'properties': properties,
+          }),
+        ),
+        now: _now,
+      ).single.name;
+
+      final cases = <String, Map<String, Object?>>{
+        'label': {'label': 'Fernsehturm'},
+        'Google Takeout': {
+          'date': '2026-01-02T03:04:05Z',
+          'google_maps_url': 'http://maps.google.com/?cid=1',
+          'location': {
+            'address': 'Panoramastraße 1A, Berlin',
+            'country_code': 'DE',
+            'name': 'Fernsehturm',
+          },
+        },
+        'an older Google Takeout': {
+          'Google Maps URL': 'http://maps.google.com/?cid=1',
+          'Location': {'Business Name': 'Fernsehturm', 'Country Code': 'DE'},
+          'Title': 'Fernsehturm',
+        },
+        'name, before anything else': {
+          'location': {'name': 'Alexanderplatz'},
+          'label': 'A',
+          'title': 'Sights',
+          'name': 'Fernsehturm',
+        },
+        'label, when the name is blank': {'name': ' ', 'label': 'Fernsehturm'},
+      };
+      for (final MapEntry(key: source, value: properties) in cases.entries) {
+        test(source, () => expect(nameOf(properties), 'Fernsehturm'));
+      }
+
+      test('nothing, for a pin dropped on Google Maps', () {
+        expect(
+          nameOf({'google_maps_url': 'http://maps.google.com/?q=52.5,13.4'}),
+          'Unnamed pin',
+        );
+        expect(nameOf({'location': 'Berlin'}), 'Unnamed pin');
+        expect(
+          nameOf({
+            'location': {'country_code': 'DE'},
+          }),
+          'Unnamed pin',
+        );
+      });
     });
 
     test('pins off the Earth, or at 0,0, are left out', () {
@@ -305,6 +408,12 @@ void main() {
     test('that unpacks past the limit is refused as too large', () {
       final kmz = kmzOf(FileTooLarge.limitBytes + 1);
       expect(kmz.length, lessThan(FileTooLarge.limitBytes));
+      expect(() => decodePlaces(kmz, now: _now), throwsA(isA<FileTooLarge>()));
+    });
+
+    test('whose KMLs only together unpack past the limit is refused', () {
+      final half = '<kml/>'.padRight(FileTooLarge.limitBytes ~/ 2 + 1);
+      final kmz = _kmz({'files/a.kml': half, 'files/b.kml': half});
       expect(() => decodePlaces(kmz, now: _now), throwsA(isA<FileTooLarge>()));
     });
 

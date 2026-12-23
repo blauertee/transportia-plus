@@ -138,7 +138,7 @@ class _QuickSettingsContent extends StatelessWidget {
                       width: width,
                       child: SelectableIconCard(
                         label: 'Vehicles',
-                        icon: LucideIcons.busFront,
+                        icon: lookOf(TransitMode.bus).icon,
                         selected: showVehicles,
                         onTap: () => onShowVehiclesChanged(!showVehicles),
                       ),
@@ -381,17 +381,17 @@ class _VehicleModesGrid extends StatelessWidget {
     IconData iconFor(_VehicleModeGroup mode) {
       switch (mode) {
         case _VehicleModeGroup.train:
-          return LucideIcons.trainFront;
+          return lookOf(TransitMode.rail).icon;
         case _VehicleModeGroup.metro:
-          return LucideIcons.squareArrowDown;
+          return lookOf(TransitMode.subway).icon;
         case _VehicleModeGroup.tram:
-          return LucideIcons.tramFront;
+          return lookOf(TransitMode.tram).icon;
         case _VehicleModeGroup.bus:
-          return LucideIcons.busFront;
+          return lookOf(TransitMode.bus).icon;
         case _VehicleModeGroup.ferry:
-          return LucideIcons.ship;
+          return lookOf(TransitMode.ferry).icon;
         case _VehicleModeGroup.lift:
-          return LucideIcons.cableCar;
+          return lookOf(TransitMode.aerialLift).icon;
         case _VehicleModeGroup.other:
           return LucideIcons.sparkles;
       }

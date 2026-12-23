@@ -9,6 +9,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/models/map_poi.dart';
 import 'package:transportia/models/place_details.dart';
+import 'package:transportia/models/tapped_place.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/widgets/map/place_selection_modal.dart';
 
@@ -58,7 +59,7 @@ PlaceSelectionModal _modal({
   VoidCallback? onSelectTo,
   VoidCallback? onDismissRequested,
 }) => PlaceSelectionModal(
-  place: _mcdonalds,
+  place: TappedPlace.poi(_mcdonalds),
   details: details,
   isLoading: isLoading,
   isClosing: false,

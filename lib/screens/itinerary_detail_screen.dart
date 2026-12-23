@@ -1080,9 +1080,9 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     _showInstead(plan);
   }
 
-  /// [plan]'s actions, from its tab: the sheet its ⋯ opens in the trip's
-  /// edit dialog. Where the plan on screen goes, what is left of the trip
-  /// takes its place.
+  /// [plan]'s actions, from holding its tab: the sheet its ⋯ opens in the
+  /// trip's edit dialog. Where the plan on screen goes, what is left of the
+  /// trip takes its place.
   Future<void> _openPlanActions(
     ({SavedTrip plan, TripGroup group}) trip,
     SavedTrip plan,
@@ -1293,7 +1293,8 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
               PlanSwitcher(
                 plans: trip.group.plans,
                 selectedId: trip.plan.id,
-                onTap: (plan) => unawaited(_openPlanActions(trip, plan)),
+                onSelect: _openPlan,
+                onLongPress: (plan) => unawaited(_openPlanActions(trip, plan)),
               ),
             if (trip != null && role != null)
               PlanRoleLine(letter: trip.plan.letter ?? '', role: role.wording),

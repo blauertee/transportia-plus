@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -396,12 +397,49 @@ void main() {
     expect(find.text('Plan B no longer works'), findsNothing);
   });
 
-  group('a plan\'s tab opens its actions, as its ⋯ in the trip\'s sheet:', () {
+  testWidgets('a short tap on a plan\'s tab switches to it at once', (
+    tester,
+  ) async {
+    final plans = await _saveTrip();
+    await _open(tester, plans.firstWhere((p) => p.letter == 'A'));
+
+    await tester.tap(_tab('B'));
+    await _settle(tester);
+    expect(find.byType(PlanActionsSheet), findsNothing);
+    expect(_onScreen(tester)?.letter, 'B');
+  });
+
+  group('a plan\'s tab, held, opens its actions:', () {
+    testWidgets('while still held; lifting the finger does nothing more', (
+      tester,
+    ) async {
+      final plans = await _saveTrip();
+      await _open(tester, plans.firstWhere((p) => p.letter == 'A'));
+
+      for (final letter in ['A', 'B']) {
+        final finger = await tester.startGesture(
+          tester.getCenter(_tab(letter)),
+        );
+        await tester.pump(kLongPressTimeout);
+        await _settle(tester);
+        expect(find.byType(PlanActionsSheet), findsOneWidget);
+
+        await finger.up();
+        await _settle(tester);
+        expect(find.byType(PlanActionsSheet), findsOneWidget);
+        expect(_onScreen(tester)?.letter, 'A');
+
+        await tester.binding.handlePopRoute();
+        await _settle(tester);
+        expect(find.byType(PlanActionsSheet), findsNothing);
+      }
+    });
+
     testWidgets('another plan\'s Open shows that plan', (tester) async {
       final plans = await _saveTrip();
       await _open(tester, plans.firstWhere((p) => p.letter == 'A'));
 
-      await tester.tap(_tab('B'));
+      await tester.longPress(_tab('B'));
       await _settle(tester);
       expect(find.byType(PlanActionsSheet), findsOneWidget);
       expect(_sheetOption('Make it Plan A'), findsOneWidget);
@@ -419,7 +457,7 @@ void main() {
       final b = plans.firstWhere((p) => p.letter == 'B');
       await _open(tester, b);
 
-      await tester.tap(_tab('B'));
+      await tester.longPress(_tab('B'));
       await _settle(tester);
       expect(_sheetOption('Open'), findsNothing);
 
@@ -440,7 +478,7 @@ void main() {
       await _open(tester, plans.firstWhere((p) => p.letter == 'B'));
 
       Future<void> pick(String letter, String option) async {
-        await tester.tap(_tab(letter));
+        await tester.longPress(_tab(letter));
         await _settle(tester);
         await tester.tap(_sheetOption(option));
         await _settle(tester);
@@ -474,7 +512,7 @@ void main() {
       final a = plans.firstWhere((p) => p.letter == 'A');
       await _open(tester, a);
 
-      await tester.tap(_tab('A'));
+      await tester.longPress(_tab('A'));
       await _settle(tester);
       await tester.tap(_sheetOption('Remove'));
       await _settle(tester);

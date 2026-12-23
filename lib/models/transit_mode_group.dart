@@ -1,3 +1,4 @@
+import '../constants/mode_looks.dart';
 import 'quick_access_layout.dart';
 import 'transitous/enums.dart';
 
@@ -79,28 +80,10 @@ enum TransitModeGroup {
 
   /// Rider-facing name for any selectable mode.
   ///
-  /// Names match the ones the reference web client uses, so a rider who has
-  /// seen one recognises the other — "Intercity Rail" rather than
+  /// Close to the ones the reference web client uses, so a rider who has
+  /// seen one recognises the other: "Intercity rail" rather than
   /// `LONG_DISTANCE`.
-  static String modeLabel(TransitMode mode) => switch (canonical(mode)) {
-    TransitMode.highspeedRail => 'High-speed rail',
-    TransitMode.longDistance => 'Intercity rail',
-    TransitMode.nightRail => 'Night rail',
-    TransitMode.regionalRail => 'Regional rail',
-    TransitMode.suburban => 'Suburban rail',
-    TransitMode.subway => 'Subway',
-    TransitMode.tram => 'Tram',
-    TransitMode.bus => 'Bus',
-    TransitMode.coach => 'Long-distance bus',
-    TransitMode.ferry => 'Ferry',
-    TransitMode.airplane => 'Flights',
-    TransitMode.funicular => 'Funicular',
-    TransitMode.aerialLift => 'Cable car',
-    TransitMode.odm => 'On demand',
-    TransitMode.rideSharing => 'Ride share',
-    TransitMode.flex => 'Flexible',
-    _ => 'Other',
-  };
+  static String modeLabel(TransitMode mode) => lookOf(mode).name;
 
   /// Which of this group's modes are selected.
   GroupState stateIn(Set<TransitMode> selected) =>

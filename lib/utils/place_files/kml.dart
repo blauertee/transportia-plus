@@ -68,25 +68,28 @@ Uint8List encodeKmz(Uint8List kml) => ZipEncoder().encodeBytes(
   Archive()..add(ArchiveFile.bytes(_kKmzMainFile, kml)),
 );
 
-/// The KML inside a KMZ: `doc.kml` when there is one, the first KML
-/// otherwise. Throws [FileTooLarge] when it unpacks to more than a KML
-/// picked on its own may hold.
-Uint8List unzipKmz(Uint8List kmz) {
-  final archive = ZipDecoder().decodeBytes(kmz);
-  final kmls = archive.files
-      .where((file) => file.isFile && file.name.toLowerCase().endsWith('.kml'))
-      .toList();
+/// Every KML inside a KMZ. CoMaps and Organic Maps export several lists as
+/// one KML each, and a `doc.kml` that only links to them. Throws
+/// [FileTooLarge] when they unpack to more than a KML picked on its own may
+/// hold.
+List<Uint8List> unzipKmz(Uint8List kmz) {
+  final kmls = ZipDecoder().decodeBytes(kmz).files.where(_isKml).toList();
   if (kmls.isEmpty) throw const FormatException('No KML in the KMZ');
-  final main = kmls.firstWhere(
-    (file) => file.name.split('/').last == _kKmzMainFile,
-    orElse: () => kmls.first,
-  );
-  // The size the zip declares, which unpacking then never goes past; a
+  // The sizes the zip declares, which unpacking then never goes past; a
   // negative one would lift that limit.
-  if (main.size < 0 || main.size > FileTooLarge.limitBytes) {
+  final unpackedBytes = kmls.fold(0, (sum, file) => sum + file.size);
+  if (kmls.any((file) => file.size < 0) ||
+      unpackedBytes > FileTooLarge.limitBytes) {
     throw const FileTooLarge();
   }
-  return main.content;
+  return [for (final file in kmls) file.content];
+}
+
+/// Hidden files are left out: macOS zips a `._doc.kml` beside a `doc.kml`,
+/// which is no KML.
+bool _isKml(ArchiveFile file) {
+  final name = file.name.split('/').last.toLowerCase();
+  return file.isFile && name.endsWith('.kml') && !name.startsWith('.');
 }
 
 /// Every Placemark in [document] with a Point, wherever its folders put

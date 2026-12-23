@@ -310,7 +310,7 @@ void main() {
     testWidgets('the class of vehicle', (tester) async {
       await _pumpRide(tester);
       await _expand(tester);
-      expect(find.textContaining('High-speed Train'), findsOneWidget);
+      expect(find.textContaining('High-speed rail'), findsOneWidget);
     });
 
     testWidgets('the alert, in full', (tester) async {

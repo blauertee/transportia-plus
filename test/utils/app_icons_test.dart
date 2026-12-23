@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:transportia/utils/app_icons.dart';
 import 'package:transportia/utils/place_icons.dart';
+import 'package:transportia/utils/transportia_icons.dart';
 
 void main() {
   test('a catalogue name is its glyph', () {
@@ -23,7 +24,7 @@ void main() {
     );
     expect(
       AppIcons.resolve('subway'),
-      const GlyphIcon(LucideIcons.squareArrowDown),
+      const GlyphIcon(LucideIcons.trainFrontTunnel),
     );
     expect(AppIcons.resolve('stop'), const GlyphIcon(kUnknownStopIcon));
   });
@@ -45,6 +46,35 @@ void main() {
     expect(AppIcons.resolve(AppIcons.carKeyName), AppIcons.carKey);
     expect(AppIcons.carKeyName, startsWith('transportia:'));
     expect(AppIcons.carKey, isA<BadgedIcon>());
+  });
+
+  test('a tram is drawn as a tram under its old name and its new one', () {
+    const tram = GlyphIcon(TransportiaIcons.tram);
+    expect(AppIcons.resolve('tram'), tram);
+    expect(AppIcons.canonical('tram'), 'transportia:tram');
+    expect(AppIcons.resolve('transportia:tram'), tram);
+    // Picked by hand, Lucide's own stays what was picked.
+    expect(
+      AppIcons.resolve('lucide:tram-front'),
+      const GlyphIcon(LucideIcons.tramFront),
+    );
+  });
+
+  test('a saved name Lucide renamed or dropped still has its icon', () {
+    expect(AppIcons.canonical('lucide:smile'), 'lucide:face-slightly-smiling');
+    expect(
+      AppIcons.resolve('lucide:smile'),
+      const GlyphIcon(LucideIcons.faceSlightlySmiling),
+    );
+    expect(AppIcons.isKnown('lucide:square-parking'), isTrue);
+    expect(
+      AppIcons.resolve('lucide:rail-symbol'),
+      const GlyphIcon(LucideIcons.trainFront),
+    );
+    expect(
+      AppIcons.resolve('lucide:square-arrow-down'),
+      const GlyphIcon(LucideIcons.trainFrontTunnel),
+    );
   });
 
   test('an unknown or empty name falls back to the map pin', () {

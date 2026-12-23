@@ -79,9 +79,9 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
 
 - **Routing** (tab; back: steps below, then leaves the app)
   - Steps, innermost first: focused vehicle → quick settings → stop card →
-    place card (a shop or the like the map labels, tapped) → long-press
-    pin → search card raised to the top is lowered to where it rests →
-    search card lowered over the map is raised again
+    place card (a shop or the like the map labels, or a favourite, tapped) →
+    long-press pin → search card raised to the top is lowered to where it
+    rests → search card lowered over the map is raised again
   - Origin / destination search
     - Map place picker
     - Destination search, after an origin picked with no destination yet —
@@ -106,15 +106,15 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
         purpose: every level may be the one the rider wants back to). The
         changes' "Backup from here ›" opens it; saves there go into
         this journey's trip
-      - Plan sheet (any switcher segment, the open plan's too: the sheet a
-        plan's ⋯ opens in the trip sheet) — back closes it; a change that
-        takes away the plan shown (its Remove, or keeping only another)
-        *replaces this screen at once with Plan A of what is left*
+      - Plan sheet (long press on any switcher segment, the open plan's
+        too: the sheet a plan's ⋯ opens in the trip sheet) — back closes
+        it; a change that takes away the plan shown (its Remove, or keeping
+        only another) *replaces this screen at once with Plan A of what is left*
         - Another plan of the same trip (its Open)
-      - Another plan of the same trip (a plan sheet's Open, or a branch
-        card) — *replaces this screen at once, with no slide: switching
-        plans is sideways, so back goes where this plan's detail would have
-        gone*
+      - Another plan of the same trip (switcher segment, branch card, or a
+        plan sheet's Open) — *replaces this screen at once, with no slide:
+        switching plans is sideways, so back goes where this plan's detail
+        would have gone*
       - "Add to a saved trip?" dialog (from the bookmark) — back cancels and
         saves nothing
       - "Extend plans to …?" / "Start plans from …?" dialog (from the

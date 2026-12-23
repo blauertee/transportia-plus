@@ -1,11 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -19,142 +15,13 @@ import 'package:transportia/screens/map_screen.dart';
 import 'package:transportia/services/favorites_service.dart';
 import 'package:transportia/utils/favorite_icons.dart';
 import 'package:transportia/utils/favorite_pins.dart';
+import 'package:transportia/widgets/map/favorite_pins_layer.dart';
+import 'package:transportia/widgets/map/place_selection_modal.dart';
 import 'package:transportia/widgets/map/stop_selection_modal.dart';
 
-const String _favouritesSource = 'map-favorites-source';
-const String _favouritesLayer = 'map-favorites-layer';
+import '../support/fake_map.dart';
+
 const String _stopsLayer = 'map-stops-layer';
-
-/// How far from a feature a tap still hits it, in degrees. Not nothing:
-/// [LatLng] wraps its longitude, which moves the last digits.
-const double _tapReach = 1e-6;
-
-typedef _Layer = ({String id, String source, bool interactive});
-
-/// A map that draws nothing but keeps its layers, sources and images, and
-/// hands out taps as the native side of maplibre_gl does.
-class _FakeMap extends MapLibrePlatform {
-  /// Bottom first.
-  final List<_Layer> layers = [];
-  final Map<String, Map<String, dynamic>> sources = {};
-  final Set<String> images = {};
-
-  List<Map<String, dynamic>> featuresOf(String source) =>
-      ((sources[source]?['features'] as List?) ?? const [])
-          .cast<Map<String, dynamic>>();
-
-  /// The topmost interactive layer with something at [at] gets the tap, and
-  /// the map only gets it when there is none (`onMapClick` in
-  /// MapLibreMapController.java).
-  void tap(LatLng at) {
-    final tap = <String, dynamic>{
-      'point': const Point<double>(200, 200),
-      'latLng': at,
-    };
-    for (final layer in layers.reversed.where((l) => l.interactive)) {
-      for (final feature in featuresOf(layer.source)) {
-        final [lon, lat] = feature['geometry']['coordinates'] as List;
-        if ((lat - at.latitude).abs() > _tapReach ||
-            (lon - at.longitude).abs() > _tapReach) {
-          continue;
-        }
-        onFeatureTappedPlatform({
-          ...tap,
-          'id': feature['id'],
-          'layerId': layer.id,
-        });
-        return;
-      }
-    }
-    onMapClickPlatform(tap);
-  }
-
-  @override
-  Widget buildView(
-    Map<String, dynamic> creationParams,
-    OnPlatformViewCreatedCallback onPlatformViewCreated,
-    Set<Factory<OneSequenceGestureRecognizer>>? gestureRecognizers,
-  ) => _FakeMapView(onCreated: () => onPlatformViewCreated(0));
-
-  @override
-  Future<void> initPlatform(int id) async {}
-
-  @override
-  Future<LatLngBounds> getVisibleRegion() async => LatLngBounds(
-    southwest: const LatLng(52.51, 13.39),
-    northeast: const LatLng(52.53, 13.42),
-  );
-
-  @override
-  Future<List> getSourceIds() async => sources.keys.toList();
-
-  @override
-  Future<List> getLayerIds() async => [for (final layer in layers) layer.id];
-
-  @override
-  Future<void> addImage(
-    String name,
-    Uint8List bytes, [
-    bool sdf = false,
-  ]) async => images.add(name);
-
-  @override
-  Future<void> addGeoJsonSource(
-    String sourceId,
-    Map<String, dynamic> geojson, {
-    String? promoteId,
-  }) async => sources[sourceId] = geojson;
-
-  @override
-  Future<void> setGeoJsonSource(
-    String sourceId,
-    Map<String, dynamic> geojson,
-  ) async => sources[sourceId] = geojson;
-
-  @override
-  Future<void> addSymbolLayer(
-    String sourceId,
-    String layerId,
-    Map<String, dynamic> properties, {
-    String? belowLayerId,
-    String? sourceLayer,
-    double? minzoom,
-    double? maxzoom,
-    dynamic filter,
-    required bool enableInteraction,
-  }) async {
-    final below = layers.indexWhere((layer) => layer.id == belowLayerId);
-    layers.insert(below < 0 ? layers.length : below, (
-      id: layerId,
-      source: sourceId,
-      interactive: enableInteraction,
-    ));
-  }
-
-  /// Everything else the screen asks of a map is answered with nothing.
-  @override
-  dynamic noSuchMethod(Invocation invocation) => Future<Null>.value();
-}
-
-class _FakeMapView extends StatefulWidget {
-  const _FakeMapView({required this.onCreated});
-
-  final VoidCallback onCreated;
-
-  @override
-  State<_FakeMapView> createState() => _FakeMapViewState();
-}
-
-class _FakeMapViewState extends State<_FakeMapView> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => widget.onCreated());
-  }
-
-  @override
-  Widget build(BuildContext context) => const SizedBox.expand();
-}
 
 final Map<String, dynamic> _stop =
     (jsonDecode(
@@ -169,6 +36,7 @@ final LatLng _stopAt = LatLng(_stop['lat'], _stop['lon']);
 final FavoritePlace _favourite = FavoritePlace(
   id: 'fav_stop',
   name: _stop['name'],
+  label: 'Work',
   type: 'STOP',
   stopId: _stop['stopId'],
   lat: _stopAt.latitude,
@@ -177,18 +45,42 @@ final FavoritePlace _favourite = FavoritePlace(
   addedAt: DateTime.utc(2026, 1, 1),
 );
 
-/// Real time as well as the test's: the marker images are drawn by the
-/// engine, which the fake clock does not wait for.
-Future<void> _settle(WidgetTester tester) async {
-  for (var i = 0; i < 10; i++) {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
-    );
-    await tester.pump(const Duration(milliseconds: 100));
-  }
+final FavoritePlace _home = FavoritePlace(
+  id: 'fav_home',
+  name: 'Alexanderplatz 1',
+  label: 'Home',
+  type: 'ADDRESS',
+  lat: 52.5219,
+  lon: 13.4132,
+  iconName: 'lucide:house',
+  addedAt: DateTime.utc(2026, 1, 1),
+);
+
+/// A shop as the map style draws it, under and beside the pin of [_home].
+final Map<String, dynamic> _shop = {
+  'type': 'Feature',
+  'id': 5784291411,
+  'properties': {'name': 'Corner Shop', 'class': 'shop'},
+  'geometry': {
+    'type': 'Point',
+    'coordinates': [_home.lon, _home.lat],
+  },
+};
+
+/// A spot with nothing of the app's own on it.
+const LatLng _bareMap = LatLng(52.52, 13.41);
+
+/// The search starts raised, and nothing on the map opens until a tap on it
+/// puts the search down.
+Future<void> _lowerSearch(WidgetTester tester, FakeMap map) async {
+  final style = map.styleFeatures;
+  map.styleFeatures = const [];
+  map.tap(_bareMap);
+  await settleFakeMap(tester);
+  map.styleFeatures = style;
 }
 
-Future<ThemeProvider> _pumpMap(WidgetTester tester, _FakeMap map) async {
+Future<ThemeProvider> _pumpMap(WidgetTester tester, FakeMap map) async {
   tester.view.physicalSize = const Size(400, 860);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -197,9 +89,7 @@ Future<ThemeProvider> _pumpMap(WidgetTester tester, _FakeMap map) async {
   // overflow the stop card.
   tester.platformDispatcher.textScaleFactorTestValue = 0.5;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  final createInstance = MapLibrePlatform.createInstance;
-  MapLibrePlatform.createInstance = () => map;
-  addTearDown(() => MapLibrePlatform.createInstance = createInstance);
+  useFakeMap(map);
 
   final theme = ThemeProvider();
   addTearDown(theme.dispose);
@@ -220,14 +110,15 @@ Future<ThemeProvider> _pumpMap(WidgetTester tester, _FakeMap map) async {
       ),
     ),
   );
-  await _settle(tester);
+  await settleFakeMap(tester);
   map.onMapStyleLoadedPlatform(null);
-  await _settle(tester);
+  await settleFakeMap(tester);
   return theme;
 }
 
-String _drawnIcon(_FakeMap map) =>
-    map.featuresOf(_favouritesSource).single['properties']['icon'] as String;
+String _drawnIcon(FakeMap map) =>
+    map.featuresOf(FavoritePinsLayer.sourceId).single['properties']['icon']
+        as String;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -253,28 +144,89 @@ void main() {
     FavoritesService.favoritesListenable.value = const [];
   });
 
-  testWidgets('a favourite station still opens its stop card when tapped', (
+  testWidgets('a favourite station opens its stop card, over the stop below', (
     tester,
   ) async {
-    final map = _FakeMap();
+    final map = FakeMap();
     await _pumpMap(tester, map);
     final ids = [for (final layer in map.layers) layer.id];
     expect(
-      ids.indexOf(_favouritesLayer),
+      ids.indexOf(FavoritePinsLayer.layerId),
       greaterThan(ids.indexOf(_stopsLayer)),
       reason: 'the pin lies over the stop',
     );
-    expect(map.featuresOf(_favouritesSource), hasLength(1));
+    expect(map.featuresOf(FavoritePinsLayer.sourceId), hasLength(1));
+    await _lowerSearch(tester, map);
     expect(find.byType(StopSelectionModal), findsNothing);
 
-    // The search starts raised, and stops take no taps until a tap on the
-    // bare map puts it down.
-    map.tap(const LatLng(52.52, 13.41));
-    await _settle(tester);
     map.tap(_stopAt);
-    await _settle(tester);
+    await settleFakeMap(tester);
 
-    expect(find.byType(StopSelectionModal), findsOneWidget);
+    final card = tester.widget<StopSelectionModal>(
+      find.byType(StopSelectionModal),
+    );
+    expect(card.stop.stopId, _favourite.stopId);
+    expect(card.stop.name, 'Work', reason: 'the pin was tapped, not the stop');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a favourite opens its card and is taken as the origin, over a '
+      'shop the map draws there', (tester) async {
+    await FavoritesService.saveFavorite(_home);
+    final map = FakeMap()..styleFeatures = [_shop];
+    await _pumpMap(tester, map);
+    await _lowerSearch(tester, map);
+
+    map.tap(LatLng(_home.lat, _home.lon));
+    await settleFakeMap(tester);
+
+    final card = find.byType(PlaceSelectionModal);
+    expect(card, findsOne);
+    expect(find.descendant(of: card, matching: find.text('Home')), findsOne);
+    expect(
+      find.descendant(of: card, matching: find.text('Alexanderplatz 1')),
+      findsOne,
+    );
+    expect(find.text('Corner Shop'), findsNothing);
+
+    await tester.tap(find.descendant(of: card, matching: find.text('Origin')));
+    await settleFakeMap(tester);
+    expect(card, findsNothing);
+    expect(find.text('Home'), findsOne, reason: 'in the origin field');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a tap beside a favourite goes to the map', (tester) async {
+    await FavoritesService.saveFavorite(_home);
+    final map = FakeMap();
+    await _pumpMap(tester, map);
+    await _lowerSearch(tester, map);
+
+    map.tap(_bareMap);
+    await settleFakeMap(tester);
+    expect(find.byType(PlaceSelectionModal), findsNothing);
+
+    map.styleFeatures = [_shop];
+    map.tap(_bareMap);
+    await settleFakeMap(tester);
+    expect(find.text('Corner Shop'), findsOne);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('with the search up, a tap on a favourite only puts it down', (
+    tester,
+  ) async {
+    await FavoritesService.saveFavorite(_home);
+    final map = FakeMap();
+    await _pumpMap(tester, map);
+
+    map.tap(LatLng(_home.lat, _home.lon));
+    await settleFakeMap(tester);
+    expect(find.byType(PlaceSelectionModal), findsNothing);
+
+    map.tap(LatLng(_home.lat, _home.lon));
+    await settleFakeMap(tester);
+    expect(find.byType(PlaceSelectionModal), findsOne);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -282,13 +234,13 @@ void main() {
     tester,
   ) async {
     const accent = Color(0xFF8E24AA);
-    final map = _FakeMap();
+    final map = FakeMap();
     final theme = await _pumpMap(tester, map);
     final icon = iconForFavorite(_favourite.iconName);
     expect(_drawnIcon(map), favoritePinImageId(icon, theme.accentColor));
 
     await theme.setAccentColor(accent);
-    await _settle(tester);
+    await settleFakeMap(tester);
 
     expect(_drawnIcon(map), favoritePinImageId(icon, accent));
     expect(map.images, contains(_drawnIcon(map)));

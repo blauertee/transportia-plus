@@ -18,7 +18,7 @@ dependencies:
     sdk: flutter
   maplibre_gl: ^0.27.1
   geolocator: ^14.0.2
-  lucide_icons_flutter: ^3.1.5
+  lucide_icons_flutter: ^4.0.5
   shared_preferences: ^2.5.4
   permission_handler: ^12.0.1
   vibration: ^3.1.8
@@ -83,6 +83,10 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+  fonts:
+    - family: TransportiaIcons
+      fonts:
+        - asset: assets/fonts/transportia_icons.ttf
 
 flutter_native_splash:
   # This package generates native code to customize Flutter's default white native splash screen

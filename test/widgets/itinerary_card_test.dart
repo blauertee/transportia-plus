@@ -1,9 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:transportia/constants/mode_looks.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
@@ -58,7 +58,7 @@ void main() {
     // Each ride with its icon.
     final train = find.descendant(
       of: find.byType(JourneyBars),
-      matching: find.byIcon(LucideIcons.trainFront),
+      matching: find.byIcon(lookOf(TransitMode.highspeedRail).icon),
     );
     expect(train, findsOneWidget);
     expect(find.textContaining('597'), findsOneWidget);

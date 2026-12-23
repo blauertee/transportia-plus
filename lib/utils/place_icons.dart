@@ -1,17 +1,16 @@
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../constants/mode_looks.dart';
 import '../models/transit_mode_group.dart';
 import '../models/transit_mode_ranking.dart';
 import '../models/transitous/enums.dart';
-import 'leg_helper.dart';
 
 /// What a stop served by [mode] is drawn as, or null when nothing drawable
 /// comes of it.
 ///
 /// An S-Bahn station counts as a railway station, which is why every train
-/// is [TransitMode.rail] rather than the suburban one borrowing its leg's
-/// tram.
+/// is [TransitMode.rail] rather than drawn as the suburban one.
 TransitMode? _stopShownAs(TransitMode mode) => switch (mode) {
   TransitMode.funicular || TransitMode.aerialLift => TransitMode.aerialLift,
   TransitMode.airplane ||
@@ -47,7 +46,7 @@ TransitMode? headlineMode(Iterable<TransitMode> modes) {
 
 /// The icon for a stop served by [modes].
 IconData stopIcon(Iterable<TransitMode> modes) => switch (headlineMode(modes)) {
-  final mode? => getLegIcon(mode.wireName),
+  final mode? => lookOf(mode).icon,
   null => kUnknownStopIcon,
 };
 

@@ -16,6 +16,7 @@ import 'package:transportia/models/results_view.dart';
 import 'package:transportia/models/routing_params.dart';
 import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/models/stop_time.dart';
+import 'package:transportia/models/tapped_place.dart';
 import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/providers/backend_provider.dart';
@@ -27,12 +28,14 @@ import 'package:transportia/screens/location_settings_screen.dart';
 import 'package:transportia/screens/saved_trips_screen.dart';
 import 'package:transportia/screens/settings_screen.dart';
 import 'package:transportia/screens/timetables_screen.dart';
+import 'package:transportia/services/favorites_service.dart';
 import 'package:transportia/services/saved_trips_service.dart';
 import 'package:transportia/services/transitous_geocode_service.dart';
 import 'package:transportia/services/transitous_map_service.dart';
 import 'package:transportia/theme/readable_text_scaler.dart';
 import 'package:transportia/widgets/custom_app_bar.dart';
 import 'package:transportia/widgets/map/long_press_selection_modal.dart';
+import 'package:transportia/widgets/map/place_selection_modal.dart';
 import 'package:transportia/widgets/map/stop_selection_modal.dart';
 import 'package:transportia/widgets/share_trip_sheet.dart';
 import 'package:transportia/widgets/time_selection_overlay.dart';
@@ -288,6 +291,31 @@ void main() {
             isClosing: false,
           ),
         );
+        await _pump(
+          tester,
+          setting,
+          home: PlaceSelectionModal(
+            place: TappedPlace.favourite(
+              FavoritePlace(
+                id: 'fav_tower',
+                name: 'Berliner Fernsehturm am Alexanderplatz',
+                label: 'Where we meet on Saturdays',
+                lat: 52.5208,
+                lon: 13.4094,
+                iconName: 'lucide:star',
+                addedAt: DateTime.utc(2026),
+              ),
+            ),
+            details: null,
+            isLoading: false,
+            onSelectFrom: () {},
+            onSelectTo: () {},
+            onDismissRequested: () {},
+            onClosed: () {},
+            isClosing: false,
+          ),
+        );
+        expect(find.text('Where we meet on Saturdays'), findsOne);
       });
     });
   }

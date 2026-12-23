@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import '../constants/prefs_keys.dart';
 import '../utils/geo_utils.dart';
 import 'stored_list_store.dart';
+import 'transitous_geocode_service.dart';
 import '../utils/log_caught.dart';
 
 class FavoritePlace {
@@ -56,6 +57,17 @@ class FavoritePlace {
 
   /// What to show. The alias when there is one, the searched name otherwise.
   String get displayName => (label?.trim().isNotEmpty ?? false) ? label! : name;
+
+  /// The place as a route's origin or destination, under the rider's name
+  /// for it.
+  TransitousLocationSuggestion toSuggestion() => TransitousLocationSuggestion(
+    id: 'fav-$id',
+    stopId: stopId,
+    name: displayName,
+    lat: lat,
+    lon: lon,
+    type: type,
+  );
 
   /// Two places this close are one, however each app rounds its
   /// coordinates: a pin exported elsewhere comes back a few metres off.

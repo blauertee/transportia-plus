@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../constants/mode_looks.dart';
 import '../../models/quick_access_layout.dart';
 import '../../models/routing_options.dart';
 import '../../models/street_leg_choice.dart';
@@ -10,6 +11,7 @@ import '../../models/transit_mode_group.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/journey_colors.dart';
 import '../journey/spine_row.dart';
+import '../../models/transitous/enums.dart';
 import '../../models/transitous/server_config.dart';
 import '../../providers/theme_provider.dart';
 import '../options/icon_controls.dart';
@@ -301,7 +303,7 @@ class _JourneySpineState extends State<JourneySpine> {
         ),
         JourneySegment(
           color: accent,
-          icon: const GlyphIcon(LucideIcons.trainFront),
+          icon: GlyphIcon(lookOf(TransitMode.rail).icon),
           headline: 'Public transport',
           summary: stageSummary(
             options.transitSelection.summary(_layout.transit),

@@ -1,3 +1,4 @@
+import '../constants/mode_looks.dart';
 import 'quick_access_layout.dart';
 import 'routing_options.dart';
 import 'transit_mode_group.dart';
@@ -34,18 +35,7 @@ sealed class StreetItem {
     return null;
   }
 
-  static String modeLabel(TransitMode mode) => switch (mode) {
-    TransitMode.walk => 'Walk',
-    TransitMode.bike => 'Bike',
-    TransitMode.car => 'Drive',
-    TransitMode.carParking => 'Park & ride',
-    TransitMode.carDropoff => 'Drop-off',
-    TransitMode.odm => 'On demand',
-    TransitMode.flex => 'Flexible',
-    TransitMode.hgv => 'Lorry',
-    TransitMode.rental => 'Rental',
-    _ => 'Walk',
-  };
+  static String modeLabel(TransitMode mode) => lookOf(mode).name;
 
   static String formFactorLabel(RentalFormFactor factor) => switch (factor) {
     RentalFormFactor.bicycle => 'Bike',

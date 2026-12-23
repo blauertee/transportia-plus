@@ -1,17 +1,15 @@
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../models/map_poi.dart';
 import '../../models/place_details.dart';
-import '../../utils/place_caption.dart';
-import '../../utils/place_icons.dart';
+import '../../models/tapped_place.dart';
 import 'map_selection_modal.dart';
 import 'place_details_sheet.dart';
 import '../buttons/text_action.dart';
 import '../group_heading.dart';
 
-/// Offers a place tapped on the main map — a shop, a school, a café — as an
-/// origin or destination.
+/// Offers a place tapped on the main map — a shop, a school, a favourite — as
+/// an origin or destination.
 ///
 /// The same [PlaceDetailsBody] the place picker shows at its foot, in a
 /// card: on the main map the search card takes the foot of the screen, and
@@ -29,7 +27,7 @@ class PlaceSelectionModal extends StatelessWidget {
     required this.isClosing,
   });
 
-  final MapPoi place;
+  final TappedPlace place;
 
   /// What Nominatim knows, null while [isLoading], when it knows nothing,
   /// or when the rider turned place details off.
@@ -44,7 +42,7 @@ class PlaceSelectionModal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MapSelectionModal(
-      identity: place.ref,
+      identity: place.identity,
       isClosing: isClosing,
       onClosed: onClosed,
       onDismissRequested: onDismissRequested,
@@ -57,10 +55,10 @@ class PlaceSelectionModal extends StatelessWidget {
         children: [
           Flexible(
             child: PlaceDetailsBody.place(
-              icon: placeIcon('PLACE'),
-              title: place.name,
-              caption: null,
-              category: categoryLabel(place.kind),
+              icon: place.icon,
+              title: place.title,
+              caption: place.caption,
+              category: place.chip,
               details: details,
               isLoading: isLoading,
             ),
