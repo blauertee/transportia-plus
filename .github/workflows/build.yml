@@ -14,11 +14,11 @@ on:
     paths:
       - 'android/**'
       - 'assets/**'
+      - '.github/actions/gradle-cache/**'
       - 'fastlane/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - '.github/workflows/build.yml'
-      - '.github/actions/gradle-cache/**'
   push:
     branches:
       - main
@@ -26,11 +26,11 @@ on:
     paths:
       - 'android/**'
       - 'assets/**'
+      - '.github/actions/gradle-cache/**'
       - 'fastlane/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - '.github/workflows/build.yml'
-      - '.github/actions/gradle-cache/**'
 
 permissions:
   contents: read
