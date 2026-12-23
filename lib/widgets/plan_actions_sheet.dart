@@ -17,7 +17,7 @@ import 'validation_toast.dart';
 enum PlanActionKind { open, makeMain, keepOnly, remove }
 
 /// The actions on [plan], one plan of [group]: what the ⋯ by a plan in the
-/// trip's edit dialog opens, and a plan's tab in the detail.
+/// trip's edit dialog opens, and holding a plan's tab in the detail.
 ///
 /// It answers with the action picked; doing it is the caller's.
 class PlanActionsSheet extends StatelessWidget with Sheet<PlanActionKind> {
