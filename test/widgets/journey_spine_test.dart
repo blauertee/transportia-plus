@@ -383,7 +383,7 @@ void main() {
       await tester.tap(find.text('All options').hitTestable());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Flights').hitTestable());
+      await tester.tap(find.text('Flight').hitTestable());
       await tester.pump();
 
       expect(host.options.transitModes, isNotEmpty);

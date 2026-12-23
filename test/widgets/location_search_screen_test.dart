@@ -23,6 +23,7 @@ import 'package:transportia/services/favorites_service.dart';
 import 'package:transportia/models/saved_place.dart';
 import 'package:transportia/services/saved_places_service.dart';
 import 'package:transportia/utils/place_icons.dart';
+import 'package:transportia/utils/transportia_icons.dart';
 
 FavoritePlace _favourite({
   required String id,
@@ -921,7 +922,7 @@ void main() {
 
       expect(find.byIcon(LucideIcons.house), findsOne);
       expect(find.byIcon(LucideIcons.trainFront), findsOne);
-      expect(find.byIcon(LucideIcons.tramFront), findsOne);
+      expect(find.byIcon(TransportiaIcons.tram), findsOne);
       expect(find.byIcon(kUnknownStopIcon), findsOne);
     },
   );

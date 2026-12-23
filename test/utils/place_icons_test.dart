@@ -1,9 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:transportia/constants/mode_looks.dart';
 import 'package:transportia/models/transitous/enums.dart';
 import 'package:transportia/utils/favorite_icons.dart';
-import 'package:transportia/utils/leg_helper.dart';
 import 'package:transportia/utils/place_icons.dart';
+import 'package:transportia/utils/transportia_icons.dart';
 
 List<TransitMode> _modes(List<String> wire) => [
   for (final name in wire) TransitMode.fromWire(name)!,
@@ -20,7 +21,6 @@ void main() {
     });
 
     test('an S-Bahn station is a railway station, not a tram stop', () {
-      // The suburban leg borrows the tram glyph; a station should not.
       expect(headlineMode(_modes(['SUBURBAN'])), TransitMode.rail);
       expect(stopIcon(_modes(['SUBURBAN'])), LucideIcons.trainFront);
     });
@@ -70,13 +70,13 @@ void main() {
       TransitMode.bus,
       TransitMode.coach,
     ]) {
-      expect(stopIcon([mode]), getLegIcon(mode.wireName), reason: '$mode');
+      expect(stopIcon([mode]), lookOf(mode).icon, reason: '$mode');
     }
   });
 
   group('a place', () {
     test('that is a stop is drawn by what serves it', () {
-      expect(placeIcon('STOP', modes: _modes(['TRAM'])), LucideIcons.tramFront);
+      expect(placeIcon('STOP', modes: _modes(['TRAM'])), TransportiaIcons.tram);
       expect(placeIcon('stop'), kUnknownStopIcon);
     });
 

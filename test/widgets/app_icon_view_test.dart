@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_600.dart';
 import 'package:transportia/utils/app_icons.dart';
 import 'package:transportia/widgets/app_icon_view.dart';
 
@@ -30,7 +31,7 @@ void main() {
     final icons = tester.widgetList<Icon>(find.byType(Icon)).toList();
     expect(icons.map((i) => i.icon), [
       LucideIcons.car,
-      LucideIcons.keyRound600,
+      LucideIcons600.keyRound,
     ]);
     // The key is the smaller of the two, in the same colour.
     expect(icons.last.size, lessThan(icons.first.size!));

@@ -186,7 +186,7 @@ void main() {
         ...TransitModeGroup.bus.modes,
         TransitMode.airplane,
       ]);
-      expect(selection.summary(_groups), 'Bus, Flights');
+      expect(selection.summary(_groups), 'Bus, Flight');
     });
 
     test('says so when nothing is on', () {

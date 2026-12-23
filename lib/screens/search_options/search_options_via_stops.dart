@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../constants/mode_looks.dart';
 import '../../models/routing_options.dart';
 import '../../models/transitous/enums.dart';
 import '../../services/transitous_geocode_service.dart';
@@ -243,7 +244,7 @@ class _SearchOptionsViaStopsCardState extends State<SearchOptionsViaStopsCard> {
               child: Row(
                 children: [
                   Icon(
-                    LucideIcons.trainFront,
+                    lookOf(TransitMode.rail).icon,
                     size: 16,
                     color: AppColors.black.withValues(alpha: 0.45),
                   ),

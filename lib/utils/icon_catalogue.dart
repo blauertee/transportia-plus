@@ -57,6 +57,9 @@ final Map<String, CatalogueIcon> _byName = {
 /// The catalogue entry called [name], if there is one.
 CatalogueIcon? catalogueIcon(String name) => _byName[name];
 
+/// What Lucide now calls the icon it used to call [name], if it renamed it.
+String? renamedIcon(String name) => _generatedRenames[name];
+
 /// The icons listed under each category, in category order. An icon is
 /// listed once, under its first category.
 Map<IconCategory, List<CatalogueIcon>> iconsByCategory() {

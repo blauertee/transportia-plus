@@ -128,7 +128,7 @@ void main() {
     await _pump(tester, _leg());
 
     expect(find.text('Flughafen BER'), findsOneWidget);
-    expect(find.textContaining('High-speed Train'), findsNothing);
+    expect(find.textContaining('High-speed rail'), findsNothing);
   });
 
   testWidgets('the class joins the note once the leg is open', (tester) async {
@@ -137,7 +137,7 @@ void main() {
 
     // In the note line rather than beside the destination: it is a thing you
     // look up, not one you act on.
-    expect(find.textContaining('High-speed Train'), findsOneWidget);
+    expect(find.textContaining('High-speed rail'), findsOneWidget);
   });
 
   testWidgets('the node still names the stop it leaves from', (tester) async {
