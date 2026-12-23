@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../services/itinerary_refresh_service.dart';
@@ -18,7 +18,6 @@ import '../utils/itinerary_leg_utils.dart';
 import '../utils/changeover.dart';
 import '../utils/duration_formatter.dart';
 import '../utils/time_utils.dart';
-import '../utils/trip_plan_relations.dart';
 import '../utils/trip_plan_summary.dart';
 import 'custom_card.dart';
 import 'group_heading.dart';
@@ -284,7 +283,9 @@ class _SavedTripCardState extends State<SavedTripCard> {
     SavedTrip trip, {
     required bool isPast,
   }) {
-    if (_isCancelled) {
+    // One plan's cancelled ride doesn't cancel a trip with others: that it is
+    // is said on Plan A's row.
+    if (_isCancelled && widget.group?.hasPlans != true) {
       return Text(
         'Cancelled',
         style: TextFormats.footnote.copyWith(color: AppColors.disrupted),
@@ -402,8 +403,10 @@ class _CardButton extends StatelessWidget {
 /// the times have columns of their own to be compared down the card. What a
 /// plan shares with Plan A is a thin strip, so what differs stands out.
 ///
-/// What live data says about Plan A goes under its row, and the rows after
-/// it are then the plans that still work.
+/// What live data says about Plan A goes under its bars, and the rows after
+/// it are then the plans that still work. They are compared with the first of
+/// them, not with a plan in a warning: a strip always has its bar in full on
+/// a plan the rider can still take.
 class _Plans extends StatelessWidget {
   const _Plans({
     required this.group,
@@ -442,7 +445,7 @@ class _Plans extends StatelessWidget {
     ).where((c) => c.isAtRisk).firstOrNull;
     final warning = risky == null
         ? null
-        : _Warning(text: atRiskMessage(risky), atRisk: true);
+        : (text: atRiskMessage(risky), atRisk: true);
     final ifMissed = risky?.arriving == null
         ? null
         : planIfMissed(
@@ -453,7 +456,7 @@ class _Plans extends StatelessWidget {
     if (ifMissed != null) {
       return _table(
         context,
-        [_mainLine(), _workingLine(ifMissed, withCost: true)],
+        [_mainLine(risky: risky), _workingLine(ifMissed, withCost: true)],
         warning: warning,
         label: 'IF YOU MISS IT',
         hidden: others.length - 1,
@@ -461,11 +464,13 @@ class _Plans extends StatelessWidget {
     }
     final ordered = otherPlans(group);
     final shown = ordered.take(SavedTripCard.maxPlanRows).toList();
+    final base = warning == null ? main : shown.firstOrNull?.plan;
     return _table(
       context,
       [
-        _mainLine(),
-        for (final (:plan, :summary) in shown) _plannedLine(plan, summary),
+        _mainLine(risky: risky),
+        for (final (:plan, :summary) in shown)
+          _plannedLine(plan, summary, base: base),
       ],
       warning: warning,
       // Under a warning, the other rows need saying what they are; on
@@ -490,7 +495,8 @@ class _Plans extends StatelessWidget {
           broken: broken,
           instead: soonestArriving(working, base: group.main),
         ),
-        for (final option in working) _workingLine(option),
+        for (final option in working)
+          _workingLine(option, base: working.first.plan),
       ],
       // A plan the rider counted on doesn't just vanish: it says why, under
       // a heading of its own once others still work.
@@ -499,7 +505,7 @@ class _Plans extends StatelessWidget {
           if (!workingIds.contains(plan.id)) _lostLine(plan),
       ],
       lostLabel: working.isEmpty ? null : 'NO LONGER WORKS',
-      warning: _Warning(text: breakMessage(broken, now: now), atRisk: false),
+      warning: (text: breakMessage(broken, now: now), atRisk: false),
       label: working.isEmpty ? 'NO OTHER PLAN STILL WORKS' : 'STILL WORKS',
       footer: recovery == null
           ? null
@@ -519,51 +525,57 @@ class _Plans extends StatelessWidget {
     );
   }
 
-  /// Plan A's row. Once it broke on the day, the ride it breaks at is
-  /// struck through, the rides after it gone, and its arrival struck
-  /// through: the plan that still gets in soonest says when instead.
-  _Line _mainLine({PlanBreak? broken, WorkingPlan? instead}) {
+  /// Plan A's row, a [risky] change marked on it. Once it broke on the day,
+  /// what comes after the break is faint: the rides after a cancelled one,
+  /// which is red of itself, or from the one likely missed, the change to it
+  /// marked. Its arrival is struck through: the plan that still gets in
+  /// soonest says when instead.
+  _Line _mainLine({
+    PlanBreak? broken,
+    WorkingPlan? instead,
+    Changeover? risky,
+  }) {
     final legs = main.itinerary.legs;
     final keys = legKeys(legs);
-    final at = broken?.cancelled ?? broken?.change?.departing;
-    final missed = at == null ? -1 : legs.indexOf(at);
+    int indexOf(Leg? leg) => leg == null ? -1 : legs.indexOf(leg);
+    final cancelled = indexOf(broken?.cancelled);
+    final missed = indexOf(broken?.change?.departing);
+    final atRisk = indexOf(risky?.departing);
     return _Line(
       plan: main,
       look: JourneyBarLook(
-        struck: missed < 0 ? null : keys[missed],
-        gone: missed < 0 ? const {} : keys.skip(missed + 1).toSet(),
+        lost: cancelled >= 0
+            ? keys.skip(cancelled + 1).toSet()
+            : missed >= 0
+            ? keys.skip(missed).toSet()
+            : const {},
+        missed: missed < 0 ? null : keys[missed],
+        atRisk: atRisk < 0 ? null : keys[atRisk],
       ),
       arrivalMissed: broken != null,
       instead: instead,
     );
   }
 
-  /// A plan as planned: what it shares with Plan A, and in words only what
-  /// its bars can't show, that it starts or ends somewhere else.
-  _Line _plannedLine(SavedTrip plan, PlanSummary summary) {
-    final elsewhere = [
-      if (summary.relation.role == PlanRole.elsewhere) summary.relation.wording,
-      if (endsElsewhere(main, plan)) summary.cost!,
-    ].join(' ');
-    return _Line(
-      plan: plan,
-      look: JourneyBarLook(strips: journeyKeys(main.itinerary.legs)),
-      caption: elsewhere.isEmpty
-          ? null
-          : '${elsewhere[0].toUpperCase()}${elsewhere.substring(1)}',
-      purpose: summary.relation.wordingBesideRides,
-      cost: summary.cost,
-      leavesAsMain: _sameMinute(plan.departureTime, main.departureTime),
-      arrivesAsMain: _sameMinute(plan.arrivalTime, main.arrivalTime),
-      onTap: _opener(plan),
-    );
-  }
+  /// A plan as planned, compared with [base]: its bars and times alone, what
+  /// it is for only read out.
+  _Line _plannedLine(SavedTrip plan, PlanSummary summary, {SavedTrip? base}) =>
+      _Line(
+        plan: plan,
+        comparedTo: base,
+        purpose: summary.relation.wordingBesideRides,
+        cost: summary.cost,
+        onTap: _opener(plan),
+      );
 
   /// A plan that still works: every place it can be boarded, latest
-  /// first. The rides before the latest are strips: a rider switching
-  /// there doesn't take them. [withCost] while Plan A still works: once it
-  /// broke, there is no arrival of A's left to cost a plan against.
-  _Line _workingLine(WorkingPlan option, {bool withCost = false}) {
+  /// first. Compared with [base]. [withCost] while Plan A still works: once
+  /// it broke, there is no arrival of A's left to cost a plan against.
+  _Line _workingLine(
+    WorkingPlan option, {
+    SavedTrip? base,
+    bool withCost = false,
+  }) {
     final places = option.places;
     // The time and track kept together: a line breaks before them, not
     // inside them.
@@ -574,20 +586,11 @@ class _Plans extends StatelessWidget {
     final also = alsoBoardedText(option);
     final caption = also == null ? first : '$first, $also';
     final plan = option.plan;
-    final legs = plan.itinerary.legs;
-    final before = legs.take(math.max(0, legs.indexOf(place.ride))).toList();
     return _Line(
       plan: plan,
-      look: JourneyBarLook(
-        // Up to the last ride skipped: a walk after it is walked still.
-        strips: journeyKeys(
-          before.take(before.lastIndexWhere((leg) => leg.isRide) + 1).toList(),
-        ),
-      ),
+      comparedTo: base,
       caption: caption,
       cost: withCost ? arrivalCost(main.arrivalTime, plan.arrivalTime) : null,
-      leavesAsMain: _sameMinute(plan.departureTime, main.departureTime),
-      arrivesAsMain: _sameMinute(plan.arrivalTime, main.arrivalTime),
       onTap: _opener(plan),
     );
   }
@@ -617,13 +620,13 @@ class _Plans extends StatelessWidget {
     return open == null ? null : () => open(plan);
   }
 
-  /// Plan A's row first, then [warning] about it, then the other rows
+  /// Plan A's row first, with the [warning] about it, then the other rows
   /// under [label], then [lost] under [lostLabel]: every row on the same
   /// time axis.
   Widget _table(
     BuildContext context,
     List<_Line> lines, {
-    _Warning? warning,
+    ({String text, bool atRisk})? warning,
     String? label,
     List<_Line> lost = const [],
     String? lostLabel,
@@ -635,8 +638,15 @@ class _Plans extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _PlanRow(line: all.first, grid: grid, row: 0),
-        ?warning,
+        if (warning == null)
+          _PlanRow(line: all.first, grid: grid, row: 0)
+        else
+          _WarnedRow(
+            row: _PlanRow(line: all.first, grid: grid, row: 0),
+            text: warning.text,
+            atRisk: warning.atRisk,
+            indent: grid.barsStart,
+          ),
         if (label != null) _heading(label),
         for (var row = 1; row < lines.length; row++)
           _PlanRow(line: all[row], grid: grid, row: row),
@@ -660,33 +670,39 @@ class _Plans extends StatelessWidget {
 /// To the minute shown: a plan leaving 30 s after Plan A leaves with it.
 bool _sameMinute(DateTime a, DateTime b) => formatTime(a) == formatTime(b);
 
-/// What a plan that no longer works is drawn at.
-const double _kLostOpacity = 0.35;
-
 const double _kLetter = 18;
 const double _kLetterGap = 6;
 
 /// One plan's row, and what it says.
 class _Line {
-  const _Line({
+  _Line({
     required this.plan,
-    this.look = const JourneyBarLook(),
+    JourneyBarLook? look,
+    SavedTrip? comparedTo,
     this.caption,
     this.purpose,
     this.cost,
     this.lost = false,
-    this.leavesAsMain = false,
-    this.arrivesAsMain = false,
     this.arrivalMissed = false,
     this.instead,
     this.onTap,
-  });
+  }) : _base = comparedTo?.id == plan.id ? null : comparedTo,
+       _look = look;
 
   final SavedTrip plan;
-  final JourneyBarLook look;
+  final JourneyBarLook? _look;
 
-  /// Under the bars: where the plan can still be boarded, or what else
-  /// they don't show.
+  /// The plan whose row this one is compared with; null on that row itself.
+  final SavedTrip? _base;
+
+  late final JourneyBarLook look =
+      _look ??
+      JourneyBarLook(
+        strips: {if (_base case final base?) ...legKeys(base.itinerary.legs)},
+      );
+
+  /// Under the bars, on the day: where the plan can still be boarded, or why
+  /// it no longer works.
   final String? caption;
 
   /// What the plan is for, and what it costs against Plan A: only read
@@ -697,8 +713,12 @@ class _Line {
   /// No longer works, on the day: the row faint, [caption] saying why.
   final bool lost;
 
-  final bool leavesAsMain;
-  final bool arrivesAsMain;
+  /// Whether it leaves, or gets in, when the plan it is compared with does.
+  bool get leavesAsBase => _isAt(plan.departureTime, _base?.departureTime);
+  bool get arrivesAsBase => _isAt(plan.arrivalTime, _base?.arrivalTime);
+
+  static bool _isAt(DateTime time, DateTime? other) =>
+      other != null && _sameMinute(time, other);
 
   /// Plan A's arrival, once Plan A broke: struck through.
   final bool arrivalMissed;
@@ -737,7 +757,7 @@ class _Line {
 class _Grid {
   _Grid._(
     this._rows,
-    this._changes,
+    this._marked,
     this._size,
     this.timeWidth, {
     required this.isStacked,
@@ -749,29 +769,26 @@ class _Grid {
         for (final line in lines)
           [
             for (final bar in journeyBarsOf(line.plan.itinerary))
-              // A ride drawn without its name leaves its room to the others.
-              line.look.strips.contains(bar.key) ||
-                      line.look.gone.contains(bar.key)
-                  ? bar.unnamed
-                  : bar,
+              _isNamed(bar, line.look) ? bar : bar.unnamed,
           ],
       ],
-      {
-        for (final line in lines)
-          ...journeyKeys(
-            line.plan.itinerary.legs,
-          ).intersection(line.look.strips),
-      },
+      {for (final line in lines) ...line.look.marked},
       JourneyBarSize.of(context),
       JourneyTime.widthIn(context),
       isStacked: isTextLarge(context),
     );
   }
 
+  /// Whether [bar] says its name: a strip can't, and a ride no longer got to
+  /// leaves its room to the others, but for the one that will be missed.
+  static bool _isNamed(JourneyBar bar, JourneyBarLook look) =>
+      !look.strips.contains(bar.key) &&
+      (!look.lost.contains(bar.key) || bar.key == look.missed);
+
   final List<List<JourneyBar>> _rows;
 
-  /// What some row draws as a strip: of these, the changes need room.
-  final Set<String> _changes;
+  /// The rides with a mark in front of them, which needs room.
+  final Set<String> _marked;
   final JourneyBarSize _size;
   final double timeWidth;
 
@@ -791,7 +808,7 @@ class _Grid {
     if (_laidOut case (final laidOutFor, final rows) when laidOutFor == room) {
       return rows[row];
     }
-    final rows = layOutPlans(_rows, room, _size.widthOf, changes: _changes);
+    final rows = layOutPlans(_rows, room, _size.widthOf, marked: _marked);
     _laidOut = (room, rows);
     return rows[row];
   }
@@ -812,7 +829,7 @@ class _PlanRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final caption = line.caption;
     Widget times = _times();
-    if (line.lost) times = Opacity(opacity: _kLostOpacity, child: times);
+    if (line.lost) times = Opacity(opacity: kLostOpacity, child: times);
     final content = Padding(
       padding: EdgeInsets.symmetric(vertical: grid.isStacked ? 6 : 4),
       child: Column(
@@ -850,11 +867,11 @@ class _PlanRow extends StatelessWidget {
     );
     final departure = SizedBox(
       width: grid.timeWidth,
-      child: JourneyTime(line.plan.departureTime, isFaint: line.leavesAsMain),
+      child: JourneyTime(line.plan.departureTime, isFaint: line.leavesAsBase),
     );
     final arrival = JourneyTime(
       line.plan.arrivalTime,
-      isFaint: line.arrivesAsMain,
+      isFaint: line.arrivesAsBase,
       isMissed: line.arrivalMissed,
     );
     if (grid.isStacked) {
@@ -900,38 +917,71 @@ class _PlanRow extends StatelessWidget {
   );
 }
 
-/// What live data says about Plan A, under its rides on the card.
-class _Warning extends StatelessWidget {
-  const _Warning({required this.text, required this.atRisk});
+/// Plan A's [row] on the wash the app's warnings stand on, with what live
+/// data says about it under its bars: the plan it is about and the warning
+/// are one thing.
+class _WarnedRow extends StatelessWidget {
+  const _WarnedRow({
+    required this.row,
+    required this.text,
+    required this.atRisk,
+    required this.indent,
+  });
 
+  final Widget row;
   final String text;
   final bool atRisk;
+
+  /// Where the bars start.
+  final double indent;
+
+  /// How far the wash reaches past the row, into the card's padding, so that
+  /// the row stays in line with the others.
+  static const double _bleed = 7;
+
+  static const double _textContrast = 4.5;
 
   @override
   Widget build(BuildContext context) {
     final tint = atRisk ? AppColors.alertIcon : kMissedChangeColor;
-    return Container(
-      margin: const EdgeInsets.only(top: 10),
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-      decoration: BoxDecoration(
-        color: tint.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final wash = Color.alphaBlend(tint.withValues(alpha: 0.1), AppColors.white);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          Icon(
-            atRisk ? LucideIcons.triangleAlert : LucideIcons.octagonAlert,
-            size: 16,
-            color: tint,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: TextFormats.footnote.copyWith(
-                color: AppColors.black.withValues(alpha: 0.8),
+          Positioned(
+            left: -_bleed,
+            right: -_bleed,
+            top: 0,
+            bottom: 0,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: wash,
+                borderRadius: BorderRadius.circular(10),
               ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(0, 2, 0, 7),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                row,
+                Padding(
+                  padding: EdgeInsets.only(left: indent),
+                  child: Text(
+                    text,
+                    style: TextFormats.caption.copyWith(
+                      color: ensureContrast(
+                        tint,
+                        wash,
+                        minRatio: _textContrast,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

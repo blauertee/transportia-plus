@@ -266,7 +266,7 @@ void main() {
       expect(_names(layOutPlans(rows, 700, _width)[0]), ['S5', 'ICE 597', '4']);
     });
 
-    test('a change drawn as a strip has room to be seen', () {
+    test('a marked change has room for its mark', () {
       final rows = [
         journeyBarsOf(
           _journey([
@@ -276,14 +276,29 @@ void main() {
         ),
       ];
       final [off, on] = rows.single;
-      double gap(Set<String> changes) {
-        final row = layOutPlans(rows, 200, _width, changes: changes).single;
+      double gap(Set<String> marked) {
+        final row = layOutPlans(rows, 200, _width, marked: marked).single;
         _expectInside(row, 200);
         return row.last.left - row.first.right;
       }
 
-      expect(gap({changeKey(off.key, on.key)}), closeTo(kChangeStripGap, 0.01));
-      expect(gap({changeKey(on.key, off.key)}), lessThan(kChangeStripGap - 1));
+      expect(gap({on.key}), closeTo(kChangeMarkGap, 0.01));
+      // In front of the first ride there is no change.
+      expect(gap({off.key}), lessThan(kChangeMarkGap - 1));
+      expect(gap({}), gap({off.key}));
+    });
+
+    test('so has one that a late train leaves no time for', () {
+      for (final late in [3, 6]) {
+        final bars = journeyBarsOf(tripPlanALate(late));
+        final row = layOutPlans(
+          [bars],
+          300,
+          _width,
+          marked: {bars[1].key},
+        ).single;
+        expect(row[1].left - row[0].right, closeTo(kChangeMarkGap, 0.5));
+      }
     });
 
     test('a walk stands in the middle of its time', () {
@@ -336,18 +351,6 @@ void main() {
 
   group('what plans share', () {
     List<Leg> legs(List<Map<String, dynamic>> legs) => _journey(legs).legs;
-
-    test('a change on foot between the same two rides, however short', () {
-      final bus = _leg('BUS', 0, 10, name: '1', end: 'P');
-      final tram = _leg('TRAM', 15, 30, name: '4', start: 'P');
-      final walk = _leg('WALK', 10, 12, start: 'P', end: 'P');
-      final keys = legKeys(legs([bus, tram]));
-      final change = changeKey(keys.first, keys.last);
-      expect(journeyKeys(legs([bus, walk, tram])), contains(change));
-      // Staying seated, or a change with no walk in it, is no way on foot.
-      expect(journeyKeys(legs([bus, tram])), isNot(contains(change)));
-      expect(journeyKeys(const []), isEmpty);
-    });
 
     test('a walk to the same place from the same ride', () {
       final bus = _leg('BUS', 0, 10, name: '1', end: 'P');

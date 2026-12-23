@@ -66,6 +66,27 @@ void main() {
     expect(find.bySemanticsLabel('2 changes'), findsOneWidget);
   });
 
+  testWidgets('a cancelled ride is struck through', (tester) async {
+    await _pump(tester, tripPlanBCancelled());
+    final names = tester.widgetList<Text>(
+      find.descendant(
+        of: find.byType(JourneyBars),
+        matching: find.byType(Text),
+      ),
+    );
+    expect(
+      [
+        for (final name in names)
+          if (name.style!.decoration == TextDecoration.lineThrough) name.data,
+      ],
+      [contains('373')],
+    );
+    expect(
+      find.bySemanticsLabel(RegExp('ICE 373 cancelled, IC 2235')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('counts the legs off schedule', (tester) async {
     await _pump(tester, tripPlanALate(6));
     expect(find.bySemanticsLabel(RegExp(r'^\d off schedule$')), findsOneWidget);

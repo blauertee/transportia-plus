@@ -214,9 +214,22 @@ class SpineStack extends StatelessWidget {
 /// time is never printed beside them. Colour says which is which — see
 /// [spineTimeColor].
 class SpineTimes extends StatelessWidget {
-  const SpineTimes({super.key, required this.point, this.compact = false});
+  const SpineTimes({
+    super.key,
+    required this.point,
+    this.compact = false,
+    this.arrivalLost = false,
+    this.departureLost = false,
+  });
 
   final SpinePoint point;
+
+  /// Whether the ride arriving here, or leaving, is cancelled: its time is
+  /// then struck through, not the green of one running to time.
+  final bool arrivalLost;
+  final bool departureLost;
+
+  static const double _lostAlpha = 0.45;
 
   /// The tighter type an intermediate stop gets.
   final bool compact;
@@ -242,6 +255,14 @@ class SpineTimes extends StatelessWidget {
     required bool isArrival,
     required double lineHeight,
   }) {
+    final isLost = isArrival ? arrivalLost : departureLost;
+    final color = isLost
+        ? AppColors.black.withValues(alpha: _lostAlpha)
+        : spineTimeColor(
+            isLive: time.isLive,
+            delay: time.delay,
+            isArrival: isArrival,
+          );
     return Text(
       formatTime(time.shown),
       // A time is one line. Half a clock reading over two would be worse than
@@ -251,15 +272,23 @@ class SpineTimes extends StatelessWidget {
       style: (compact ? TextFormats.footnote : TextFormats.body)
           .onLine(lineHeight)
           .copyWith(
-            color: spineTimeColor(
-              isLive: time.isLive,
-              delay: time.delay,
-              isArrival: isArrival,
-            ),
+            color: color,
+            decoration: isLost ? TextDecoration.lineThrough : null,
+            decorationColor: color,
           ),
     );
   }
 }
+
+/// [leg]'s stretch of the line; faint for one that is cancelled, which takes
+/// nobody along it.
+Color _spineColor(BuildContext context, Leg leg) => leg.cancelled
+    ? AppColors.black.withValues(alpha: 0.25)
+    : legSpineColor(
+        leg: leg,
+        background: AppColors.white,
+        accent: AppColors.accentOf(context),
+      );
 
 /// How late the service is, under the name of the station it is late at, in
 /// [delayNoteColor].
@@ -894,7 +923,9 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
 
   /// The one thing worth saying about a saved trip's current state, or null
   /// when it is simply live and on time.
-  Widget? _savedTripNotice(TripGroup? group) {
+  ///
+  /// With [breakIsSaid], the trip's own notice already says what broke.
+  Widget? _savedTripNotice(TripGroup? group, {required bool breakIsSaid}) {
     final trip = widget.savedTrip;
     if (trip == null) return null;
 
@@ -915,6 +946,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     final isCancelled =
         _freshness == ItineraryFreshness.changed ||
         _itinerary.legs.any((leg) => leg.cancelled);
+    if (isCancelled && breakIsSaid) return null;
     if (isCancelled) {
       return _JourneyNotice(
         icon: LucideIcons.triangleAlert,
@@ -1104,8 +1136,8 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     // say so and why, as the trip's card does, rather than offering a
     // backup whose train has gone.
     final now = _now;
-    final broken = PlanBreak.of(_itinerary) != null;
-    final working = !broken
+    final broken = PlanBreak.of(_itinerary);
+    final working = broken == null
         ? null
         : {
             for (final option in plansThatStillWork(_itinerary, [
@@ -1154,6 +1186,9 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       final title = lost
           ? 'Plan $letter no longer works'
           : switch (relation.role) {
+              // Nothing to miss: the ride on from here doesn't run.
+              PlanRole.missedChange when broken?.cancelled != null =>
+                'Plan $letter goes on from here',
               PlanRole.missedChange => 'Plan $letter, if you miss this change',
               PlanRole.earlierFromChange => 'Plan $letter goes on from here',
               _ when rejoin != null => 'Plan $letter rejoins here',
@@ -1210,7 +1245,6 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     // what makes the fade advance without any machinery of its own.
     final progress = JourneyProgress(_now);
     final trip = _tripOf(saved);
-    final savedTripNotice = _savedTripNotice(trip?.group);
     final branches = trip == null
         ? const <int, List<Widget>>{}
         : _branches(trip, displayLegs);
@@ -1219,6 +1253,10 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         : summarizePlan(trip.group.main, trip.plan).relation;
     final dayNotice = trip == null ? null : _dayNotice(trip, changeovers);
     final arrivalLost = trip != null && PlanBreak.of(_itinerary) != null;
+    final savedTripNotice = _savedTripNotice(
+      trip?.group,
+      breakIsSaid: arrivalLost,
+    );
     final arrivalInstead = trip == null || !arrivalLost
         ? null
         : _arrivalInstead(trip);
@@ -2072,6 +2110,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
   @override
   Widget build(BuildContext context) {
     final isStreet = widget.leg.isStreet;
+    final isCancelled = widget.leg.cancelled;
     final color = _legColor(context);
     final point = _point;
     final previous = widget.previousLeg;
@@ -2092,9 +2131,16 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
           // The ring is the node: it says what you board here, and the line
           // grows out of its underside in that service's colour.
           node: SpineNode(
-            icon: getLegIcon(widget.leg.mode),
-            color: boarded ? _faded(color) : color,
-            semanticLabel: getTransitModeName(widget.leg.mode),
+            icon: isCancelled ? LucideIcons.x : getLegIcon(widget.leg.mode),
+            color: isCancelled
+                ? AppColors.destructive
+                : boarded
+                ? _faded(color)
+                : color,
+            semanticLabel: [
+              getTransitModeName(widget.leg.mode),
+              if (isCancelled) 'cancelled',
+            ].join(', '),
           ),
           railColor: color,
           railDashed: isStreet,
@@ -2113,14 +2159,14 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
               JourneyMetrics.ring,
           railAboveColor: previous == null
               ? null
-              : legSpineColor(
-                  leg: previous,
-                  background: AppColors.white,
-                  accent: AppColors.accentOf(context),
-                ),
+              : _spineColor(context, previous),
           railAboveDashed: previous != null && previous.isStreet,
           firstLineHeight: kSpineNameLineHeight,
-          time: SpineTimes(point: point),
+          time: SpineTimes(
+            point: point,
+            arrivalLost: previous?.cancelled ?? false,
+            departureLost: isCancelled,
+          ),
           meta: _buildMeta(context, isStreet: isStreet, point: point),
           body: _buildBody(point: point),
           footer: _buildFooter(context, isStreet: isStreet),
@@ -2135,11 +2181,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
     );
   }
 
-  Color _legColor(BuildContext context) => legSpineColor(
-    leg: widget.leg,
-    background: AppColors.white,
-    accent: AppColors.accentOf(context),
-  );
+  Color _legColor(BuildContext context) => _spineColor(context, widget.leg);
 
   /// A marker for somewhere already reached, in the same wash as the line
   /// behind the traveller.
@@ -2388,7 +2430,12 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
             // no separate colour is needed above it.
             aboveAnchor: point.showsArrival ? kSpineStopLineHeight : 0,
             firstLineHeight: kSpineStopLineHeight,
-            time: SpineTimes(point: point, compact: true),
+            time: SpineTimes(
+              point: point,
+              compact: true,
+              arrivalLost: stop.cancelled || widget.leg.cancelled,
+              departureLost: stop.cancelled || widget.leg.cancelled,
+            ),
             meta: SpineTracks(
               departure: stop.track,
               reserveAbove: point.showsArrival,
@@ -2495,6 +2542,11 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
 
   Widget _buildTitleWidget() {
     if (widget.leg.displayName != null) {
+      final label = widget.leg.displayName!.isNotEmpty
+          ? widget.leg.displayName!
+          : getTransitModeName(widget.leg.mode);
+      const padding = EdgeInsets.symmetric(horizontal: 8, vertical: 4);
+      const format = TextFormats.calloutMedium;
       final routeColor = lineColor(widget.leg.routeColor);
       final isWalkLeg = widget.leg.mode == 'WALK';
       final bg = routeColor ?? (isWalkLeg ? null : AppColors.accentOf(context));
@@ -2504,15 +2556,19 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
       // Sized to its own text. An Align here would take the whole of the
       // width the Row offered it, which put every leg's end station at the
       // same x instead of a fixed margin after its own line number.
-      final badge = RouteBadgePill(
-        label: widget.leg.displayName!.isNotEmpty
-            ? widget.leg.displayName!
-            : getTransitModeName(widget.leg.mode),
-        background: bg ?? const Color(0x00000000),
-        foreground: txt,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        format: TextFormats.calloutMedium,
-      );
+      final badge = widget.leg.cancelled
+          ? RouteBadgePill.cancelled(
+              label: label,
+              padding: padding,
+              format: format,
+            )
+          : RouteBadgePill(
+              label: label,
+              background: bg ?? const Color(0x00000000),
+              foreground: txt,
+              padding: padding,
+              format: format,
+            );
       if (isWalkLeg || !widget.leg.isRide) return badge;
       return GestureDetector(
         onTap: () {
@@ -2629,14 +2685,15 @@ class TransferLegCard extends StatelessWidget {
           (point.showsArrival ? kSpineNameLineHeight : 0) + JourneyMetrics.ring,
       railAboveColor: previousLeg == null
           ? null
-          : legSpineColor(
-              leg: previousLeg!,
-              background: AppColors.white,
-              accent: AppColors.accentOf(context),
-            ),
+          : _spineColor(context, previousLeg!),
       railAboveDashed: previousLeg != null && previousLeg!.isStreet,
       firstLineHeight: kSpineNameLineHeight,
-      time: SpineTimes(point: point),
+      // The walk is timed from the arrival, so without that ride it has none.
+      time: SpineTimes(
+        point: point,
+        arrivalLost: previousLeg?.cancelled ?? false,
+        departureLost: previousLeg?.cancelled ?? false,
+      ),
       meta: _actions(context),
       onTap: onShowOnMap,
       footer: Padding(
@@ -2856,11 +2913,7 @@ class FinishLegCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = legSpineColor(
-      leg: leg,
-      background: AppColors.white,
-      accent: AppColors.accentOf(context),
-    );
+    final color = _spineColor(context, leg);
     // The end of the line: once it is behind you the whole journey is.
     final arrived = progress.hasPassed(arrivalTime);
 
@@ -2886,6 +2939,8 @@ class FinishLegCard extends StatelessWidget {
           scheduledArrival: leg.scheduledEndTime,
           arrivalIsLive: leg.realTime,
         ),
+        // On the anchor, where a departure stands.
+        departureLost: leg.cancelled,
       ),
       meta: SpineTracks(departure: leg.toTrack, reserveAbove: false),
       onTap: () => openStopSheet(

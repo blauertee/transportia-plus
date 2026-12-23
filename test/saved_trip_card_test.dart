@@ -72,11 +72,41 @@ JourneyBarRow _row(WidgetTester tester, int row) =>
 PlacedBar _bar(JourneyBarRow row, String name) =>
     row.bars.singleWhere((placed) => placed.bar.leg.displayName == name);
 
-/// The rides of [row] drawn as strips: the ones it shares or skips.
+/// The rides of [row] drawn as strips: the ones it shares.
 List<String?> _strips(JourneyBarRow row) => [
   for (final placed in row.bars)
     if (row.look!.strips.contains(placed.bar.key)) placed.bar.leg.displayName,
 ];
+
+/// The rides of [row] the rider no longer gets to.
+List<String?> _lost(JourneyBarRow row) => [
+  for (final placed in row.bars)
+    if (row.look!.lost.contains(placed.bar.key)) placed.bar.leg.displayName,
+];
+
+bool _isStruck(WidgetTester tester, String name) =>
+    tester.widget<Text>(find.text(name)).style!.decoration ==
+    TextDecoration.lineThrough;
+
+/// Plan A with its ICE 597 cancelled.
+Itinerary _iceCancelled() {
+  final json = tripPlanA().sourceJson!;
+  (json['legs'] as List)[3]['cancelled'] = true;
+  return Itinerary.fromJson(json);
+}
+
+/// [plan], from Plan A, with its walk at Berlin Hbf 7 min long.
+Itinerary _longerWalk(Itinerary plan) {
+  final json = plan.sourceJson!;
+  final legs = json['legs'] as List;
+  final earlier = plan.legs[1].endTime
+      .subtract(const Duration(minutes: 4))
+      .toUtc()
+      .toIso8601String();
+  legs[1]['endTime'] = earlier;
+  legs[2]['startTime'] = earlier;
+  return Itinerary.fromJson(json);
+}
 
 bool _isFaint(WidgetTester tester, Finder finder) => find
     .ancestor(of: finder, matching: find.byType(Opacity))
@@ -242,20 +272,21 @@ void main() {
     );
     expect(find.text('STILL WORKS'), findsOneWidget);
     expect(find.text('OTHER PLANS'), findsNothing);
-    // On A's row, ICE 597 is where it breaks, struck through, and the tram
-    // after it is gone; B is boarded at Berlin Hbf, so its S3 is skipped.
+    // On A's row the change to ICE 597 is marked, and what comes after it is
+    // faint. Not struck through: the train runs.
     final rowA = _row(tester, 0);
-    expect(rowA.look!.struck, _bar(rowA, 'ICE 597').bar.key);
-    expect(rowA.look!.gone, contains(_bar(rowA, '4').bar.key));
-    expect(rowA.look!.gone, isNot(contains(_bar(rowA, 'S5').bar.key)));
-    expect(
-      tester.widget<Text>(find.text('ICE 597')).style!.decoration,
-      TextDecoration.lineThrough,
-    );
-    expect(find.text('4'), findsNothing);
+    expect(tester.widget<ChangeMark>(find.byType(ChangeMark)).isMissed, isTrue);
+    final mark = tester.getRect(find.byType(ChangeMark));
+    expect(mark.left, greaterThan(tester.getRect(find.text('S5')).right));
+    expect(mark.right, lessThan(tester.getRect(find.text('ICE 597')).left));
+    expect(_lost(rowA), ['ICE 597', '4']);
+    expect(_isFaint(tester, find.text('ICE 597')), isTrue);
+    expect(_isFaint(tester, find.text('S5')), isFalse);
+    expect(_isStruck(tester, 'ICE 597'), isFalse);
     expect(_strips(rowA), isEmpty);
-    expect(_strips(_row(tester, 1)), ['S3']);
-    expect(find.text('S3'), findsNothing);
+    // B's S3 is on no other plan, so it is in full, boarded later or not.
+    expect(_strips(_row(tester, 1)), isEmpty);
+    expect(find.text('S3'), findsOneWidget);
     expect(find.textContaining('From Berlin Hbf'), findsOneWidget);
     // A's arrival is struck through, and B's is the one still made.
     expect(
@@ -269,9 +300,82 @@ void main() {
     );
   });
 
-  testWidgets('the ride a plan breaks at reads on the dark theme too', (
+  testWidgets('a cancelled ride is struck through, and only what comes after '
+      'it faint', (tester) async {
+    await _pump(
+      tester,
+      SavedTripCard.plans(
+        group: _plans([_iceCancelled(), tripPlanB()]),
+        now: tripPlanA().startTime.subtract(const Duration(minutes: 40)),
+      ),
+    );
+
+    expect(find.text('ICE 597 is cancelled.'), findsOneWidget);
+    expect(_isStruck(tester, 'ICE 597'), isTrue);
+    expect(_isFaint(tester, find.text('ICE 597')), isFalse);
+    expect(_lost(_row(tester, 0)), ['4']);
+    // No change is missed: the train doesn't come.
+    expect(find.byType(ChangeMark), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp('rides S5, ICE 597 cancelled, 4')),
+      findsOneWidget,
+    );
+    // The trip isn't: B still works.
+    expect(find.text('Cancelled'), findsNothing);
+    expect(find.text('in 40m'), findsOneWidget);
+  });
+
+  testWidgets('a change at risk is marked, and nothing on the row faint', (
     tester,
   ) async {
+    await _pump(
+      tester,
+      SavedTripCard.plans(
+        group: _plans([tripPlanALate(1), tripPlanB(), tripPlanC()]),
+        now: tripPlanA().startTime.add(const Duration(minutes: 8)),
+      ),
+      width: 560,
+    );
+
+    expect(find.text('IF YOU MISS IT'), findsOneWidget);
+    expect(
+      tester.widget<ChangeMark>(find.byType(ChangeMark)).isMissed,
+      isFalse,
+    );
+    expect(_lost(_row(tester, 0)), isEmpty);
+    // The plan that takes over has its S5 in full, though A has it too.
+    expect(_strips(_row(tester, 1)), isEmpty);
+  });
+
+  testWidgets('a plan in a warning is not what the others are compared with', (
+    tester,
+  ) async {
+    // C and D both take A's S5. D goes on with C's ICE 91, to another tram.
+    final d = tripPlanC().sourceJson!;
+    ((d['legs'] as List).lastWhere((leg) => leg['mode'] == 'TRAM')
+            as Map<String, dynamic>)['tripId'] =
+        'another-tram';
+    await _pump(
+      tester,
+      SavedTripCard.plans(
+        group: _plans([tripPlanALate(6), tripPlanC(), Itinerary.fromJson(d)]),
+        now: tripPlanA().startTime.add(const Duration(minutes: 8)),
+      ),
+      width: 760,
+    );
+
+    // The first of them has its bars in full, and leaves in full.
+    expect(_strips(_row(tester, 0)), isEmpty);
+    expect(_strips(_row(tester, 1)), isEmpty);
+    expect(_strips(_row(tester, 2)), ['S5', 'ICE 91']);
+    final departures = tester
+        .widgetList<JourneyTime>(find.byType(JourneyTime))
+        .where((time) => time.time == tripPlanC().startTime)
+        .map((time) => time.isFaint);
+    expect(departures, [false, false, true]);
+  });
+
+  testWidgets('a cancelled ride reads on the dark theme too', (tester) async {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     final theme = ThemeProvider();
@@ -282,10 +386,7 @@ void main() {
       }
       await theme.setAppThemeMode(AppThemeMode.dark);
     });
-    // A dark red line, as a regional train's is.
-    final late = tripPlanALate(6).sourceJson!;
-    (late['legs'] as List)[3]['routeColor'] = 'B50D1A';
-    final group = _plans([Itinerary.fromJson(late), tripPlanB()]);
+    final group = _plans([_iceCancelled(), tripPlanB()]);
 
     await _pump(
       tester,
@@ -394,38 +495,39 @@ void main() {
       expect(find.text('IC 2235'), findsOneWidget);
     });
 
-    testWidgets('joins shared rides up where they walk between them', (
-      tester,
-    ) async {
-      // B is A's journey but for its last tram.
-      await _pump(
-        tester,
-        SavedTripCard.plans(
-          group: _plans([tripPlanA(), tripPlanATramFromAnotherStop()]),
-          now: _dayBefore,
+    testWidgets('has a strip for a shared walk only where Plan A has a bar '
+        'for it', (tester) async {
+      Finder greyStrips(int row) => find.descendant(
+        of: find.byType(JourneyBarRow).at(row),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).color == kStreetLegColor,
         ),
+      );
+      Future<void> pump(Itinerary a, Itinerary b) => _pump(
+        tester,
+        SavedTripCard.plans(group: _plans([a, b]), now: _dayBefore),
         width: 560,
       );
-      final row = _row(tester, 1);
-      expect(_strips(row), ['S5', 'ICE 597']);
 
-      Rect joinIn(int row) => tester.getRect(
-        find.descendant(
-          of: find.byType(JourneyBarRow).at(row),
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget is DecoratedBox &&
-                widget.decoration is BoxDecoration &&
-                (widget.decoration as BoxDecoration).color == kStreetLegColor,
-          ),
-        ),
+      // B is A's journey but for its last tram. The walk between the S5 and
+      // the ICE takes 3 min, which A has no bar for.
+      await pump(tripPlanA(), tripPlanATramFromAnotherStop());
+      expect(_strips(_row(tester, 1)), ['S5', 'ICE 597']);
+      expect(greyStrips(1), findsNothing);
+
+      // The same walk, from an S5 four minutes earlier.
+      await pump(
+        _longerWalk(tripPlanA()),
+        _longerWalk(tripPlanATramFromAnotherStop()),
       );
-      final from = tester.getRect(find.byType(JourneyBarRow).at(1)).left;
-      expect(joinIn(1).left, lessThan(from + _bar(row, 'S5').right));
-      expect(joinIn(1).right, greaterThan(from + _bar(row, 'ICE 597').left));
-      // As thick as the strips it joins, and none on Plan A's own row.
-      expect(joinIn(1).height, 6);
-      expect(() => joinIn(0), throwsFlutterError);
+      expect(_row(tester, 0).bars[1].bar.isWalk, isTrue);
+      expect(greyStrips(0), findsNothing);
+      expect(greyStrips(1), findsOneWidget);
+      expect(tester.getSize(greyStrips(1)).height, 6);
+      expect(_row(tester, 1).bars[1].left, _row(tester, 0).bars[1].left);
     });
 
     testWidgets('times stand in columns of their own, Plan A\'s faint on '
@@ -466,7 +568,7 @@ void main() {
       expect(find.text('+30m'), findsNothing);
     });
 
-    testWidgets('says where a plan ends when that is somewhere else', (
+    testWidgets('only reads out where a plan ends when that is elsewhere', (
       tester,
     ) async {
       await _pump(
@@ -477,7 +579,11 @@ void main() {
           now: _dayBefore,
         ),
       );
-      expect(find.text('To Berlin Hbf'), findsOneWidget);
+      expect(find.textContaining('Berlin Hbf'), findsNothing);
+      expect(
+        find.bySemanticsLabel(RegExp('^Plan B, .*to Berlin Hbf')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a plan boarding Plan A\'s train on the way starts under it', (

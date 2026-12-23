@@ -18,9 +18,9 @@ const Duration kUnshownWalk = Duration(minutes: 5);
 /// The space between two bars.
 const double kBarGap = 3;
 
-/// The least space between two rides whose change is drawn as a strip of its
-/// own ([changeKey]), for it to be seen.
-const double kChangeStripGap = 10;
+/// The least space in front of a ride whose change is marked as missed or at
+/// risk, for the mark.
+const double kChangeMarkGap = 18;
 
 /// How wide a bar has to be to show its icon and [name]; its icon alone
 /// when null.
@@ -154,25 +154,6 @@ List<String> legKeys(List<Leg> legs) {
   return [for (var i = 0; i < legs.length; i++) keyAt(i)];
 }
 
-/// The key of changing from the ride [off] to the ride [on].
-String changeKey(String off, String on) => '$off > $on';
-
-/// Everything [legs] do, by key: their legs, and the changes made on foot,
-/// however short the walk.
-Set<String> journeyKeys(List<Leg> legs) {
-  final keys = legKeys(legs);
-  final rides = [
-    for (final (i, leg) in legs.indexed)
-      if (leg.isRide) i,
-  ];
-  return {
-    ...keys,
-    for (var i = 1; i < rides.length; i++)
-      if (rides[i] - rides[i - 1] > 1)
-        changeKey(keys[rides[i - 1]], keys[rides[i]]),
-  };
-}
-
 /// [itinerary]'s bars: its rides, and between them the walks longer than
 /// [kUnshownWalk]. A journey without a ride is its street legs alone, which
 /// then stretch as rides do.
@@ -186,19 +167,22 @@ List<JourneyBar> journeyBarsOf(Itinerary itinerary) {
       leg.endTime.difference(leg.startTime) > kUnshownWalk;
   final shown = [
     for (final (i, leg) in legs.indexed)
-      if (isShown(leg)) (leg: leg, key: keys[i]),
+      if (isShown(leg)) (leg: leg, key: keys[i], index: i),
   ];
 
   final bars = <JourneyBar>[];
-  for (final (i, (:leg, :key)) in shown.indexed) {
+  for (final (i, (:leg, :key, :index)) in shown.indexed) {
     final start = math.max(
       _minutes(leg.startTime),
       i == 0 ? double.negativeInfinity : bars.last.end,
     );
     var end = _minutes(leg.endTime);
-    // A train running late can get in after the next one leaves.
     if (i + 1 < shown.length) {
-      end = math.min(end, _minutes(shown[i + 1].leg.startTime));
+      final next = _minutes(shown[i + 1].leg.startTime);
+      // A train running late can get in after the next one leaves. The change
+      // between them still keeps a minute, to be somewhere on the row.
+      final walksOn = shown[i + 1].index > index + 1;
+      end = math.min(end, end > next || walksOn ? next - 1 : next);
     }
     bars.add(
       JourneyBar(
@@ -229,17 +213,15 @@ List<PlacedBar> layOutJourney(
 
 /// Several journeys over [room] on one time axis: the same moment stands at
 /// the same place in every row, so a ride they share does too. The axis
-/// stretches where short rides need the room, and the [changes] drawn as
-/// strips, by [changeKey].
+/// stretches where short rides need the room, and where the change in front
+/// of a ride is [marked], by the ride's key.
 List<List<PlacedBar>> layOutPlans(
   List<List<JourneyBar>> rows,
   double room,
   BarWidth widthOf, {
-  Set<String> changes = const {},
-}) => _withWalksGivingWay(
-  rows,
-  (rows) => _timeAxis(rows, room, widthOf, changes),
-);
+  Set<String> marked = const {},
+}) =>
+    _withWalksGivingWay(rows, (rows) => _timeAxis(rows, room, widthOf, marked));
 
 /// Each bar's name, by key, as far as [fits] allows: first the shortest one
 /// for as many rides as possible, then the whole one, the rides that matter
@@ -339,7 +321,7 @@ List<List<PlacedBar>> _timeAxis(
   List<List<JourneyBar>> rows,
   double room,
   BarWidth widthOf,
-  Set<String> changes,
+  Set<String> marked,
 ) {
   final bars = [for (final row in rows) ...row];
   if (bars.isEmpty) return [for (final _ in rows) const []];
@@ -353,20 +335,19 @@ List<List<PlacedBar>> _timeAxis(
     endingAt[at[bar.end]!].add(bar);
   }
 
-  // For each of [times], when the rides changed from to one leaving then
-  // got in.
-  final changingAt = [for (final _ in times) <int>{}];
+  // For each of [times], when the bars before a marked change to a ride
+  // leaving then end.
+  final markedAt = [for (final _ in times) <int>{}];
   for (final row in rows) {
     for (var i = 1; i < row.length; i++) {
       final (off, on) = (row[i - 1], row[i]);
-      if (off.end == on.start) continue;
-      if (!changes.contains(changeKey(off.key, on.key))) continue;
-      changingAt[at[on.start]!].add(at[off.end]!);
+      if (off.end == on.start || !marked.contains(on.key)) continue;
+      markedAt[at[on.start]!].add(at[off.end]!);
     }
   }
 
   /// Where each of [times] stands: as far on from the one before as it is
-  /// later, and further where a bar ending there needs it, or a change.
+  /// later, and further where a bar ending there needs it, or a mark.
   List<double> axis(Map<String, String?> names, double scale) {
     final x = List.filled(times.length, 0.0);
     for (var i = 1; i < times.length; i++) {
@@ -375,9 +356,9 @@ List<List<PlacedBar>> _timeAxis(
         final needed = widthOf(names[bar.key]) + kBarGap;
         x[i] = math.max(x[i], x[at[bar.start]!] + needed);
       }
-      for (final from in changingAt[i]) {
+      for (final from in markedAt[i]) {
         // Every bar has [kBarGap] after it already.
-        x[i] = math.max(x[i], x[from] + kChangeStripGap - kBarGap);
+        x[i] = math.max(x[i], x[from] + kChangeMarkGap - kBarGap);
       }
     }
     return x;

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import '../theme/text_formats.dart';
+import '../utils/journey_colors.dart';
 
 /// The small rounded chip a route's short name is drawn in — the line number
 /// on a departure row, on a leg, or on a saved trip.
@@ -21,7 +22,18 @@ class RouteBadgePill extends StatelessWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
     this.format = TextFormats.captionMedium,
     this.minWidth,
-  });
+  }) : isCancelled = false;
+
+  /// For a ride that doesn't run: red, its name struck through.
+  RouteBadgePill.cancelled({
+    super.key,
+    required this.label,
+    this.padding = const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    this.format = TextFormats.captionMedium,
+  }) : background = cancelledRideColors().wash,
+       foreground = cancelledRideColors().ink,
+       minWidth = null,
+       isCancelled = true;
 
   static const double cornerRadius = 4;
 
@@ -40,6 +52,8 @@ class RouteBadgePill extends StatelessWidget {
   /// See [stackedMinWidth]. Null lets the badge size to its own text.
   final double? minWidth;
 
+  final bool isCancelled;
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -53,7 +67,11 @@ class RouteBadgePill extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: format.copyWith(color: foreground),
+        style: format.copyWith(
+          color: foreground,
+          decoration: isCancelled ? TextDecoration.lineThrough : null,
+          decorationColor: foreground,
+        ),
         textAlign: TextAlign.center,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,

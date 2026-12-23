@@ -35,6 +35,20 @@ const Color kOnTimeArrival = Color(0xFF81C784);
 /// accident.
 const Color kMissedChangeColor = Color(0xFFD32F2F);
 
+/// A cancelled ride's badge or bar: its name and the wash under it, in place
+/// of its line's colours, which would say that it runs.
+({Color ink, Color wash}) cancelledRideColors() {
+  final ink = ensureContrast(
+    AppColors.destructive,
+    AppColors.white,
+    minRatio: _kCancelledContrast,
+  );
+  return (ink: ink, wash: ink.withValues(alpha: 0.1));
+}
+
+/// It is text on the card, not a fill.
+const double _kCancelledContrast = 4.5;
+
 /// What a time on the spine is printed in.
 ///
 /// The colour says who is speaking, not just whether the service is late.

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../models/itinerary.dart';
 import '../../theme/app_colors.dart';
@@ -30,9 +31,13 @@ const double _kNameMargin = 3;
 const double _kStripHeight = 6;
 const double _kLineHeight = 1.5;
 
-/// How far a struck ride's colour stands out from the card. It is text
-/// there, not a fill: a dark red line's name vanished on the dark theme.
-const double _kStruckContrast = 4.5;
+/// The mark on a change that is likely missed, or at risk.
+const double _kMark = 14;
+const double _kMarkIcon = 10;
+
+/// What the app shows of what no longer works: a plan's row, or the rides of
+/// one after it breaks.
+const double kLostOpacity = 0.35;
 
 const TextStyle _kName = TextFormats.captionMedium;
 
@@ -209,27 +214,34 @@ String journeyInWords(Itinerary itinerary) => [
       '${getTransitModeName(bar.leg.mode)} ${bar.minutes.round()} min',
 ].join(', ');
 
-String rideInWords(Leg ride) =>
-    rideNameOf(ride) ?? getTransitModeName(ride.mode);
+String rideInWords(Leg ride) {
+  final name = rideNameOf(ride) ?? getTransitModeName(ride.mode);
+  return ride.cancelled ? '$name cancelled' : name;
+}
 
 /// How one row of several stands out from the others.
 class JourneyBarLook {
   const JourneyBarLook({
     this.strips = const {},
-    this.struck,
-    this.gone = const {},
+    this.lost = const {},
+    this.missed,
+    this.atRisk,
   });
 
-  /// What is drawn as a thin strip, by key ([journeyKeys]): what the row
-  /// shares with the one it is compared to, or what the rider has skipped.
-  /// A change on foot between two of these rides joins their strips up.
+  /// The bars drawn as thin strips, by key: what the row shares with the one
+  /// it is compared to, which has them in full.
   final Set<String> strips;
 
-  /// The ride the journey breaks at: an outline, its name struck through.
-  final String? struck;
+  /// The bars the rider no longer gets to, once the journey breaks: faint.
+  final Set<String> lost;
 
-  /// What comes after it, which only the line runs on for.
-  final Set<String> gone;
+  /// The ride the change before is likely missed for, or at risk: a mark
+  /// stands between the two.
+  final String? missed;
+  final String? atRisk;
+
+  /// The rides with a mark in front of them.
+  Set<String> get marked => {?missed, ?atRisk};
 }
 
 /// Bars where they were laid out, as one row.
@@ -260,10 +272,9 @@ class JourneyBarRow extends StatelessWidget {
           : Stack(
               clipBehavior: Clip.none,
               children: [
-                if (look != null) ...[_line(), ..._joins(look)],
-                for (final placed in bars)
-                  if (look == null || !look.gone.contains(placed.bar.key))
-                    _placed(context, placed, look),
+                if (look != null) _line(),
+                for (final placed in bars) _placed(context, placed, look),
+                if (look != null) ..._marks(look),
               ],
             ),
     );
@@ -278,24 +289,15 @@ class JourneyBarRow extends StatelessWidget {
     child: ColoredBox(color: kStreetLegColor.withValues(alpha: 0.6)),
   );
 
-  /// The way on foot between two strips, joining them up: a stretch two
-  /// plans share is one unbroken band, however tight its changes are.
-  Iterable<Widget> _joins(JourneyBarLook look) sync* {
+  /// On the line, halfway between the bars either side of the change.
+  Iterable<Widget> _marks(JourneyBarLook look) sync* {
     for (var i = 1; i < bars.length; i++) {
-      final before = bars[i - 1];
-      final after = bars[i];
-      final keys = [before.bar.key, after.bar.key];
-      if (!keys.every(look.strips.contains)) continue;
-      final isWalked =
-          !before.bar.leg.isRide ||
-          !after.bar.leg.isRide ||
-          look.strips.contains(changeKey(keys.first, keys.last));
-      if (!isWalked) continue;
-      // Under the round ends of both.
-      yield _strip(
-        before.right - _kStripHeight / 2,
-        after.left + _kStripHeight / 2,
-        kStreetLegColor,
+      final key = bars[i].bar.key;
+      if (!look.marked.contains(key)) continue;
+      yield Positioned(
+        left: (bars[i - 1].right + bars[i].left - _kMark) / 2,
+        top: (height - _kMark) / 2,
+        child: ChangeMark(isMissed: key == look.missed),
       );
     }
   }
@@ -303,10 +305,17 @@ class JourneyBarRow extends StatelessWidget {
   Widget _placed(BuildContext context, PlacedBar placed, JourneyBarLook? look) {
     final key = placed.bar.key;
     if (look != null && look.strips.contains(key)) {
-      return _strip(
-        placed.left,
-        placed.right,
-        _fillOf(context, placed.bar.leg),
+      return Positioned(
+        left: placed.left,
+        width: placed.width,
+        top: (height - _kStripHeight) / 2,
+        height: _kStripHeight,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: _fillOf(context, placed.bar.leg),
+            borderRadius: BorderRadius.circular(_kStripHeight / 2),
+          ),
+        ),
       );
     }
     return Positioned(
@@ -314,22 +323,43 @@ class JourneyBarRow extends StatelessWidget {
       width: placed.width,
       top: 0,
       height: height,
-      child: _Bar(placed: placed, struck: look?.struck == key),
+      child: _Bar(
+        placed: placed,
+        isLost: look != null && look.lost.contains(key),
+      ),
     );
   }
+}
 
-  Widget _strip(double left, double right, Color color) => Positioned(
-    left: left,
-    width: math.max(0, right - left),
-    top: (height - _kStripHeight) / 2,
-    height: _kStripHeight,
-    child: DecoratedBox(
+/// On the way between two rides whose change is likely missed (a ✕), or at
+/// risk (a !).
+class ChangeMark extends StatelessWidget {
+  const ChangeMark({super.key, required this.isMissed});
+
+  final bool isMissed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: _kMark,
+      height: _kMark,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(_kStripHeight / 2),
+        color: isMissed ? AppColors.destructive : AppColors.alertIcon,
+        shape: BoxShape.circle,
       ),
-    ),
-  );
+      child: isMissed
+          ? Icon(LucideIcons.x, size: _kMarkIcon, color: AppColors.onFill)
+          : Text(
+              '!',
+              // Part of the mark, which is no bigger with larger text.
+              textScaler: TextScaler.noScaling,
+              style: TextFormats.tinySemibold
+                  .onLine(_kMark)
+                  .copyWith(color: AppColors.onFill),
+            ),
+    );
+  }
 }
 
 /// [leg]'s colour: its line's, or the accent for a line without one; a grey
@@ -338,38 +368,43 @@ Color _fillOf(BuildContext context, Leg leg) => leg.isRide
     ? lineColor(leg.routeColor) ?? AppColors.accentOf(context)
     : kStreetLegColor;
 
+/// A bar in full. A cancelled ride's is red, its name struck through,
+/// wherever the journey is shown.
 class _Bar extends StatelessWidget {
-  const _Bar({required this.placed, required this.struck});
+  const _Bar({required this.placed, required this.isLost});
 
   final PlacedBar placed;
-  final bool struck;
+
+  /// See [JourneyBarLook.lost].
+  final bool isLost;
 
   @override
   Widget build(BuildContext context) {
     final leg = placed.bar.leg;
-    final fill = _fillOf(context, leg);
+    final isCancelled = leg.cancelled;
     final Color ink;
     final Color wash;
-    if (!leg.isRide) {
+    if (isCancelled) {
+      (:ink, :wash) = cancelledRideColors();
+    } else if (!leg.isRide) {
       ink = AppColors.black.withValues(alpha: 0.65);
       wash = AppColors.black.withValues(alpha: 0.08);
-    } else if (struck) {
-      ink = ensureContrast(fill, AppColors.white, minRatio: _kStruckContrast);
-      wash = ink.withValues(alpha: 0.06);
     } else {
       final routeColor = lineColor(leg.routeColor);
       ink = routeColor == null
           ? AppColors.onFill
           : onLineColor(routeColor, leg.routeTextColor);
-      wash = fill;
+      wash = _fillOf(context, leg);
     }
-    return DecoratedBox(
+    final bar = DecoratedBox(
       decoration: BoxDecoration(
         // Over the card's own colour, so that the line behind the bars
         // doesn't show through a wash.
         color: Color.alphaBlend(wash, AppColors.white),
         borderRadius: BorderRadius.circular(_kRadius),
-        border: struck ? Border.all(color: ink.withValues(alpha: 0.5)) : null,
+        border: isCancelled
+            ? Border.all(color: ink.withValues(alpha: 0.5))
+            : null,
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -388,7 +423,7 @@ class _Bar extends StatelessWidget {
               softWrap: false,
               style: _kName.copyWith(
                 color: ink,
-                decoration: struck ? TextDecoration.lineThrough : null,
+                decoration: isCancelled ? TextDecoration.lineThrough : null,
                 decorationColor: ink,
                 decorationThickness: 1.6,
               ),
@@ -396,6 +431,14 @@ class _Bar extends StatelessWidget {
           ],
         ],
       ),
+    );
+    if (!isLost) return bar;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(_kRadius),
+      ),
+      child: Opacity(opacity: kLostOpacity, child: bar),
     );
   }
 }

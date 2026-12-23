@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/api/transitous_client.dart';
+import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/providers/theme_provider.dart';
@@ -299,6 +300,52 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a cancelled train is struck through, and said once above', (
+    tester,
+  ) async {
+    final plans = await _saveTrip();
+    final a = plans.firstWhere((p) => p.letter == 'A');
+    final json = tripPlanA().sourceJson!;
+    final ice = (json['legs'] as List)[3] as Map<String, dynamic>;
+    ice['cancelled'] = true;
+    ice['realTime'] = true;
+    final cancelled = Itinerary.fromJson(json);
+    tester.view.physicalSize = const Size(400, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ThemeProvider>(
+        create: (_) => ThemeProvider(),
+        child: CupertinoApp(
+          home: ItineraryDetailScreen(
+            itinerary: cancelled,
+            savedTrip: a,
+            now: tripPlanA().startTime.subtract(const Duration(minutes: 40)),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    bool isStruck(String text) =>
+        tester.widget<Text>(find.text(text)).style!.decoration ==
+        TextDecoration.lineThrough;
+    expect(isStruck('ICE 597'), isTrue);
+    expect(isStruck('S5'), isFalse);
+    // When it would have left, and got in.
+    expect(isStruck(formatTime(cancelled.legs[3].startTime)), isTrue);
+    expect(isStruck(formatTime(cancelled.legs[3].endTime)), isTrue);
+    expect(isStruck(formatTime(cancelled.legs[1].endTime)), isFalse);
+    expect(find.bySemanticsLabel(RegExp(', cancelled')), findsOneWidget);
+
+    expect(find.textContaining('ICE 597 is cancelled.'), findsOneWidget);
+    expect(find.text('This connection has changed.'), findsNothing);
+    // There is no change to miss any more.
+    expect(find.text('Plan C goes on from here'), findsOneWidget);
+    expect(find.textContaining('if you miss this change'), findsNothing);
   });
 
   testWidgets('a trip is not over while a later plan still travels', (
