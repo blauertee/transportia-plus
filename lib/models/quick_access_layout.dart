@@ -1,3 +1,4 @@
+import '../constants/mode_looks.dart';
 import '../utils/app_icons.dart';
 import 'street_leg_choice.dart';
 import 'transit_mode_group.dart';
@@ -57,7 +58,7 @@ class QuickAccessLayout {
         QuickGroup(
           id: group.name,
           title: group.label,
-          iconName: _transitIconNames[group]!,
+          iconName: lookOf(_iconModes[group]!).iconName,
           items: group.modes,
         ),
     ],
@@ -112,11 +113,12 @@ class QuickAccessLayout {
     ],
   );
 
-  static const Map<TransitModeGroup, String> _transitIconNames = {
-    TransitModeGroup.rail: 'lucide:train-front',
-    TransitModeGroup.metro: 'lucide:train-front-tunnel',
-    TransitModeGroup.bus: 'lucide:bus',
-    TransitModeGroup.boat: 'lucide:ship',
+  /// The mode whose icon stands for a whole section.
+  static const Map<TransitModeGroup, TransitMode> _iconModes = {
+    TransitModeGroup.rail: TransitMode.rail,
+    TransitModeGroup.metro: TransitMode.subway,
+    TransitModeGroup.bus: TransitMode.bus,
+    TransitModeGroup.boat: TransitMode.ferry,
   };
 
   /// Transit modes no section holds.

@@ -1,17 +1,17 @@
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../constants/mode_looks.dart';
 import '../models/transit_mode_group.dart';
 import '../models/transitous/enums.dart';
-import 'leg_helper.dart';
 
-/// Which modes name a stop, strongest first, each shown with the leg icon of
+/// Which modes name a stop, strongest first, each shown with the icon of
 /// the mode it is keyed by.
 ///
 /// A stop is called after the biggest thing that calls at it: Alexanderplatz
 /// is a railway station that also has buses, not a bus stop with trains. An
 /// S-Bahn station counts as a railway station, which is why rail is keyed by
-/// [TransitMode.rail] rather than borrowing the suburban leg's tram.
+/// [TransitMode.rail] rather than drawn as the suburban train.
 final List<(TransitMode, Set<TransitMode>)> _kStopModeRanking = [
   (TransitMode.airplane, {TransitMode.airplane}),
   (TransitMode.rail, {TransitMode.rail, ...TransitModeGroup.rail.modes}),
@@ -41,7 +41,7 @@ TransitMode? headlineMode(Iterable<TransitMode> modes) {
 
 /// The icon for a stop served by [modes].
 IconData stopIcon(Iterable<TransitMode> modes) => switch (headlineMode(modes)) {
-  final mode? => getLegIcon(mode.wireName),
+  final mode? => lookOf(mode).icon,
   null => kUnknownStopIcon,
 };
 

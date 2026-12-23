@@ -26,6 +26,19 @@ void main() {
       }
     });
 
+    test('has an icon that takes its categories from another', () {
+      // Lucide lists `bus-front` as "same as bus", and nothing else.
+      final bus = catalogueIcon('bus-front')!;
+      expect(bus.categories, contains(IconCategory.transportation));
+      expect(bus.words.where((word) => word.contains(r'$')), isEmpty);
+    });
+
+    test('knows an old name only while no icon has it', () {
+      expect(renamedIcon('smile'), 'face-slightly-smiling');
+      expect(renamedIcon('train-front'), isNull);
+      expect(catalogueIcon(renamedIcon('square-parking')!), isNotNull);
+    });
+
     test('knows nothing of a name it does not have', () {
       expect(catalogueIcon('no-such-icon'), isNull);
     });

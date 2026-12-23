@@ -19,6 +19,7 @@ import '../api/nominatim_client.dart';
 import '../providers/backend_provider.dart';
 import '../providers/theme_provider.dart';
 import '../providers/trip_task.dart';
+import '../constants/mode_looks.dart';
 import '../models/map_poi.dart';
 import '../models/place_details.dart';
 import '../models/route_field_kind.dart';
@@ -1100,8 +1101,8 @@ class _MapScreenState extends State<MapScreen>
   }
 
   List<_QuickButtonOption> _quickButtonOptions() {
-    return const [
-      _QuickButtonOption(
+    return [
+      const _QuickButtonOption(
         action: _QuickButtonAction.toggleStops,
         label: 'Toggle stops',
         icon: LucideIcons.mapPin,
@@ -1111,25 +1112,25 @@ class _MapScreenState extends State<MapScreen>
       _QuickButtonOption(
         action: _QuickButtonAction.toggleVehicles,
         label: 'Toggle vehicles',
-        icon: LucideIcons.busFront,
+        icon: lookOf(TransitMode.bus).icon,
         subtitle: 'Show or hide vehicles',
         enabled: true,
       ),
-      _QuickButtonOption(
+      const _QuickButtonOption(
         action: _QuickButtonAction.toggleRealtimeOnly,
         label: 'Toggle Only RT',
         icon: LucideIcons.radio,
         subtitle: 'Show only real-time data',
         enabled: true,
       ),
-      _QuickButtonOption(
+      const _QuickButtonOption(
         action: _QuickButtonAction.toggleAutoCenter,
         label: 'Auto-center',
         icon: LucideIcons.compass,
         subtitle: 'Enable or disable auto-centering',
         enabled: true,
       ),
-      _QuickButtonOption(
+      const _QuickButtonOption(
         action: _QuickButtonAction.changeMapStyle,
         label: 'Change map',
         icon: LucideIcons.map,
@@ -1157,7 +1158,7 @@ class _MapScreenState extends State<MapScreen>
             : AppColors.black;
         return _QuickButtonConfig(
           label: _showVehicles ? 'Hide Transit' : 'Show Transit',
-          icon: LucideIcons.busFront,
+          icon: lookOf(TransitMode.bus).icon,
           color: color,
           onTap: _toggleVehicles,
         );

@@ -52,7 +52,7 @@ class InfoScreen extends StatelessWidget with Screen<Never> {
             context,
             'Issue tracker',
             'github.com/blauertee/transportia-plus/issues',
-            LucideIcons.github,
+            LucideIcons.bug,
             Environment.issueTrackerUrl,
           ),
           if (Environment.contactEmail.isNotEmpty)

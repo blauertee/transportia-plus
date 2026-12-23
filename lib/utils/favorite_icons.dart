@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../constants/mode_looks.dart';
 import '../models/transitous/enums.dart';
 import 'app_icons.dart';
 import 'place_icons.dart';
@@ -33,13 +34,6 @@ IconData iconForFavorite(String iconName) =>
 /// serves it.
 String favoriteIconNameForStop(Iterable<TransitMode> modes) =>
     switch (headlineMode(modes)) {
-      TransitMode.airplane => 'lucide:plane',
-      TransitMode.rail => 'lucide:train-front',
-      TransitMode.subway => 'lucide:square-arrow-down',
-      TransitMode.tram => 'lucide:tram-front',
-      TransitMode.ferry => 'lucide:ship',
-      TransitMode.aerialLift => 'lucide:cable-car',
-      TransitMode.bus => 'lucide:bus-front',
-      TransitMode.coach => 'lucide:bus',
-      _ => 'lucide:signpost',
+      final mode? => lookOf(mode).iconName,
+      null => 'lucide:signpost',
     };
