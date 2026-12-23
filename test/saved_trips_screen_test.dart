@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oktoast/oktoast.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -44,14 +45,19 @@ SavedTrip _trip({required DateTime departure, required String to}) {
 }
 
 Future<void> _pump(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(400, 800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ChangeNotifierProvider<ThemeProvider>(
       create: (_) => ThemeProvider(),
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: MediaQuery(
-          data: const MediaQueryData(size: Size(400, 800)),
-          child: const SavedTripsScreen(),
+      child: OKToast(
+        child: WidgetsApp(
+          color: const Color(0xFF000000),
+          onGenerateRoute: (settings) => PageRouteBuilder<void>(
+            settings: settings,
+            pageBuilder: (_, _, _) => const SavedTripsScreen(),
+          ),
         ),
       ),
     ),
@@ -150,5 +156,51 @@ void main() {
       greaterThan(tester.getTopLeft(find.text('A')).dy),
     );
     expect(find.bySemanticsLabel('View in Mesh'), findsOneWidget);
+  });
+
+  testWidgets('dragging a plan to the top stores it as Plan A', (tester) async {
+    final departure = DateTime.now().add(const Duration(days: 1));
+    final a = _trip(departure: departure, to: 'Airport');
+    final b = _trip(
+      departure: departure.add(const Duration(hours: 1)),
+      to: 'Airport ',
+    );
+    await SavedTripsService.saveTrip(a);
+    await SavedTripsService.saveTrip(b, into: a.group);
+    await _pump(tester);
+    expect(find.textContaining('drag it to change the order'), findsOneWidget);
+
+    final from = tester.getCenter(find.text('B'));
+    final way = tester.getCenter(find.text('A')) - from;
+    final gesture = await tester.startGesture(from);
+    await tester.pump(const Duration(milliseconds: 450));
+    for (var i = 1; i <= 12; i++) {
+      await gesture.moveTo(from + way * (i / 10));
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(
+      {
+        for (final trip in await SavedTripsService.getSavedTrips())
+          trip.id: trip.letter,
+      },
+      {a.id: 'B', b.id: 'A'},
+    );
+    expect(find.text('Plan B is now Plan A'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(
+      {
+        for (final trip in await SavedTripsService.getSavedTrips())
+          trip.id: trip.letter,
+      },
+      {a.id: 'A', b.id: 'B'},
+    );
+    // The toast package keeps a timer of a day for each toast.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(days: 1));
   });
 }

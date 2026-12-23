@@ -1,5 +1,4 @@
 import '../models/saved_trip.dart';
-import '../models/trip_group.dart';
 import 'duration_formatter.dart';
 import 'geo_utils.dart';
 import 'station_names.dart';
@@ -72,27 +71,3 @@ String _span(Duration d) => formatDuration(d.inSeconds);
 /// "09:12 – 10:40".
 String planTimes(SavedTrip plan) =>
     '${formatTime(plan.departureTime)} – ${formatTime(plan.arrivalTime)}';
-
-/// [group]'s plans in the order every screen lists them: Plan A, then
-/// [otherPlans].
-List<SavedTrip> plansInOrder(TripGroup group) => [
-  group.main,
-  for (final other in otherPlans(group)) other.plan,
-];
-
-/// [group]'s plans besides A, as its card lists them: backups for Plan A's
-/// changes first (they are what the rider looks for when a change goes
-/// wrong), then the rest by departure.
-List<({SavedTrip plan, PlanSummary summary})> otherPlans(TripGroup group) {
-  final others = [
-    for (final plan in group.plans.skip(1))
-      (plan: plan, summary: summarizePlan(group.main, plan)),
-  ];
-  others.sort((a, b) {
-    final aBackup = a.summary.relation.role == PlanRole.missedChange;
-    final bBackup = b.summary.relation.role == PlanRole.missedChange;
-    if (aBackup != bBackup) return aBackup ? -1 : 1;
-    return a.plan.departureTime.compareTo(b.plan.departureTime);
-  });
-  return others;
-}

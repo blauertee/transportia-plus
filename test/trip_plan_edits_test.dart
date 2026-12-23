@@ -224,6 +224,47 @@ void main() {
       expect(change.mainChanged, {a.id});
     });
 
+    group('another order', () {
+      (List<SavedTrip>, SavedTrip) trip() {
+        final trips = <SavedTrip>[];
+        final a = _plan('a');
+        TripPlanEdits.apply(trips, (l) => TripPlanEdits.add(l, a));
+        for (final name in ['b', 'c', 'd']) {
+          TripPlanEdits.apply(
+            trips,
+            (l) => TripPlanEdits.add(l, _plan(name), into: a.id),
+          );
+        }
+        return (trips, a);
+      }
+
+      String idOf(String name) => _plan(name).id;
+
+      test('gives the letters out down the list', () {
+        final (trips, a) = trip();
+        final change = TripPlanEdits.apply(
+          trips,
+          (l) => TripPlanEdits.orderPlans(l, a.id, [
+            for (final name in ['c', 'a', 'b', 'd']) idOf(name),
+          ]),
+        );
+        expect(_letters(trips, a), {'a': 'B', 'b': 'C', 'c': 'A', 'd': 'D'});
+        expect(change.mainChanged, {a.id});
+      });
+
+      test('keeps the letters there are, and plans it is not told of', () {
+        final (trips, a) = trip();
+        TripPlanEdits.apply(trips, (l) => TripPlanEdits.remove(l, idOf('b')));
+        final change = TripPlanEdits.apply(
+          trips,
+          (l) =>
+              TripPlanEdits.orderPlans(l, a.id, [idOf('a'), idOf('d'), 'gone']),
+        );
+        expect(_letters(trips, a), {'a': 'A', 'c': 'D', 'd': 'C'});
+        expect(change.isEmpty, isTrue);
+      });
+    });
+
     test('Keep only this plan leaves a plain trip', () {
       final trips = <SavedTrip>[];
       final a = _plan('a');

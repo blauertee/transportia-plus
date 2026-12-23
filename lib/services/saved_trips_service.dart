@@ -139,6 +139,13 @@ class SavedTripsService {
   static Future<void> makeMain(String id) =>
       _edit('Made a plan Plan A', (trips) => TripPlanEdits.makeMain(trips, id));
 
+  /// Puts the plans of the trip [group] in the order of [ids], the first
+  /// being Plan A. The letters follow the order.
+  static Future<void> orderPlans(String group, List<String> ids) => _edit(
+    'Put plans in another order',
+    (trips) => TripPlanEdits.orderPlans(trips, group, ids),
+  );
+
   /// Keeps only [id] of its trip, removing the other plans.
   static Future<void> keepOnly(String id) => _edit(
     'Kept one plan of a trip',

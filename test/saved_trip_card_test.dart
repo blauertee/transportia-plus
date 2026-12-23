@@ -15,6 +15,7 @@ import 'package:transportia/utils/journey_bars.dart';
 import 'package:transportia/widgets/journey/journey_bars.dart';
 import 'package:transportia/widgets/saved_trip_card.dart';
 
+import 'support/app_shell.dart';
 import 'support/plan_fixtures.dart';
 import 'support/trip_plans_fixture.dart';
 
@@ -467,19 +468,155 @@ void main() {
   });
 
   group('a trip with plans', () {
-    testWidgets('has all of them on one time axis, a shared ride a strip in '
-        'the same place', (tester) async {
+    testWidgets('has a strip only for what the row right above has too', (
+      tester,
+    ) async {
+      // C takes A's S5, but B between them doesn't.
       await _pump(
         tester,
         SavedTripCard.plans(
           group: _plans([tripPlanA(), tripPlanB(), tripPlanC()]),
           now: _dayBefore,
         ),
+        width: 760,
+      );
+      for (final row in [0, 1, 2]) {
+        expect(_strips(_row(tester, row)), isEmpty);
+      }
+      expect(find.text('S5'), findsNWidgets(2));
+    });
+
+    group('is put in order by dragging:', () {
+      late List<String> moves;
+      late List<String> opened;
+      late int held;
+
+      Future<void> pump(WidgetTester tester, List<Itinerary> plans) async {
+        moves = [];
+        opened = [];
+        held = 0;
+        var group = _plans(plans);
+        final original = {for (final p in group.plans) p.id: p.letter!};
+        await pumpInAppShell(
+          tester,
+          StatefulBuilder(
+            builder: (context, setState) => SingleChildScrollView(
+              child: SavedTripCard.plans(
+                group: group,
+                now: _dayBefore,
+                onTap: () => opened.add('A'),
+                onOpenPlan: (plan) => opened.add(original[plan.id]!),
+                onLongPress: () => held++,
+                onOrderPlans: (order, moved) async {
+                  moves.add(
+                    '${original[moved.id]}: '
+                    '${order.map((p) => original[p.id]).join()}',
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      }
+
+      Future<void> drag(WidgetTester tester, int from, int to) async {
+        final rows = find.byType(JourneyBarRow);
+        final start = tester.getCenter(rows.at(from));
+        final way = tester.getCenter(rows.at(to)) - start;
+        final gesture = await tester.startGesture(start);
+        await tester.pump(const Duration(milliseconds: 450));
+        // A little past it, as a finger goes.
+        for (var i = 1; i <= 12; i++) {
+          await gesture.moveTo(start + way * (i / 10));
+          await tester.pump(const Duration(milliseconds: 40));
+        }
+        await gesture.up();
+        await tester.pumpAndSettle();
+      }
+
+      final plans = [tripPlanA(), tripPlanB(), tripPlanC()];
+
+      testWidgets('up to the top, and it is Plan A', (tester) async {
+        await pump(tester, plans);
+        await drag(tester, 2, 0);
+        expect(moves, ['C: CAB']);
+        expect(opened, isEmpty);
+        expect(held, 0);
+      });
+
+      testWidgets('Plan A down', (tester) async {
+        await pump(tester, plans);
+        await drag(tester, 0, 1);
+        expect(moves, ['A: BAC']);
+      });
+
+      testWidgets('a tap still opens the plan', (tester) async {
+        await pump(tester, plans);
+        await tester.tap(find.byType(JourneyBarRow).at(1));
+        await tester.tap(find.byType(JourneyBarRow).at(0));
+        expect(opened, ['B', 'A']);
+        expect(moves, isEmpty);
+      });
+
+      testWidgets('held without moving, it is a long press on the card', (
+        tester,
+      ) async {
+        await pump(tester, plans);
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(JourneyBarRow).at(1)),
+        );
+        await tester.pump(const Duration(milliseconds: 700));
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(held, 1);
+        expect(moves, isEmpty);
+      });
+    });
+
+    testWidgets('dragged past a heading, only the plans count', (tester) async {
+      final group = _plans([tripPlanALate(1), tripPlanB(), tripPlanC()]);
+      List<String?>? order;
+      await pumpInAppShell(
+        tester,
+        SingleChildScrollView(
+          child: SavedTripCard.plans(
+            group: group,
+            now: tripPlanA().startTime.add(const Duration(minutes: 8)),
+            onOrderPlans: (plans, _) async =>
+                order = [for (final plan in plans) plan.letter],
+          ),
+        ),
+      );
+      // "If you miss it" shows C alone; B is counted as one more.
+      expect(find.text('IF YOU MISS IT'), findsOneWidget);
+      final rows = find.byType(JourneyBarRow);
+      final start = tester.getCenter(rows.at(0));
+      final way = tester.getCenter(rows.at(1)) - start;
+      final gesture = await tester.startGesture(start);
+      await tester.pump(const Duration(milliseconds: 450));
+      for (var i = 1; i <= 12; i++) {
+        await gesture.moveTo(start + way * (i / 10));
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+      // C is Plan A, not B, which wasn't on the card.
+      expect(order, ['C', 'B', 'A']);
+    });
+
+    testWidgets('has all of them on one time axis, a shared ride a strip in '
+        'the same place', (tester) async {
+      await _pump(
+        tester,
+        SavedTripCard.plans(
+          group: _plans([tripPlanA(), tripPlanC(), tripPlanB()]),
+          now: _dayBefore,
+        ),
         // Wide enough for every train name whole in the test font.
         width: 760,
       );
 
-      // Rows A, then C (the backup for A's change), then B.
+      // Rows A, then the backup for A's change, then the later way.
       final (a, c, b) = (_row(tester, 0), _row(tester, 1), _row(tester, 2));
       expect(_strips(a), isEmpty);
       expect(_strips(c), ['S5']);
@@ -537,7 +674,7 @@ void main() {
       final c = tripPlanC();
       await _pump(
         tester,
-        SavedTripCard.plans(group: _plans([a, b, c]), now: _dayBefore),
+        SavedTripCard.plans(group: _plans([a, c, b]), now: _dayBefore),
         width: 400,
       );
 
@@ -636,9 +773,9 @@ void main() {
       );
 
       await tester.tap(find.byType(JourneyBarRow).at(1));
-      await tester.tap(find.text(formatTime(tripPlanB().endTime)));
+      await tester.tap(find.text(formatTime(tripPlanC().endTime)));
       await tester.tap(find.text('A'));
-      expect(opened, ['C', 'B']);
+      expect(opened, ['B', 'C']);
       expect(card, 1);
     });
 

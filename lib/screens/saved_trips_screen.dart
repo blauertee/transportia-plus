@@ -137,6 +137,26 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     );
   }
 
+  /// Puts [group]'s plans in the order of [plans], after [moved] was dragged.
+  Future<void> _orderPlans(
+    TripGroup group,
+    List<SavedTrip> plans,
+    SavedTrip moved,
+  ) {
+    // The letters stay in order down the card.
+    final letter = group.plans[plans.indexOf(moved)].letter;
+    return changeTripWithUndo(
+      context,
+      group,
+      letter == moved.letter
+          ? 'Plans reordered'
+          : 'Plan ${moved.letter} is now Plan $letter',
+      () => SavedTripsService.orderPlans(group.id, [
+        for (final plan in plans) plan.id,
+      ]),
+    );
+  }
+
   Future<void> _editTrip(TripGroup group) async {
     final trip = group.main;
     final edit = await context.open(
@@ -231,6 +251,10 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
                 const TextSpan(
                   text: ' or long press to rename, remove or manage its plans.',
                 ),
+                if (upcoming.any((group) => group.hasPlans))
+                  const TextSpan(
+                    text: ' Hold a plan and drag it to change the order.',
+                  ),
               ],
             ),
             textAlign: TextAlign.center,
@@ -251,10 +275,14 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
       );
     }
     return SavedTripCard.plans(
+      // The card keeps what is dragged on it, and moves when Plan A leaves
+      // at another time.
+      key: ValueKey(group.id),
       group: group,
       onTap: () => _openTrip(group.main),
       onOpenPlan: _openTrip,
       onOpenMesh: () => _openInMesh(group),
+      onOrderPlans: (plans, moved) => _orderPlans(group, plans, moved),
       onLongPress: () => unawaited(_editTrip(group)),
       recovery: ItineraryListScreen.recoveryFor(context, group, _now),
       now: widget.now,

@@ -15,11 +15,14 @@ import '../utils/still_works.dart';
 import '../utils/journey_bars.dart';
 import '../utils/journey_colors.dart';
 import '../utils/itinerary_leg_utils.dart';
+import '../utils/list_reorder.dart';
 import '../utils/changeover.dart';
 import '../utils/duration_formatter.dart';
 import '../utils/time_utils.dart';
+import '../utils/trip_plan_edits.dart';
 import '../utils/trip_plan_summary.dart';
 import 'custom_card.dart';
+import 'draggable_rows.dart';
 import 'group_heading.dart';
 import 'icon_badge.dart';
 import 'journey/journey_bars.dart';
@@ -46,6 +49,7 @@ class SavedTripCard extends StatefulWidget {
   }) : group = null,
        onOpenPlan = null,
        onOpenMesh = null,
+       onOrderPlans = null,
        recovery = null;
 
   /// A trip with plans: a row for each, Plan A first, their rides on one
@@ -57,6 +61,7 @@ class SavedTripCard extends StatefulWidget {
     this.onLongPress,
     this.onOpenPlan,
     this.onOpenMesh,
+    this.onOrderPlans,
     this.margin,
     this.recovery,
     this.now,
@@ -73,6 +78,11 @@ class SavedTripCard extends StatefulWidget {
 
   /// Opens the trip's plans in the Mesh.
   final VoidCallback? onOpenMesh;
+
+  /// Puts the trip's plans in another order, the first being Plan A, once
+  /// the row of `moved` was held and dragged. Completes once it is stored.
+  final Future<void> Function(List<SavedTrip> plans, SavedTrip moved)?
+  onOrderPlans;
 
   /// The way out when Plan A breaks, shown under the plans that still work.
   final ({String label, VoidCallback onTap})? recovery;
@@ -97,6 +107,27 @@ class SavedTripCard extends StatefulWidget {
 
 class _SavedTripCardState extends State<SavedTripCard> {
   Timer? _countdownTicker;
+
+  /// The trip as the rider just put its plans, until that is stored: the row
+  /// let go of stays where it was dropped.
+  TripGroup? _moved;
+
+  TripGroup? get _group => _moved ?? widget.group;
+  SavedTrip get _trip => _group?.main ?? widget.trip;
+
+  Future<void> _orderPlans(List<SavedTrip> order, SavedTrip plan) async {
+    final group = _group!;
+    final plans = List.of(group.plans);
+    TripPlanEdits.orderPlans(plans, group.id, [for (final p in order) p.id]);
+    final moved = TripGroup.fromTrips(plans).single;
+    setState(() => _moved = moved);
+    try {
+      await widget.onOrderPlans!(order, plan);
+    } finally {
+      // Unless another was moved since.
+      if (mounted && identical(_moved, moved)) setState(() => _moved = null);
+    }
+  }
 
   @override
   void initState() {
@@ -127,13 +158,13 @@ class _SavedTripCardState extends State<SavedTripCard> {
 
   bool get _isCancelled =>
       widget.freshness == ItineraryFreshness.changed ||
-      widget.trip.itinerary.legs.any((leg) => leg.cancelled);
+      _trip.itinerary.legs.any((leg) => leg.cancelled);
 
   @override
   Widget build(BuildContext context) {
-    final trip = widget.trip;
+    final trip = _trip;
     final accent = AppColors.accentOf(context);
-    final group = widget.group;
+    final group = _group;
     // A trip with plans is over once its last plan is: the rider may have
     // taken any of them.
     final isPast = group?.isPastAt(_now) ?? trip.arrivalTime.isBefore(_now);
@@ -203,6 +234,8 @@ class _SavedTripCardState extends State<SavedTripCard> {
                 isPast: isPast,
                 onOpenPlan: widget.onOpenPlan,
                 onPastPlans: widget.onLongPress,
+                onOrder: widget.onOrderPlans == null ? null : _orderPlans,
+                onHold: widget.onLongPress,
                 recovery: widget.recovery,
                 now: _now,
               ),
@@ -253,7 +286,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
   /// The day the trip leaves, with a [note] about it, and how long that is
   /// from now. The times are beside the bars below.
   Widget _metaRow(BuildContext context, {required bool isPast, String? note}) {
-    final day = formatRelativeDay(widget.trip.departureTime, now: _now);
+    final day = formatRelativeDay(_trip.departureTime, now: _now);
     return Row(
       children: [
         Icon(
@@ -273,7 +306,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
           ),
         ),
         const SizedBox(width: 8),
-        _relativeLabel(context, widget.trip, isPast: isPast),
+        _relativeLabel(context, _trip, isPast: isPast),
       ],
     );
   }
@@ -285,7 +318,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
   }) {
     // One plan's cancelled ride doesn't cancel a trip with others: that it is
     // is said on Plan A's row.
-    if (_isCancelled && widget.group?.hasPlans != true) {
+    if (_isCancelled && _group?.hasPlans != true) {
       return Text(
         'Cancelled',
         style: TextFormats.footnote.copyWith(color: AppColors.disrupted),
@@ -309,7 +342,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
         : 'in ${formatDuration(secondsUntil)}';
 
     // Beside a broken Plan A, the accent would read as all is well.
-    final broken = switch (widget.group) {
+    final broken = switch (_group) {
       final group? => PlanBreak.of(group.main.itinerary) != null,
       null => false,
     };
@@ -401,18 +434,23 @@ class _CardButton extends StatelessWidget {
 /// rides as bars and when it gets in. All bars stand on one time axis, so a
 /// ride several plans take is in the same place on each of their rows, and
 /// the times have columns of their own to be compared down the card. What a
-/// plan shares with Plan A is a thin strip, so what differs stands out.
+/// plan shares with the one right above it is a thin strip, so what differs
+/// stands out.
 ///
 /// What live data says about Plan A goes under its bars, and the rows after
-/// it are then the plans that still work. They are compared with the first of
-/// them, not with a plan in a warning: a strip always has its bar in full on
-/// a plan the rider can still take.
+/// it are then the plans that still work. Nothing is compared with a plan in
+/// a warning: the rider can't count on it.
+///
+/// They are in the order of their letters, which is the rider's: a row held
+/// and dragged moves its plan, and the one at the top is Plan A.
 class _Plans extends StatelessWidget {
   const _Plans({
     required this.group,
     required this.isPast,
     required this.onOpenPlan,
     required this.onPastPlans,
+    required this.onOrder,
+    required this.onHold,
     required this.recovery,
     required this.now,
   });
@@ -424,6 +462,12 @@ class _Plans extends StatelessWidget {
 
   /// Opens the trip's sheet, from a past trip's "2 other plans".
   final VoidCallback? onPastPlans;
+
+  /// See [SavedTripCard.onOrderPlans].
+  final void Function(List<SavedTrip> plans, SavedTrip moved)? onOrder;
+
+  /// A row held but not dragged.
+  final VoidCallback? onHold;
   final ({String label, VoidCallback onTap})? recovery;
 
   SavedTrip get main => group.main;
@@ -462,21 +506,21 @@ class _Plans extends StatelessWidget {
         hidden: others.length - 1,
       );
     }
-    final ordered = otherPlans(group);
-    final shown = ordered.take(SavedTripCard.maxPlanRows).toList();
-    final base = warning == null ? main : shown.firstOrNull?.plan;
+    final shown = others.take(SavedTripCard.maxPlanRows).toList();
+    // Under a warning, the first has no row to be compared with.
+    final above = [warning == null ? main : null, ...shown];
     return _table(
       context,
       [
         _mainLine(risky: risky),
-        for (final (:plan, :summary) in shown)
-          _plannedLine(plan, summary, base: base),
+        for (final (i, plan) in shown.indexed)
+          _plannedLine(plan, above: above[i]),
       ],
       warning: warning,
       // Under a warning, the other rows need saying what they are; on
       // their own, under Plan A, they are the rest of the table.
       label: warning == null ? null : 'OTHER PLANS',
-      hidden: ordered.length - shown.length,
+      hidden: others.length - shown.length,
     );
   }
 
@@ -485,7 +529,8 @@ class _Plans extends StatelessWidget {
     PlanBreak broken,
     List<SavedTrip> others,
   ) {
-    final working = plansThatStillWork(main.itinerary, others, now: now);
+    final working = plansThatStillWork(main.itinerary, others, now: now)
+      ..sort((a, b) => TripGroup.compareLetters(a.plan, b.plan));
     final workingIds = {for (final option in working) option.plan.id};
     final recovery = this.recovery;
     return _table(
@@ -495,8 +540,8 @@ class _Plans extends StatelessWidget {
           broken: broken,
           instead: soonestArriving(working, base: group.main),
         ),
-        for (final option in working)
-          _workingLine(option, base: working.first.plan),
+        for (final (i, option) in working.indexed)
+          _workingLine(option, above: i == 0 ? null : working[i - 1].plan),
       ],
       // A plan the rider counted on doesn't just vanish: it says why, under
       // a heading of its own once others still work.
@@ -557,23 +602,25 @@ class _Plans extends StatelessWidget {
     );
   }
 
-  /// A plan as planned, compared with [base]: its bars and times alone, what
-  /// it is for only read out.
-  _Line _plannedLine(SavedTrip plan, PlanSummary summary, {SavedTrip? base}) =>
-      _Line(
-        plan: plan,
-        comparedTo: base,
-        purpose: summary.relation.wordingBesideRides,
-        cost: summary.cost,
-        onTap: _opener(plan),
-      );
+  /// A plan as planned, under the row of [above]: its bars and times alone,
+  /// what it is for only read out.
+  _Line _plannedLine(SavedTrip plan, {required SavedTrip? above}) {
+    final summary = summarizePlan(main, plan);
+    return _Line(
+      plan: plan,
+      above: above,
+      purpose: summary.relation.wordingBesideRides,
+      cost: summary.cost,
+      onTap: _opener(plan),
+    );
+  }
 
   /// A plan that still works: every place it can be boarded, latest
-  /// first. Compared with [base]. [withCost] while Plan A still works: once
+  /// first. Under the row of [above]. [withCost] while Plan A still works: once
   /// it broke, there is no arrival of A's left to cost a plan against.
   _Line _workingLine(
     WorkingPlan option, {
-    SavedTrip? base,
+    SavedTrip? above,
     bool withCost = false,
   }) {
     final places = option.places;
@@ -588,7 +635,7 @@ class _Plans extends StatelessWidget {
     final plan = option.plan;
     return _Line(
       plan: plan,
-      comparedTo: base,
+      above: above,
       caption: caption,
       cost: withCost ? arrivalCost(main.arrivalTime, plan.arrivalTime) : null,
       onTap: _opener(plan),
@@ -635,24 +682,56 @@ class _Plans extends StatelessWidget {
   }) {
     final all = [...lines, ...lost];
     final grid = _Grid.of(context, all);
+    Widget rowOf(int row) => _PlanRow(line: all[row], grid: grid, row: row);
+    final rows = <({SavedTrip? plan, Widget child})>[
+      (
+        plan: main,
+        child: warning == null
+            ? rowOf(0)
+            : _WarnedRow(
+                row: rowOf(0),
+                text: warning.text,
+                atRisk: warning.atRisk,
+                indent: grid.barsStart,
+              ),
+      ),
+      if (label != null) (plan: null, child: _heading(label)),
+      for (var row = 1; row < all.length; row++) ...[
+        if (row == lines.length && lostLabel != null)
+          (plan: null, child: _heading(lostLabel)),
+        (plan: all[row].plan, child: rowOf(row)),
+      ],
+    ];
+    final onOrder = this.onOrder;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (warning == null)
-          _PlanRow(line: all.first, grid: grid, row: 0)
+        if (onOrder == null || isPast)
+          for (final row in rows) row.child
         else
-          _WarnedRow(
-            row: _PlanRow(line: all.first, grid: grid, row: 0),
-            text: warning.text,
-            atRisk: warning.atRisk,
-            indent: grid.barsStart,
+          DraggableRows(
+            rows: [
+              for (final (i, row) in rows.indexed)
+                DraggableRow(
+                  key: ValueKey(row.plan?.id ?? i),
+                  canMove: row.plan != null,
+                  child: row.child,
+                ),
+            ],
+            onHold: onHold,
+            onMove: (from, to) {
+              // Among the plans: a heading between them is no place.
+              final shown = [for (final row in rows) ?row.plan];
+              final plan = rows[from].plan!;
+              final rest = [for (final row in rows) row.plan]..removeAt(from);
+              final place = rest.take(to).nonNulls.length;
+              if (place == shown.indexOf(plan)) return;
+              onOrder(
+                reorderWithin(group.plans, shown, shown.indexOf(plan), place),
+                plan,
+              );
+            },
           ),
-        if (label != null) _heading(label),
-        for (var row = 1; row < lines.length; row++)
-          _PlanRow(line: all[row], grid: grid, row: row),
-        if (lost.isNotEmpty && lostLabel != null) _heading(lostLabel),
-        for (var row = lines.length; row < all.length; row++)
-          _PlanRow(line: all[row], grid: grid, row: row),
         if (hidden > 0)
           Padding(
             padding: EdgeInsets.only(left: grid.barsStart, top: 2),
@@ -678,7 +757,7 @@ class _Line {
   _Line({
     required this.plan,
     JourneyBarLook? look,
-    SavedTrip? comparedTo,
+    SavedTrip? above,
     this.caption,
     this.purpose,
     this.cost,
@@ -686,19 +765,22 @@ class _Line {
     this.arrivalMissed = false,
     this.instead,
     this.onTap,
-  }) : _base = comparedTo?.id == plan.id ? null : comparedTo,
+  }) : _above = above,
        _look = look;
 
   final SavedTrip plan;
   final JourneyBarLook? _look;
 
-  /// The plan whose row this one is compared with; null on that row itself.
-  final SavedTrip? _base;
+  /// The plan in the row right above, which this one is compared with. Null
+  /// where there is none to compare it with.
+  final SavedTrip? _above;
 
   late final JourneyBarLook look =
       _look ??
       JourneyBarLook(
-        strips: {if (_base case final base?) ...legKeys(base.itinerary.legs)},
+        strips: {
+          if (_above case final above?) ...legKeys(above.itinerary.legs),
+        },
       );
 
   /// Under the bars, on the day: where the plan can still be boarded, or why
@@ -713,9 +795,9 @@ class _Line {
   /// No longer works, on the day: the row faint, [caption] saying why.
   final bool lost;
 
-  /// Whether it leaves, or gets in, when the plan it is compared with does.
-  bool get leavesAsBase => _isAt(plan.departureTime, _base?.departureTime);
-  bool get arrivesAsBase => _isAt(plan.arrivalTime, _base?.arrivalTime);
+  /// Whether it leaves, or gets in, when the plan above does.
+  bool get leavesAsAbove => _isAt(plan.departureTime, _above?.departureTime);
+  bool get arrivesAsAbove => _isAt(plan.arrivalTime, _above?.arrivalTime);
 
   static bool _isAt(DateTime time, DateTime? other) =>
       other != null && _sameMinute(time, other);
@@ -867,11 +949,11 @@ class _PlanRow extends StatelessWidget {
     );
     final departure = SizedBox(
       width: grid.timeWidth,
-      child: JourneyTime(line.plan.departureTime, isFaint: line.leavesAsBase),
+      child: JourneyTime(line.plan.departureTime, isFaint: line.leavesAsAbove),
     );
     final arrival = JourneyTime(
       line.plan.arrivalTime,
-      isFaint: line.arrivesAsBase,
+      isFaint: line.arrivesAsAbove,
       isMissed: line.arrivalMissed,
     );
     if (grid.isStacked) {
