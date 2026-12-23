@@ -23,6 +23,7 @@ import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/widgets/plan_actions_sheet.dart';
 import 'package:transportia/widgets/share_trip_sheet.dart';
 
+import '../support/evening_plans_fixture.dart';
 import '../support/trip_plans_fixture.dart';
 
 const _backupLink = 'Backup from here: other ways on from this change';
@@ -347,6 +348,38 @@ void main() {
     // There is no change to miss any more.
     expect(find.text('Plan C goes on from here'), findsOneWidget);
     expect(find.textContaining('if you miss this change'), findsNothing);
+  });
+
+  testWidgets('a plan leaving before a broken one still works', (tester) async {
+    final a = SavedTrip.fromItinerary(itinerary: eveningPlanA());
+    await SavedTripsService.saveTrip(a);
+    for (final plan in [eveningPlanC(), eveningPlanE()]) {
+      await SavedTripsService.saveTrip(
+        SavedTrip.fromItinerary(itinerary: plan),
+        into: a.group,
+      );
+    }
+    final plans = await SavedTripsService.getSavedTrips();
+    await _open(
+      tester,
+      plans.firstWhere((p) => p.letter == 'A'),
+      now: evening(22, 20),
+    );
+
+    expect(
+      find.textContaining('ICE 373 is cancelled. Plans B and C still work.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('no longer works'), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp('Plan B arrives 00:22')),
+      findsOneWidget,
+    );
+    // From when it leaves itself, 22:55, not from when Plan A would.
+    expect(
+      find.bySemanticsLabel('Plan B takes ${formatDuration(87 * 60)}'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a trip is not over while a later plan still travels', (

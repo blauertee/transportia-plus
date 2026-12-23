@@ -1,7 +1,9 @@
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import 'changeover.dart';
+import 'geo_utils.dart';
 import 'itinerary_leg_utils.dart';
+import 'journey_graph.dart' show GraphRide, GraphStation;
 import 'leg_notices.dart';
 import 'station_names.dart';
 import 'time_utils.dart';
@@ -62,6 +64,9 @@ class WorkingPlan {
 /// points with [base] is still reachable: at or before the break (past it
 /// the rider never gets there on [base]), and its ride leaving after the
 /// rider gets there, with any walk to it, and after [now], by live times.
+///
+/// Until [base] leaves, the rider is still at its start, and a plan yet to
+/// leave from there counts too, whether it leaves before [base] or after.
 List<WorkingPlan> plansThatStillWork(
   Itinerary base,
   Iterable<SavedTrip> others, {
@@ -77,7 +82,8 @@ List<WorkingPlan> plansThatStillWork(
             _reachable(base, point, now))
           point,
     ];
-    if (places.isEmpty) continue;
+    final start = _atTheStart(base, other.itinerary, now);
+    if (places.isEmpty && start == null) continue;
     // One place per ride: where both plans walk to the stop it leaves from,
     // it is met on getting off the ride before and again at that stop.
     final rides = <int>{};
@@ -85,6 +91,12 @@ List<WorkingPlan> plansThatStillWork(
       WorkingPlan(other, [
         for (final place in places.reversed)
           if (rides.add(place.rideIndex)) place,
+        // On a ride both plans take there is nothing to switch to yet, so
+        // it is only named where the plan can be boarded nowhere else.
+        if (start != null &&
+            (places.isEmpty || !_takes(base, start.ride)) &&
+            rides.add(start.rideIndex))
+          start,
       ]),
     );
   }
@@ -114,7 +126,8 @@ WorkingPlan? soonestArriving(
 
 /// Why [other] is not among [plansThatStillWork] for a rider on [base]:
 /// "ICE 91 left at 09:55", "ICE 91 is cancelled". Its own break first,
-/// then the ride where it would have been boarded.
+/// then the ride where it would have been boarded: from [base], or failing
+/// that from the start both share.
 String whyNoLongerWorks(
   Itinerary base,
   SavedTrip other, {
@@ -128,12 +141,16 @@ String whyNoLongerWorks(
     return 'Its change at $station will likely be missed';
   }
   final points = relatePlans(base, other.itinerary).joiningPoints;
-  if (points.isEmpty) return 'It can’t be reached from this plan';
   final limit = PlanBreak.of(base)?.along;
   final before = [
     for (final point in points)
       if (limit == null || point.along <= limit) point,
   ];
+  final fromTheStart = before.isEmpty
+      ? _whyNotFromTheStart(base, other.itinerary, now)
+      : null;
+  if (fromTheStart != null) return fromTheStart;
+  if (points.isEmpty) return 'It can’t be reached from this plan';
   // Every place before the break is out of reach, or there is none.
   final point = before.lastOrNull ?? points.first;
   final ride = point.ride;
@@ -143,6 +160,64 @@ String whyNoLongerWorks(
   }
   return 'You won’t get to ${point.boardingName} in time';
 }
+
+/// Where a rider yet to leave on [base] boards [other] instead: its first
+/// ride, from the start both share. Null once either has left at [now], by
+/// live times (a plan starting with a walk leaves when the walk does), or
+/// when [other] starts somewhere else.
+JoiningPoint? _atTheStart(Itinerary base, Itinerary other, DateTime now) {
+  if (!base.startTime.isAfter(now) || !other.startTime.isAfter(now)) {
+    return null;
+  }
+  if (!_startSamePlace(base, other)) return null;
+  final baseRide = base.legs.indexWhere((leg) => leg.isRide);
+  final rideIndex = other.legs.indexWhere((leg) => leg.isRide);
+  if (baseRide < 0 || rideIndex < 0) return null;
+  final ride = other.legs[rideIndex];
+  final station = GraphStation.of(ride, arriving: false);
+  return JoiningPoint(
+    stationKey: station.key,
+    stationName: shortStationName(station.name),
+    legIndex: baseRide,
+    onArrival: false,
+    ride: ride,
+    rideIndex: rideIndex,
+  );
+}
+
+/// Why [other] can't be taken from the start it shares with [base]: its
+/// first ride has left, or the time to walk to it has passed. Null when it
+/// starts somewhere else, or when neither says why.
+String? _whyNotFromTheStart(Itinerary base, Itinerary other, DateTime now) {
+  final ride = other.legs.where((leg) => leg.isRide).firstOrNull;
+  if (ride == null || !_startSamePlace(base, other)) return null;
+  final leaves = _departure(ride);
+  if (!leaves.isAfter(now)) {
+    return '${_rideName(ride)} left at ${formatTime(leaves)}';
+  }
+  if (!base.startTime.isAfter(now)) return null;
+  return 'You won’t get to ${shortStationName(ride.from.name)} in time';
+}
+
+/// Whether [other] starts at the same place as [base], as a trip's plans
+/// are told apart by.
+bool _startSamePlace(Itinerary base, Itinerary other) {
+  final a = base.legs.firstOrNull;
+  final b = other.legs.firstOrNull;
+  if (a == null || b == null) return false;
+  return coordinateDistanceInMeters(
+        a.fromLat,
+        a.fromLon,
+        b.fromLat,
+        b.fromLon,
+      ) <=
+      kSameStartMeters;
+}
+
+/// Whether [plan] takes [ride] too.
+bool _takes(Itinerary plan, Leg ride) => plan.legs.any(
+  (leg) => leg.isRide && GraphRide.keyOf(leg) == GraphRide.keyOf(ride),
+);
 
 /// Whether [point]'s ride is still to leave at [now], and the rider on
 /// [base] gets to it.
@@ -158,8 +233,9 @@ bool _getsThereInTime(Itinerary base, JoiningPoint point) {
   return !_leaves(point).isBefore(there);
 }
 
-DateTime _leaves(JoiningPoint point) =>
-    point.ride.from.departure ?? point.ride.startTime;
+DateTime _leaves(JoiningPoint point) => _departure(point.ride);
+
+DateTime _departure(Leg ride) => ride.from.departure ?? ride.startTime;
 
 /// Until this long before a trip's first departure, getting another way
 /// means searching the trip again; from then on, from where the rider is.

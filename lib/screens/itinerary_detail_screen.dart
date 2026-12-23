@@ -1047,8 +1047,10 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   }
 
   /// The arrival still made once this plan broke on the day: the working
-  /// plan that gets in first. Null when nothing still works.
-  ({String letter, DateTime time})? _arrivalInstead(
+  /// plan that gets in first, and when the rider sets off for it, which is
+  /// sooner than on this plan when that one leaves the start first. Null
+  /// when nothing still works.
+  ({String letter, DateTime leaves, DateTime time})? _arrivalInstead(
     ({SavedTrip plan, TripGroup group}) trip,
   ) {
     final others = [
@@ -1060,7 +1062,13 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       base: trip.plan,
     );
     if (soonest == null) return null;
-    return (letter: soonest.plan.letter ?? '', time: soonest.plan.arrivalTime);
+    final own = soonest.plan.departureTime;
+    final here = _itinerary.startTime;
+    return (
+      letter: soonest.plan.letter ?? '',
+      leaves: own.isBefore(here) ? own : here,
+      time: soonest.plan.arrivalTime,
+    );
   }
 
   ({String label, VoidCallback onTap}) _recovery(
@@ -1609,7 +1617,7 @@ class JourneyOverviewWidget extends StatefulWidget {
   final bool arrivalLost;
 
   /// When the plan that still works gets in, shown beside a lost arrival.
-  final ({String letter, DateTime time})? arrivalInstead;
+  final ({String letter, DateTime leaves, DateTime time})? arrivalInstead;
 
   const JourneyOverviewWidget({
     super.key,
@@ -1698,7 +1706,7 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
       return [Text(planned, style: AppText.body)];
     }
     final takes = formatDuration(
-      instead.time.difference(itinerary.startTime).inSeconds,
+      instead.time.difference(instead.leaves).inSeconds,
     );
     final struck = AppColors.black.withValues(alpha: 0.45);
     return [

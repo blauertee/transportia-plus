@@ -4,6 +4,8 @@ import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/utils/still_works.dart';
 import 'package:transportia/utils/time_utils.dart';
 
+import 'support/evening_plans_fixture.dart';
+import 'support/journey_fixtures.dart';
 import 'support/trip_plans_fixture.dart';
 
 SavedTrip _plan(Itinerary itinerary) =>
@@ -162,6 +164,185 @@ void main() {
 
       expect(working.single.places.map((p) => p.ride.tripId), ['later-tram']);
       expect(alsoBoardedText(working.single), isNull);
+    });
+  });
+
+  group('a plan leaving before Plan A', () {
+    final a = _plan(eveningPlanA());
+    final c = _plan(eveningPlanC());
+    final e = _plan(eveningPlanE());
+    final now = evening(22, 20);
+
+    List<String> idsAt(DateTime now, List<SavedTrip> others, {SavedTrip? on}) =>
+        [
+          for (final option in plansThatStillWork(
+            (on ?? a).itinerary,
+            others,
+            now: now,
+          ))
+            option.plan.id,
+        ];
+
+    test('still works while neither has left, and gets in first', () {
+      final working = plansThatStillWork(a.itinerary, [e, c], now: now);
+
+      expect(working.map((w) => w.plan.id), [c.id, e.id]);
+      expect(soonestArriving(working, base: a)?.plan.id, c.id);
+      // Boarded at its own start, on its first ride.
+      final place = working.first.places.single;
+      expect(_ride(place.ride), 'S7');
+      expect(boardingText(place), 'Alexanderplatz 22:55');
+    });
+
+    test('no longer works once it has left, and says so', () {
+      final late = evening(23, 0);
+      expect(idsAt(late, [c, e]), [e.id]);
+      expect(whyNoLongerWorks(a.itinerary, c, now: late), 'S7 left at 22:55');
+    });
+
+    test('has left at the very minute it leaves', () {
+      final leaving = evening(22, 55);
+      expect(idsAt(leaving, [c]), isEmpty);
+      expect(
+        whyNoLongerWorks(a.itinerary, c, now: leaving),
+        'S7 left at 22:55',
+      );
+      expect(idsAt(leaving.subtract(const Duration(seconds: 1)), [c]), [c.id]);
+    });
+
+    test('says it left once Plan A has left too', () {
+      final onTheWay = evening(23, 12);
+      expect(idsAt(onTheWay, [c]), isEmpty);
+      expect(
+        whyNoLongerWorks(a.itinerary, c, now: onTheWay),
+        'S7 left at 22:55',
+      );
+    });
+
+    test('from another starting place, is not reached from here', () {
+      final fromZoo = _plan(eveningPlanC(station: zoo));
+      expect(idsAt(now, [fromZoo]), isEmpty);
+      expect(
+        whyNoLongerWorks(a.itinerary, fromZoo, now: now),
+        'It can’t be reached from this plan',
+      );
+    });
+
+    test('cancelled itself, does not work', () {
+      final cancelled = _plan(eveningPlanC(cancelled: true));
+      expect(idsAt(now, [cancelled]), isEmpty);
+      expect(
+        whyNoLongerWorks(a.itinerary, cancelled, now: now),
+        'ICE 507 is cancelled',
+      );
+    });
+
+    test('starting with a walk, leaves when the walk does', () {
+      // 22:50 on foot, for the S7 at 22:55.
+      final walking = _plan(
+        eveningPlanC(start: alexanderplatz.north(300, 'Berlin Weltzeituhr')),
+      );
+      final place = plansThatStillWork(a.itinerary, [
+        walking,
+      ], now: evening(22, 49)).single.places.single;
+      expect(boardingText(place), 'Alexanderplatz 22:55');
+
+      expect(idsAt(evening(22, 50), [walking]), isEmpty);
+      expect(
+        whyNoLongerWorks(a.itinerary, walking, now: evening(22, 52)),
+        'You won’t get to Alexanderplatz in time',
+      );
+      expect(
+        whyNoLongerWorks(a.itinerary, walking, now: evening(22, 56)),
+        'S7 left at 22:55',
+      );
+    });
+
+    test('can be boarded at a change of Plan A as well', () {
+      // Its ICE leaves Berlin Hbf 23:20; Plan A's RE1 gets in at 23:16.
+      final meeting = _plan(
+        journey(
+          departure: evening(22, 50),
+          rides: const [
+            FixtureRide(
+              alexanderplatz,
+              hauptbahnhof,
+              tripId: 's3',
+              length: Duration(minutes: 6),
+              changeAfter: Duration(minutes: 24),
+            ),
+            FixtureRide(hauptbahnhof, leipzig, tripId: 'ice 91'),
+          ],
+        ),
+      );
+      List<String> boardedAt(DateTime now) => [
+        for (final place in plansThatStillWork(a.itinerary, [
+          meeting,
+        ], now: now).single.places)
+          _ride(place.ride),
+      ];
+
+      expect(boardedAt(now), ['ICE 91', 'S3']);
+      expect(boardedAt(evening(22, 50)), ['ICE 91']);
+    });
+  });
+
+  group('until Plan A leaves', () {
+    // From the underground's own stop at Alexanderplatz, at 23:18: no
+    // station of Plan A's, whose RE1 is planned for 23:10.
+    const underground = FixturePlace(
+      'U Alexanderplatz',
+      52.5215,
+      13.4136,
+      stopId: 'alex-u',
+    );
+    final byU5 = _plan(
+      journey(
+        departure: evening(23, 18),
+        rides: const [FixtureRide(underground, leipzig, tripId: 'u5')],
+      ),
+    );
+    final now = evening(23, 15);
+
+    test('a delay leaves the rider at the start for longer', () {
+      final late = eveningPlanA(late: const Duration(minutes: 15));
+      final working = plansThatStillWork(late, [byU5], now: now);
+
+      expect(working.single.places.map((p) => _ride(p.ride)), ['U5']);
+      expect(plansThatStillWork(eveningPlanA(), [byU5], now: now), isEmpty);
+    });
+
+    test('once it has left, a plan from the start is out of reach', () {
+      final late = eveningPlanA(late: const Duration(minutes: 5));
+      expect(plansThatStillWork(late, [byU5], now: now), isEmpty);
+      expect(
+        whyNoLongerWorks(late, byU5, now: now),
+        'It can’t be reached from this plan',
+      );
+    });
+
+    test('a ride both take is not named where the other parts from it', () {
+      // Plan A's RE1, then an ICE of its own from Berlin Hbf.
+      final parting = _plan(
+        journey(
+          departure: evening(23, 10),
+          rides: const [
+            FixtureRide(
+              alexanderplatz,
+              hauptbahnhof,
+              tripId: 're1',
+              length: Duration(minutes: 6),
+              changeAfter: Duration(minutes: 30),
+            ),
+            FixtureRide(hauptbahnhof, leipzig, tripId: 'ice 91'),
+          ],
+        ),
+      );
+      final working = plansThatStillWork(eveningPlanA(), [
+        parting,
+      ], now: evening(22, 20));
+
+      expect(working.single.places.map((p) => _ride(p.ride)), ['ICE 91']);
     });
   });
 
