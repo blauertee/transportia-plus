@@ -11,6 +11,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../models/itinerary.dart';
 import '../../theme/app_colors.dart';
+import '../../utils/color_utils.dart';
 import '../../utils/duration_formatter.dart';
 import '../../utils/journey_colors.dart';
 import '../../utils/hyphenation.dart';
@@ -1453,9 +1454,12 @@ class _RideBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final onColor = color.computeLuminance() > 0.5
-        ? AppColors.solidBlack
-        : AppColors.solidWhite;
+    // From the feed's colours rather than [color], which is moved to stand
+    // out against the background: the text is the one on the ride's badge.
+    final onColor = onLineColorOrAccent(
+      ride.leg.routeColor,
+      ride.leg.routeTextColor,
+    );
     final scaler = MediaQuery.textScalerOf(context);
     final timed =
         height >=
