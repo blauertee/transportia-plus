@@ -868,46 +868,47 @@ void main() {
   });
 
   group('the row reads in the right order', () {
-    testWidgets('a line number is whole, if it takes more than half the row', (
+    testWidgets('a line number is whole, and so is where it goes', (
       tester,
     ) async {
       await _pumpRide(tester);
       final badge = tester.renderObject<RenderParagraph>(find.text('ICE 599'));
       expect(badge.size.width, badge.getMaxIntrinsicWidth(double.infinity));
-      expect(
-        badge.size.width,
-        greaterThan(tester.getSize(find.text('Flughafen BER').first).width),
+      // Too long to sit beside it here, so it has a line of its own.
+      final goesTo = tester.renderObject<RenderParagraph>(
+        find.text('Flughafen BER').first,
       );
+      expect(goesTo.didExceedMaxLines, isFalse);
+      expect(goesTo.size.width, goesTo.getMaxIntrinsicWidth(double.infinity));
     });
 
     testWidgets('the end station follows its own line number', (tester) async {
       // An Align in the badge used to fill half the row, so every leg put its
       // end station at the same x whatever the line was called.
+      // Short enough to sit beside it in the test font's wide glyphs.
+      Leg ride(String line, String headsign) => Leg.fromJson({
+        'mode': 'BUS',
+        'startTime': _at(Duration.zero),
+        'endTime': _at(const Duration(minutes: 5)),
+        'duration': 300,
+        'headsign': headsign,
+        'displayName': line,
+        'from': {'name': 'Alexanderplatz', 'lat': 52.5, 'lon': 13.4},
+        'to': {'name': 'Ende', 'lat': 52.5, 'lon': 13.4},
+      });
       await _pump(
         tester,
         Column(
           children: [
-            LegDetailsWidget(leg: _ride(), openStopSheet: _noop),
-            LegDetailsWidget(
-              leg: Leg.fromJson({
-                'mode': 'BUS',
-                'startTime': _at(Duration.zero),
-                'endTime': _at(const Duration(minutes: 5)),
-                'duration': 300,
-                'headsign': 'Rathaus',
-                'displayName': 'M4',
-                'from': {'name': 'Alexanderplatz', 'lat': 52.5, 'lon': 13.4},
-                'to': {'name': 'Rathaus', 'lat': 52.5, 'lon': 13.4},
-              }),
-              openStopSheet: _noop,
-            ),
+            LegDetailsWidget(leg: ride('SEV M10', 'Zoo'), openStopSheet: _noop),
+            LegDetailsWidget(leg: ride('M4', 'Rathaus'), openStopSheet: _noop),
           ],
         ),
       );
 
-      final wide = tester.getRect(find.text('ICE 599'));
+      final wide = tester.getRect(find.text('SEV M10'));
       final narrow = tester.getRect(find.text('M4'));
-      final afterWide = tester.getRect(find.text('Flughafen BER'));
+      final afterWide = tester.getRect(find.text('Zoo'));
       final afterNarrow = tester.getRect(find.text('Rathaus').first);
 
       // Same margin after the badge, so different badges put their end

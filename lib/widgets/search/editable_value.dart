@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/app_colors.dart';
+import '../../theme/text_formats.dart';
 
 /// A value a search is built from — where from, when, where to — written out
 /// as what it currently is and changed by tapping it.
@@ -10,14 +11,15 @@ import '../../theme/app_colors.dart';
 /// so the card should read as a statement ("My Location, leave now"), with
 /// the accent chevron after each value the one sign that it can be changed.
 class EditableValue extends StatefulWidget {
-  /// Where the trip starts.
+  /// Where the trip starts. Bold like the destination: the two ends are what
+  /// the card is about, and the options between them only qualify them.
   const EditableValue.origin({
     super.key,
     required this.label,
     required this.onTap,
     this.semanticsLabel,
   }) : placeholder = null,
-       _fontSize = 17,
+       _format = TextFormats.calloutBold,
        _muted = false;
 
   /// When it leaves or arrives: under the origin, a step quieter.
@@ -27,7 +29,7 @@ class EditableValue extends StatefulWidget {
     required this.onTap,
     this.semanticsLabel,
   }) : placeholder = null,
-       _fontSize = 15,
+       _format = TextFormats.subheadline,
        _muted = true;
 
   /// Where it goes: the one value every search has to be given, so a size up,
@@ -38,7 +40,7 @@ class EditableValue extends StatefulWidget {
     required String this.placeholder,
     required this.onTap,
     this.semanticsLabel,
-  }) : _fontSize = 18,
+  }) : _format = TextFormats.headline,
        _muted = false;
 
   final String label;
@@ -49,7 +51,7 @@ class EditableValue extends StatefulWidget {
 
   final VoidCallback onTap;
   final String? semanticsLabel;
-  final double _fontSize;
+  final TextStyle _format;
   final bool _muted;
 
   @override
@@ -94,13 +96,7 @@ class _EditableValueState extends State<EditableValue> {
                     isEmpty ? placeholder : widget.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: colour,
-                      fontSize: widget._fontSize,
-                      fontWeight: widget._muted || isEmpty
-                          ? FontWeight.w500
-                          : FontWeight.w600,
-                    ),
+                    style: widget._format.copyWith(color: colour),
                   ),
                 ),
                 SizedBox(width: isEmpty ? 8 : 4),
@@ -109,7 +105,7 @@ class _EditableValueState extends State<EditableValue> {
                 // it follows, so it takes the placeholder's colour.
                 Icon(
                   isEmpty ? LucideIcons.search : LucideIcons.chevronDown,
-                  size: widget._fontSize,
+                  size: widget._format.fontSize,
                   color: isEmpty ? colour : accent,
                 ),
               ],

@@ -9,6 +9,8 @@ import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../services/itinerary_refresh_service.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_text.dart';
+import '../theme/text_formats.dart';
 import '../utils/still_works.dart';
 import '../utils/journey_colors.dart';
 import '../utils/itinerary_leg_utils.dart';
@@ -21,6 +23,7 @@ import '../utils/ride_columns.dart';
 import '../utils/time_utils.dart';
 import '../utils/trip_plan_summary.dart';
 import 'custom_card.dart';
+import 'group_heading.dart';
 import 'icon_badge.dart';
 import 'plan_letter_tag.dart';
 import 'route_badge_pill.dart';
@@ -212,12 +215,8 @@ class _SavedTripCardState extends State<SavedTripCard> {
       children: [
         Text(
           hasCustomLabel ? label : trip.toName,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: AppColors.black,
-          ),
-          maxLines: 1,
+          style: TextFormats.subheadlineMedium.copyWith(color: AppColors.black),
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 2),
@@ -225,12 +224,8 @@ class _SavedTripCardState extends State<SavedTripCard> {
           hasCustomLabel
               ? '${trip.fromName} → ${trip.toName}'
               : 'from ${trip.fromName}',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-            color: AppColors.black.withValues(alpha: 0.6),
-          ),
-          maxLines: 1,
+          style: TextFormats.footnote.copyWith(color: AppColors.muted),
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
       ],
@@ -245,9 +240,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
     final departure = trip.departureTime.toLocal();
     final leaves = '${formatRelativeDay(departure)} ${formatTime(departure)}';
     final arrives = formatTime(trip.arrivalTime);
-    final style = TextStyle(
-      fontSize: 13,
-      fontWeight: FontWeight.w500,
+    final style = TextFormats.footnote.copyWith(
       color: AppColors.black.withValues(alpha: 0.7),
     );
 
@@ -263,7 +256,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
           child: Text(
             '$leaves – $arrives',
             style: style,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -293,12 +286,10 @@ class _SavedTripCardState extends State<SavedTripCard> {
         Expanded(
           child: Text(
             isPast ? day : '$day · ${group.plans.length} plans',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
+            style: TextFormats.footnote.copyWith(
               color: AppColors.black.withValues(alpha: 0.7),
             ),
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -316,22 +307,14 @@ class _SavedTripCardState extends State<SavedTripCard> {
     if (_isCancelled) {
       return Text(
         'Cancelled',
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-          color: AppColors.disrupted,
-        ),
+        style: TextFormats.footnote.copyWith(color: AppColors.disrupted),
       );
     }
 
     if (isPast) {
       return Text(
         'Completed',
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: AppColors.black.withValues(alpha: 0.5),
-        ),
+        style: TextFormats.footnote.copyWith(color: AppColors.faint),
       );
     }
 
@@ -351,9 +334,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
     };
     return Text(
       text,
-      style: TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w700,
+      style: TextFormats.footnote.copyWith(
         color: broken
             ? AppColors.black.withValues(alpha: 0.6)
             : AppColors.accentOf(context),
@@ -382,11 +363,7 @@ class _PastPlans extends StatelessWidget {
           children: [
             Text(
               text,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.black.withValues(alpha: 0.6),
-              ),
+              style: TextFormats.footnote.copyWith(color: AppColors.muted),
             ),
             if (onTap != null) ...[
               const SizedBox(width: 2),
@@ -547,9 +524,7 @@ class _Plans extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 6, bottom: 2),
                 child: Text(
                   '${recovery.label} ›',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
+                  style: TextFormats.footnote.copyWith(
                     color: AppColors.accentOf(context),
                   ),
                 ),
@@ -647,7 +622,7 @@ class _Plans extends StatelessWidget {
       const SizedBox(height: 12),
       Container(height: 1, color: AppColors.black.withValues(alpha: 0.08)),
       const SizedBox(height: 8),
-      Text(label, style: _faint.copyWith(fontSize: 10, letterSpacing: 0.6)),
+      GroupHeading(label),
       const SizedBox(height: 2),
     ],
   );
@@ -688,7 +663,7 @@ class _Plans extends StatelessWidget {
             padding: EdgeInsets.only(left: grid.ridesStart, top: 2),
             child: Text(
               hidden == 1 ? '1 more plan' : '$hidden more plans',
-              style: _faint.copyWith(fontSize: 13),
+              style: AppText.footnote,
             ),
           ),
         ?footer,
@@ -706,17 +681,11 @@ List<Leg> _ridesOf(SavedTrip plan) => [
 /// To the minute shown: a plan leaving 30 s after Plan A leaves with it.
 bool _sameMinute(DateTime a, DateTime b) => formatTime(a) == formatTime(b);
 
-TextStyle get _faint => TextStyle(
-  fontSize: 12,
-  fontWeight: FontWeight.w500,
-  color: AppColors.black.withValues(alpha: 0.55),
-);
+TextStyle get _faint => TextFormats.caption.copyWith(color: AppColors.faint);
 
 /// A time in its column: digits all one width, so the minutes line up.
 /// Faint where it is Plan A's too, so the times that differ stand out.
-TextStyle _timeStyle({bool faint = false}) => TextStyle(
-  fontSize: 13,
-  fontWeight: faint ? FontWeight.w500 : FontWeight.w600,
+TextStyle _timeStyle({bool faint = false}) => TextFormats.footnote.copyWith(
   color: AppColors.black.withValues(alpha: faint ? 0.4 : 0.85),
   fontFeatures: const [FontFeature.tabularFigures()],
 );
@@ -848,7 +817,6 @@ class _Grid {
         widths[column] = math.max(widths[column], width);
       }
     }
-    // The bolder of the two weights a time comes in.
     return _Grid._(columns, widths, measure('00:00', _timeStyle()) + 1);
   }
 
@@ -962,11 +930,7 @@ class _PlanRow extends StatelessWidget {
                   constraints: BoxConstraints(
                     maxWidth: math.max(0, (fitted.rides + fitted.time) / 2),
                   ),
-                  child: Text(
-                    cost,
-                    style: _faint.copyWith(fontWeight: FontWeight.w600),
-                    textAlign: TextAlign.right,
-                  ),
+                  child: Text(cost, style: _faint, textAlign: TextAlign.right),
                 ),
               ],
             ],
@@ -1097,10 +1061,7 @@ class _RideBadge extends StatelessWidget {
   /// The ride the plan breaks at: see [RouteBadgePill.struck].
   final bool struck;
 
-  static const TextStyle textStyle = TextStyle(
-    fontSize: 12,
-    fontWeight: FontWeight.w600,
-  );
+  static const TextStyle textStyle = TextFormats.captionMedium;
   static const EdgeInsets padding = EdgeInsets.symmetric(
     horizontal: 6,
     vertical: 2,
@@ -1121,7 +1082,7 @@ class _RideBadge extends StatelessWidget {
         ? ensureContrast(fill, AppColors.white, minRatio: _kStruckContrast)
         : fill;
     final foreground = routeColor == null
-        ? AppColors.solidWhite
+        ? AppColors.onFill
         : onLineColor(routeColor, ride.routeTextColor);
     final label = _rideLabel(ride);
     if (label == null) {
@@ -1147,8 +1108,7 @@ class _RideBadge extends StatelessWidget {
             label: label,
             background: background,
             padding: padding,
-            fontSize: textStyle.fontSize!,
-            fontWeight: textStyle.fontWeight!,
+            format: textStyle,
             minWidth: width,
           )
         : RouteBadgePill(
@@ -1156,8 +1116,7 @@ class _RideBadge extends StatelessWidget {
             background: background,
             foreground: foreground,
             padding: padding,
-            fontSize: textStyle.fontSize!,
-            fontWeight: textStyle.fontWeight!,
+            format: textStyle,
             minWidth: width,
           );
     final number = lineNumberOf(label);
@@ -1211,9 +1170,7 @@ class _Warning extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
+              style: TextFormats.footnote.copyWith(
                 color: AppColors.black.withValues(alpha: 0.8),
               ),
             ),
@@ -1306,7 +1263,7 @@ class _LegBadges extends StatelessWidget {
       label: leg.displayName!,
       background: routeColor ?? AppColors.accentOf(context),
       foreground: routeColor == null
-          ? AppColors.solidWhite
+          ? AppColors.onFill
           : onLineColor(routeColor, leg.routeTextColor),
     );
   }

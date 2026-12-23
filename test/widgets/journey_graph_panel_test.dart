@@ -479,14 +479,11 @@ void main() {
       String text(Iterable<Text> lines) =>
           lines.map((line) => line.data).join();
       final name = lines.where((line) => line.style!.fontSize == 12);
-      final note = lines.where(
-        (line) =>
-            line.style!.fontSize == 10 &&
-            line.style!.fontWeight == FontWeight.w400,
-      );
+      // The note, then how long the ride takes, both smaller than the name.
+      final note = lines.where((line) => line.style!.fontSize == 11);
 
       expect(text(name).replaceAll('-', ''), 'RB15');
-      expect(text(note), '84284');
+      expect(text(note), startsWith('84284'));
       expect(lines.indexOf(note.first), greaterThan(lines.indexOf(name.last)));
     });
 

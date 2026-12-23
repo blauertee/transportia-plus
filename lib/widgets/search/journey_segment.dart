@@ -7,6 +7,8 @@ import '../../utils/app_icons.dart';
 import '../../utils/haptics.dart';
 import '../journey/spine_node.dart';
 import '../journey/spine_row.dart';
+import '../../theme/text_formats.dart';
+import '../../theme/app_text.dart';
 
 /// The first line of a stage's text, stated so [SpineRow] can centre it.
 const double kStageLineHeight = 16;
@@ -110,13 +112,9 @@ class JourneySegment extends StatelessWidget {
             children: [
               Text(
                 headline.toUpperCase(),
-                style: TextStyle(
-                  fontSize: 11.5,
-                  height: kStageLineHeight / 11.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
-                  color: color,
-                ),
+                style: AppText.groupHeading
+                    .onLine(kStageLineHeight)
+                    .copyWith(color: color),
               ),
               const SizedBox(height: 1),
               // Two lines rather than one cut short: with many sections on,
@@ -125,7 +123,7 @@ class JourneySegment extends StatelessWidget {
                 summary,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, color: AppColors.black),
+                style: TextFormats.body.copyWith(color: AppColors.black),
               ),
               AnimatedCrossFade(
                 duration: const Duration(milliseconds: 180),

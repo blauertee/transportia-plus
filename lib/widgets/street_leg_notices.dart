@@ -6,6 +6,7 @@ import '../theme/app_colors.dart';
 import '../utils/leg_helper.dart';
 import '../utils/street_leg_limits.dart';
 import 'warning_notice.dart';
+import '../theme/text_formats.dart';
 
 /// The mode's own icon when every stretch shares one, the warning triangle
 /// for a mix.
@@ -129,14 +130,7 @@ class _ShowButton extends StatelessWidget {
             children: [
               Icon(LucideIcons.eye, size: 14, color: accent),
               const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: accent,
-                ),
-              ),
+              Text(label, style: TextFormats.footnote.copyWith(color: accent)),
             ],
           ),
         ),
@@ -171,9 +165,7 @@ class OverrunTags extends StatelessWidget {
                 Expanded(
                   child: Text(
                     overrunTagText(overrun),
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                    style: TextFormats.footnote.copyWith(
                       color: AppColors.black.withValues(alpha: 0.7),
                     ),
                   ),

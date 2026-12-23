@@ -7,8 +7,8 @@ class AppToggleSwitch extends StatefulWidget {
     super.key,
     required this.value,
     this.onChanged,
-    this.width = 30,
-    this.height = 16,
+    this.width = 40,
+    this.height = 24,
   });
 
   final bool value;
@@ -31,7 +31,7 @@ class _AppToggleSwitchState extends State<AppToggleSwitch> {
     final borderColor = widget.value
         ? accent.withValues(alpha: 0.7)
         : AppColors.black.withValues(alpha: 0.14);
-    final knobSize = widget.height - 4;
+    final knobSize = widget.height - 6;
 
     return Semantics(
       button: isInteractive,
@@ -50,7 +50,7 @@ class _AppToggleSwitchState extends State<AppToggleSwitch> {
           padding: const EdgeInsets.all(2),
           decoration: BoxDecoration(
             color: trackColor,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(widget.height / 2),
             border: Border.all(color: borderColor),
           ),
           child: AnimatedAlign(

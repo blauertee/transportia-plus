@@ -15,15 +15,17 @@ import '../widgets/custom_app_bar.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/pressable_highlight.dart';
 import '../widgets/warning_notice.dart';
+import '../theme/text_formats.dart';
+import '../widgets/buttons/app_button.dart';
 
 /// Raw request text: URLs, parameters and bodies are read character by
 /// character, so they are set in a fixed-width face.
-TextStyle _mono({double size = 12, Color? color}) => TextStyle(
-  fontSize: size,
-  fontFamily: 'monospace',
-  height: 1.35,
-  color: color ?? AppColors.black.withValues(alpha: 0.75),
-);
+TextStyle _mono({TextStyle format = TextFormats.caption, Color? color}) =>
+    format.copyWith(
+      fontFamily: 'monospace',
+      height: 1.35,
+      color: color ?? AppColors.black.withValues(alpha: 0.75),
+    );
 
 String _clock(DateTime time) {
   String two(int n) => n.toString().padLeft(2, '0');
@@ -69,7 +71,7 @@ class _RequestLogScreenState extends State<RequestLogScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 CustomAppBar(
-                  title: 'Request Log',
+                  title: 'Request log',
                   trailing: records.isEmpty ? null : _clearButton(),
                 ),
                 if (!logging) const _LoggingOffNotice(),
@@ -117,14 +119,7 @@ class _RequestLogScreenState extends State<RequestLogScreen> {
           children: [
             Icon(LucideIcons.trash2, size: 18, color: accent),
             const SizedBox(width: 4),
-            Text(
-              'Clear',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-                color: accent,
-              ),
-            ),
+            Text('Clear', style: TextFormats.callout.copyWith(color: accent)),
           ],
         ),
       ),
@@ -241,11 +236,7 @@ class _FilterChip extends StatelessWidget {
         ),
         child: Text(
           '$label  $count',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: color,
-          ),
+          style: TextFormats.footnote.copyWith(color: color),
         ),
       ),
     );
@@ -289,7 +280,7 @@ class _RequestCard extends StatelessWidget {
                 _MethodTag(method: record.method),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(record.endpoint.label, style: AppText.bodyStrong),
+                  child: Text(record.endpoint.label, style: AppText.body),
                 ),
                 _StatusTag(record: record),
               ],
@@ -327,7 +318,10 @@ class _MethodTag extends StatelessWidget {
       ),
       child: Text(
         method,
-        style: _mono(size: 11, color: AppColors.black.withValues(alpha: 0.6)),
+        style: _mono(
+          format: TextFormats.tiny,
+          color: AppColors.black.withValues(alpha: 0.6),
+        ),
       ),
     );
   }
@@ -355,10 +349,7 @@ class _StatusTag extends StatelessWidget {
         AppColors.accentOf(context),
       ),
     };
-    return Text(
-      label,
-      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color),
-    );
+    return Text(label, style: TextFormats.footnote.copyWith(color: color));
   }
 }
 
@@ -464,36 +455,10 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
   }
 
   Widget _copyButton() {
-    final accent = AppColors.accentOf(context);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppButton.primary(
+      icon: _copied ? LucideIcons.check : LucideIcons.copy,
+      label: _copied ? 'Copied' : 'Copy request',
       onTap: _copy,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 13),
-        decoration: BoxDecoration(
-          color: accent,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              _copied ? LucideIcons.check : LucideIcons.copy,
-              size: 18,
-              color: AppColors.solidWhite,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              _copied ? 'Copied' : 'Copy request',
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: AppColors.solidWhite,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -511,7 +476,7 @@ class _Section extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(title, style: AppText.listTitle),
+          Text(title, style: AppText.heading),
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.all(12),
@@ -547,11 +512,12 @@ class _KeyValues extends StatelessWidget {
                 children: [
                   TextSpan(
                     text: '${entries[i].key}  ',
-                    style: _mono(
-                      color: AppColors.black,
-                    ).copyWith(fontWeight: FontWeight.w700),
+                    style: _mono(color: AppColors.black),
                   ),
-                  TextSpan(text: entries[i].value, style: _mono()),
+                  TextSpan(
+                    text: entries[i].value,
+                    style: _mono(color: AppColors.muted),
+                  ),
                 ],
               ),
             ),

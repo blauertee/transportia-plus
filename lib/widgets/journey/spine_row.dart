@@ -162,10 +162,7 @@ class SpineRow extends StatelessWidget {
                     ),
                     child: Align(
                       alignment: Alignment.topRight,
-                      child: MediaQuery.withClampedTextScaling(
-                        maxScaleFactor: JourneyMetrics.timeMaxScale,
-                        child: time ?? const SizedBox.shrink(),
-                      ),
+                      child: time ?? const SizedBox.shrink(),
                     ),
                   ),
                 ),

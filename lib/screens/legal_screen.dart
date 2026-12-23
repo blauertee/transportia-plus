@@ -8,11 +8,12 @@ import '../environment.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_screen.dart';
-import '../widgets/custom_card.dart';
 import '../widgets/validation_toast.dart';
-import '../widgets/icon_badge.dart';
 import '../theme/app_text.dart';
 import '../utils/log_caught.dart';
+import '../theme/text_formats.dart';
+import '../widgets/settings_card.dart';
+import '../widgets/settings_tile.dart';
 
 class LegalScreen extends StatelessWidget with Screen<Never> {
   const LegalScreen({super.key});
@@ -60,55 +61,51 @@ class LegalScreen extends StatelessWidget with Screen<Never> {
             onTap: () => _openUrl(context, Environment.privacyUrl),
           ),
           const SizedBox(height: 32),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.black.withValues(alpha: 0.02),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: AppColors.black.withValues(alpha: 0.04),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      LucideIcons.database,
-                      size: 20,
+          SettingsCard(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        LucideIcons.database,
+                        size: 20,
+                        color: AppColors.accentOf(context),
+                      ),
+                      const SizedBox(width: 8),
+                      Text('Data collected', style: AppText.heading),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _buildDataItem(
+                    'None at all, that\'s the best part!',
+                    context,
+                  ),
+                  _buildDataItem(
+                    'Third-party services may collect data as per their policies',
+                    context,
+                  ),
+                  _buildDataItem(
+                    'Tapping a search result on the map asks OpenStreetMap\'s '
+                    'Nominatim which place it is, unless turned off under '
+                    'Location',
+                    context,
+                  ),
+                  _buildDataItem(
+                    'For more details, see the Privacy Policy',
+                    context,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Your data is never sold to third parties.',
+                    style: TextFormats.footnote.copyWith(
                       color: AppColors.accentOf(context),
                     ),
-                    const SizedBox(width: 8),
-                    Text('Data Collected', style: AppText.heading),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _buildDataItem('None at all, that\'s the best part!', context),
-                _buildDataItem(
-                  'Third-party services may collect data as per their policies',
-                  context,
-                ),
-                _buildDataItem(
-                  'Tapping a search result on the map asks OpenStreetMap\'s '
-                  'Nominatim which place it is, unless turned off under '
-                  'Location',
-                  context,
-                ),
-                _buildDataItem(
-                  'For more details, see the Privacy Policy',
-                  context,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Your data is never sold to third parties.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.accentOf(context),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 32),
@@ -139,53 +136,15 @@ class LegalScreen extends StatelessWidget with Screen<Never> {
     required String title,
     required String description,
     required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: CustomCard(
-        margin: EdgeInsets.zero,
-        padding: const EdgeInsets.all(16),
-        borderRadius: BorderRadius.circular(12),
-        borderColor: AppColors.hairline,
-        child: Row(
-          children: [
-            IconBadge(
-              icon: icon,
-              size: 48,
-              iconSize: 24,
-              backgroundColor: AppColors.accentOf(
-                context,
-              ).withValues(alpha: 0.12),
-              iconColor: AppColors.accentOf(context),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: AppText.heading),
-                  const SizedBox(height: 4),
-                  Text(
-                    description,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: AppColors.black.withValues(alpha: 0.4),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              LucideIcons.externalLink,
-              size: 20,
-              color: AppColors.accentOf(context),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  }) => SettingsCard(
+    child: SettingsTile(
+      icon: icon,
+      title: title,
+      subtitle: description,
+      trailingIcon: LucideIcons.externalLink,
+      onPressed: onTap,
+    ),
+  );
 
   Widget _buildDataItem(String text, BuildContext context) {
     return Padding(
@@ -195,10 +154,8 @@ class LegalScreen extends StatelessWidget with Screen<Never> {
         children: [
           Text(
             '• ',
-            style: TextStyle(
-              fontSize: 14,
-              color: AppColors.accent,
-              fontWeight: FontWeight.w700,
+            style: TextFormats.body.copyWith(
+              color: AppColors.accentOf(context),
             ),
           ),
           Expanded(child: Text(text, style: AppText.bodyMuted)),

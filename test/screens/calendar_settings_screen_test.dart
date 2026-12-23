@@ -211,10 +211,10 @@ void main() {
     expect(bridge.calendars.values.where((c) => c.isLocal), isEmpty);
   });
 
-  testWidgets('settings lists it under Synchronization', (tester) async {
+  testWidgets('settings lists it under Synchronisation', (tester) async {
     await _pump(tester, const SettingsScreen());
 
-    expect(find.text('SYNCHRONIZATION'), findsOne);
+    expect(find.text('SYNCHRONISATION'), findsOne);
     expect(find.text(CalendarSettingsScreen.title), findsOne);
   });
 }

@@ -15,6 +15,7 @@ import '../widgets/settings_card.dart';
 import '../widgets/section_title.dart';
 import '../widgets/toggle_card.dart';
 import '../theme/app_text.dart';
+import '../theme/text_formats.dart';
 
 class AppearanceScreen extends StatefulWidget with Screen<Never> {
   const AppearanceScreen({super.key});
@@ -94,14 +95,14 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     return AppScreen.page(
       icon: LucideIcons.palette,
       title: 'Appearance',
-      subtitle: 'Personalize the look and feel of the app',
+      subtitle: 'Personalise the look and feel of the app',
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              const Expanded(child: SectionTitle(text: 'Accent Color')),
+              const Expanded(child: SectionTitle(text: 'Accent colour')),
               if (themeProvider.pickedAccentColor !=
                   ThemeProvider.defaultAccentColor)
                 PressableHighlight(
@@ -109,7 +110,9 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                   enableHaptics: false,
                   child: Text(
                     'Reset',
-                    style: TextStyle(fontSize: 15, color: selectedAccentColor),
+                    style: TextFormats.subheadline.copyWith(
+                      color: selectedAccentColor,
+                    ),
                   ),
                 ),
             ],
@@ -134,7 +137,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             ),
           ),
           const SizedBox(height: 32),
-          const SectionTitle(text: 'Theme and Map'),
+          const SectionTitle(text: 'Theme and map'),
           const SizedBox(height: 16),
           ChoiceCard(
             icon: LucideIcons.sunMoon,
@@ -330,11 +333,7 @@ class _AccentSwatch extends StatelessWidget {
           height: 34,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           child: isPicked
-              ? const Icon(
-                  LucideIcons.check,
-                  color: AppColors.solidWhite,
-                  size: 18,
-                )
+              ? Icon(LucideIcons.check, color: AppColors.onFill, size: 18)
               : null,
         ),
       ),

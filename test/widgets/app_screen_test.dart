@@ -47,13 +47,13 @@ void main() {
       const AppScreen.tab(
         icon: LucideIcons.settings,
         title: 'Settings',
-        subtitle: 'User Preferences & Information',
+        subtitle: 'Preferences and information',
         body: SizedBox.shrink(),
       ),
     );
 
     expect(find.text('Settings'), findsOneWidget);
-    expect(find.text('User Preferences & Information'), findsOneWidget);
+    expect(find.text('Preferences and information'), findsOneWidget);
     expect(find.byType(CustomAppBar), findsNothing);
   });
 

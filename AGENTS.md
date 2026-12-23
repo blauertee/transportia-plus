@@ -64,6 +64,25 @@
 - Comment why code is as it is; delete comments describing what it used to be.
 - Keep comments on constraints still live, even when they read as history.
 
+## Look
+- Text takes a format from `lib/theme/text_formats.dart`, or a role from
+  `app_text.dart` built on one. `test/theme/text_formats_test.dart` fails on
+  any `fontSize` or `fontWeight` written outside `lib/theme/`.
+- Text is regular. Bold is for headings and the start and finish of a
+  search; medium for the one line of a card or stop to land on (a station,
+  a saved trip's name) and for labels on buttons and line badges. Other
+  emphasis comes from colour.
+- Quiet text is `AppColors.muted` or `AppColors.faint`; fainter is for what
+  is over, taken or switched off.
+- Text grows with the phone's setting through one app-wide scaler
+  (`readable_text_scaler.dart`). Don't scale, clamp or fix the height of text
+  on a screen; stack a row by `isTextLarge` when it runs out of room.
+- Labels on an accent fill are `AppColors.onFill`, never white.
+- Before drawing one of these again, use the shared one: `AppButton`,
+  `TextAction`, `GroupHeading`, `SettingsCard` with `SettingsTile`,
+  `ActionSheetCard`, `OverlayDialogCard`.
+- Titles and labels are in sentence case and British English.
+
 ## Trips & MOTIS Compatibility
 - Every journey the app shows or keeps as one trip (a search result, a saved trip, a plan, one stitched, caught or joined in the app) must be one the MOTIS backend accepts as an itinerary: every itinerary view has a working share link, which other MOTIS apps open through `/refresh-itinerary`.
 - MOTIS refuses two street legs in a row (`invalid leg structure`), and reads two rides back to back as staying seated. A journey put together in the app is asked of the planner whole by `plannerItineraryId` / `JourneyGraphService.planWhole`, which joins stopovers at the stations and puts a walk between two rides; one with no id gets one at share time (`shareableId`).

@@ -37,7 +37,7 @@ class GeoDataScreen extends StatefulWidget with Screen<Never> {
   const GeoDataScreen({super.key, this.files = const FileExchange()});
 
   /// The screen's title, and the label of the settings tile that opens it.
-  static const String title = 'Geo Data';
+  static const String title = 'Geo data';
 
   final FileExchange files;
 

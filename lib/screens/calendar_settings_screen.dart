@@ -22,6 +22,7 @@ import '../widgets/toggle_card.dart';
 import '../widgets/validation_toast.dart';
 import '../widgets/warning_notice.dart';
 import '../utils/app_log.dart';
+import '../theme/text_formats.dart';
 
 /// The side padding [PressableHighlight] puts round its child.
 const double _kHighlightInset = 10;
@@ -402,7 +403,7 @@ class _OpenSettingsLink extends StatelessWidget {
           children: [
             Text(
               'Open settings',
-              style: TextStyle(fontSize: 15, color: accent),
+              style: TextFormats.subheadline.copyWith(color: accent),
             ),
             const SizedBox(width: 6),
             Icon(LucideIcons.settings, size: 18, color: accent),

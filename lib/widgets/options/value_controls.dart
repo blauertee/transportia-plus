@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../theme/app_colors.dart';
+import '../../theme/text_formats.dart';
 
 /// A preset value as a card, for the via-stop stay picker.
 class QuickValueCard extends StatelessWidget {
@@ -32,9 +33,7 @@ class QuickValueCard extends StatelessWidget {
         child: Center(
           child: Text(
             value,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w400,
+            style: TextFormats.body.copyWith(
               color: selected ? accent : AppColors.black,
             ),
           ),

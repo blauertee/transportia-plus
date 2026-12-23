@@ -6,6 +6,9 @@ import '../../theme/app_colors.dart';
 import '../app_toggle_switch.dart';
 import '../options/icon_controls.dart';
 import '../options/selectable_tick.dart';
+import '../../theme/text_formats.dart';
+import '../../theme/glyph_styles.dart';
+import '../../theme/app_text.dart';
 
 /// One way of travelling within a leg: switched as a whole by its mark, or
 /// choice by choice underneath its heading.
@@ -297,13 +300,7 @@ class LegPanel extends StatelessWidget {
             look: HeadingLook.value,
             trailing: option.value == null
                 ? const Icon(LucideIcons.infinity, size: 18)
-                : Text(
-                    option.value!,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                : Text(option.value!, style: TextFormats.body),
           ),
           Padding(
             // The slider's own track is inset by its thumb; this lines the
@@ -362,16 +359,12 @@ class _SwitchRow extends StatelessWidget {
                   children: [
                     Text(
                       option.title,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.black,
-                      ),
+                      style: TextFormats.body.copyWith(color: AppColors.black),
                     ),
                     const SizedBox(height: 1),
                     Text(
                       option.subtitle!,
-                      style: TextStyle(fontSize: 12.5, color: faint),
+                      style: TextFormats.caption.copyWith(color: faint),
                     ),
                   ],
                 ),
@@ -455,12 +448,7 @@ class LegHeading extends StatelessWidget {
           Expanded(
             child: Text(
               title.toUpperCase(),
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.7,
-                color: color,
-              ),
+              style: AppText.groupHeading.copyWith(color: color),
             ),
           ),
           if (trailing case final trailing?)
@@ -516,11 +504,7 @@ class _MoreLink extends StatelessWidget {
               const SizedBox(width: 6),
               Text(
                 expanded ? 'Fewer options' : 'All options',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: accent,
-                ),
+                style: TextFormats.footnote.copyWith(color: accent),
               ),
               const SizedBox(width: 2),
               Icon(
@@ -544,10 +528,8 @@ class RegionalGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     'R',
-    style: TextStyle(
-      fontSize: IconTheme.of(context).size ?? 17,
-      fontWeight: FontWeight.w900,
-      height: 1,
+    style: GlyphStyles.letter(
+      IconTheme.of(context).size ?? 17,
       color: IconTheme.of(context).color,
     ),
   );

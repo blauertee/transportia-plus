@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
+import '../widgets/group_heading.dart';
 import '../models/my_location.dart';
 import '../models/saved_place.dart';
 import '../models/transitous/enums.dart';
@@ -27,6 +28,7 @@ import 'map_place_picker/map_place_picker_screen.dart';
 import '../theme/app_text.dart';
 import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
+import '../theme/text_formats.dart';
 
 /// Picks a place, full screen.
 ///
@@ -551,11 +553,10 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
       controller: _controller,
       focusNode: _focus,
       placeholder: 'Search for a place',
-      placeholderStyle: TextStyle(
+      placeholderStyle: TextFormats.callout.copyWith(
         color: AppColors.black.withValues(alpha: 0.4),
-        fontSize: 16,
       ),
-      style: TextStyle(color: AppColors.black, fontSize: 16),
+      style: TextFormats.callout.copyWith(color: AppColors.black),
       cursorColor: accent,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
@@ -834,15 +835,7 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
 
   Widget _sectionHeading(String text) => Padding(
     padding: const EdgeInsets.only(top: 8, bottom: 8),
-    child: Text(
-      text.toUpperCase(),
-      style: TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.7,
-        color: AppColors.black.withValues(alpha: 0.45),
-      ),
-    ),
+    child: GroupHeading(text),
   );
 
   Widget _hint(String text) => Padding(
@@ -943,9 +936,8 @@ class _FavouriteRow extends StatelessWidget {
                         favourite.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.black.withValues(alpha: 0.55),
+                        style: TextFormats.caption.copyWith(
+                          color: AppColors.faint,
                         ),
                       ),
                   ],
@@ -1030,9 +1022,8 @@ class _ResultRow extends StatelessWidget {
                         subtitle!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.black.withValues(alpha: 0.55),
+                        style: TextFormats.caption.copyWith(
+                          color: AppColors.faint,
                         ),
                       ),
                   ],
@@ -1069,11 +1060,7 @@ class _ShowMoreRow extends StatelessWidget {
             children: [
               Text(
                 isLoading ? 'Loading…' : 'Show more results',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: accent,
-                ),
+                style: TextFormats.subheadline.copyWith(color: accent),
               ),
               if (!isLoading) ...[
                 const SizedBox(width: 6),

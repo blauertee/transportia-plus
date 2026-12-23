@@ -2,8 +2,9 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
-import '../../theme/app_colors.dart';
 import 'map_selection_modal.dart';
+import '../buttons/text_action.dart';
+import '../group_heading.dart';
 
 /// Decimal places a coordinate is shown to — roughly eleven metres, which is
 /// as precise as a long press on a map is anyway.
@@ -39,36 +40,34 @@ class LongPressSelectionModal extends StatelessWidget {
       isClosing: isClosing,
       onClosed: onClosed,
       onDismissRequested: onDismissRequested,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          MapModalHeader(
-            icon: LucideIcons.mapPin,
-            title: 'Use this spot',
-            subtitle: _coordinates,
-          ),
-          const SizedBox(height: 24),
-          Text(
-            'Choose how to use this location:',
-            style: TextStyle(
-              fontWeight: FontWeight.w500,
-              fontSize: 14,
-              color: AppColors.black.withValues(alpha: 0.6),
+      // Large text can make the card taller than the screen.
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MapModalHeader(
+              icon: LucideIcons.mapPin,
+              title: 'Use this spot',
+              subtitle: _coordinates,
             ),
-          ),
-          const SizedBox(height: 16),
-          OriginDestinationPicker(
-            onSelectFrom: onSelectFrom,
-            onSelectTo: onSelectTo,
-          ),
-          const SizedBox(height: 24),
-          MapModalTextAction(
-            icon: LucideIcons.x,
-            label: 'Dismiss',
-            onPressed: onDismissRequested,
-          ),
-        ],
+            const SizedBox(height: 24),
+            const GroupHeading('Use it as'),
+            const SizedBox(height: 16),
+            OriginDestinationPicker(
+              onSelectFrom: onSelectFrom,
+              onSelectTo: onSelectTo,
+            ),
+            const SizedBox(height: 24),
+            Center(
+              child: TextAction(
+                icon: LucideIcons.x,
+                label: 'Dismiss',
+                onTap: onDismissRequested,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

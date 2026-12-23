@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/theme_provider.dart';
 import '../theme/app_colors.dart';
+import '../theme/text_formats.dart';
 
 /// Small monospace line of raw GTFS identifiers (trip id, stop id, ...),
 /// shown only when "Show GTFS fields" is on in the advanced settings. Renders
@@ -33,10 +34,9 @@ class GtfsFieldsRow extends StatelessWidget {
         parts.join('  ·  '),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 10,
+        style: TextFormats.tiny.copyWith(
           fontFamily: 'monospace',
-          color: AppColors.black.withValues(alpha: 0.4),
+          color: AppColors.faint,
         ),
       ),
     );

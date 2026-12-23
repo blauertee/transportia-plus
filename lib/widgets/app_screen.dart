@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/app_colors.dart';
 import 'custom_app_bar.dart';
+import '../theme/text_formats.dart';
 
 /// Whether the title block draws the screen's icon beside its name. Off: the
 /// rows beneath carry icons of their own, and a badge in the title read as
@@ -180,9 +181,7 @@ class _ScreenTitle extends StatelessWidget {
       children: [
         Text(
           title,
-          style: TextStyle(
-            fontSize: 28,
-            fontWeight: FontWeight.w800,
+          style: TextFormats.display.copyWith(
             color: AppColors.black,
             height: 1.1,
           ),
@@ -191,11 +190,7 @@ class _ScreenTitle extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             subtitle,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
-              color: AppColors.black.withValues(alpha: 0.4),
-            ),
+            style: TextFormats.subheadline.copyWith(color: AppColors.faint),
           ),
         ],
       ],

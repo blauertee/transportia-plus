@@ -68,7 +68,6 @@ class _Comparison extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final header = AppText.caption.copyWith(fontWeight: FontWeight.w600);
     final rows = [
       ('Saved places', onPhone.savedPlaces, inBackup.savedPlaces),
       ('Saved trips', onPhone.savedTrips, inBackup.savedTrips),
@@ -84,8 +83,8 @@ class _Comparison extends StatelessWidget {
         TableRow(
           children: [
             const SizedBox.shrink(),
-            _cell(Text('This phone', style: header)),
-            _cell(Text('Backup', style: header)),
+            _cell(Text('This phone', style: AppText.caption)),
+            _cell(Text('Backup', style: AppText.caption)),
           ],
         ),
         for (final (label, now, then) in rows)
@@ -99,7 +98,7 @@ class _Comparison extends StatelessWidget {
               _cell(
                 Text(
                   '$then',
-                  style: AppText.bodyStrong.copyWith(
+                  style: AppText.body.copyWith(
                     color: AppColors.accentOf(context),
                   ),
                 ),

@@ -13,6 +13,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/providers/theme_provider.dart';
+import 'package:transportia/theme/readable_text_scaler.dart';
 import 'package:transportia/widgets/floating_nav_bar.dart';
 
 /// A phone in portrait, in logical pixels.
@@ -219,7 +220,7 @@ class DraftApp extends StatelessWidget {
             // Mesh) is see-through in the PNG and takes the viewer's.
             child: ColoredBox(
               color: ThemeProvider.lightBackground,
-              child: child ?? const SizedBox.shrink(),
+              child: ReadableTextScale(child: child ?? const SizedBox.shrink()),
             ),
           ),
         ),

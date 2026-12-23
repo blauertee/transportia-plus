@@ -10,11 +10,11 @@ import '../services/log_level_service.dart';
 import '../services/logcat_service.dart';
 import '../services/map_rendering_service.dart';
 import '../utils/app_log.dart';
-import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../navigation/routes.dart';
 import '../widgets/app_screen.dart';
 import '../widgets/section_title.dart';
+import '../widgets/settings_card.dart';
 import '../widgets/settings_tile.dart';
 import '../widgets/choice_sheet.dart';
 import '../widgets/options/choice_card.dart';
@@ -105,12 +105,7 @@ class _RequestLogCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.black.withValues(alpha: 0.02),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.black.withValues(alpha: 0.04)),
-      ),
+    return SettingsCard(
       child: ValueListenableBuilder<List<MotisRequestRecord>>(
         valueListenable: MotisRequestLog.records,
         builder: (context, records, _) => SettingsTile(
@@ -189,7 +184,7 @@ class _LogsSection extends StatelessWidget {
               onChanged: service.setLevel,
             ),
             if (LogcatService.isSupported) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               const _LogsCard(),
             ],
           ],
@@ -205,12 +200,7 @@ class _LogsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.black.withValues(alpha: 0.02),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.black.withValues(alpha: 0.04)),
-      ),
+    return SettingsCard(
       child: SettingsTile(
         icon: LucideIcons.clipboardList,
         title: 'Copy logs',

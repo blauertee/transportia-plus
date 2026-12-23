@@ -6,6 +6,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
+import '../theme/readable_text_scaler.dart';
+import '../theme/text_formats.dart';
+import 'buttons/app_button.dart';
 
 /// The rules every centred dialog follows, so they read as one family with
 /// each other and with the action sheets (`ActionSheetCard`):
@@ -306,8 +309,7 @@ class OverlayDialogText extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     text,
-    style: TextStyle(
-      fontSize: 15,
+    style: TextFormats.subheadline.copyWith(
       height: 1.35,
       color: AppColors.black.withValues(alpha: 0.72),
     ),
@@ -345,9 +347,7 @@ class OverlayField extends StatelessWidget {
             Expanded(
               child: Text(
                 label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                style: TextFormats.footnote.copyWith(
                   color: AppColors.black.withValues(alpha: 0.7),
                 ),
               ),
@@ -359,7 +359,7 @@ class OverlayField extends StatelessWidget {
         child,
         if (hint != null) ...[
           const SizedBox(height: 6),
-          Text(hint, style: TextStyle(fontSize: 13, color: quiet)),
+          Text(hint, style: TextFormats.footnote.copyWith(color: quiet)),
         ],
       ],
     );
@@ -393,14 +393,7 @@ class OverlayFieldAction extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: accent,
-                ),
-              ),
+              Text(label, style: TextFormats.footnote.copyWith(color: accent)),
               Icon(LucideIcons.chevronRight, size: 16, color: accent),
             ],
           ),
@@ -458,8 +451,7 @@ class _OverlayTextFieldState extends State<OverlayTextField> {
       controller: widget.controller,
       focusNode: _focus,
       placeholder: widget.placeholder,
-      placeholderStyle: TextStyle(
-        fontSize: 16,
+      placeholderStyle: TextFormats.callout.copyWith(
         color: AppColors.black.withValues(alpha: 0.4),
       ),
       // One point less inside the thicker ring, so the text stays put.
@@ -472,11 +464,7 @@ class _OverlayTextFieldState extends State<OverlayTextField> {
             ? Border.all(color: AppColors.accentOf(context), width: 2)
             : Border.all(color: AppColors.black.withValues(alpha: 0.2)),
       ),
-      style: TextStyle(
-        fontSize: 16,
-        fontWeight: FontWeight.w500,
-        color: AppColors.black,
-      ),
+      style: TextFormats.callout.copyWith(color: AppColors.black),
       onSubmitted: widget.onSubmitted,
     );
   }
@@ -528,24 +516,14 @@ class OverlayDialogActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cancel = _OverlayDialogButton(
-      label: cancelLabel,
-      onTap: onCancel,
-      background: AppColors.black.withValues(alpha: 0.05),
-      labelColor: AppColors.black,
-    );
+    final cancel = AppButton.secondary(label: cancelLabel, onTap: onCancel);
     final onConfirm = this.onConfirm;
     if (onConfirm == null) return cancel;
-    final confirm = _OverlayDialogButton(
-      label: confirmLabel,
-      onTap: onConfirm,
-      background: _destructive
-          ? AppColors.destructive
-          : AppColors.accentOf(context),
-      labelColor: AppColors.onFill,
-    );
-    final scale = MediaQuery.textScalerOf(context).scale(1);
-    if (scale > _stackAtScale) {
+    final confirm = _destructive
+        ? AppButton.destructive(label: confirmLabel, onTap: onConfirm)
+        : AppButton.primary(label: confirmLabel, onTap: onConfirm);
+    final growth = textGrowthOf(context, TextFormats.subheadlineMedium);
+    if (growth > _stackAtScale) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [confirm, const SizedBox(height: 8), cancel],
@@ -594,47 +572,6 @@ class _PressableState extends State<_Pressable> {
   );
 }
 
-class _OverlayDialogButton extends StatelessWidget {
-  const _OverlayDialogButton({
-    required this.label,
-    required this.onTap,
-    required this.background,
-    required this.labelColor,
-  });
-
-  final String label;
-  final VoidCallback onTap;
-  final Color background;
-  final Color labelColor;
-
-  @override
-  Widget build(BuildContext context) => _Pressable(
-    onTap: onTap,
-    builder: (pressed) => AnimatedOpacity(
-      opacity: pressed ? 0.6 : 1,
-      duration: const Duration(milliseconds: 120),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            color: labelColor,
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 /// The one removal a dialog offers besides its confirm, under a rule below
 /// the actions: quiet enough not to compete with Save, red so it is never
 /// mistaken for it.
@@ -666,11 +603,7 @@ class OverlayDestructiveAction extends StatelessWidget {
               Flexible(
                 child: Text(
                   label,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: color,
-                  ),
+                  style: TextFormats.subheadline.copyWith(color: color),
                 ),
               ),
             ],
@@ -769,7 +702,7 @@ class OverlayRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: AppText.bodyStrong),
+                  Text(title, style: AppText.body),
                   if (subtitle != null)
                     Text(
                       subtitle,
@@ -782,11 +715,7 @@ class OverlayRow extends StatelessWidget {
                       outcome,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: accent,
-                      ),
+                      style: TextFormats.footnote.copyWith(color: accent),
                     ),
                 ],
               ),

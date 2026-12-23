@@ -45,7 +45,7 @@ class BackupScreen extends StatefulWidget with Screen<Never> {
   });
 
   /// The screen's title, and the label of the settings tile that opens it.
-  static const String title = '${Environment.appName} Backup';
+  static const String title = '${Environment.appName} backup';
 
   final FileExchange files;
   final AppRestart restart;
@@ -250,7 +250,7 @@ class BackupView extends StatelessWidget {
             icon: LucideIcons.arrowLeftRight,
             text:
                 'Restoring replaces, it does not merge. To add places to the '
-                'ones you have, use Geo Data.',
+                'ones you have, use Geo data.',
           ),
           const RuleLine(
             icon: LucideIcons.history,

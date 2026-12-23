@@ -9,11 +9,12 @@ import '../providers/theme_provider.dart';
 import '../theme/app_colors.dart';
 import '../utils/app_version.dart';
 import '../widgets/app_screen.dart';
-import '../widgets/custom_card.dart';
 import '../widgets/section_title.dart';
-import '../widgets/icon_badge.dart';
 import '../theme/app_text.dart';
 import '../utils/log_caught.dart';
+import '../theme/text_formats.dart';
+import '../widgets/settings_card.dart';
+import '../widgets/settings_tile.dart';
 
 class InfoScreen extends StatelessWidget with Screen<Never> {
   const InfoScreen({super.key});
@@ -38,8 +39,7 @@ class InfoScreen extends StatelessWidget with Screen<Never> {
               'phone can, such as saved trips and your own preferences. '
               'Whatever is better solved on the server, $appName leaves '
               'to MOTIS.',
-              style: TextStyle(
-                fontSize: 15,
+              style: TextFormats.subheadline.copyWith(
                 height: 1.5,
                 color: AppColors.black,
               ),
@@ -50,7 +50,7 @@ class InfoScreen extends StatelessWidget with Screen<Never> {
           const SizedBox(height: 12),
           _buildContactItem(
             context,
-            'Issue Tracker',
+            'Issue tracker',
             'github.com/blauertee/transportia-plus/issues',
             LucideIcons.github,
             Environment.issueTrackerUrl,
@@ -64,7 +64,7 @@ class InfoScreen extends StatelessWidget with Screen<Never> {
               'mailto:${Environment.contactEmail}',
             ),
           const SizedBox(height: 24),
-          const SectionTitle(text: 'Open Source Credits'),
+          const SectionTitle(text: 'Open source credits'),
           const SizedBox(height: 12),
           Text(
             '$appName is built with the help of amazing open-source projects and APIs:',
@@ -95,16 +95,9 @@ class InfoScreen extends StatelessWidget with Screen<Never> {
     );
   }
 
-  Widget _buildCard({required Widget child}) {
-    return CustomCard(
-      margin: EdgeInsets.zero,
-      padding: const EdgeInsets.all(16),
-      borderRadius: BorderRadius.circular(12),
-      backgroundColor: const Color(0x05000000),
-      borderColor: const Color(0x0A000000),
-      child: child,
-    );
-  }
+  Widget _buildCard({required Widget child}) => SettingsCard(
+    child: Padding(padding: const EdgeInsets.all(16), child: child),
+  );
 
   Widget _buildContactItem(
     BuildContext context,
@@ -113,61 +106,27 @@ class InfoScreen extends StatelessWidget with Screen<Never> {
     IconData icon,
     String url,
   ) {
-    return GestureDetector(
-      onTap: () async {
-        try {
-          final uri = Uri.parse(url);
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
-        } catch (e, stackTrace) {
-          logCaught(
-            e,
-            stackTrace,
-            name: 'InfoScreen',
-            context: 'opening a link',
-          );
-        }
-      },
-      child: CustomCard(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(12),
-        borderRadius: BorderRadius.circular(8),
-        backgroundColor: const Color(0x05000000),
-        borderColor: const Color(0x0A000000),
-        child: Row(
-          children: [
-            IconBadge(
-              icon: icon,
-              size: 36,
-              iconSize: 18,
-              backgroundColor: AppColors.accentOf(
-                context,
-              ).withValues(alpha: 0.12),
-              iconColor: AppColors.accentOf(context),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: AppText.listTitle),
-                  const SizedBox(height: 2),
-                  Text(
-                    value,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: AppColors.accentOf(context),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              LucideIcons.externalLink,
-              size: 16,
-              color: AppColors.accentOf(context).withValues(alpha: 0.5),
-            ),
-          ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SettingsCard(
+        child: SettingsTile(
+          icon: icon,
+          title: title,
+          subtitle: value,
+          trailingIcon: LucideIcons.externalLink,
+          onPressed: () async {
+            try {
+              final uri = Uri.parse(url);
+              await launchUrl(uri, mode: LaunchMode.externalApplication);
+            } catch (e, stackTrace) {
+              logCaught(
+                e,
+                stackTrace,
+                name: 'InfoScreen',
+                context: 'opening a link',
+              );
+            }
+          },
         ),
       ),
     );
@@ -179,42 +138,15 @@ class InfoScreen extends StatelessWidget with Screen<Never> {
     String description,
     IconData icon,
   ) {
-    return CustomCard(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      borderRadius: BorderRadius.circular(8),
-      backgroundColor: AppColors.black.withValues(alpha: 0.02),
-      borderColor: AppColors.black.withValues(alpha: 0.04),
-      child: Row(
-        children: [
-          IconBadge(
-            icon: icon,
-            size: 36,
-            iconSize: 18,
-            backgroundColor: AppColors.accentOf(
-              context,
-            ).withValues(alpha: 0.12),
-            iconColor: AppColors.accentOf(context),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name, style: AppText.listTitle),
-                const SizedBox(height: 2),
-                Text(
-                  description,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.black.withValues(alpha: 0.4),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SettingsCard(
+        child: SettingsTile(
+          icon: icon,
+          title: name,
+          subtitle: description,
+          trailingIcon: null,
+        ),
       ),
     );
   }

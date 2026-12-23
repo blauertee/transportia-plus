@@ -10,6 +10,7 @@ class PressableHighlight extends StatefulWidget {
     this.highlightColor,
     this.borderRadius = const BorderRadius.all(Radius.circular(32)),
     this.enableHaptics = true,
+    this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
   });
 
   final VoidCallback onPressed;
@@ -17,6 +18,9 @@ class PressableHighlight extends StatefulWidget {
   final Color? highlightColor;
   final BorderRadius borderRadius;
   final bool enableHaptics;
+
+  /// Between the highlight's edge and [child].
+  final EdgeInsetsGeometry padding;
 
   @override
   State<PressableHighlight> createState() => _PressableHighlightState();
@@ -52,7 +56,7 @@ class _PressableHighlightState extends State<PressableHighlight> {
           color: _pressed ? tint : const Color(0x00000000),
           borderRadius: widget.borderRadius,
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: widget.padding,
         child: widget.child,
       ),
     );

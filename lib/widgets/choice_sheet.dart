@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
 import 'bottom_overlay_card.dart';
+import '../theme/text_formats.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// One of the choices a [ChoiceSheet] offers: its name, an icon, and a line
@@ -98,9 +99,7 @@ class _ChoiceTile<T> extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? AppColors.accentWash(accent) : AppColors.white,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? accent : const Color(0x14000000),
-          ),
+          border: Border.all(color: selected ? accent : AppColors.hairline),
         ),
         child: Row(
           children: [
@@ -126,22 +125,14 @@ class _ChoiceTile<T> extends StatelessWidget {
                     option.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: textColor,
-                    ),
+                    style: TextFormats.body.copyWith(color: textColor),
                   ),
                   if (option.subtitle != null)
                     Text(
                       option.subtitle!,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: subtitleColor,
-                      ),
+                      style: TextFormats.caption.copyWith(color: subtitleColor),
                     ),
                 ],
               ),
@@ -155,9 +146,7 @@ class _ChoiceTile<T> extends StatelessWidget {
                 ),
                 child: Text(
                   'Soon',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
+                  style: TextFormats.tiny.copyWith(
                     color: AppColors.black.withValues(alpha: 0.4),
                   ),
                 ),

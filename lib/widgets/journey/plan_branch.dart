@@ -13,6 +13,7 @@ import '../../utils/plan_segments.dart';
 import '../../utils/time_utils.dart';
 import '../plan_letter_tag.dart';
 import '../route_badge_pill.dart';
+import '../../theme/text_formats.dart';
 
 /// The rail's centre, from the row's left edge: where every spine row draws
 /// it, and where a branch leaves it.
@@ -221,19 +222,14 @@ class _Segment extends StatelessWidget {
   /// Kept clear between one segment's content and the next one's.
   static const double _clearance = 4;
 
-  static const TextStyle _selectedStyle = TextStyle(
-    fontSize: 13,
-    fontWeight: FontWeight.w700,
-  );
+  static const TextStyle _timesStyle = TextFormats.footnote;
 
   static String _times(SavedTrip plan) =>
       '${formatTime(plan.departureTime)}–${formatTime(plan.arrivalTime)}';
 
   /// What any of [plans] needs to show its times at the reader's text size.
-  /// Measured as if selected, the widest it gets, so opening another plan
-  /// doesn't change what fits.
   static double fullWidth(BuildContext context, List<SavedTrip> plans) {
-    final style = DefaultTextStyle.of(context).style.merge(_selectedStyle);
+    final style = DefaultTextStyle.of(context).style.merge(_timesStyle);
     final scaler = MediaQuery.textScalerOf(context);
     var widest = 0.0;
     for (final plan in plans) {
@@ -286,8 +282,7 @@ class _Segment extends StatelessWidget {
           const SizedBox(width: _tagGap),
           Text(
             times,
-            style: _selectedStyle.copyWith(
-              fontWeight: selected ? null : FontWeight.w500,
+            style: _timesStyle.copyWith(
               color: AppColors.black.withValues(alpha: selected ? 1 : 0.6),
             ),
           ),
@@ -315,9 +310,7 @@ class PlanRoleLine extends StatelessWidget {
           Expanded(
             child: Text(
               role,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
+              style: TextFormats.footnote.copyWith(
                 color: AppColors.black.withValues(alpha: 0.7),
               ),
             ),
@@ -351,11 +344,7 @@ class SharedWithPlanLabel extends StatelessWidget {
           Expanded(
             child: Text(
               'Same as Plan $letter until $until',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.black.withValues(alpha: 0.55),
-              ),
+              style: TextFormats.caption.copyWith(color: AppColors.faint),
             ),
           ),
         ],
@@ -471,9 +460,7 @@ class PlanBranchCard extends StatelessWidget {
       children: [
         Text(
           title,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
+          style: TextFormats.footnote.copyWith(
             color: lost ? kMissedChangeColor : AppColors.black,
           ),
         ),
@@ -487,11 +474,7 @@ class PlanBranchCard extends StatelessWidget {
               _badge(context, ride),
             Text(
               detail,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: AppColors.black.withValues(alpha: 0.55),
-              ),
+              style: TextFormats.caption.copyWith(color: AppColors.faint),
             ),
           ],
         ),
@@ -505,7 +488,7 @@ class PlanBranchCard extends StatelessWidget {
       label: leg.displayName!,
       background: routeColor ?? AppColors.accentOf(context),
       foreground: routeColor == null
-          ? AppColors.solidWhite
+          ? AppColors.onFill
           : onLineColor(routeColor, leg.routeTextColor),
     );
   }

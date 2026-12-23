@@ -16,6 +16,7 @@ import 'save_trip_flow.dart';
 import 'validation_toast.dart';
 
 import '../utils/app_log.dart';
+import '../theme/text_formats.dart';
 
 const String _kLog = 'SaveTripButton';
 
@@ -306,11 +307,7 @@ class _SaveLabel extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: accent,
-              ),
+              style: TextFormats.subheadlineMedium.copyWith(color: accent),
             ),
           ),
           if (saved != null) ...[

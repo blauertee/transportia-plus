@@ -93,8 +93,8 @@ void main() {
 
     await _pump(tester);
 
-    expect(find.text('Upcoming'), findsOneWidget);
-    expect(find.text('Past'), findsOneWidget);
+    expect(find.text('UPCOMING'), findsOneWidget);
+    expect(find.text('PAST'), findsOneWidget);
     expect(find.byType(SavedTripCard), findsNWidgets(2));
   });
 
@@ -110,8 +110,8 @@ void main() {
 
     await _pump(tester);
 
-    expect(find.text('Upcoming'), findsOneWidget);
-    expect(find.text('Past'), findsNothing);
+    expect(find.text('UPCOMING'), findsOneWidget);
+    expect(find.text('PAST'), findsNothing);
   });
 
   testWidgets('drops trips that finished long ago', (tester) async {

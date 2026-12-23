@@ -6,6 +6,7 @@ import '../../models/transitous/enums.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/haptics.dart';
 import '../options/icon_controls.dart';
+import '../../theme/text_formats.dart';
 
 /// Who is travelling, as opposed to how the journey is put together.
 ///
@@ -135,8 +136,7 @@ class _StepFreeChip extends StatelessWidget {
               const SizedBox(width: 6),
               Text(
                 'Step-free',
-                style: TextStyle(
-                  fontSize: 12.5,
+                style: TextFormats.caption.copyWith(
                   color: enabled ? accent : AppColors.black,
                 ),
               ),
@@ -171,10 +171,7 @@ class _PaceRow extends StatelessWidget {
           width: 58,
           child: Text(
             label,
-            style: TextStyle(
-              fontSize: 11.5,
-              color: AppColors.black.withValues(alpha: 0.5),
-            ),
+            style: TextFormats.tiny.copyWith(color: AppColors.faint),
           ),
         ),
         Expanded(
@@ -193,7 +190,7 @@ class _PaceRow extends StatelessWidget {
           child: Text(
             '${valueKmh.toStringAsFixed(1)} km/h',
             textAlign: TextAlign.right,
-            style: TextStyle(fontSize: 12, color: AppColors.black),
+            style: TextFormats.caption.copyWith(color: AppColors.black),
           ),
         ),
       ],

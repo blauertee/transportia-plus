@@ -18,6 +18,8 @@ import '../widgets/app_page_scaffold.dart';
 import '../widgets/name_icon_dialog.dart';
 import '../widgets/search/leg_panel.dart';
 import '../widgets/sheet_option.dart';
+import '../theme/text_formats.dart';
+import '../widgets/buttons/text_action.dart';
 
 /// Icons offered first when a transport section's icon is changed.
 const List<String> _transitSuggestions = [
@@ -181,10 +183,9 @@ class _QuickAccessScreenState extends State<QuickAccessScreen> {
                   'off. Hold a mode and drag it to move it, or tap it to pick '
                   'where it goes; tap the pencil to rename a section or '
                   'change its icon.',
-                  style: TextStyle(
-                    fontSize: 13,
+                  style: TextFormats.footnote.copyWith(
                     height: 1.35,
-                    color: AppColors.black.withValues(alpha: 0.55),
+                    color: AppColors.faint,
                   ),
                 ),
               ),
@@ -207,20 +208,9 @@ class _QuickAccessScreenState extends State<QuickAccessScreen> {
                 ),
               const SizedBox(height: 8),
               Center(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                child: TextAction(
+                  label: 'Reset to default',
                   onTap: () => unawaited(QuickAccessService.reset()),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      'Reset to default',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.accentOf(context),
-                      ),
-                    ),
-                  ),
                 ),
               ),
             ],
@@ -327,11 +317,7 @@ class _HalfTitle extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
     child: Text(
       text,
-      style: TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.w700,
-        color: AppColors.black,
-      ),
+      style: TextFormats.headline.copyWith(color: AppColors.black),
     ),
   );
 }
@@ -396,7 +382,7 @@ class _SectionTarget extends StatelessWidget {
                   ),
                   child: Text(
                     note,
-                    style: TextStyle(fontSize: 12, color: faint),
+                    style: TextFormats.caption.copyWith(color: faint),
                   ),
                 ),
               Padding(
@@ -408,8 +394,7 @@ class _SectionTarget extends StatelessWidget {
                           // An empty section has no quick icon on the card
                           // until something is dropped back in.
                           'Drop modes here',
-                          style: TextStyle(
-                            fontSize: 13,
+                          style: TextFormats.footnote.copyWith(
                             fontStyle: FontStyle.italic,
                             color: faint,
                           ),
@@ -497,9 +482,7 @@ class _Bubble extends StatelessWidget {
           const SizedBox(width: 3),
           Text(
             label,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w500,
+            style: TextFormats.caption.copyWith(
               decoration: TextDecoration.none,
               color: AppColors.black.withValues(alpha: 0.8),
             ),

@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_colors.dart';
 import 'pressable_highlight.dart';
+import '../theme/text_formats.dart';
 
 class ErrorNotice extends StatelessWidget {
   const ErrorNotice({
@@ -28,7 +29,7 @@ class ErrorNotice extends StatelessWidget {
         : const EdgeInsets.all(16);
     final radius = BorderRadius.circular(compact ? 12 : 16);
     final iconSize = compact ? 18.0 : 22.0;
-    final fontSize = compact ? 13.0 : 15.0;
+    final format = compact ? TextFormats.footnote : TextFormats.subheadline;
     final spacing = compact ? 6.0 : 8.0;
 
     return Container(
@@ -46,9 +47,7 @@ class ErrorNotice extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: fontSize,
-              fontWeight: FontWeight.w500,
+            style: format.copyWith(
               color: AppColors.black.withValues(alpha: 0.65),
             ),
           ),
@@ -68,14 +67,7 @@ class ErrorNotice extends StatelessWidget {
                     color: accent,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    retryLabel,
-                    style: TextStyle(
-                      fontSize: fontSize,
-                      fontWeight: FontWeight.w600,
-                      color: accent,
-                    ),
-                  ),
+                  Text(retryLabel, style: format.copyWith(color: accent)),
                 ],
               ),
             ),

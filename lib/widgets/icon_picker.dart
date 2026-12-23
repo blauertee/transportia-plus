@@ -1,13 +1,13 @@
 import 'package:flutter/cupertino.dart';
 
+import 'group_heading.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_text.dart';
 import '../utils/app_icons.dart';
 import '../navigation/routes.dart';
 import '../utils/icon_catalogue.dart';
 import 'app_icon_view.dart';
 import 'app_page_scaffold.dart';
-import 'buttons/primary_button.dart';
+import 'buttons/app_button.dart';
 import 'overlay_dialog.dart';
 
 /// One icon to pick: a square tile on a faint fill, washed in the accent
@@ -148,16 +148,9 @@ class _IconPickerScreenState extends State<IconPickerScreen> {
       title: widget.title,
       footer: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: PrimaryButton(
+        child: AppButton.primary(
+          label: widget.confirmLabel,
           onTap: () => widget.answer(context, _selected),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Text(
-              widget.confirmLabel,
-              textAlign: TextAlign.center,
-              style: AppText.bodyStrong.copyWith(color: AppColors.solidWhite),
-            ),
-          ),
         ),
       ),
       body: Column(
@@ -202,14 +195,6 @@ class _Heading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(2, 18, 0, 10),
-    child: Text(
-      text.toUpperCase(),
-      style: TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.7,
-        color: AppColors.black.withValues(alpha: 0.5),
-      ),
-    ),
+    child: GroupHeading(text),
   );
 }

@@ -2,6 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import 'readable_text_scaler.dart';
+import 'text_formats.dart';
+
 /// The geometry of the journey spine, derived from the icon set rather than
 /// guessed at.
 ///
@@ -47,19 +50,10 @@ abstract final class JourneyMetrics {
   /// The part of [timeColumn] kept clear between a time and the rail.
   static const double timeGap = 10;
 
-  /// As large as the times column grows with the reader's text size. Past
-  /// it, the station names beside it would have no room left.
-  static const double timeMaxScale = 1.5;
-
   /// [timeColumn], widened for larger text so that a time still fits on its
   /// one line. Smaller text leaves it as it is.
   static double timeColumnOf(BuildContext context) {
-    // The size the times are set in; a scaler need not be linear.
-    const timeSize = 14.0;
-    final scaler = MediaQuery.textScalerOf(
-      context,
-    ).clamp(maxScaleFactor: timeMaxScale);
-    final scale = scaler.scale(timeSize) / timeSize;
+    final scale = textGrowthOf(context, TextFormats.body);
     return timeGap + (timeColumn - timeGap) * math.max(1, scale);
   }
 

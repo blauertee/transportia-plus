@@ -18,6 +18,8 @@ import 'route_badge_pill.dart';
 import 'skeletons/skeleton_shimmer.dart';
 import '../theme/app_text.dart';
 import '../utils/app_log.dart';
+import '../theme/text_formats.dart';
+import 'group_heading.dart';
 
 /// Shows [StopDeparturesSheet] over the current screen.
 ///
@@ -127,7 +129,7 @@ class _StopDeparturesSheetState extends State<StopDeparturesSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const _SectionLabel('Upcoming departures'),
+              const GroupHeading('Upcoming departures'),
               const SizedBox(height: 8),
               _buildDeparturesList(),
             ],
@@ -161,25 +163,6 @@ class _StopDeparturesSheetState extends State<StopDeparturesSheet> {
             ),
           )
           .toList(),
-    );
-  }
-}
-
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      label,
-      style: TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.3,
-        color: AppColors.black.withValues(alpha: 0.5),
-      ),
     );
   }
 }
@@ -231,10 +214,9 @@ class _DepartureTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final place = stopTime.place;
     final badgeColor = lineColorOrAccent(context, stopTime.routeColor);
-    final badgeTextColor = onLineColor(
-      badgeColor,
+    final badgeTextColor = onLineColorOrAccent(
+      stopTime.routeColor,
       stopTime.routeTextColor,
-      fallback: AppColors.solidWhite,
     );
     final departure = ReportedTime.from(
       place.departure,
@@ -246,10 +228,12 @@ class _DepartureTile extends StatelessWidget {
       onPressed: onTap,
       borderRadius: BorderRadius.circular(12),
       enableHaptics: false,
+      // Level with the sheet's title.
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Container(
         width: double.infinity,
         margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
           children: [
             Icon(
@@ -264,8 +248,7 @@ class _DepartureTile extends StatelessWidget {
                 background: badgeColor,
                 foreground: badgeTextColor,
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
+                format: TextFormats.footnoteMedium,
                 minWidth: RouteBadgePill.stackedMinWidth,
               ),
               const SizedBox(width: 10),
@@ -277,7 +260,7 @@ class _DepartureTile extends StatelessWidget {
                 children: [
                   Text(
                     stopTime.headsign,
-                    style: AppText.bodyStrong,
+                    style: AppText.body,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -287,7 +270,7 @@ class _DepartureTile extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 12),
             DelayedTime.end(departure),
           ],
         ),

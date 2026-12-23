@@ -19,11 +19,12 @@ import '../../utils/leg_helper.dart';
 import '../../utils/station_names.dart';
 import '../../utils/time_utils.dart';
 import '../plan_letter_tag.dart';
+import '../../theme/text_formats.dart';
 
 /// Room left of the first column for the hour labels.
 const double _kAxisWidth = 44;
 
-const double _kBarWidth = 40;
+const double _kBarWidth = 44;
 const double _kBarRadius = 6;
 
 /// Station names are cut to this many characters, so the widest label is
@@ -57,17 +58,11 @@ const double _kStreetTimeGap = 6;
 /// The line the time a street leg takes is written on.
 const double _kStreetTimeHeight = 14;
 
-TextStyle get _streetTimeStyle => TextStyle(
-  fontSize: 10,
-  fontWeight: FontWeight.w600,
-  color: AppColors.black.withValues(alpha: 0.6),
-);
+TextStyle get _streetTimeStyle =>
+    TextFormats.tiny.copyWith(color: AppColors.muted);
 
-TextStyle get _durationStyle => TextStyle(
-  fontSize: 11,
-  fontWeight: FontWeight.w700,
-  color: AppColors.black,
-);
+TextStyle get _durationStyle =>
+    TextFormats.tiny.copyWith(color: AppColors.black);
 
 /// Room a plan's tag takes beside a duration in the header, gap included.
 const double _kPlanTagRoom = 17;
@@ -563,11 +558,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
                           const SizedBox(height: 4),
                           Text(
                             left ? 'Earlier' : 'Later',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: muted,
-                            ),
+                            style: TextFormats.tiny.copyWith(color: muted),
                           ),
                         ],
                       ),
@@ -606,7 +597,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
               const SizedBox(width: 6),
               Text(
                 _copied ? 'Copied' : 'Copy canvas data',
-                style: TextStyle(fontSize: 12, color: muted),
+                style: TextFormats.caption.copyWith(color: muted),
               ),
             ],
           ),
@@ -1250,11 +1241,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
           Text(
             formatTime(departure.time),
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: AppColors.black,
-            ),
+            style: TextFormats.caption.copyWith(color: AppColors.black),
           ),
         ),
       ),
@@ -1408,11 +1395,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
               Icon(LucideIcons.chevronDown, size: 14, color: AppColors.black),
             Text(
               formatTime(arrival.time),
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.black,
-              ),
+              style: TextFormats.caption.copyWith(color: AppColors.black),
             ),
           ],
         ),
@@ -1477,7 +1460,7 @@ class _RideBar extends StatelessWidget {
     final timed =
         height >=
         heightFor(name, scaler) +
-            name.time.length * scaler.scale(10) * 1.15 +
+            name.time.length * scaler.scale(TextFormats.tiny.fontSize!) * 1.15 +
             (badged ? _LockBadge.inside : 0);
     return Container(
       decoration: BoxDecoration(
@@ -1526,34 +1509,24 @@ class _RideBar extends StatelessWidget {
   /// Kept clear either side of the text, so it does not run into the edge.
   static const double textSide = 2;
 
-  static TextStyle nameStyle(Color color) => TextStyle(
-    fontSize: 12,
-    fontWeight: FontWeight.w700,
-    color: color,
-    height: 1.15,
-  );
+  static TextStyle nameStyle(Color color) =>
+      TextFormats.captionMedium.copyWith(color: color, height: 1.15);
 
   /// What the name carries in brackets, often the train's number: under
   /// it, smaller and in a lighter weight.
-  static TextStyle noteStyle(Color color) => TextStyle(
-    fontSize: 10,
-    fontWeight: FontWeight.w400,
-    color: color,
-    height: 1.15,
-  );
+  static TextStyle noteStyle(Color color) =>
+      TextFormats.tiny.copyWith(color: color, height: 1.15);
 
-  static TextStyle timeStyle(Color color) => TextStyle(
-    fontSize: 10,
-    fontWeight: FontWeight.w500,
-    color: color,
-    height: 1.15,
-  );
+  static TextStyle timeStyle(Color color) =>
+      TextFormats.tiny.copyWith(color: color, height: 1.15);
 
   /// How tall a bar has to be to hold [name], not counting its time.
   static double heightFor(_Name name, TextScaler scaler) =>
       _textTop +
-      name.main.length * scaler.scale(12) * 1.15 +
-      name.note.length * scaler.scale(10) * 1.15 +
+      name.main.length *
+          scaler.scale(TextFormats.captionMedium.fontSize!) *
+          1.15 +
+      name.note.length * scaler.scale(TextFormats.tiny.fontSize!) * 1.15 +
       _textTop;
 
   /// The name the rest of the app shows for [leg], whole: what is in
@@ -1596,7 +1569,7 @@ class _StationMarker extends StatelessWidget {
   static double chrome({required bool locked}) => 6 + (locked ? 11 : 0);
 
   static TextStyle textStyle(Color color) =>
-      TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: color);
+      TextFormats.tiny.copyWith(color: color);
 
   /// The box [positioned] puts a label in.
   static Rect boxOf({
@@ -1976,7 +1949,9 @@ class _AxisPainter extends CustomPainter {
       final label = TextPainter(
         text: TextSpan(
           text: formatTime(tick),
-          style: textStyle.copyWith(fontSize: 10, color: AppColors.black),
+          style: textStyle
+              .merge(TextFormats.tiny)
+              .copyWith(color: AppColors.black),
         ),
         textDirection: TextDirection.ltr,
       )..layout();

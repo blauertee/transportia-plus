@@ -9,6 +9,7 @@ import '../../utils/rental_provider_search.dart';
 import '../../widgets/options/icon_controls.dart';
 import '../../widgets/settings_card.dart';
 import 'search_options_rows.dart';
+import '../../theme/text_formats.dart';
 
 /// The rental providers the rider has an account with, picked by name.
 ///
@@ -151,9 +152,11 @@ class _SearchOptionsRentalProvidersCardState
             child: CupertinoTextField.borderless(
               controller: _controller,
               enabled: enabled,
+              // Named, or Cupertino fills a disabled field a grey of its own.
+              decoration: const BoxDecoration(color: Color(0x00000000)),
               placeholder: 'Add a provider',
-              style: TextStyle(fontSize: 14.5, color: AppColors.black),
-              placeholderStyle: TextStyle(fontSize: 14.5, color: hint),
+              style: TextFormats.body.copyWith(color: AppColors.black),
+              placeholderStyle: TextFormats.body.copyWith(color: hint),
               padding: const EdgeInsets.symmetric(vertical: 9),
               autocorrect: false,
               textInputAction: TextInputAction.search,
@@ -204,19 +207,14 @@ class _SuggestionRow extends StatelessWidget {
                 children: [
                   Text(
                     group.name.trim(),
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.black,
-                    ),
+                    style: TextFormats.body.copyWith(color: AppColors.black),
                   ),
                   if (details.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
                       details.join(' · '),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.black.withValues(alpha: 0.5),
+                      style: TextFormats.caption.copyWith(
+                        color: AppColors.faint,
                       ),
                     ),
                   ],

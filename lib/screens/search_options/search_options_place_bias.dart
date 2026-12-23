@@ -5,6 +5,7 @@ import '../../theme/app_colors.dart';
 import '../../utils/place_bias.dart';
 import '../../widgets/options/icon_controls.dart';
 import 'search_options_rows.dart';
+import '../../theme/text_formats.dart';
 
 /// How strongly place search favours what is near the rider, down to not
 /// sending their position at all.
@@ -71,16 +72,12 @@ class _DefaultHint extends StatelessWidget {
     final accent = AppColors.accentOf(context);
     return Text.rich(
       TextSpan(
-        style: TextStyle(
-          fontSize: 12,
+        style: TextFormats.caption.copyWith(
           height: 1.35,
-          color: AppColors.black.withValues(alpha: 0.55),
+          color: AppColors.faint,
         ),
         children: [
-          const TextSpan(
-            text: 'Why 1.5: ',
-            style: TextStyle(fontWeight: FontWeight.w700),
-          ),
+          const TextSpan(text: 'Why 1.5: ', style: TextFormats.captionMedium),
           const TextSpan(
             text:
                 'it still finds the shops around you, while far-away '
@@ -94,11 +91,7 @@ class _DefaultHint extends StatelessWidget {
               onTap: onReset,
               child: Text(
                 'Back to 1.5',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: accent,
-                ),
+                style: TextFormats.caption.copyWith(color: accent),
               ),
             ),
           ),

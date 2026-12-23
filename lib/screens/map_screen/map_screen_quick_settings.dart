@@ -100,25 +100,13 @@ class _QuickSettingsContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
-    Text sectionTitle(String title) {
-      return Text(
-        title.toUpperCase(),
-        style: TextStyle(
-          fontSize: 12,
-          letterSpacing: 0.6,
-          fontWeight: FontWeight.w700,
-          color: AppColors.black.withValues(alpha: 0.5),
-        ),
-      );
-    }
-
     Widget sectionCard({required String title, required Widget child}) {
       return CustomCard(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
         margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [sectionTitle(title), const SizedBox(height: 8), child],
+          children: [GroupHeading(title), const SizedBox(height: 8), child],
         ),
       );
     }
@@ -224,11 +212,7 @@ class _QuickSettingsContent extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       'All settings',
-                      style: TextStyle(
-                        color: accent,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15,
-                      ),
+                      style: TextFormats.subheadline.copyWith(color: accent),
                     ),
                   ],
                 ),
@@ -322,7 +306,7 @@ class _QuickButtonSelectFieldState extends State<_QuickButtonSelectField> {
                 selected.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppText.bodyStrong,
+                style: AppText.body,
               ),
             ),
             Icon(
@@ -365,11 +349,7 @@ class _QuickToggleRow extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: labelColor,
-                ),
+                style: TextFormats.footnote.copyWith(color: labelColor),
               ),
             ),
             AppToggleSwitch(value: value),

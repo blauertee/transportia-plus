@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../theme/app_colors.dart';
 import '../pressable_highlight.dart';
 import 'sheet_scroll_controller.dart';
+import '../../theme/text_formats.dart';
 
 /// Corner radius of the sheet where it meets the map.
 const double _kSheetCornerRadius = 16;
@@ -128,14 +129,7 @@ class BottomSheetBackButton extends StatelessWidget {
             children: [
               Icon(LucideIcons.chevronLeft, size: 18, color: accent),
               const SizedBox(width: 6),
-              Text(
-                'Back',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: accent,
-                ),
-              ),
+              Text('Back', style: TextFormats.body.copyWith(color: accent)),
             ],
           ),
         ),

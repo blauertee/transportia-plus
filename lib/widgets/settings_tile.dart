@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/app_colors.dart';
 import 'pressable_highlight.dart';
 import '../theme/app_text.dart';
+import '../theme/text_formats.dart';
 
 class SettingsTile extends StatelessWidget {
   const SettingsTile({
@@ -47,11 +48,7 @@ class SettingsTile extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.black,
-                ),
+                style: TextFormats.callout.copyWith(color: AppColors.black),
               ),
               if (subtitle != null) ...[
                 const SizedBox(height: 2),
@@ -61,12 +58,14 @@ class SettingsTile extends StatelessWidget {
           ),
         ),
         if (trailing != null) ...[
+          const SizedBox(width: 12),
           trailing!,
         ] else if (trailingIcon != null) ...[
+          const SizedBox(width: 12),
           Icon(
             trailingIcon,
             size: 20,
-            color: AppColors.black.withValues(alpha: 0.2),
+            color: AppColors.black.withValues(alpha: 0.35),
           ),
         ],
       ],
@@ -84,7 +83,8 @@ class SettingsTile extends StatelessWidget {
       enableHaptics: false,
       borderRadius: BorderRadius.circular(16),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        // With the highlight's own, the inset of a tile that is not pressed.
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
         child: row,
       ),
     );

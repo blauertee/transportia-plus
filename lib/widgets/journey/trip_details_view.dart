@@ -12,11 +12,13 @@ import '../../utils/leg_helper.dart' show getLegIcon, getTransitModeName;
 import '../../utils/vehicle_position.dart';
 import '../alert_notice.dart';
 import '../custom_card.dart';
+import '../route_badge_pill.dart';
 import '../empty_state.dart';
 import '../gtfs_fields_row.dart';
 import '../info_chip.dart';
 import 'trip_timeline.dart';
 import '../../theme/app_text.dart';
+import '../../theme/text_formats.dart';
 
 /// Heading over one of the trip cards.
 class _CardTitle extends StatelessWidget {
@@ -64,10 +66,9 @@ class TripDetailsView extends StatelessWidget {
   Widget build(BuildContext context) {
     final leg = _leg;
     final routeColor = lineColorOrAccent(context, leg.routeColor);
-    final routeTextColor = onLineColor(
-      routeColor,
+    final routeTextColor = onLineColorOrAccent(
+      leg.routeColor,
       leg.routeTextColor,
-      fallback: AppColors.solidWhite,
     );
     final stops = buildJourneyStops(leg);
     final alerts = collectTripAlerts(leg, stops);
@@ -149,37 +150,31 @@ class _TripHeaderCard extends StatelessWidget {
     return CustomCard(
       child: Row(
         children: [
-          Icon(getLegIcon(leg.mode), size: 32, color: AppColors.black),
+          Icon(
+            getLegIcon(leg.mode),
+            size: 24,
+            color: AppColors.black.withValues(alpha: 0.5),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
+                RouteBadgePill(
+                  label: _routeLabel,
+                  background: routeColor,
+                  foreground: routeTextColor,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
+                    horizontal: 8,
+                    vertical: 4,
                   ),
-                  decoration: BoxDecoration(
-                    color: routeColor,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    _routeLabel,
-                    style: TextStyle(
-                      color: routeTextColor,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  format: TextFormats.calloutMedium,
                 ),
                 if (headsign != null) ...[
                   const SizedBox(height: 8),
                   Text(
-                    '${getTransitModeName(leg.mode)} • $headsign',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                    '${getTransitModeName(leg.mode)} · $headsign',
+                    style: TextFormats.calloutMedium.copyWith(
                       color: AppColors.black,
                     ),
                   ),
@@ -307,11 +302,7 @@ class _TripJourneyCard extends StatelessWidget {
             EmptyState(
               title: 'No stops available',
               padding: EdgeInsets.zero,
-              titleStyle: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: AppColors.black.withValues(alpha: 0.6),
-              ),
+              titleStyle: TextFormats.body.copyWith(color: AppColors.muted),
             )
           else
             TripTimeline(

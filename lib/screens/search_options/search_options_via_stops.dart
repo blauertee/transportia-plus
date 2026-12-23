@@ -8,11 +8,13 @@ import '../../models/transitous/enums.dart';
 import '../../services/transitous_geocode_service.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/haptics.dart';
-import '../../widgets/custom_card.dart';
+import '../../widgets/buttons/text_action.dart';
+import '../../widgets/settings_card.dart';
 import '../../widgets/section_title.dart';
 import '../../widgets/options/value_controls.dart';
 import '../../theme/app_text.dart';
 import '../../utils/log_caught.dart';
+import '../../theme/text_formats.dart';
 
 /// Stops every journey should pass through.
 ///
@@ -144,50 +146,41 @@ class _SearchOptionsViaStopsCardState extends State<SearchOptionsViaStopsCard> {
       children: [
         const SectionTitle(text: 'Via stops'),
         const SizedBox(height: 12),
-        CustomCard(
-          padding: const EdgeInsets.all(16),
-          margin: EdgeInsets.zero,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (via.isEmpty && !_isAdding)
-                Text(
-                  'Route every journey through a stop you choose.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.black.withValues(alpha: 0.45),
+        SettingsCard(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (via.isEmpty && !_isAdding)
+                  Text(
+                    'Route every journey through a stop you choose.',
+                    style: TextFormats.footnote.copyWith(
+                      color: AppColors.faint,
+                    ),
                   ),
-                ),
-              for (var i = 0; i < via.length; i++) ...[
-                if (i > 0) const SizedBox(height: 12),
-                _ViaStopRow(
-                  stop: via[i],
-                  onRemove: () => _remove(i),
-                  onStayChanged: (stay) => _setStay(i, stay),
-                ),
+                for (var i = 0; i < via.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 12),
+                  _ViaStopRow(
+                    stop: via[i],
+                    onRemove: () => _remove(i),
+                    onStayChanged: (stay) => _setStay(i, stay),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                if (_isAdding)
+                  _buildSearchField(accent)
+                else
+                  TextAction.flush(
+                    icon: LucideIcons.plus,
+                    label: 'Add via stop',
+                    onTap: () {
+                      setState(() => _isAdding = true);
+                      _focusNode.requestFocus();
+                    },
+                  ),
               ],
-              const SizedBox(height: 12),
-              if (_isAdding)
-                _buildSearchField(accent)
-              else
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    setState(() => _isAdding = true);
-                    _focusNode.requestFocus();
-                  },
-                  child: Row(
-                    children: [
-                      Icon(LucideIcons.plus, size: 16, color: accent),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Add via stop',
-                        style: TextStyle(fontSize: 14, color: accent),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
+            ),
           ),
         ),
       ],
@@ -209,9 +202,8 @@ class _SearchOptionsViaStopsCardState extends State<SearchOptionsViaStopsCard> {
                 controller: _controller,
                 focusNode: _focusNode,
                 placeholder: 'Search for a stop',
-                style: TextStyle(fontSize: 15, color: AppColors.black),
-                placeholderStyle: TextStyle(
-                  fontSize: 15,
+                style: TextFormats.subheadline.copyWith(color: AppColors.black),
+                placeholderStyle: TextFormats.subheadline.copyWith(
                   color: AppColors.black.withValues(alpha: 0.3),
                 ),
                 padding: const EdgeInsets.symmetric(vertical: 12),
@@ -237,8 +229,7 @@ class _SearchOptionsViaStopsCardState extends State<SearchOptionsViaStopsCard> {
             padding: const EdgeInsets.only(top: 8),
             child: Text(
               'Searching…',
-              style: TextStyle(
-                fontSize: 12,
+              style: TextFormats.caption.copyWith(
                 color: AppColors.black.withValues(alpha: 0.4),
               ),
             ),
@@ -265,8 +256,7 @@ class _SearchOptionsViaStopsCardState extends State<SearchOptionsViaStopsCard> {
                           suggestion.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
+                          style: TextFormats.body.copyWith(
                             color: AppColors.black,
                           ),
                         ),
@@ -276,9 +266,8 @@ class _SearchOptionsViaStopsCardState extends State<SearchOptionsViaStopsCard> {
                             caption,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppColors.black.withValues(alpha: 0.45),
+                            style: TextFormats.caption.copyWith(
+                              color: AppColors.faint,
                             ),
                           ),
                       ],

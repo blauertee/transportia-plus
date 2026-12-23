@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../group_heading.dart';
 import '../../models/place_details.dart';
 import '../../models/stop_time.dart';
 import '../../theme/app_colors.dart';
@@ -11,6 +12,8 @@ import '../../utils/time_utils.dart';
 import '../route_badge_pill.dart';
 import '../skeletons/skeleton_shimmer.dart';
 import '../../utils/log_caught.dart';
+import '../../theme/text_formats.dart';
+import '../buttons/app_button.dart';
 
 /// What the rider tapped on the map: its name, what kind of thing it is, and
 /// what is known about it.
@@ -193,7 +196,6 @@ class PlaceDetailsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppColors.accentOf(context);
     final isTitleLoading = body.isTitleLoading;
     return Container(
       decoration: BoxDecoration(
@@ -217,21 +219,13 @@ class PlaceDetailsSheet extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: _SheetButton(
-                  label: 'Cancel',
-                  onTap: onCancel,
-                  background: AppColors.black.withValues(alpha: 0.03),
-                  foreground: AppColors.black,
-                  border: AppColors.hairline,
-                ),
+                child: AppButton.secondary(label: 'Cancel', onTap: onCancel),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: _SheetButton(
+                child: AppButton.primary(
                   label: confirmLabel,
                   onTap: isTitleLoading ? null : onConfirm,
-                  background: isTitleLoading ? AppColors.hairline : accent,
-                  foreground: AppColors.solidWhite,
                 ),
               ),
             ],
@@ -288,10 +282,7 @@ class _Header extends StatelessWidget {
                   text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.black.withValues(alpha: 0.55),
-                  ),
+                  style: TextFormats.footnote.copyWith(color: AppColors.faint),
                 ),
               ],
             ],
@@ -319,9 +310,7 @@ class _Chip extends StatelessWidget {
         text,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w600,
+        style: TextFormats.caption.copyWith(
           color: AppColors.black.withValues(alpha: 0.7),
         ),
       ),
@@ -338,15 +327,7 @@ class _Heading extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 6),
-      child: Text(
-        text.toUpperCase(),
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.7,
-          color: AppColors.black.withValues(alpha: 0.45),
-        ),
-      ),
+      child: GroupHeading(text),
     );
   }
 }
@@ -373,8 +354,7 @@ class _Fact extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: TextStyle(
-                fontSize: 14.5,
+              style: TextFormats.body.copyWith(
                 color: onTap == null
                     ? AppColors.black
                     : AppColors.accentOf(context),
@@ -412,10 +392,9 @@ class _DepartureRow extends StatelessWidget {
           RouteBadgePill(
             label: stopTime.displayName,
             background: lineColorOrAccent(context, stopTime.routeColor),
-            foreground: onLineColor(
-              lineColorOrAccent(context, stopTime.routeColor),
+            foreground: onLineColorOrAccent(
+              stopTime.routeColor,
               stopTime.routeTextColor,
-              fallback: AppColors.solidWhite,
             ),
             minWidth: RouteBadgePill.stackedMinWidth,
           ),
@@ -425,15 +404,13 @@ class _DepartureRow extends StatelessWidget {
               stopTime.headsign,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 14.5, color: AppColors.black),
+              style: TextFormats.body.copyWith(color: AppColors.black),
             ),
           ),
           const SizedBox(width: 8),
           Text(
             formatTime(departs),
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
+            style: TextFormats.body.copyWith(
               color: stopTime.cancelled ? AppColors.cancelled : AppColors.black,
               decoration: stopTime.cancelled
                   ? TextDecoration.lineThrough
@@ -464,10 +441,9 @@ class _OsmCredit extends StatelessWidget {
         onTap: () => PlaceDetailsBody._open(_copyright),
         child: Text(
           'Details © OpenStreetMap contributors',
-          style: AppText.bodyFaint.copyWith(
-            fontSize: 11,
-            decoration: TextDecoration.underline,
-          ),
+          style: AppText.bodyFaint
+              .merge(TextFormats.tiny)
+              .copyWith(decoration: TextDecoration.underline),
         ),
       ),
     );
@@ -512,49 +488,6 @@ class _ShimmerBar extends StatelessWidget {
         decoration: BoxDecoration(
           color: const Color(0xFFE2E7EC),
           borderRadius: BorderRadius.circular(16),
-        ),
-      ),
-    );
-  }
-}
-
-class _SheetButton extends StatelessWidget {
-  const _SheetButton({
-    required this.label,
-    required this.onTap,
-    required this.background,
-    required this.foreground,
-    this.border,
-  });
-
-  final String label;
-  final VoidCallback? onTap;
-  final Color background;
-  final Color foreground;
-  final Color? border;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(12),
-          border: border == null ? null : Border.all(color: border!),
-        ),
-        child: Center(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: foreground,
-            ),
-          ),
         ),
       ),
     );

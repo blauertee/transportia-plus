@@ -29,6 +29,7 @@ import '../theme/app_text.dart';
 import '../widgets/map/switchable_map.dart';
 import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
+import '../theme/text_formats.dart';
 
 const String _kLog = 'ItineraryMap';
 
@@ -127,7 +128,7 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
           children: [
             Column(
               children: [
-                CustomAppBar(title: 'Journey Map'),
+                CustomAppBar(title: 'Journey map'),
                 Expanded(
                   child: SwitchableMap(
                     builder: (context) => MapLibreMap(
@@ -781,7 +782,7 @@ class _CarouselCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0x11000000)),
+        border: Border.all(color: AppColors.hairline),
         boxShadow: const [
           BoxShadow(
             color: Color(0x14000000),
@@ -819,7 +820,10 @@ class _JourneySummaryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Journey overview', style: AppText.bodyStrong),
+          Text(
+            'Journey overview',
+            style: TextFormats.bodyMedium.copyWith(color: AppColors.black),
+          ),
           const SizedBox(height: 12),
           // Top-aligned: a delay under one of the times makes its column
           // taller, and centring would pull the labels out of line.
@@ -843,7 +847,7 @@ class _JourneySummaryCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       formatDuration(itinerary.duration),
-                      style: AppText.bodyStrong,
+                      style: AppText.body,
                     ),
                   ],
                 ),
@@ -910,9 +914,7 @@ class _StopInfoPopup extends StatelessWidget {
               children: [
                 Text(
                   stop.name?.isNotEmpty == true ? stop.name! : 'Stop',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
+                  style: TextFormats.subheadlineMedium.copyWith(
                     color: AppColors.black,
                   ),
                   maxLines: 1,
@@ -925,14 +927,14 @@ class _StopInfoPopup extends StatelessWidget {
                       stop.arrivalTime,
                       label: 'Arrival',
                       isArrival: hasDeparture,
-                      fontSize: 13,
+                      format: TextFormats.footnote,
                     ),
                   if (hasArrival && hasDeparture) const SizedBox(height: 2),
                   if (hasDeparture)
                     DelayedTime.start(
                       stop.departureTime,
                       label: 'Departure',
-                      fontSize: 13,
+                      format: TextFormats.footnote,
                     ),
                 ] else ...[
                   const SizedBox(height: 4),
@@ -950,9 +952,7 @@ class _StopInfoPopup extends StatelessWidget {
                       children: [
                         Text(
                           'See all departures',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                          style: TextFormats.footnote.copyWith(
                             color: AppColors.accentOf(context),
                           ),
                         ),
@@ -1052,11 +1052,7 @@ class _LegCarouselCard extends StatelessWidget {
             headline,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: AppColors.black,
-            ),
+            style: TextFormats.bodyMedium.copyWith(color: AppColors.black),
           ),
           const SizedBox(height: 4),
           Text(
@@ -1104,7 +1100,7 @@ class _LegCarouselCard extends StatelessWidget {
     }
     if (leg.routeShortName != null && leg.routeShortName!.isNotEmpty) {
       if (leg.headsign != null && leg.headsign!.isNotEmpty) {
-        return '${leg.routeShortName} • ${leg.headsign}';
+        return '${leg.routeShortName} · ${leg.headsign}';
       }
       return leg.routeShortName!;
     }
@@ -1120,13 +1116,13 @@ class _LegCarouselCard extends StatelessWidget {
   String _resolveSubtitle(Leg leg) {
     final mode = getTransitModeName(leg.mode);
     if (leg.headsign != null && leg.headsign!.isNotEmpty) {
-      return '$mode • ${leg.headsign}';
+      return '$mode · ${leg.headsign}';
     }
     if (leg.routeLongName != null && leg.routeLongName!.isNotEmpty) {
-      return '$mode • ${leg.routeLongName}';
+      return '$mode · ${leg.routeLongName}';
     }
     if (leg.routeShortName != null && leg.routeShortName!.isNotEmpty) {
-      return '$mode • ${leg.routeShortName}';
+      return '$mode · ${leg.routeShortName}';
     }
     return mode;
   }
@@ -1166,14 +1162,10 @@ class _TransferCarouselCard extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 'Transfer',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.black,
-                ),
+                style: TextFormats.bodyMedium.copyWith(color: AppColors.black),
               ),
               const Spacer(),
-              Text(formatDuration(leg.duration), style: AppText.bodyStrong),
+              Text(formatDuration(leg.duration), style: AppText.body),
             ],
           ),
           const SizedBox(height: 8),
@@ -1183,13 +1175,22 @@ class _TransferCarouselCard extends StatelessWidget {
             label: leg.fromName,
           ),
           if (leg.distance != null && leg.distance! > 0) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Approx. ${formatDistanceKm(leg.distance!)} walk',
-              style: TextStyle(
-                fontSize: 12,
-                color: AppColors.black.withValues(alpha: 0.6),
-              ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Icon(
+                  LucideIcons.footprints,
+                  size: 16,
+                  color: AppColors.black.withValues(alpha: 0.4),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Approx. ${formatDistanceKm(leg.distance!)} walk',
+                    style: AppText.footnote,
+                  ),
+                ),
+              ],
             ),
           ],
           const SizedBox(height: 6),
@@ -1227,20 +1228,12 @@ class _JourneyTimeTile extends StatelessWidget {
       children: [
         Text(
           label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-            color: AppColors.black.withValues(alpha: 0.4),
-          ),
+          style: TextFormats.caption.copyWith(color: AppColors.faint),
         ),
         const SizedBox(height: 4),
         alignEnd
-            ? DelayedTime.end(time, fontSize: 20, fontWeight: FontWeight.w700)
-            : DelayedTime.start(
-                time,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
+            ? DelayedTime.end(time, format: TextFormats.titleRegular)
+            : DelayedTime.start(time, format: TextFormats.titleRegular),
       ],
     );
   }
@@ -1273,11 +1266,7 @@ class _LegStopRow extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: AppColors.black.withValues(alpha: 0.6),
-            ),
+            style: TextFormats.body.copyWith(color: AppColors.muted),
           ),
         ),
       ],

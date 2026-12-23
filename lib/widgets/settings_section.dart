@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 import '../theme/app_colors.dart';
-import 'options/icon_controls.dart';
+import 'group_heading.dart';
 
 class SettingsSection extends StatelessWidget {
   const SettingsSection({
@@ -23,11 +23,11 @@ class SettingsSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // The same small caps as the search options' groups, aligned under
+          // The same small caps as every other group, aligned under
           // the page's title rather than centred.
           Padding(
             padding: const EdgeInsets.only(left: 4, bottom: 6),
-            child: OptionGroupHeading(title),
+            child: GroupHeading(title),
           ),
           Container(
             decoration: BoxDecoration(

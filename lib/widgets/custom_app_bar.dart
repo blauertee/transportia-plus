@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
+import '../theme/text_formats.dart';
 
 /// How long the bar's title takes to fade in or out.
 const Duration _kTitleFade = Duration(milliseconds: 150);
@@ -37,57 +38,54 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
       child: SizedBox(
         height: preferredSize.height,
         width: double.infinity,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            if (showBack)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: PressableHighlight(
-                  // The same back as the system's, so a screen's
-                  // BackStep is asked first.
-                  onPressed: context.goBack,
-                  borderRadius: BorderRadius.circular(22),
-                  enableHaptics: false,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        LucideIcons.chevronLeft,
-                        size: 20,
-                        color: AppColors.accentOf(context),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Back',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
+        child: NavigationToolbar(
+          middleSpacing: 8,
+          leading: showBack
+              ? Center(
+                  widthFactor: 1,
+                  child: PressableHighlight(
+                    // The same back as the system's, so a screen's
+                    // BackStep is asked first.
+                    onPressed: context.goBack,
+                    borderRadius: BorderRadius.circular(22),
+                    enableHaptics: false,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          LucideIcons.chevronLeft,
+                          size: 20,
                           color: AppColors.accentOf(context),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 4),
+                        Text(
+                          'Back',
+                          style: TextFormats.callout.copyWith(
+                            color: AppColors.accentOf(context),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ),
-            Center(
-              child: AnimatedOpacity(
-                opacity: titleVisible ? 1 : 0,
-                duration: _kTitleFade,
-                child: Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.black,
-                  ),
-                ),
+                )
+              : null,
+          // Shrunk to the room between the two sides rather than run into
+          // them: with large text, or a bar with several actions.
+          middle: AnimatedOpacity(
+            opacity: titleVisible ? 1 : 0,
+            duration: _kTitleFade,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                style: TextFormats.headline.copyWith(color: AppColors.black),
               ),
             ),
-            if (trailing != null)
-              Align(alignment: Alignment.centerRight, child: trailing),
-          ],
+          ),
+          trailing: trailing == null
+              ? null
+              : Center(widthFactor: 1, child: trailing),
         ),
       ),
     );

@@ -53,6 +53,7 @@ import '../widgets/save_trip_button.dart';
 import '../widgets/skeletons/skeleton_list.dart';
 import '../widgets/street_leg_notices.dart';
 import '../theme/app_text.dart';
+import '../theme/text_formats.dart';
 
 const String _kLog = 'ItineraryListScreen';
 
@@ -660,7 +661,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
         child: Column(
           children: [
             CustomAppBar(
-              title: widget.plans == null ? 'Search Results' : 'Trip Mesh View',
+              title: widget.plans == null ? 'Search results' : 'Trip Mesh View',
             ),
             ResultsViewTabs(
               selected: _view,
@@ -818,11 +819,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   Widget _buildEmpty() => Center(
     child: EmptyState(
       title: 'No routes found.',
-      titleStyle: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w600,
-        color: AppColors.black.withValues(alpha: 0.5),
-      ),
+      titleStyle: TextFormats.subheadline.copyWith(color: AppColors.faint),
     ),
   );
 
@@ -926,18 +923,14 @@ class _ItineraryCardState extends State<ItineraryCard>
                   children: [
                     Text(
                       formatDuration(itinerary.duration),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
+                      style: TextFormats.calloutMedium.copyWith(
                         color: AppColors.black,
                       ),
                     ),
                     if (departure != null)
                       Text(
                         departure.text,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                        style: TextFormats.footnote.copyWith(
                           color: departure.hasDeparted
                               ? AppColors.disrupted
                               : AppColors.black.withValues(alpha: 0.7),
@@ -952,9 +945,7 @@ class _ItineraryCardState extends State<ItineraryCard>
                   if (itinerary.isDirect) ...[
                     Text(
                       'Direct',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                      style: TextFormats.body.copyWith(
                         color: AppColors.accentOf(context),
                       ),
                     ),
@@ -985,7 +976,7 @@ class _ItineraryCardState extends State<ItineraryCard>
           ),
           const SizedBox(height: 8),
           Text(
-            '${formatTime(itinerary.startTime)} - ${formatTime(itinerary.endTime)}',
+            '${formatTime(itinerary.startTime)} – ${formatTime(itinerary.endTime)}',
             style: AppText.bodyMuted,
           ),
           const SizedBox(height: 8),
@@ -995,18 +986,8 @@ class _ItineraryCardState extends State<ItineraryCard>
             children: itinerary.legs.map((leg) => LegWidget(leg: leg)).toList(),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 12.0,
-              vertical: 10.0,
-            ),
-            child: SizedBox(
-              height: 1,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppColors.black.withValues(alpha: 0.2),
-                ),
-              ),
-            ),
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Container(height: 1, color: AppColors.hairline),
           ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1021,8 +1002,7 @@ class _ItineraryCardState extends State<ItineraryCard>
                   const SizedBox(width: 4),
                   Text(
                     '${itinerary.transfers}',
-                    style: TextStyle(
-                      fontSize: 14,
+                    style: TextFormats.body.copyWith(
                       color: AppColors.black.withValues(alpha: 0.8),
                     ),
                   ),
@@ -1036,8 +1016,7 @@ class _ItineraryCardState extends State<ItineraryCard>
                     const SizedBox(width: 4),
                     Text(
                       '${itinerary.calories}',
-                      style: TextStyle(
-                        fontSize: 14,
+                      style: TextFormats.body.copyWith(
                         color: AppColors.black.withValues(alpha: 0.8),
                       ),
                     ),
@@ -1052,8 +1031,7 @@ class _ItineraryCardState extends State<ItineraryCard>
                     const SizedBox(width: 4),
                     Text(
                       delaySummary,
-                      style: TextStyle(
-                        fontSize: 14,
+                      style: TextFormats.body.copyWith(
                         color: AppColors.black.withValues(alpha: 0.8),
                       ),
                     ),
@@ -1070,8 +1048,7 @@ class _ItineraryCardState extends State<ItineraryCard>
                     const SizedBox(width: 4),
                     Text(
                       '$count',
-                      style: TextStyle(
-                        fontSize: 14,
+                      style: TextFormats.body.copyWith(
                         color: AppColors.black.withValues(alpha: 0.8),
                       ),
                     ),
@@ -1090,9 +1067,7 @@ class _ItineraryCardState extends State<ItineraryCard>
                 children: [
                   Text(
                     'More',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
+                    style: TextFormats.body.copyWith(
                       color: AppColors.accentOf(context),
                     ),
                   ),
@@ -1148,7 +1123,7 @@ class LegWidget extends StatelessWidget {
             : AppColors.accentOf(context));
     final labelColor = routeColor != null
         ? onLineColor(routeColor, leg.routeTextColor)
-        : (leg.mode != 'WALK' ? AppColors.solidWhite : AppColors.black);
+        : (leg.mode != 'WALK' ? AppColors.onFill : AppColors.black);
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -1172,7 +1147,7 @@ class LegWidget extends StatelessWidget {
             background: badgeColor,
             foreground: labelColor,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            fontSize: 14,
+            format: TextFormats.bodyMedium,
           ),
       ],
     );
@@ -1212,9 +1187,7 @@ class _LockedJourneyHint extends StatelessWidget {
         children: [
           Text(
             '${_capitalised(parts.join(', '))}.',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+            style: TextFormats.footnote.copyWith(
               color: AppColors.black.withValues(alpha: 0.8),
             ),
           ),
@@ -1226,8 +1199,7 @@ class _LockedJourneyHint extends StatelessWidget {
               children: [
                 Text(
                   status,
-                  style: TextStyle(
-                    fontSize: 12,
+                  style: TextFormats.caption.copyWith(
                     color: controller.searching
                         ? AppColors.black.withValues(alpha: 0.6)
                         : AppColors.disrupted,
@@ -1252,11 +1224,7 @@ class _LockedJourneyHint extends StatelessWidget {
                     originName == null
                         ? 'Search from the start'
                         : 'Search from $originName',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: accent,
-                    ),
+                    style: TextFormats.footnote.copyWith(color: accent),
                   ),
                 ],
               ),
@@ -1317,20 +1285,13 @@ class _SearchLine extends StatelessWidget {
                   '$end · $when · $options',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.black.withValues(alpha: 0.6),
-                  ),
+                  style: TextFormats.footnote.copyWith(color: AppColors.muted),
                 ),
               ),
               const SizedBox(width: 8),
               Text(
                 'Change',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: accent,
-                ),
+                style: TextFormats.footnote.copyWith(color: accent),
               ),
               Icon(LucideIcons.chevronRight, size: 14, color: accent),
             ],
@@ -1414,14 +1375,7 @@ class ResultsViewTabs extends StatelessWidget {
               children: [
                 Icon(icon, size: 16, color: ink),
                 const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: ink,
-                  ),
-                ),
+                Text(label, style: TextFormats.body.copyWith(color: ink)),
               ],
             ),
           ),

@@ -13,10 +13,8 @@ import '../services/rental_providers_service.dart';
 import '../services/routing_options_service.dart';
 import '../services/server_capabilities_service.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_text.dart';
 import '../utils/trip_link.dart';
-import '../widgets/buttons/pill_button.dart';
-import '../widgets/buttons/primary_button.dart';
+import '../widgets/buttons/app_button.dart';
 import '../widgets/custom_app_bar.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/skeletons/skeleton_card.dart';
@@ -222,28 +220,10 @@ class _Prompt extends StatelessWidget {
               subtitle: subtitle,
             ),
             const SizedBox(height: 28),
-            PrimaryButton(
-              onTap: onPrimary,
-              child: Text(
-                primaryLabel,
-                textAlign: TextAlign.center,
-                style: AppText.bodyStrong.copyWith(color: AppColors.solidWhite),
-              ),
-            ),
+            AppButton.primary(label: primaryLabel, onTap: onPrimary),
             if (secondaryLabel != null && onSecondary != null) ...[
               const SizedBox(height: 10),
-              PillButton(
-                onTap: onSecondary!,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
-                child: Text(
-                  secondaryLabel!,
-                  textAlign: TextAlign.center,
-                  style: AppText.bodyStrong.copyWith(color: accent),
-                ),
-              ),
+              AppButton.secondary(label: secondaryLabel!, onTap: onSecondary),
             ],
           ],
         ),

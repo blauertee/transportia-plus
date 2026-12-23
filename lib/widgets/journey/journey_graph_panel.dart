@@ -12,7 +12,7 @@ import '../../utils/haptics.dart';
 import '../../utils/journey_graph.dart';
 import '../../utils/journey_starts.dart';
 import '../../utils/station_names.dart';
-import '../buttons/primary_button.dart';
+import '../buttons/app_button.dart';
 import '../empty_state.dart';
 import 'catch_from_sheet.dart';
 import 'journey_graph_view.dart';
@@ -23,6 +23,7 @@ import '../save_trip_button.dart';
 import '../buttons/retry_link.dart';
 import '../sheet_option.dart';
 import '../../utils/app_log.dart';
+import '../../theme/text_formats.dart';
 
 const String _kLog = 'JourneyGraph';
 
@@ -435,9 +436,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
               child: Text(
                 caption,
                 maxLines: 2,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                style: TextFormats.footnote.copyWith(
                   color: AppColors.black.withValues(alpha: 0.75),
                 ),
               ),
@@ -446,8 +445,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
           // One height for both buttons, which each fill it: side by side,
           // they read as one bar.
-          child: SizedBox(
-            height: 48,
+          child: IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -468,7 +466,8 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: PrimaryButton(
+                  child: AppButton.primary(
+                    label: 'Open · ${formatDuration(chosen.duration)}',
                     onTap: () {
                       AppLog.info(
                         _kLog,
@@ -477,18 +476,6 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
                       );
                       widget.onOpen(chosen);
                     },
-                    child: Center(
-                      child: Text(
-                        'Open · ${formatDuration(chosen.duration)}',
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.solidWhite,
-                        ),
-                      ),
-                    ),
                   ),
                 ),
               ],
@@ -582,15 +569,18 @@ class _LockRow extends StatelessWidget {
         children: [
           ...chips,
           if (searching)
-            Text('Searching…', style: TextStyle(fontSize: 12, color: muted))
+            Text(
+              'Searching…',
+              style: TextFormats.caption.copyWith(color: muted),
+            )
           else if (problem != null) ...[
             Text(
               problem,
-              style: TextStyle(fontSize: 12, color: AppColors.disrupted),
+              style: TextFormats.caption.copyWith(color: AppColors.disrupted),
             ),
             if (onRetry case final retry?) RetryLink(onTap: retry),
           ] else if (note case final note?)
-            Text(note, style: TextStyle(fontSize: 12, color: muted)),
+            Text(note, style: TextFormats.caption.copyWith(color: muted)),
         ],
       ),
     );
@@ -638,7 +628,7 @@ class _LockChip extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: accent),
+                  style: TextFormats.caption.copyWith(color: accent),
                 ),
               ),
               const SizedBox(width: 6),

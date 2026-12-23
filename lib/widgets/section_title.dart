@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/theme_provider.dart';
+import '../theme/text_formats.dart';
 
 class SectionTitle extends StatelessWidget {
   const SectionTitle({super.key, required this.text});
@@ -14,11 +15,7 @@ class SectionTitle extends StatelessWidget {
     return Text(
       text,
       textAlign: TextAlign.left,
-      style: TextStyle(
-        fontSize: 20,
-        fontWeight: FontWeight.w700,
-        color: textColor,
-      ),
+      style: TextFormats.title.copyWith(color: textColor),
     );
   }
 }

@@ -2,8 +2,9 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/text_formats.dart';
 
-/// The app's yellow warning card: an icon, a bold title, the explanation
+/// The app's yellow warning card: an icon, a title, the explanation
 /// under it, and, where there is something to do about it, an action.
 class WarningNotice extends StatelessWidget {
   const WarningNotice({
@@ -14,8 +15,8 @@ class WarningNotice extends StatelessWidget {
     this.action,
   }) : padding = const EdgeInsets.all(12),
        borderRadius = 8,
-       titleFontSize = 14,
-       bodyFontSize = 13,
+       titleFormat = TextFormats.body,
+       bodyFormat = TextFormats.footnote,
        onDismiss = null;
 
   /// Lifted over content it does not belong to, such as a graph, with a
@@ -29,8 +30,8 @@ class WarningNotice extends StatelessWidget {
     required VoidCallback this.onDismiss,
   }) : padding = const EdgeInsets.all(12),
        borderRadius = 8,
-       titleFontSize = 14,
-       bodyFontSize = 13;
+       titleFormat = TextFormats.body,
+       bodyFormat = TextFormats.footnote;
 
   /// The tighter proportions used where the warning sits inside a leg of a
   /// trip rather than in a card of its own.
@@ -42,8 +43,8 @@ class WarningNotice extends StatelessWidget {
     this.action,
   }) : padding = const EdgeInsets.all(8),
        borderRadius = 4,
-       titleFontSize = 13,
-       bodyFontSize = 12,
+       titleFormat = TextFormats.footnote,
+       bodyFormat = TextFormats.caption,
        onDismiss = null;
 
   final String? title;
@@ -54,8 +55,8 @@ class WarningNotice extends StatelessWidget {
   final Widget? action;
   final EdgeInsetsGeometry padding;
   final double borderRadius;
-  final double titleFontSize;
-  final double bodyFontSize;
+  final TextStyle titleFormat;
+  final TextStyle bodyFormat;
 
   /// Set on a [WarningNotice.floating] only.
   final VoidCallback? onDismiss;
@@ -123,18 +124,13 @@ class WarningNotice extends StatelessWidget {
                 if (hasTitle)
                   Text(
                     title,
-                    style: TextStyle(
-                      fontSize: titleFontSize,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.black,
-                    ),
+                    style: titleFormat.copyWith(color: AppColors.black),
                   ),
                 if (hasBody) ...[
                   if (hasTitle) const SizedBox(height: 2),
                   Text(
                     body,
-                    style: TextStyle(
-                      fontSize: bodyFontSize,
+                    style: bodyFormat.copyWith(
                       color: AppColors.black.withValues(alpha: 0.8),
                     ),
                   ),

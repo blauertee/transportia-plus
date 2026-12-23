@@ -8,6 +8,7 @@ import '../../utils/reported_time.dart';
 import '../delayed_time.dart';
 import '../gtfs_fields_row.dart';
 import '../timeline_indicator_box.dart';
+import '../../theme/text_formats.dart';
 
 /// Called when a rider taps a stop with a known id.
 typedef StopTapCallback =
@@ -226,8 +227,7 @@ class _StopContents extends StatelessWidget {
               arrival,
               label: 'Arr',
               isArrival: departure != null,
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
+              format: TextFormats.footnote,
             ),
           );
     final departureRow = departure == null
@@ -236,8 +236,7 @@ class _StopContents extends StatelessWidget {
             DelayedTime.inline(
               departure,
               label: 'Dep',
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
+              format: TextFormats.footnote,
             ),
           );
 
@@ -261,10 +260,9 @@ class _StopContents extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 'Track ${stop.track}',
-                style: TextStyle(
-                  fontSize: 12,
+                style: TextFormats.caption.copyWith(
                   color: AppColors.black.withValues(
-                    alpha: isPassed ? 0.4 : 0.5,
+                    alpha: isPassed ? 0.4 : 0.55,
                   ),
                 ),
               ),
@@ -273,11 +271,7 @@ class _StopContents extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 'CANCELLED',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppColors.cancelled,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: TextFormats.caption.copyWith(color: AppColors.cancelled),
               ),
             ],
             GtfsFieldsRow(fields: {'stop': stop.stopId}),
@@ -298,15 +292,15 @@ class _StopContents extends StatelessWidget {
       Expanded(
         child: Text(
           stop.name,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: isTerminal || isUpcoming
-                ? FontWeight.w600
-                : FontWeight.normal,
-            color: isPassed
-                ? AppColors.black.withValues(alpha: _kPassedTextOpacity)
-                : AppColors.black,
-          ),
+          style:
+              (isTerminal || isUpcoming
+                      ? TextFormats.bodyMedium
+                      : TextFormats.body)
+                  .copyWith(
+                    color: isPassed
+                        ? AppColors.black.withValues(alpha: _kPassedTextOpacity)
+                        : AppColors.black,
+                  ),
         ),
       ),
       if (isUpcoming) ...[
@@ -332,11 +326,7 @@ class _UpcomingBadge extends StatelessWidget {
       ),
       child: Text(
         'Upcoming',
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: routeColor,
-        ),
+        style: TextFormats.tiny.copyWith(color: routeColor),
       ),
     );
   }
