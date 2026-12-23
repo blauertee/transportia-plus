@@ -80,11 +80,27 @@ jobs:
       - name: Install Dependencies
         run: flutter pub get
 
+      - name: TEMP before
+        run: |
+          touch "$RUNNER_TEMP/stamp"; sleep 1
+          du -sm ~/.gradle/caches/modules-2 ~/.gradle/wrapper/dists/*/*/* || true
+          find ~/.gradle/caches/modules-2 -type f | wc -l || true
+
       # Debuggable, so `run-as` and a debugger can attach to it. Both ARM
       # ABIs, so it installs on 32-bit phones as well as 64-bit ones;
       # CONTACT_EMAIL stays unset because fork PRs get no secrets.
       - name: Build
         run: flutter build apk --debug --target-platform android-arm,android-arm64
+
+      - name: TEMP after
+        if: always()
+        run: |
+          du -sm ~/.gradle/caches/* ~/.gradle/caches/modules-2/* ~/.gradle/wrapper/dists/*/*/* || true
+          cd ~/.gradle/caches/modules-2/files-2.1
+          echo "all artifacts: $(find . -type f | wc -l)"
+          echo "downloaded in this run:"
+          find . -type f -newer "$RUNNER_TEMP/stamp" -printf '%s\n' | awk '{n++;s+=$1} END {print n+0, "files", s/1e6, "MB"}'
+          find . -type f -newer "$RUNNER_TEMP/stamp" -printf '%s %P\n' | awk '{split($2,a,"/"); n[a[1]]++; s[a[1]]+=$1} END {for (g in n) printf "%9.2f MB %4d %s\n", s[g]/1e6, n[g], g}' | sort -rn | head -60
 
       - name: Upload
         uses: actions/upload-artifact@v4

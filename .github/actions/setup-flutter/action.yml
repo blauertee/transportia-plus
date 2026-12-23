@@ -15,7 +15,7 @@ runs:
   using: composite
   steps:
     - name: Set up and save
-      if: github.ref == 'refs/heads/master'
+      if: always()
       uses: subosito/flutter-action@v2
       with:
         flutter-version: ${{ inputs.flutter-version }}
@@ -26,7 +26,7 @@ runs:
     # paths. It then downloads only what they didn't have.
     - name: Look up keys
       id: flutter
-      if: github.ref != 'refs/heads/master'
+      if: false
       uses: subosito/flutter-action@v2
       with:
         flutter-version: ${{ inputs.flutter-version }}
@@ -34,21 +34,21 @@ runs:
         dry-run: true
 
     - name: Restore Flutter
-      if: github.ref != 'refs/heads/master'
+      if: false
       uses: actions/cache/restore@v6
       with:
         path: ${{ steps.flutter.outputs.CACHE-PATH }}
         key: ${{ steps.flutter.outputs.CACHE-KEY }}
 
     - name: Restore pub packages
-      if: github.ref != 'refs/heads/master'
+      if: false
       uses: actions/cache/restore@v6
       with:
         path: ${{ steps.flutter.outputs.PUB-CACHE-PATH }}
         key: ${{ steps.flutter.outputs.PUB-CACHE-KEY }}-${{ hashFiles('**/pubspec.lock') }}
 
     - name: Set up
-      if: github.ref != 'refs/heads/master'
+      if: false
       uses: subosito/flutter-action@v2
       with:
         flutter-version: ${{ inputs.flutter-version }}
