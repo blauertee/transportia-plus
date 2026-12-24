@@ -39,6 +39,7 @@ import '../utils/duration_formatter.dart';
 import '../utils/journey_graph.dart';
 import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
+import '../utils/other_day.dart';
 import '../utils/street_leg_limits.dart';
 import '../utils/time_utils.dart';
 import 'connection_info_screen.dart';
@@ -48,6 +49,7 @@ import '../widgets/bidirectional_paged_list.dart';
 import '../widgets/journey/journey_bars.dart';
 import '../widgets/journey/journey_graph_panel.dart';
 import '../widgets/save_trip_button.dart';
+import '../widgets/other_day_notice.dart';
 import '../widgets/skeletons/skeleton_list.dart';
 import '../widgets/street_leg_notices.dart';
 import '../theme/app_text.dart';
@@ -612,6 +614,29 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     _refreshShown();
   });
 
+  /// Over results that are all for another day than the one searched for, in
+  /// the list and the Mesh alike. It cannot be dismissed: missed, the rider
+  /// turns up on the wrong day.
+  ///
+  /// Null when there is a trip on that day, when nothing was searched, and
+  /// when something is locked and its own results are shown.
+  Widget? _otherDayNotice() {
+    if (_isLoading || widget.plans != null || _locks.results != null) {
+      return null;
+    }
+    final asked = widget.params.time;
+    final nearest = nearestOnOtherDay(asked, [
+      for (final route in _shown)
+        // Walking the whole way goes on any day: it is no trip on this one.
+        if (!route.isDirect) asked.isArriveBy ? route.endTime : route.startTime,
+    ]);
+    if (nearest == null) return null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+      child: OtherDayNotice(asked: asked, nearest: nearest),
+    );
+  }
+
   /// The warning about what is listed, for the top of the list or, with
   /// [onDismiss], floating over the graph. Null when there is nothing to
   /// say, or something is locked and its own results are shown.
@@ -677,6 +702,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
                 fixed: fixed,
                 onTap: () => unawaited(_changeSearch(fixed)),
               ),
+            ?_otherDayNotice(),
             if (_view == ResultsView.list && _locks.isLocked)
               _LockedJourneyHint(
                 controller: _locks,
@@ -819,6 +845,10 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     child: EmptyState(
       title: 'No routes found.',
       titleStyle: TextFormats.subheadline.copyWith(color: AppColors.faint),
+      // Not after a search that failed: there may well be trips that day.
+      subtitle: _own == null || widget.plans != null
+          ? null
+          : '${nothingOnDayText(widget.params.time)}.',
     ),
   );
 

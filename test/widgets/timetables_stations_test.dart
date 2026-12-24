@@ -352,6 +352,66 @@ void main() {
     });
   });
 
+  group('the day of a board', () {
+    /// Far enough off to be after any day the test runs on.
+    final later = DateTime(2099, 1, 5, 5, 12);
+
+    Future<void> openBoard(
+      WidgetTester tester,
+      List<Map<String, Object?>> stopTimes,
+    ) async {
+      TransitousClient.instance = _clientReturning(
+        (request) async => http.Response(
+          jsonEncode({'stopTimes': stopTimes}),
+          200,
+          headers: {'content-type': 'application/json'},
+        ),
+      );
+      await FavoritesService.saveFavorite(
+        _favourite(id: 'a', name: 'Ostkreuz', stopId: 'de-DELFI_stop:42'),
+      );
+      await _pump(tester);
+      await tester.tap(find.text('Ostkreuz'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('says so when every departure is on another one', (
+      tester,
+    ) async {
+      await openBoard(tester, [
+        {
+          'place': {
+            'name': 'Ostkreuz',
+            'lat': 52.503,
+            'lon': 13.469,
+            'departure': later.toUtc().toIso8601String(),
+          },
+          'mode': 'BUS',
+          'headsign': 'Alexanderplatz',
+          'displayName': '100',
+        },
+      ]);
+
+      expect(find.textContaining('No departures on '), findsOne);
+      expect(
+        find.text(
+          'These results are for another day: the next departures leave on '
+          'Mon 5 Jan.',
+        ),
+        findsOne,
+      );
+      // And on the departure itself.
+      expect(find.text('Mon 5 Jan'), findsOne);
+    });
+
+    testWidgets('says so when there are none at all', (tester) async {
+      await openBoard(tester, const []);
+
+      expect(find.textContaining('No departures on '), findsOne);
+      expect(find.textContaining('another day'), findsNothing);
+    });
+  });
+
   group('paging a board', () {
     /// Every departure board asked for, in order.
     late List<Uri> asked;
