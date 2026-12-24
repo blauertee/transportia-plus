@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import '../models/quick_access_layout.dart';
@@ -19,6 +18,7 @@ import '../theme/app_colors.dart';
 import 'map/bottom_sheet_chrome.dart';
 import 'map/sheet_scroll_controller.dart';
 import 'floating_nav_bar.dart';
+import 'trip_route.dart';
 import 'buttons/app_button.dart';
 import 'search/journey_spine.dart';
 import 'search/save_default_row.dart';
@@ -416,46 +416,11 @@ class _RecentTripTile extends StatelessWidget {
         onTap: onTap,
         child: Row(
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: AppColors.black.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: AppColors.black.withValues(alpha: 0.07),
-                ),
-              ),
-              alignment: Alignment.center,
-              child: Icon(LucideIcons.route, size: 18, color: AppColors.black),
-            ),
-            const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    trip.fromName,
-                    style: AppText.listTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Icon(LucideIcons.chevronRight, size: 14, color: muted),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          trip.toName,
-                          style: TextFormats.footnote.copyWith(color: muted),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+              child: TripRoute(
+                from: trip.fromName,
+                to: trip.toName,
+                style: AppText.listTitle,
               ),
             ),
             const SizedBox(width: 12),

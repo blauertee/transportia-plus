@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/models/itinerary.dart';
@@ -10,6 +11,7 @@ import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/models/trip_group.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/theme/app_colors.dart';
+import 'package:transportia/theme/text_formats.dart';
 import 'package:transportia/utils/journey_colors.dart';
 import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/services/itinerary_refresh_service.dart';
@@ -17,6 +19,7 @@ import 'package:transportia/utils/journey_bars.dart';
 import 'package:transportia/widgets/journey/journey_bars.dart';
 import 'package:transportia/widgets/journey/place_pin.dart';
 import 'package:transportia/widgets/saved_trip_card.dart';
+import 'package:transportia/widgets/trip_route.dart';
 
 import 'support/app_shell.dart';
 import 'support/evening_plans_fixture.dart';
@@ -130,10 +133,12 @@ void main() {
     final departure = DateTime.now().add(const Duration(hours: 2));
     await _pump(tester, SavedTripCard(trip: _trip(departure: departure)));
 
-    // Where it goes is the title; where it starts is the line under it.
-    final to = tester.getRect(find.text('Flughafen BER'));
-    final from = tester.getRect(find.text('from S+U Berlin Hauptbahnhof'));
-    expect(to.bottom, lessThanOrEqualTo(from.top));
+    final route = tester.widget<TripRoute>(find.byType(TripRoute));
+    expect(route.from, 'S+U Berlin Hauptbahnhof');
+    expect(route.to, 'Flughafen BER');
+    // It is the title, with nothing in front of it.
+    expect(route.style.fontSize, TextFormats.calloutMedium.fontSize);
+    expect(find.byIcon(LucideIcons.bookmark), findsNothing);
     expect(find.text('RE7'), findsOneWidget);
     expect(find.textContaining(RegExp(r'^in \d')), findsOneWidget);
   });
@@ -166,11 +171,50 @@ void main() {
       ),
     );
 
-    expect(find.text('Airport run'), findsOneWidget);
+    final name = tester.getRect(find.text('Airport run'));
+    final route = tester.widget<TripRoute>(find.byType(TripRoute));
     expect(
-      find.text('S+U Berlin Hauptbahnhof → Flughafen BER'),
-      findsOneWidget,
+      (route.from, route.to),
+      ('S+U Berlin Hauptbahnhof', 'Flughafen BER'),
     );
+    expect(
+      tester.getRect(find.byType(TripRoute)).top,
+      greaterThanOrEqualTo(name.bottom),
+    );
+    expect(route.style.fontSize, TextFormats.footnote.fontSize);
+  });
+
+  testWidgets('a name of spaces alone is none', (tester) async {
+    final departure = DateTime.now().add(const Duration(hours: 2));
+    await _pump(
+      tester,
+      SavedTripCard(
+        trip: _trip(departure: departure, label: '  '),
+      ),
+    );
+
+    final route = tester.widget<TripRoute>(find.byType(TripRoute));
+    expect(route.style.fontSize, TextFormats.calloutMedium.fontSize);
+  });
+
+  testWidgets('says both days of a trip over midnight, past ones too', (
+    tester,
+  ) async {
+    final group = _plans([eveningPlanA(), eveningPlanC()]);
+    await _pump(
+      tester,
+      SavedTripCard.plans(group: group, now: evening(12, 0)),
+      width: 400,
+    );
+    expect(find.text('Today, Sat 1 – Sun 2 Jun · 2 plans'), findsOneWidget);
+
+    await _pump(
+      tester,
+      SavedTripCard.plans(group: group, now: evening(24 * 9, 0)),
+      width: 400,
+    );
+    expect(find.text('Sat 1 – Sun 2 Jun · 2 plans'), findsOneWidget);
+    expect(find.text('Completed'), findsOneWidget);
   });
 
   testWidgets('marks a finished trip as completed rather than counting down', (

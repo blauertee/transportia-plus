@@ -148,6 +148,24 @@ void main() {
       expect(day(DateTime(2027, 1, 4)), 'Mon 4 Jan');
     });
 
+    test('names both days of a trip over midnight', () {
+      String days(DateTime start, DateTime end) =>
+          formatRelativeDay(start, end: end, now: now);
+
+      expect(
+        days(DateTime(2026, 12, 24, 23), DateTime(2026, 12, 25, 1)),
+        'Today, Thu 24 – Fri 25 Dec',
+      );
+      expect(
+        days(DateTime(2026, 12, 31, 23), DateTime(2027, 1, 1)),
+        'Thu 31 Dec – Fri 1 Jan',
+      );
+      expect(
+        days(DateTime(2026, 12, 25, 8), DateTime(2026, 12, 25, 23, 59)),
+        'Tomorrow, Fri 25 Dec',
+      );
+    });
+
     test('counts days, not hours', () {
       expect(calendarDaysFrom(now, DateTime(2026, 12, 25)), 1);
       expect(calendarDaysFrom(now, DateTime(2026, 12, 24)), 0);

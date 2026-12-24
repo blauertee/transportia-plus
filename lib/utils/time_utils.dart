@@ -117,9 +117,10 @@ String formatDateRange(DateTime start, DateTime end) {
 }
 
 /// The date, and next to now also what the rider calls it: 'Today, Thu 24
-/// Dec', 'Tomorrow, Fri 25 Dec', and just 'Mon 28 Dec' further off.
-String formatRelativeDay(DateTime dateTime, {DateTime? now}) {
-  final date = formatDate(dateTime);
+/// Dec', 'Tomorrow, Fri 25 Dec', and just 'Mon 28 Dec' further off. For a
+/// trip getting in at [end], both days when that is past midnight.
+String formatRelativeDay(DateTime dateTime, {DateTime? end, DateTime? now}) {
+  final date = formatDateRange(dateTime, end ?? dateTime);
   return switch (calendarDaysFrom(now ?? DateTime.now(), dateTime)) {
     0 => 'Today, $date',
     1 => 'Tomorrow, $date',
