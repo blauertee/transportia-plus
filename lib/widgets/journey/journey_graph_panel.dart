@@ -22,6 +22,7 @@ import '../../utils/time_utils.dart';
 import '../save_trip_button.dart';
 import '../buttons/retry_link.dart';
 import '../sheet_option.dart';
+import '../date_label.dart';
 import '../../utils/app_log.dart';
 import '../../theme/text_formats.dart';
 
@@ -441,6 +442,10 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
                 ),
               ),
             ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: DateLabel(chosen.startTime, end: chosen.endTime),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
           // One height for both buttons, which each fill it: side by side,

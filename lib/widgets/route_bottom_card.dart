@@ -467,7 +467,7 @@ class _RecentTripTile extends StatelessWidget {
                 Text(formatTime(trip.departureTime), style: AppText.body),
                 const SizedBox(height: 2),
                 Text(
-                  formatRelativeDay(trip.departureTime),
+                  formatDate(trip.departureTime),
                   style: TextFormats.caption.copyWith(color: muted),
                 ),
               ],

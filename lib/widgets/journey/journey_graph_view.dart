@@ -1943,24 +1943,32 @@ class _AxisPainter extends CustomPainter {
     final line = Paint()
       ..color = AppColors.hairline
       ..strokeWidth = 1;
-    var lastLabel = double.negativeInfinity;
+    var labelledTo = double.negativeInfinity;
     for (final tick in _ticks(g)) {
       final y = g.y(tick);
       canvas.drawLine(Offset(_kAxisWidth - 4, y), Offset(_kAxisWidth, y), line);
       // A stretch can push two ticks together; skip a label that would
       // overlap the one above.
-      if (y - lastLabel < _kMinLabelGap / 2) continue;
+      final local = tick.toLocal();
+      final isMidnight = local.hour == 0 && local.minute == 0;
+      final halfHeight = _kMinLabelGap / (isMidnight ? 2 : 4);
+      if (y - halfHeight < labelledTo) continue;
       final label = TextPainter(
         text: TextSpan(
-          text: formatTime(tick),
+          // Where a day starts, which: the times under it are on that one.
+          text: isMidnight
+              ? '${formatWeekday(local)}\n${formatDayMonth(local)}'
+              : formatTime(tick),
           style: textStyle
               .merge(TextFormats.tiny)
               .copyWith(color: AppColors.black),
         ),
+        textAlign: TextAlign.right,
         textDirection: TextDirection.ltr,
       )..layout();
-      label.paint(canvas, Offset(_kAxisWidth - 8 - label.width, y - 6));
-      lastLabel = y;
+      final top = isMidnight ? y - label.height / 2 : y - 6;
+      label.paint(canvas, Offset(_kAxisWidth - 8 - label.width, top));
+      labelledTo = y + halfHeight;
     }
   }
 

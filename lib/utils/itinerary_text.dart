@@ -38,12 +38,11 @@ String itineraryAsText(
   final duration = planned
       ? arrives.difference(departs).inSeconds
       : itinerary.duration;
-  final start = departs.toLocal();
 
   final lines = <String>[
     '$from → $to',
     [
-      '${formatWeekday(start)} ${formatDayMonth(start)}',
+      formatDate(departs),
       '${formatTime(departs)}–${formatTime(arrives)}',
       formatDuration(duration),
       _changes(itinerary.transfers),

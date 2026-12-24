@@ -8,7 +8,9 @@ import '../../models/stop_time.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text.dart';
 import '../../utils/color_utils.dart';
+import '../../utils/nearby_stops.dart';
 import '../../utils/time_utils.dart';
+import '../date_label.dart';
 import '../route_badge_pill.dart';
 import '../skeletons/skeleton_shimmer.dart';
 import '../../utils/log_caught.dart';
@@ -61,7 +63,14 @@ class PlaceDetailsBody extends StatelessWidget {
          if (isLoading) const _LoadingRows(),
          if (!isLoading && departures != null && departures.isNotEmpty) ...[
            const _Heading('Next departures'),
-           for (final d in departures) _DepartureRow(d),
+           for (final (i, d) in departures.indexed) ...[
+             if (dayStartedBy(departures, i) case final day?)
+               Padding(
+                 padding: EdgeInsets.only(top: i == 0 ? 0 : 6, bottom: 4),
+                 child: DateLabel(day),
+               ),
+             _DepartureRow(d),
+           ],
          ],
        ];
 
