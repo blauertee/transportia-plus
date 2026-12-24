@@ -230,10 +230,11 @@ void main() {
     expect(longPressed, 2);
   });
 
-  testWidgets('a past trip with plans is one plain line, and not faded', (
+  testWidgets('a past trip shows every plan, plain and not faded', (
     tester,
   ) async {
-    final a = SavedTrip.fromItinerary(itinerary: tripPlanA());
+    // Plan A broke on the day, which no longer matters.
+    final a = SavedTrip.fromItinerary(itinerary: tripPlanALate(6));
     final trips = [
       a.asPlan(group: a.id, letter: 'A'),
       for (final (plan, letter) in [(tripPlanB(), 'B'), (tripPlanC(), 'C')])
@@ -242,19 +243,30 @@ void main() {
         ).asPlan(group: a.id, letter: letter),
     ];
     final group = TripGroup.fromTrips(trips).single;
-    var sheet = 0;
+    final opened = <String?>[];
     final after = group.lastArrival.add(const Duration(hours: 1));
 
     await _pump(
       tester,
-      SavedTripCard.plans(group: group, now: after, onLongPress: () => sheet++),
+      SavedTripCard.plans(
+        group: group,
+        now: after,
+        onOpenPlan: (plan) => opened.add(plan.letter),
+      ),
     );
 
     expect(find.text('Completed'), findsOneWidget);
-    expect(find.text('OTHER PLANS'), findsNothing);
+    expect(find.textContaining('3 plans'), findsOneWidget);
+    expect(find.byType(JourneyBarRow), findsNWidgets(3));
+    expect(find.textContaining('likely miss'), findsNothing);
+    for (final heading in ['OTHER PLANS', 'STILL WORKS', 'NO LONGER WORKS']) {
+      expect(find.text(heading), findsNothing);
+    }
     expect(find.byType(Opacity), findsNothing);
-    await tester.tap(find.text('2 other plans'));
-    expect(sheet, 1);
+
+    await tester.tap(find.text('B'));
+    await tester.tap(find.text('C'));
+    expect(opened, ['B', 'C']);
   });
 
   testWidgets('a trip whose Plan A breaks says so, and what still works', (

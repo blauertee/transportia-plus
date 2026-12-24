@@ -245,15 +245,13 @@ class _SavedTripCardState extends State<SavedTripCard> {
               _metaRow(
                 context,
                 isPast: isPast,
-                // A past trip counts its other plans under its row.
-                note: isPast ? null : '${group.plans.length} plans',
+                note: '${group.plans.length} plans',
               ),
               const SizedBox(height: 6),
               _Plans(
                 group: group,
                 isPast: isPast,
                 onOpenPlan: widget.onOpenPlan,
-                onPastPlans: widget.onLongPress,
                 onOrder: widget.onOrderPlans == null ? null : _orderPlans,
                 onRemove: widget.onRemovePlan == null ? null : _removePlan,
                 onHold: widget.onLongPress,
@@ -378,43 +376,6 @@ class _SavedTripCardState extends State<SavedTripCard> {
   }
 }
 
-/// A past trip's other plans, as one line: what each was for no longer
-/// matters once the trip is over. Opens the trip's sheet.
-class _PastPlans extends StatelessWidget {
-  const _PastPlans({required this.count, required this.onTap});
-
-  final int count;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = count == 1 ? '1 other plan' : '$count other plans';
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: Row(
-          children: [
-            Text(
-              text,
-              style: TextFormats.footnote.copyWith(color: AppColors.muted),
-            ),
-            if (onTap != null) ...[
-              const SizedBox(width: 2),
-              Icon(
-                LucideIcons.chevronRight,
-                size: 14,
-                color: AppColors.black.withValues(alpha: 0.6),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// An icon at the end of the card's head: the ⋯, which opens the same sheet
 /// as a long press so that managing a trip's plans doesn't depend on knowing
 /// about long presses, and the Mesh beside it.
@@ -460,7 +421,8 @@ class _CardButton extends StatelessWidget {
 ///
 /// What live data says about Plan A goes under its bars, and the rows after
 /// it are then the plans that still work. Nothing is compared with a plan in
-/// a warning: the rider can't count on it.
+/// a warning: the rider can't count on it. Once the trip is over nothing is
+/// warned of, and every plan is there as it was planned.
 ///
 /// They are in the order of their letters, which is the rider's: a row held
 /// and dragged moves its plan, and the one at the top is Plan A. Dragged to
@@ -473,7 +435,6 @@ class _Plans extends StatelessWidget {
     required this.group,
     required this.isPast,
     required this.onOpenPlan,
-    required this.onPastPlans,
     required this.onOrder,
     required this.onRemove,
     required this.onHold,
@@ -485,9 +446,6 @@ class _Plans extends StatelessWidget {
   final bool isPast;
   final DateTime now;
   final ValueChanged<SavedTrip>? onOpenPlan;
-
-  /// Opens the trip's sheet, from a past trip's "2 other plans".
-  final VoidCallback? onPastPlans;
 
   /// See [SavedTripCard.onOrderPlans].
   final void Function(List<SavedTrip> plans, SavedTrip moved)? onOrder;
@@ -504,10 +462,13 @@ class _Plans extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final others = group.plans.skip(1).toList();
+    // Over: the rider may have taken any of them, and what the last check
+    // warned of no longer matters.
     if (isPast) {
       return _table(context, [
         _mainLine(),
-      ], footer: _PastPlans(count: others.length, onTap: onPastPlans));
+        ..._plannedLines(others, above: [main]),
+      ]);
     }
     // From the stored live times: what the last check found.
     if (PlanBreak.of(main.itinerary) case final broken?) {
