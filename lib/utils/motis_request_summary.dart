@@ -1,7 +1,19 @@
 import '../api/transitous_endpoint.dart';
 
+/// Where a plan was asked from and to; null for any other request.
+({String from, String to})? motisRequestRoute(
+  TransitousEndpoint endpoint,
+  Uri uri,
+) {
+  if (endpoint != TransitousEndpoint.plan) return null;
+  final from = uri.queryParameters['fromPlace'] ?? '';
+  final to = uri.queryParameters['toPlace'] ?? '';
+  return from.isEmpty || to.isEmpty ? null : (from: from, to: to);
+}
+
 /// The parameters that tell one request to an endpoint from the next, as a
-/// short line: where a plan went from and to, which stop a timetable is for.
+/// short line: when a plan is for, which stop a timetable is. Where a plan
+/// goes is its [motisRequestRoute].
 ///
 /// Falls back to the first few parameters for endpoints with nothing more
 /// telling, so every row still says something.
@@ -14,8 +26,6 @@ String motisRequestSummary(TransitousEndpoint endpoint, Uri uri) {
 
   final parts = switch (endpoint) {
     TransitousEndpoint.plan => [
-      if (pick('fromPlace') case final from?)
-        if (pick('toPlace') case final to?) '$from → $to',
       pick('time'),
       if (pick('pageCursor') != null) 'next page',
     ],

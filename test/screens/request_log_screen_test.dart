@@ -9,6 +9,7 @@ import 'package:transportia/api/transitous_endpoint.dart';
 import 'package:transportia/models/motis_request_record.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/request_log_screen.dart';
+import 'package:transportia/widgets/trip_route.dart';
 
 MotisRequestRecord _record(
   TransitousEndpoint endpoint,
@@ -23,6 +24,10 @@ MotisRequestRecord _record(
   duration: const Duration(milliseconds: 200),
   statusCode: status,
   error: error,
+);
+
+Finder _route(String from, String to) => find.byWidgetPredicate(
+  (widget) => widget is TripRoute && widget.from == from && widget.to == to,
 );
 
 Future<void> _pump(WidgetTester tester) async {
@@ -62,15 +67,15 @@ void main() {
     await _pump(tester);
 
     expect(find.text('stop-1'), findsOneWidget);
-    expect(find.text('a → b'), findsOneWidget);
+    expect(_route('a', 'b'), findsOneWidget);
     expect(find.text('400'), findsOneWidget);
 
     await tester.tap(find.text('Plan  2'));
     await tester.pump();
 
     expect(find.text('stop-1'), findsNothing);
-    expect(find.text('a → b'), findsOneWidget);
-    expect(find.text('a → nowhere'), findsOneWidget);
+    expect(_route('a', 'b'), findsOneWidget);
+    expect(_route('a', 'nowhere'), findsOneWidget);
   });
 
   testWidgets('clearing empties the log', (tester) async {
@@ -102,7 +107,7 @@ void main() {
     );
     await _pump(tester);
 
-    await tester.tap(find.text('a → nowhere'));
+    await tester.tap(_route('a', 'nowhere'));
     await tester.pumpAndSettle();
     expect(find.text('unknown stop'), findsOneWidget);
 

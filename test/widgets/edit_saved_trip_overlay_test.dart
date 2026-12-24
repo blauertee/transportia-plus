@@ -7,6 +7,7 @@ import 'package:transportia/models/trip_group.dart';
 import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/widgets/edit_saved_trip_overlay.dart';
 import 'package:transportia/widgets/overlay_dialog.dart';
+import 'package:transportia/widgets/trip_route.dart';
 
 import '../support/app_shell.dart';
 import '../support/trip_plans_fixture.dart';
@@ -58,6 +59,16 @@ Future<List<String>> _open(WidgetTester tester, TripGroup group) async {
 }
 
 void main() {
+  testWidgets('says where the trip goes, as its card does', (tester) async {
+    await _open(tester, _group());
+
+    final route = tester.widget<TripRoute>(find.byType(TripRoute));
+    expect(
+      (route.from, route.to),
+      ('Alexanderplatz', 'Augustusplatz, Leipzig'),
+    );
+  });
+
   testWidgets('a plan row opens its actions; one runs and closes the dialog', (
     tester,
   ) async {
