@@ -129,7 +129,7 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
       - "Add as Plan B?" dialog (from the bookmark, when the journey leaves
         a change of a saved plan while it is under way, or gets to one after
         it left) — back cancels and saves nothing
-        - The new plan (Add as Plan B, or Replace Plan A) — *replaces this
+        - The new plan (Add as Plan B, or Replace trip) — *replaces this
           screen at once*
       - Trip Mesh View (the Mesh button, on any trip that can be saved):
         the trip's plans in the Mesh, or the journey alone, as Itinerary

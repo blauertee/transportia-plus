@@ -12,7 +12,7 @@ import '../services/trip_stitch_service.dart';
 import '../utils/app_log.dart';
 import '../utils/trip_match.dart';
 import 'extend_trip_dialog.dart';
-import 'replace_plan.dart';
+import 'replace_trip.dart';
 import 'validation_toast.dart';
 
 const String _kLog = 'JoinTrip';
@@ -53,7 +53,7 @@ class NotJoined extends JoinOutcome {
 /// * off or in at a change of a plan while that plan is under way: it
 ///   collides with that plan's other legs only, and once the rider says
 ///   so, the plan up to there with it becomes another plan of the trip, or
-///   takes the place of its Plan A;
+///   takes the trip's place;
 /// * fitting no trip, it is not joined.
 ///
 /// A save the rider asked to join on to a trip doesn't come here: see
@@ -66,11 +66,12 @@ Future<JoinOutcome> joinOnSave(
   final groups = TripGroup.fromTrips(
     SavedTripsService.savedTripsListenable.value,
   );
-  final match = stitchableTrips(
+  final matches = stitchableTrips(
     candidate,
     groups,
     now: now ?? DateTime.now(),
-  ).firstOrNull;
+  );
+  final match = matches.firstOrNull;
   if (match == null) return const NotJoined();
   if (!context.mounted) return const JoinDone();
 
@@ -83,6 +84,7 @@ Future<JoinOutcome> joinOnSave(
         candidate: candidate,
         group: match.group,
         stitch: branch,
+        canReplace: replaceableTrip([for (final m in matches) m.group]) != null,
       ),
     );
     AppLog.info(_kLog, 'At a change: ${choice?.name ?? 'not saved'}');
@@ -96,12 +98,12 @@ Future<JoinOutcome> joinOnSave(
         match.group,
         branch,
       ),
-      BranchTripChoice.replaceMain => _branch(
+      BranchTripChoice.replaceTrip => _branch(
         context,
         candidate,
         match.group,
         branch,
-        replacesMain: true,
+        replacesTrip: true,
       ),
     };
   }
@@ -283,22 +285,22 @@ SavedTrip? _stored(SavedTrip joined) => SavedTripsService
     .firstOrNull;
 
 /// [candidate] and [stitch]'s plan joined at their change, saved as another
-/// plan of [group], or in the place of its Plan A when it [replacesMain].
+/// plan of [group], or in the place of the trip when it [replacesTrip].
 Future<JoinOutcome> _branch(
   BuildContext context,
   SavedTrip candidate,
   TripGroup group,
   PlanStitch stitch, {
-  bool replacesMain = false,
+  bool replacesTrip = false,
 }) async {
   final (trip: joined, :problem) = await TripStitchService.join(
     candidate,
     stitch,
   );
   if (joined == null) return _notJoined(context, problem);
-  if (replacesMain) {
+  if (replacesTrip) {
     if (!context.mounted) return const JoinDone();
-    return JoinDone(await replaceMainPlan(context, group, joined));
+    return JoinDone(await replaceTrip(context, group, joined));
   }
   final before = _plansOf(group.id);
   await SavedTripsService.saveTrip(joined, into: group.id);

@@ -321,7 +321,7 @@ void main() {
 
       final (:trip, :problem) = await TripStitchService.join(candidate, stitch);
 
-      // What is stored as another plan, or in the place of Plan A.
+      // What is stored as another plan, or in the place of the trip.
       expect(problem, isNull);
       expect(trip!.itinerary.id, isNotEmpty);
       expectWalkedChanges(trip.itinerary);

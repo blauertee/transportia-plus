@@ -11,7 +11,7 @@ import '../utils/app_log.dart';
 import '../utils/trip_match.dart';
 import 'add_to_trip_dialog.dart';
 import 'join_trip_flow.dart';
-import 'replace_plan.dart';
+import 'replace_trip.dart';
 import 'validation_toast.dart';
 
 const String _kLog = 'SaveTrip';
@@ -25,7 +25,7 @@ const String _kLog = 'SaveTrip';
 /// * for a backup of a journey not saved yet, with that journey as Plan A;
 /// * joined on to a saved trip it goes together with (see [joinOnSave]);
 /// * else as a trip of its own, or, when it looks like one already saved,
-///   where the rider says: another plan of that trip, its new Plan A, or a
+///   where the rider says: another plan of that trip, in its place, or a
 ///   trip of its own.
 ///
 /// Returns the saved plan it was joined on to, for a screen showing [trip]
@@ -81,23 +81,23 @@ Future<SavedTrip?> saveTrip(
         '${switch (choice) {
           null => 'not saved',
           AddAsPlan() => 'added as a plan',
-          ReplaceMainPlan() => 'in the place of Plan A',
+          ReplaceTrip() => 'in the place of the trip',
           AddAsNewTrip() => 'saved as a trip of its own',
         }}',
       );
       switch (choice) {
         case null:
           return null;
-        case ReplaceMainPlan(:final group):
+        case ReplaceTrip(trip: final replaced):
           if (!context.mounted) return null;
-          await replaceMainPlan(
+          await replaceTrip(
             context,
-            group,
+            replaced,
             trip,
             onUndo: () => task?.savesInto.value = null,
           );
           // Saves after this one go into the trip too, unless it is undone.
-          task?.savesInto.value = group.id;
+          task?.savesInto.value = replaced.id;
           return null;
         case AddAsPlan(:final group):
           into = group;

@@ -287,17 +287,18 @@ void main() {
       expect(stored.map((t) => t.group).toSet(), hasLength(2));
     });
 
-    testWidgets('or it takes the place of Plan A, with Undo', (tester) async {
+    /// A journey like [itinerary] and [other], leaving between them.
+    SavedTrip between() => SavedTrip.fromItinerary(
+      itinerary: _parsedItinerary(
+        departure.add(const Duration(minutes: 30)),
+        tripId: 'trip-b',
+      ),
+    );
+
+    testWidgets('or it takes the place of the trip, with Undo', (tester) async {
       final a = SavedTrip.fromItinerary(itinerary: itinerary());
-      final b = SavedTrip.fromItinerary(
-        itinerary: _parsedItinerary(
-          departure.add(const Duration(minutes: 30)),
-          tripId: 'trip-b',
-        ),
-      );
       final c = SavedTrip.fromItinerary(itinerary: other());
       await SavedTripsService.saveTrip(a);
-      await SavedTripsService.saveTrip(b, into: a.group);
       await SavedTripsService.renameTrip(a.id, 'Holiday');
       final task = PlanTrip();
 
@@ -310,81 +311,55 @@ void main() {
       await tester.tap(find.byType(SaveTripButton));
       await tester.pumpAndSettle();
 
-      expect(find.text('Add as Plan C'), findsOneWidget);
+      expect(find.text('Add as Plan B'), findsOneWidget);
       expect(find.text('Instead of ${planTimes(a)}'), findsOneWidget);
-      await tester.tap(find.text('Replace Plan A'));
+      await tester.tap(find.text('Replace trip'));
       await tester.pumpAndSettle();
 
-      expect(
-        find.text('Replaced Plan A of your trip to Holiday'),
-        findsOneWidget,
-      );
-      final stored = await SavedTripsService.getSavedTrips();
-      expect({for (final t in stored) t.id: t.letter}, {b.id: 'B', c.id: 'A'});
-      expect(stored.map((t) => t.group).toSet(), {a.group});
-      expect(stored.map((t) => t.label).toSet(), {'Holiday'});
+      expect(find.text('Replaced your trip to Holiday'), findsOneWidget);
+      final stored = (await SavedTripsService.getSavedTrips()).single;
+      expect(stored.id, c.id);
+      expect(stored.group, a.group);
+      expect(stored.label, 'Holiday');
+      expect(stored.letter, isNull);
       expect(task.savesInto.value, a.group);
 
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
-      final undone = await SavedTripsService.getSavedTrips();
-      expect({for (final t in undone) t.id: t.letter}, {a.id: 'A', b.id: 'B'});
+      final undone = (await SavedTripsService.getSavedTrips()).single;
+      expect(undone.id, a.id);
+      expect(undone.label, 'Holiday');
       // Nothing was decided any more: the next save asks again.
       expect(task.savesInto.value, isNull);
       await _letToastExpire(tester);
     });
 
-    testWidgets('replacing the only plan leaves a trip of one plan', (
+    testWidgets('a trip with plans, or several trips, offer no replacing', (
       tester,
     ) async {
       final a = SavedTrip.fromItinerary(itinerary: itinerary());
+      final b = between();
       await SavedTripsService.saveTrip(a);
+      await SavedTripsService.saveTrip(b, into: a.group);
 
       await pumpApp(tester, SaveTripButton(itinerary: other(), now: now));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(SaveTripButton));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Replace Plan A'));
+      expect(find.text('Add as Plan C'), findsOneWidget);
+      expect(find.textContaining('Replace'), findsNothing);
+      await tester.tap(find.text('Cancel, save nothing'));
       await tester.pumpAndSettle();
 
-      final stored = await SavedTripsService.getSavedTrips();
-      expect(stored.single.id, SavedTrip.fromItinerary(itinerary: other()).id);
-      expect(stored.single.group, a.group);
-      expect(stored.single.letter, isNull);
-      await _letToastExpire(tester);
-    });
-
-    testWidgets('like several trips, each one\'s Plan A says whose it is', (
-      tester,
-    ) async {
-      final a = SavedTrip.fromItinerary(itinerary: itinerary());
-      final b = SavedTrip.fromItinerary(
-        itinerary: _parsedItinerary(
-          departure.add(const Duration(minutes: 30)),
-          tripId: 'trip-b',
-        ),
-      );
-      await SavedTripsService.saveTrip(a);
-      await SavedTripsService.saveTrip(b);
-      await SavedTripsService.renameTrip(a.id, 'Mine');
-      await SavedTripsService.renameTrip(b.id, 'Theirs');
-
-      await pumpApp(tester, SaveTripButton(itinerary: other(), now: now));
+      // The same two as trips of their own.
+      await SavedTripsService.moveTrip(b.id);
       await tester.pumpAndSettle();
       await tester.tap(find.byType(SaveTripButton));
       await tester.pumpAndSettle();
-
-      expect(find.text('Replace Plan A'), findsNWidgets(2));
-      expect(find.text('Mine · Instead of ${planTimes(a)}'), findsOneWidget);
-      await tester.tap(find.text('Theirs · Instead of ${planTimes(b)}'));
+      expect(find.text('Add as Plan B'), findsNWidgets(2));
+      expect(find.textContaining('Replace'), findsNothing);
+      await tester.tap(find.text('Cancel, save nothing'));
       await tester.pumpAndSettle();
-
-      final stored = await SavedTripsService.getSavedTrips();
-      expect(stored.map((t) => t.label), ['Mine', 'Theirs']);
-      expect(stored.first.id, a.id);
-      expect(stored.last.group, b.group);
-      expect(stored.last.id, isNot(b.id));
-      await _letToastExpire(tester);
     });
 
     testWidgets('cancelling the question saves nothing', (tester) async {

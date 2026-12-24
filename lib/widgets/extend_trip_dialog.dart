@@ -11,7 +11,7 @@ import '../utils/trip_plan_edits.dart';
 import '../utils/trip_match.dart';
 import 'overlay_dialog.dart';
 import 'plan_letter_tag.dart';
-import 'replace_plan.dart';
+import 'replace_trip.dart';
 
 /// What the rider picked in [ExtendTripDialog].
 sealed class ExtendTripChoice {
@@ -273,8 +273,8 @@ enum BranchTripChoice {
   /// Another plan of the trip: the plan up to the change, then this.
   addAsPlan,
 
-  /// The same, in the place of the trip's Plan A, which goes.
-  replaceMain,
+  /// The same, in the place of the trip, which goes.
+  replaceTrip,
 
   /// A trip of its own.
   newTrip,
@@ -282,20 +282,25 @@ enum BranchTripChoice {
 
 /// Asks whether a journey leaving a change of [stitch]'s plan while it is
 /// under way (or getting to one after it left) becomes another plan of
-/// [group], or its Plan A: that plan up to the change, then the journey.
-/// Asked, not assumed: the journey may go somewhere else entirely. Null when the
-/// rider cancels, and then nothing is saved.
+/// [group]: that plan up to the change, then the journey. Where it
+/// [canReplace] the trip, it may take its place instead. Asked, not
+/// assumed: the journey may go somewhere else entirely. Null when the rider
+/// cancels, and then nothing is saved.
 class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
   const BranchTripDialog({
     super.key,
     required this.candidate,
     required this.group,
     required this.stitch,
+    required this.canReplace,
   });
 
   final SavedTrip candidate;
   final TripGroup group;
   final PlanStitch stitch;
+
+  /// Whether taking the trip's place is offered: see [replaceableTrip].
+  final bool canReplace;
 
   @override
   String get routeLabel => 'Add as another plan?';
@@ -342,10 +347,12 @@ class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
                   : 'Then $plan on from $place',
               onTap: () => answer(context, BranchTripChoice.addAsPlan),
             ),
-            replaceMainPlanRow(
-              group,
-              onTap: () => answer(context, BranchTripChoice.replaceMain),
-            ),
+            if (canReplace)
+              replaceTripRow(
+                context,
+                group,
+                onTap: () => answer(context, BranchTripChoice.replaceTrip),
+              ),
             OverlayRow.answer(
               leading: Icon(LucideIcons.bookmarkPlus, size: 20, color: accent),
               title: 'A new trip',

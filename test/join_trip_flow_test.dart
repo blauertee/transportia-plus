@@ -323,7 +323,7 @@ void main() {
       await _letToastExpire(tester);
     });
 
-    testWidgets('or takes the place of Plan A, planned whole, with Undo', (
+    testWidgets('or takes the place of the trip, planned whole, with Undo', (
       tester,
     ) async {
       final trip = await saveTrip();
@@ -332,7 +332,7 @@ void main() {
       await tester.tap(find.byType(SaveTripButton));
       await tester.pumpAndSettle();
       await tester.runAsync(() async {
-        await tester.tap(find.text('Replace Plan A'));
+        await tester.tap(find.text('Replace trip'));
         await Future<void>.delayed(const Duration(milliseconds: 200));
       });
       await tester.pumpAndSettle();
@@ -350,6 +350,39 @@ void main() {
       await tester.pumpAndSettle();
       expect((await SavedTripsService.getSavedTrips()).single.id, trip.id);
       await _letToastExpire(tester);
+    });
+
+    testWidgets('a trip with plans, or several trips, offer no replacing', (
+      tester,
+    ) async {
+      final trip = await saveTrip();
+      final other = savedJourney(
+        journey(
+          departure: _nine,
+          rides: const [
+            FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's9'),
+            FixtureRide(alexanderplatz, ostkreuz, tripId: 'u5'),
+          ],
+        ),
+      );
+      await SavedTripsService.saveTrip(other, into: trip.group);
+      await _pump(tester, SaveTripButton(itinerary: on));
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Add as Plan C'), findsOneWidget);
+      expect(find.text('Replace trip'), findsNothing);
+      await tester.tap(find.text('Cancel, save nothing'));
+      await tester.pumpAndSettle();
+
+      // The same two as trips of their own: it goes with either.
+      await SavedTripsService.moveTrip(other.id);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Add as Plan B'), findsOneWidget);
+      expect(find.text('Replace trip'), findsNothing);
+      await tester.tap(find.text('Cancel, save nothing'));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('in the Mesh, its column gets the plan\'s letter at once', (
