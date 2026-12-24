@@ -83,6 +83,12 @@ class SavedTrip {
   /// it.
   bool covers(String id) => id == this.id || parts.contains(id);
 
+  /// The one of [saved] the journey [id] is saved as, or else as a part of;
+  /// null when it is not saved.
+  static SavedTrip? covering(Iterable<SavedTrip> saved, String id) =>
+      saved.where((t) => t.id == id).firstOrNull ??
+      saved.where((t) => t.covers(id)).firstOrNull;
+
   /// Plan A, or a trip with no other plans: the one the card shows first
   /// and the calendar holds.
   bool get isMainPlan => letter == null || letter == kMainPlanLetter;
