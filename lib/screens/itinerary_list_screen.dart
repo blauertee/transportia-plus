@@ -41,6 +41,7 @@ import '../utils/journey_graph.dart';
 import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
 import '../utils/other_day.dart';
+import '../utils/result_marks.dart';
 import '../utils/street_leg_limits.dart';
 import '../utils/time_utils.dart';
 import 'connection_info_screen.dart';
@@ -48,6 +49,7 @@ import 'search_card_screen.dart';
 import 'itinerary_detail_screen.dart';
 import '../widgets/bidirectional_paged_list.dart';
 import '../widgets/journey/journey_bars.dart';
+import '../widgets/journey/result_mark_icon.dart';
 import '../widgets/journey/journey_graph_panel.dart';
 import '../widgets/save_trip_button.dart';
 import '../widgets/other_day_notice.dart';
@@ -313,6 +315,10 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   bool _appliedInitialPreviousOffset = false;
   late ResultsView _view;
 
+  /// The clock the marks go by: a result that has left loses its own.
+  DateTime _now = DateTime.now();
+  late final Timer _clock;
+
   /// What saving one of these results means, for them and the detail
   /// screens they open.
   TripTask? get _task => context.task<TripTask>();
@@ -350,12 +356,16 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
         : widget.initialView ??
               context.read<ThemeProvider>().defaultResultsView;
     _scrollController = ScrollController();
+    _clock = Timer.periodic(_kDepartsInTick, (_) {
+      if (mounted) setState(() => _now = DateTime.now());
+    });
     SavedTripsService.savedTripsListenable.addListener(_adoptTrip);
     _loadInitial();
   }
 
   @override
   void dispose() {
+    _clock.cancel();
     _scrollController.dispose();
     _locks.dispose();
     SavedTripsService.savedTripsListenable.removeListener(_adoptTrip);
@@ -740,7 +750,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
                       centerKey: _centerKey,
                       items: _shown,
                       centerIndex: _shownCenter,
-                      itemBuilder: _buildItineraryTile,
+                      itemBuilder: _tileBuilder(_shown),
                       headingBuilder: (i) => _dayDivider(_shown, i),
                       hasPrevious: _listed?.previous != null,
                       hasNext: _listed?.next != null,
@@ -815,6 +825,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       controller: _locks,
       results: _shown,
       onOpen: _openItinerary,
+      markResults: widget.plans == null,
       fromName: widget.params.fromName,
       toName: widget.params.toName,
       onRideDetails: (leg) {
@@ -843,7 +854,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       centerKey: _centerKey,
       items: locked,
       centerIndex: 0,
-      itemBuilder: _buildItineraryTile,
+      itemBuilder: _tileBuilder(locked),
       headingBuilder: (i) => _dayDivider(locked, i),
       hasPrevious: false,
       hasNext: false,
@@ -883,13 +894,20 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     );
   }
 
-  Widget _buildItineraryTile(Itinerary itinerary) {
+  /// Tiles for [results], the marks among them worked out once.
+  Widget Function(Itinerary) _tileBuilder(List<Itinerary> results) {
+    final marks = ResultMarks.of(results, now: _now);
+    return (itinerary) => _buildItineraryTile(itinerary, marks);
+  }
+
+  Widget _buildItineraryTile(Itinerary itinerary, ResultMarks marks) {
     final card = GestureDetector(
       onTap: () => _openItinerary(itinerary),
       child: ItineraryCard(
         itinerary: itinerary,
         fromName: widget.params.fromName,
         toName: widget.params.toName,
+        marks: marks.of(itinerary),
       ),
     );
     // Only the routes Show added: in a list of nothing else, the warning at
@@ -921,11 +939,15 @@ class ItineraryCard extends StatefulWidget {
   final String? fromName;
   final String? toName;
 
+  /// What makes it stand out among the other results.
+  final Set<ResultMark> marks;
+
   const ItineraryCard({
     super.key,
     required this.itinerary,
     this.fromName,
     this.toName,
+    this.marks = const {},
   });
 
   @override
@@ -983,12 +1005,7 @@ class _ItineraryCardState extends State<ItineraryCard>
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(
-                      formatDuration(itinerary.duration),
-                      style: TextFormats.calloutMedium.copyWith(
-                        color: AppColors.black,
-                      ),
-                    ),
+                    _duration(),
                     if (departure != null)
                       Text(
                         departure.text,
@@ -1044,17 +1061,36 @@ class _ItineraryCardState extends State<ItineraryCard>
             ],
           ),
           const SizedBox(height: 10),
-          TimedJourneyBars(itinerary: itinerary),
+          TimedJourneyBars(
+            itinerary: itinerary,
+            isFirstToArrive: widget.marks.contains(ResultMark.earliest),
+          ),
           if (isLarge) ...[
             const SizedBox(height: 6),
-            Wrap(spacing: 12, runSpacing: 4, children: facts),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: facts,
+            ),
           ],
         ],
       ),
     );
   }
 
-  /// What else tells results apart, each an icon and a count.
+  Widget _duration() {
+    final isShortest = widget.marks.contains(ResultMark.shortest);
+    return Text(
+      formatDuration(widget.itinerary.duration),
+      style: TextFormats.calloutMedium.copyWith(
+        color: isShortest ? AppColors.accentOf(context) : AppColors.black,
+      ),
+    );
+  }
+
+  /// What else tells results apart: what this one is best at, then an icon
+  /// and a count each.
   List<Widget> _facts({required bool showCalories}) {
     final itinerary = widget.itinerary;
     final offSchedule = _legsOffSchedule();
@@ -1062,11 +1098,21 @@ class _ItineraryCardState extends State<ItineraryCard>
     final notices = journeyNotices(itinerary.legs).length;
     String counted(int count, String one, String many) =>
         '$count ${count == 1 ? one : many}';
+    final marks = widget.marks;
+    final icons = [
+      for (final mark in [ResultMark.shortest, ResultMark.earliest])
+        if (marks.contains(mark)) ResultMarkIcon(mark),
+    ];
     return [
+      // One fact of two icons, closer than two facts: with a gap for each,
+      // the countdown beside them would not fit its line.
+      if (icons.isNotEmpty)
+        Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: icons),
       _Fact(
         icon: LucideIcons.repeat,
         count: itinerary.transfers,
-        label: counted(itinerary.transfers, 'change', 'changes'),
+        label: changesLabel(itinerary.transfers, marks),
+        isMarked: marks.contains(ResultMark.fewestChanges),
       ),
       if (showCalories && itinerary.walkingDistance > 0)
         _Fact(
@@ -1107,7 +1153,12 @@ class _ItineraryCardState extends State<ItineraryCard>
 
 /// An icon and how many of what it stands for, on a result's card.
 class _Fact extends StatelessWidget {
-  const _Fact({required this.icon, required this.label, this.count});
+  const _Fact({
+    required this.icon,
+    required this.label,
+    this.count,
+    this.isMarked = false,
+  });
 
   final IconData icon;
   final int? count;
@@ -1115,18 +1166,22 @@ class _Fact extends StatelessWidget {
   /// Read out in the icon's place.
   final String label;
 
+  /// Whether it is the best among the results, and so in the accent.
+  final bool isMarked;
+
   @override
   Widget build(BuildContext context) {
+    final color = isMarked ? AppColors.accentOf(context) : null;
     return Semantics(
       label: label,
       excludeSemantics: true,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: AppColors.muted),
+          Icon(icon, size: 14, color: color ?? AppColors.muted),
           if (count != null) ...[
             const SizedBox(width: 4),
-            Text('$count', style: AppText.footnote),
+            Text('$count', style: AppText.footnote.copyWith(color: color)),
           ],
         ],
       ),
