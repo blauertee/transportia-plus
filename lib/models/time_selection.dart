@@ -1,3 +1,5 @@
+import '../utils/time_utils.dart';
+
 class TimeSelection {
   final DateTime dateTime;
   final bool isArriveBy;
@@ -37,19 +39,12 @@ class TimeSelection {
   String toDisplayString({DateTime? now}) {
     if (isNow) return 'Now';
 
-    now ??= DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
     final local = localDateTime;
-    final selectedDay = DateTime(local.year, local.month, local.day);
-
-    String dateStr;
-    if (selectedDay == today) {
-      dateStr = 'Today';
-    } else if (selectedDay == today.add(const Duration(days: 1))) {
-      dateStr = 'Tomorrow';
-    } else {
-      dateStr = '${local.day}/${local.month}';
-    }
+    final dateStr = switch (calendarDaysFrom(now ?? DateTime.now(), local)) {
+      0 => 'Today',
+      1 => 'Tomorrow',
+      _ => formatDate(local),
+    };
 
     final timeStr = '${local.hour}:${local.minute.toString().padLeft(2, '0')}';
     return '$dateStr $timeStr';

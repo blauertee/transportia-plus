@@ -97,6 +97,74 @@ void main() {
     });
   });
 
+  group('the date of a trip', () {
+    test('names the weekday, the day and the month', () {
+      expect(formatDate(DateTime(2026, 12, 28, 5, 12)), 'Mon 28 Dec');
+    });
+
+    test('is the day on the rider’s clock, not in UTC', () {
+      expect(formatDate(DateTime(2026, 12, 28, 0, 0).toUtc()), 'Mon 28 Dec');
+      expect(formatDate(DateTime(2026, 12, 28, 23, 59).toUtc()), 'Mon 28 Dec');
+    });
+
+    test('is one day for a trip within it', () {
+      expect(
+        formatDateRange(
+          DateTime(2026, 12, 28, 0, 0),
+          DateTime(2026, 12, 28, 23, 59),
+        ),
+        'Mon 28 Dec',
+      );
+    });
+
+    test('is both days for a trip over midnight', () {
+      expect(
+        formatDateRange(DateTime(2026, 12, 28, 23, 59), DateTime(2026, 12, 29)),
+        'Mon 28 – Tue 29 Dec',
+      );
+    });
+
+    test('names both months over the end of one', () {
+      expect(
+        formatDateRange(
+          DateTime(2026, 12, 31, 23, 30),
+          DateTime(2027, 1, 1, 1, 5),
+        ),
+        'Thu 31 Dec – Fri 1 Jan',
+      );
+    });
+  });
+
+  group('the day in relation to now', () {
+    final now = DateTime(2026, 12, 24, 23, 59);
+
+    test('always comes with the date', () {
+      String day(DateTime time) => formatRelativeDay(time, now: now);
+
+      expect(day(DateTime(2026, 12, 23, 23, 59)), 'Yesterday, Wed 23 Dec');
+      expect(day(DateTime(2026, 12, 24)), 'Today, Thu 24 Dec');
+      expect(day(DateTime(2026, 12, 25)), 'Tomorrow, Fri 25 Dec');
+      expect(day(DateTime(2026, 12, 26)), 'Sat 26 Dec');
+      expect(day(DateTime(2027, 1, 4)), 'Mon 4 Jan');
+    });
+
+    test('counts days, not hours', () {
+      expect(calendarDaysFrom(now, DateTime(2026, 12, 25)), 1);
+      expect(calendarDaysFrom(now, DateTime(2026, 12, 24)), 0);
+      expect(calendarDaysFrom(DateTime(2026, 12, 25), now), -1);
+    });
+
+    test('a day the clocks change is one day', () {
+      // The last Sundays of March and October, where the clocks change in
+      // Europe: 23 and 25 hours long there.
+      for (final sunday in [DateTime(2026, 3, 29), DateTime(2026, 10, 25)]) {
+        final monday = DateTime(sunday.year, sunday.month, sunday.day + 1);
+        expect(calendarDaysFrom(sunday, monday), 1);
+        expect(isSameDay(sunday, monday), isFalse);
+      }
+    });
+  });
+
   group('month grid', () {
     test('pads to Monday before the 1st and to Sunday after the last', () {
       // September 2026 starts on a Tuesday and ends on a Wednesday.

@@ -21,8 +21,10 @@ import '../navigation/routes.dart';
 import '../utils/app_log.dart';
 import '../utils/leg_helper.dart' show getLegIcon;
 import '../utils/log_caught.dart';
+import '../utils/nearby_stops.dart';
 import '../utils/reported_time.dart';
 import '../utils/stop_time_utils.dart';
+import '../utils/time_utils.dart';
 import '../widgets/app_screen.dart';
 import '../widgets/buttons/pill_button.dart';
 import '../widgets/delayed_time.dart';
@@ -771,6 +773,15 @@ class _StopTimeCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
+                if (departureKey(stopTime) case final time?) ...[
+                  Text(
+                    formatDate(time),
+                    style: TextFormats.footnote.copyWith(
+                      color: AppColors.black.withValues(alpha: 0.8),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                ],
                 DelayedTime.end(
                   ReportedTime.from(
                     stopTime.place.arrival,

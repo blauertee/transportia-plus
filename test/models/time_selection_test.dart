@@ -34,7 +34,7 @@ void main() {
       );
 
       expect(tomorrow.toSearchLabel(now: _now), 'Leave Tomorrow 8:15');
-      expect(later.toSearchLabel(now: _now), 'Arrive 3/10 9:00');
+      expect(later.toSearchLabel(now: _now), 'Arrive Sat 3 Oct 9:00');
     });
 
     test('a journey’s time, in UTC, reads on the rider’s clock', () {

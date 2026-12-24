@@ -149,7 +149,7 @@ class _ShareTripSheetState extends State<ShareTripSheet> {
   }
 
   /// Which trip is shared, as a ride's sheet says which ride: when and
-  /// where it leaves, when and where it gets in.
+  /// where it leaves, when and where it gets in; and on which day.
   String get _summary {
     final leaves = formatTime(_itinerary.startTime);
     final arrives = formatTime(_itinerary.endTime);
@@ -157,7 +157,8 @@ class _ShareTripSheetState extends State<ShareTripSheet> {
     final toName = widget.toName;
     final from = fromName == null ? '' : ' $fromName';
     final to = toName == null ? '' : ' $toName';
-    return '$leaves$from – $arrives$to';
+    final day = formatDateRange(_itinerary.startTime, _itinerary.endTime);
+    return '$day · $leaves$from – $arrives$to';
   }
 
   String get _text => itineraryAsText(

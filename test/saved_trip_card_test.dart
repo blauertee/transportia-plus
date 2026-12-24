@@ -150,8 +150,11 @@ void main() {
     expect(leaves.right, lessThan(bars.left));
     expect(arrives.left, greaterThan(bars.right));
     expect(leaves.center.dy, closeTo(bars.center.dy, 1));
-    // The line above is left with the day.
-    expect(find.text('Tomorrow'), findsOneWidget);
+    // The line above is left with the day, by its date too.
+    expect(
+      find.text('Tomorrow, ${formatDate(trip.departureTime)}'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('prefers a user label and still shows the route', (tester) async {

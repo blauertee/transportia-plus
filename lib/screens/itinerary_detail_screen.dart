@@ -1769,6 +1769,8 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
                         color: AppColors.black,
                       ),
                     ),
+                    const SizedBox(height: 2),
+                    Text(formatDate(itinerary.startTime), style: AppText.body),
                   ],
                 ),
               ),
@@ -1788,6 +1790,18 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
                     Text('Arrival', style: AppText.caption),
                     const SizedBox(height: 4),
                     _arrival(),
+                    const SizedBox(height: 2),
+                    // The day of the arrival to read: the one still made,
+                    // where another plan's stands in for a lost one.
+                    Text(
+                      formatDate(
+                        widget.arrivalLost
+                            ? widget.arrivalInstead?.time ?? itinerary.endTime
+                            : itinerary.endTime,
+                      ),
+                      textAlign: TextAlign.end,
+                      style: AppText.body,
+                    ),
                   ],
                 ),
               ),

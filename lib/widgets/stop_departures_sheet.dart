@@ -9,8 +9,10 @@ import '../theme/app_colors.dart';
 import '../utils/color_utils.dart';
 import '../navigation/routes.dart';
 import '../utils/leg_helper.dart';
+import '../utils/nearby_stops.dart';
 import '../utils/reported_time.dart';
 import 'bottom_overlay_card.dart';
+import 'date_label.dart';
 import 'delayed_time.dart';
 import 'gtfs_fields_row.dart';
 import 'pressable_highlight.dart';
@@ -155,14 +157,19 @@ class _StopDeparturesSheetState extends State<StopDeparturesSheet> {
       );
     }
     return Column(
-      children: departures
-          .map(
-            (stopTime) => _DepartureTile(
-              stopTime: stopTime,
-              onTap: () => _openConnection(stopTime.tripId),
+      children: [
+        for (final (i, stopTime) in departures.indexed) ...[
+          if (dayStartedBy(departures, i) case final day?)
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 8, bottom: 4),
+              child: DateLabel(day),
             ),
-          )
-          .toList(),
+          _DepartureTile(
+            stopTime: stopTime,
+            onTap: () => _openConnection(stopTime.tripId),
+          ),
+        ],
+      ],
     );
   }
 }
