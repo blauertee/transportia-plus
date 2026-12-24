@@ -83,7 +83,7 @@ void main() {
     expect(find.byType(SavedTripCard), findsNothing);
   });
 
-  testWidgets('separates upcoming trips from past ones', (tester) async {
+  testWidgets('hides past trips until asked for, and again', (tester) async {
     await SavedTripsService.saveTrip(
       _trip(
         departure: DateTime.now().add(const Duration(days: 1)),
@@ -100,11 +100,49 @@ void main() {
     await _pump(tester);
 
     expect(find.text('UPCOMING'), findsOneWidget);
+    expect(find.text('PAST'), findsNothing);
+    expect(find.text('Airport'), findsOneWidget);
+    expect(find.text('Ostkreuz'), findsNothing);
+
+    await tester.tap(find.text('Show past trips'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('UPCOMING'), findsOneWidget);
     expect(find.text('PAST'), findsOneWidget);
-    expect(find.byType(SavedTripCard), findsNWidgets(2));
+    expect(find.text('Ostkreuz'), findsOneWidget);
+
+    await tester.tap(find.text('Hide past trips'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Show past trips'), findsOneWidget);
+    expect(find.text('Ostkreuz'), findsNothing);
   });
 
-  testWidgets('shows no Past heading when everything is still ahead', (
+  testWidgets('with only past trips, says nothing is ahead and offers them', (
+    tester,
+  ) async {
+    await SavedTripsService.saveTrip(
+      _trip(
+        departure: DateTime.now().subtract(const Duration(days: 1)),
+        to: 'Ostkreuz',
+      ),
+    );
+
+    await _pump(tester);
+
+    expect(find.text('No upcoming trips'), findsOneWidget);
+    expect(find.byType(SavedTripCard), findsNothing);
+    // Nothing on screen to tap or hold.
+    expect(find.textContaining('Tap a trip to open it'), findsNothing);
+
+    await tester.tap(find.text('Show past trips'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SavedTripCard), findsOneWidget);
+    expect(find.textContaining('Tap a trip to open it'), findsOneWidget);
+  });
+
+  testWidgets('offers no past trips when everything is still ahead', (
     tester,
   ) async {
     await SavedTripsService.saveTrip(
@@ -118,6 +156,7 @@ void main() {
 
     expect(find.text('UPCOMING'), findsOneWidget);
     expect(find.text('PAST'), findsNothing);
+    expect(find.text('Show past trips'), findsNothing);
   });
 
   testWidgets('drops trips that finished long ago', (tester) async {
