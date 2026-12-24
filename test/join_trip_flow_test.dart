@@ -610,7 +610,8 @@ void main() {
     );
 
     expect(find.text('Trip Mesh View'), findsOneWidget);
-    expect(find.text('Mesh'), findsOneWidget);
+    // A trip is not a list of results.
+    expect(find.byType(ResultsViewTabs), findsNothing);
     expect(find.text('Plan A'), findsWidgets);
 
     // The Mesh edits the trip: the bar removes the plan, with Undo...

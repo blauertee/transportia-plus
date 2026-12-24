@@ -317,6 +317,14 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   /// screens they open.
   TripTask? get _task => context.task<TripTask>();
 
+  /// Whether this is the Mesh of a trip, to look at or to change: its
+  /// plans, or the trip fixed while looking for other ways on from it or to
+  /// it. A list would say nothing about the trip, so there is none.
+  bool get _isOfATrip =>
+      widget.plans != null ||
+      widget.lockedUpTo != null ||
+      widget.catching != null;
+
   /// What is locked, shared by the list and the graph.
   late final JourneyLocksController _locks = JourneyLocksController(
     query: _query,
@@ -337,8 +345,10 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   @override
   void initState() {
     super.initState();
-    _view =
-        widget.initialView ?? context.read<ThemeProvider>().defaultResultsView;
+    _view = _isOfATrip
+        ? ResultsView.graph
+        : widget.initialView ??
+              context.read<ThemeProvider>().defaultResultsView;
     _scrollController = ScrollController();
     SavedTripsService.savedTripsListenable.addListener(_adoptTrip);
     _loadInitial();
@@ -688,15 +698,16 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
             CustomAppBar(
               title: widget.plans == null ? 'Search results' : 'Trip Mesh View',
             ),
-            ResultsViewTabs(
-              selected: _view,
-              first: theme.defaultResultsView,
-              onSelect: (view) {
-                if (view == _view) return;
-                AppLog.info(_kLog, 'Showing the ${view.name}');
-                setState(() => _view = view);
-              },
-            ),
+            if (!_isOfATrip)
+              ResultsViewTabs(
+                selected: _view,
+                first: theme.defaultResultsView,
+                onSelect: (view) {
+                  if (view == _view) return;
+                  AppLog.info(_kLog, 'Showing the ${view.name}');
+                  setState(() => _view = view);
+                },
+              ),
             if (widget.fixedEnd case final fixed?)
               _SearchLine(
                 params: widget.params,
