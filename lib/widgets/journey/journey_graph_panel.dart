@@ -11,6 +11,7 @@ import '../../utils/duration_formatter.dart';
 import '../../utils/haptics.dart';
 import '../../utils/journey_graph.dart';
 import '../../utils/journey_starts.dart';
+import '../../utils/result_marks.dart';
 import '../../utils/station_names.dart';
 import '../buttons/app_button.dart';
 import '../empty_state.dart';
@@ -42,6 +43,7 @@ class JourneyGraphPanel extends StatefulWidget {
     required this.controller,
     required this.results,
     required this.onOpen,
+    this.markResults = true,
     this.now,
     this.onLoadEarlier,
     this.onLoadLater,
@@ -67,6 +69,10 @@ class JourneyGraphPanel extends StatefulWidget {
   final List<Itinerary> results;
 
   final ValueChanged<Itinerary> onOpen;
+
+  /// Whether [results] are a search's, and so have what each is best at
+  /// marked. What a lock finds always has.
+  final bool markResults;
 
   /// The clock, for drafts and tests; the real one when null.
   final DateTime Function()? now;
@@ -519,6 +525,9 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             : widget.loadingLater,
         showCopyData: widget.showCopyData,
         planLetters: planLetters,
+        marks: widget.markResults || controller.results != null
+            ? ResultMarks.of(graph.itineraries, now: _now)
+            : ResultMarks.none,
       ),
     );
   }

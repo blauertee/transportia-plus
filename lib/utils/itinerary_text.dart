@@ -46,7 +46,7 @@ String itineraryAsText(
       '${formatWeekday(start)} ${formatDayMonth(start)}',
       '${formatTime(departs)}–${formatTime(arrives)}',
       formatDuration(duration),
-      _changes(itinerary.transfers),
+      itinerary.transfers == 0 ? 'direct' : changesText(itinerary.transfers),
     ].join(' · '),
     '',
     for (var i = 0; i < legs.length; i++)
@@ -72,11 +72,9 @@ String itineraryOriginName(Itinerary itinerary, {String? fromName}) =>
 String itineraryDestinationName(Itinerary itinerary, {String? toName}) =>
     _named(toName) ?? resolveDestinationName(itinerary.legs) ?? 'Destination';
 
-String _changes(int transfers) => switch (transfers) {
-  0 => 'direct',
-  1 => '1 change',
-  _ => '$transfers changes',
-};
+/// How many changes a journey has, in words.
+String changesText(int transfers) =>
+    transfers == 1 ? '1 change' : '$transfers changes';
 
 List<String> _legLines(
   Leg leg,

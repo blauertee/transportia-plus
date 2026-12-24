@@ -83,18 +83,21 @@ const double kJourneyTimeGap = 8;
 
 /// When a journey leaves or gets in, beside its bars: digits all one width,
 /// so that times under each other line up. [isFaint] for one that says
-/// nothing new; [isMissed] for an arrival that won't be made.
+/// nothing new; [isMissed] for an arrival that won't be made; [isMarked]
+/// for the first arrival among search results.
 class JourneyTime extends StatelessWidget {
   const JourneyTime(
     this.time, {
     super.key,
     this.isFaint = false,
     this.isMissed = false,
+    this.isMarked = false,
   });
 
   final DateTime time;
   final bool isFaint;
   final bool isMissed;
+  final bool isMarked;
 
   static const TextStyle _format = TextStyle(
     fontFeatures: [FontFeature.tabularFigures()],
@@ -120,9 +123,9 @@ class JourneyTime extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = AppColors.black.withValues(
-      alpha: isFaint || isMissed ? 0.4 : 0.85,
-    );
+    final color = isMarked
+        ? AppColors.accentOf(context)
+        : AppColors.black.withValues(alpha: isFaint || isMissed ? 0.4 : 0.85);
     return Text(
       formatTime(time),
       maxLines: 1,
@@ -141,14 +144,21 @@ class JourneyTime extends StatelessWidget {
 /// A journey as [JourneyBars] between when it leaves and when it gets in,
 /// as a trip's plans are drawn; the bars under the times for large text.
 class TimedJourneyBars extends StatelessWidget {
-  const TimedJourneyBars({super.key, required this.itinerary});
+  const TimedJourneyBars({
+    super.key,
+    required this.itinerary,
+    this.isFirstToArrive = false,
+  });
 
   final Itinerary itinerary;
+
+  /// Whether it gets in first among search results, which marks when.
+  final bool isFirstToArrive;
 
   @override
   Widget build(BuildContext context) {
     final departure = JourneyTime(itinerary.startTime);
-    final arrival = JourneyTime(itinerary.endTime);
+    final arrival = JourneyTime(itinerary.endTime, isMarked: isFirstToArrive);
     final bars = JourneyBars(itinerary: itinerary);
     if (isTextLarge(context)) {
       return Column(
