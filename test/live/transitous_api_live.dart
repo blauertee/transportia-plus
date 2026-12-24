@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/models/planner_place.dart';
+import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/models/routing_options.dart';
 import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/services/journey_graph_service.dart';
@@ -35,6 +36,8 @@ import 'package:transportia/models/transitous/itinerary_id.dart';
 import 'package:transportia/services/itinerary_refresh_service.dart';
 import 'package:transportia/services/trip_details_service.dart';
 import 'package:transportia/services/trip_repair_service.dart';
+import 'package:transportia/services/trip_stitch_service.dart';
+import 'package:transportia/utils/trip_match.dart';
 
 const alexanderplatz = 'de-DELFI_de:11000:900100003';
 
@@ -294,6 +297,39 @@ void main() {
       );
       // ...which is the journey joined.
       expect(planned.journey?.id, isNotEmpty);
+    });
+
+    test('a saved plan and a journey off at its change are one', () async {
+      final (query, base) = await withAChange();
+      final first = base.legs.firstWhere((leg) => leg.isRide);
+      // On from where the first ride gets off, as a search of its own.
+      final on = await RoutingService.findRoutesPaginated(
+        from: PlannerPlace.of(first.toStopId, first.to.lat, first.to.lon),
+        to: query.to,
+        timeSelection: TimeSelection(
+          dateTime: first.endTime.add(const Duration(minutes: 5)),
+          isArriveBy: false,
+        ),
+        options: RoutingOptions.defaults,
+      );
+      final plan = SavedTrip.fromItinerary(itinerary: base);
+      final (candidate, stitch) = [
+        for (final journey in on.itineraries)
+          if (SavedTrip.fromItinerary(itinerary: journey) case final trip)
+            if (stitchWith(trip, plan) case final stitch?) (trip, stitch),
+      ].firstWhere((found) => found.$2.fit == PlanFit.branchesOff);
+
+      final (:trip, :problem) = await TripStitchService.join(candidate, stitch);
+
+      // What is stored as another plan, or in the place of Plan A.
+      expect(problem, isNull);
+      expect(trip!.itinerary.id, isNotEmpty);
+      expectWalkedChanges(trip.itinerary);
+      // Its share link opens: another app asks for it by this id.
+      final reopened = await TripEndpoint.refreshItinerary(
+        itineraryId: trip.itinerary.id!,
+      );
+      expect(reopened.legs, hasLength(trip.itinerary.legs.length));
     });
 
     test('a stored change with no walk is repaired, not changed', () async {

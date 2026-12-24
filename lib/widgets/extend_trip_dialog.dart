@@ -11,6 +11,7 @@ import '../utils/trip_plan_edits.dart';
 import '../utils/trip_match.dart';
 import 'overlay_dialog.dart';
 import 'plan_letter_tag.dart';
+import 'replace_plan.dart';
 
 /// What the rider picked in [ExtendTripDialog].
 sealed class ExtendTripChoice {
@@ -272,14 +273,17 @@ enum BranchTripChoice {
   /// Another plan of the trip: the plan up to the change, then this.
   addAsPlan,
 
+  /// The same, in the place of the trip's Plan A, which goes.
+  replaceMain,
+
   /// A trip of its own.
   newTrip,
 }
 
 /// Asks whether a journey leaving a change of [stitch]'s plan while it is
 /// under way (or getting to one after it left) becomes another plan of
-/// [group]: that plan up to the change, then the journey. Asked, not
-/// assumed: the journey may go somewhere else entirely. Null when the
+/// [group], or its Plan A: that plan up to the change, then the journey.
+/// Asked, not assumed: the journey may go somewhere else entirely. Null when the
 /// rider cancels, and then nothing is saved.
 class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
   const BranchTripDialog({
@@ -337,6 +341,10 @@ class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
                   ? 'With $plan up to $place'
                   : 'Then $plan on from $place',
               onTap: () => answer(context, BranchTripChoice.addAsPlan),
+            ),
+            replaceMainPlanRow(
+              group,
+              onTap: () => answer(context, BranchTripChoice.replaceMain),
             ),
             OverlayRow.answer(
               leading: Icon(LucideIcons.bookmarkPlus, size: 20, color: accent),

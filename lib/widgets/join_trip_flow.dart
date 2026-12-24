@@ -12,6 +12,7 @@ import '../services/trip_stitch_service.dart';
 import '../utils/app_log.dart';
 import '../utils/trip_match.dart';
 import 'extend_trip_dialog.dart';
+import 'replace_plan.dart';
 import 'validation_toast.dart';
 
 const String _kLog = 'JoinTrip';
@@ -51,7 +52,8 @@ class NotJoined extends JoinOutcome {
 ///   them side by side;
 /// * off or in at a change of a plan while that plan is under way: it
 ///   collides with that plan's other legs only, and once the rider says
-///   so, the plan up to there with it becomes another plan of the trip;
+///   so, the plan up to there with it becomes another plan of the trip, or
+///   takes the place of its Plan A;
 /// * fitting no trip, it is not joined.
 ///
 /// A save the rider asked to join on to a trip doesn't come here: see
@@ -93,6 +95,13 @@ Future<JoinOutcome> joinOnSave(
         candidate,
         match.group,
         branch,
+      ),
+      BranchTripChoice.replaceMain => _branch(
+        context,
+        candidate,
+        match.group,
+        branch,
+        replacesMain: true,
       ),
     };
   }
@@ -273,17 +282,24 @@ SavedTrip? _stored(SavedTrip joined) => SavedTripsService
     .where((t) => t.id == joined.id)
     .firstOrNull;
 
+/// [candidate] and [stitch]'s plan joined at their change, saved as another
+/// plan of [group], or in the place of its Plan A when it [replacesMain].
 Future<JoinOutcome> _branch(
   BuildContext context,
   SavedTrip candidate,
   TripGroup group,
-  PlanStitch stitch,
-) async {
+  PlanStitch stitch, {
+  bool replacesMain = false,
+}) async {
   final (trip: joined, :problem) = await TripStitchService.join(
     candidate,
     stitch,
   );
   if (joined == null) return _notJoined(context, problem);
+  if (replacesMain) {
+    if (!context.mounted) return const JoinDone();
+    return JoinDone(await replaceMainPlan(context, group, joined));
+  }
   final before = _plansOf(group.id);
   await SavedTripsService.saveTrip(joined, into: group.id);
   final stored = _stored(joined);

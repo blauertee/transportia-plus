@@ -323,6 +323,35 @@ void main() {
       await _letToastExpire(tester);
     });
 
+    testWidgets('or takes the place of Plan A, planned whole, with Undo', (
+      tester,
+    ) async {
+      final trip = await saveTrip();
+      final opened = <SavedTrip>[];
+      await _pump(tester, SaveTripButton(itinerary: on, onJoined: opened.add));
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Replace Plan A'));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+
+      final stored = (await SavedTripsService.getSavedTrips()).single;
+      expect(stored.group, trip.group);
+      expect(stored.letter, isNull);
+      expect(stored.fromName, trip.fromName);
+      expect(stored.toName, potsdam.name);
+      // The planner's id, which its share link needs.
+      expect(stored.itinerary.id, isNotNull);
+      expect(opened.single.id, stored.id);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect((await SavedTripsService.getSavedTrips()).single.id, trip.id);
+      await _letToastExpire(tester);
+    });
+
     testWidgets('in the Mesh, its column gets the plan\'s letter at once', (
       tester,
     ) async {

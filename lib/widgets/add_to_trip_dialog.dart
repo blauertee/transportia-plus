@@ -8,6 +8,7 @@ import '../theme/app_colors.dart';
 import '../utils/time_utils.dart';
 import '../utils/trip_plan_edits.dart';
 import 'overlay_dialog.dart';
+import 'replace_plan.dart';
 
 /// What the rider picked in [AddToTripDialog].
 sealed class AddToTripChoice {
@@ -20,13 +21,20 @@ class AddAsPlan extends AddToTripChoice {
   final String group;
 }
 
+/// Save it in the place of [group]'s Plan A, which goes.
+class ReplaceMainPlan extends AddToTripChoice {
+  const ReplaceMainPlan(this.group);
+  final TripGroup group;
+}
+
 /// Save it as a trip of its own: someone else's, or another journey.
 class AddAsNewTrip extends AddToTripChoice {
   const AddAsNewTrip();
 }
 
 /// Asks where a save that looks like an already saved trip goes: as another
-/// plan of one of [matches], or as a trip of its own. Null when the rider
+/// plan of one of [matches], in the place of its Plan A, or as a trip of its
+/// own. Null when the rider
 /// cancels, and then nothing is saved.
 class AddToTripDialog extends StatelessWidget with Dialog<AddToTripChoice> {
   const AddToTripDialog({
@@ -62,7 +70,7 @@ class AddToTripDialog extends StatelessWidget with Dialog<AddToTripChoice> {
         ),
         OverlayRowGroup(
           rows: [
-            for (final group in matches)
+            for (final group in matches) ...[
               OverlayRow.answer(
                 leading: icon(LucideIcons.layers),
                 title: group.label ?? group.main.toName,
@@ -70,6 +78,13 @@ class AddToTripDialog extends StatelessWidget with Dialog<AddToTripChoice> {
                 outcome: 'Add as Plan ${_nextLetter(group)}',
                 onTap: () => answer(context, AddAsPlan(group.id)),
               ),
+              replaceMainPlanRow(
+                group,
+                // Which trip's, when there are several to pick from.
+                ofTrip: matches.length > 1,
+                onTap: () => answer(context, ReplaceMainPlan(group)),
+              ),
+            ],
             OverlayRow.answer(
               leading: icon(LucideIcons.bookmarkPlus),
               title: 'A new trip',
