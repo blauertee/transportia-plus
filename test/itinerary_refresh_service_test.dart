@@ -47,6 +47,20 @@ final DateTime _depart = DateTime.parse('2026-08-05T07:14:00Z');
 final DateTime _arrive = DateTime.parse('2026-08-05T07:29:00Z');
 
 void main() {
+  test('a journey is long past once it got in $kRefreshableFor ago', () {
+    final journey = _itinerary([
+      _leg(mode: 'RAIL', tripId: 't', startTime: _depart, endTime: _arrive),
+    ]);
+    bool isLongPast(DateTime now) =>
+        ItineraryRefreshService.isLongPast(journey, now: now);
+
+    final limit = _arrive.add(kRefreshableFor);
+    expect(isLongPast(_depart.subtract(const Duration(days: 2))), isFalse);
+    expect(isLongPast(_arrive.add(const Duration(minutes: 1))), isFalse);
+    expect(isLongPast(limit), isFalse);
+    expect(isLongPast(limit.add(const Duration(seconds: 1))), isTrue);
+  });
+
   group('ItineraryRefreshService.refresh', () {
     test('reports notRefreshable for a walk-only itinerary', () async {
       final itinerary = _itinerary([

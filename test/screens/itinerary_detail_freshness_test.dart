@@ -45,7 +45,7 @@ http.Client _emptyFeed() => MockClient(
   ),
 );
 
-Future<void> _open(WidgetTester tester, SavedTrip trip) async {
+Future<void> _open(WidgetTester tester, SavedTrip trip, {DateTime? now}) async {
   tester.view.physicalSize = const Size(400, 1400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -54,7 +54,11 @@ Future<void> _open(WidgetTester tester, SavedTrip trip) async {
     ChangeNotifierProvider<ThemeProvider>(
       create: (_) => ThemeProvider(),
       child: CupertinoApp(
-        home: ItineraryDetailScreen(itinerary: trip.itinerary, savedTrip: trip),
+        home: ItineraryDetailScreen(
+          itinerary: trip.itinerary,
+          savedTrip: trip,
+          now: now,
+        ),
       ),
     ),
   );
@@ -66,6 +70,22 @@ Future<void> _open(WidgetTester tester, SavedTrip trip) async {
     await tester.pump(const Duration(milliseconds: 200));
   }
 }
+
+/// A server that no longer has the timetable of the trip's day: each ride it
+/// is asked for comes back cancelled, as Transitous answers. Counts the
+/// lookups in [asked].
+http.Client _timetableGone(List<Uri> asked) => MockClient((request) async {
+  asked.add(request.url);
+  final json = planItineraryJson(departure: _departure, cancelled: true);
+  for (final leg in json['legs'] as List) {
+    (leg as Map<String, dynamic>)['realTime'] = false;
+  }
+  return http.Response.bytes(
+    utf8.encode(jsonEncode(json)),
+    200,
+    headers: {'content-type': 'application/json'},
+  );
+});
 
 void main() {
   setUp(() {
@@ -102,6 +122,52 @@ void main() {
     await _open(tester, _trip(live: false));
 
     expect(find.textContaining(_scheduledNotice), findsOne);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a trip long past keeps its times, and is not looked up', (
+    tester,
+  ) async {
+    final asked = <Uri>[];
+    TransitousClient.instance = TransitousClient(
+      httpClient: _timetableGone(asked),
+    );
+    final trip = _trip(live: false);
+
+    await _open(
+      tester,
+      trip,
+      now: trip.arrivalTime.add(const Duration(days: 3)),
+    );
+
+    expect(asked, isEmpty);
+    expect(find.text('This trip has already happened.'), findsOne);
+    expect(find.textContaining('ancelled'), findsNothing);
+    final struck = find.byWidgetPredicate(
+      (widget) =>
+          widget is Text &&
+          widget.style?.decoration == TextDecoration.lineThrough,
+    );
+    expect(struck, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a trip that has only just got in is still looked up', (
+    tester,
+  ) async {
+    final asked = <Uri>[];
+    TransitousClient.instance = TransitousClient(
+      httpClient: _timetableGone(asked),
+    );
+    final trip = _trip(live: false);
+
+    await _open(
+      tester,
+      trip,
+      now: trip.arrivalTime.add(const Duration(hours: 1)),
+    );
+
+    expect(asked, isNotEmpty);
     await tester.pumpWidget(const SizedBox());
   });
 }
