@@ -59,7 +59,6 @@ flutter:
 
   assets:
     - assets/images/welcome-image.webp
-    - assets/branding/logo_rounded_min.png
     - assets/styles/default.json
     - assets/styles/dark.json
     - assets/styles/light.json
@@ -128,7 +127,7 @@ flutter_native_splash:
   # use the [required] background_image in the next section. the reverse is true.
   # select one, they cant work together.
   color: "#ffffff"  ##====================================[REQUIRED]==========
-  color_dark: "#161616"
+  color_dark: "#202124"
   # platform-specific color. will override general color if active:
   #color_android: "#42a5f5"
   #color_dark_android: "#042a49"
@@ -154,7 +153,7 @@ flutter_native_splash:
   # allows you to specify an image used in the splash screen. It must be a
   # png file and should be sized for 4x pixel density.
   image:                assets/branding/logo_rounded.png
-  image_dark:          assets/branding/logo_rounded.png
+  image_dark:          assets/branding/logo_rounded_dark.png
   # platform-specific image. will override general image if active:
   #image_android:       assets/splash-android.png
   #image_dark_android:  assets/splash-invert-android.png
@@ -223,8 +222,8 @@ flutter_native_splash:
   #! ANDROID 12+ configuration:
   android_12:
     # background color
-    color: "#181C37"
-    color_dark: "#181C37"
+    color: "#ffffff"
+    color_dark: "#202124"
 
     # center-logo
     # If this parameter is not specified, the app's launcher icon will be used instead. 
@@ -232,8 +231,8 @@ flutter_native_splash:
     # with background: 960×960 px (fit within circle 640px in diameter)    
     # without background: 1152×1152 px (fit within circle 768px in diameter)
     # ensure that the most important design elements of your image are placed within a circular area 
-    image:                assets/branding/icon.png
-    image_dark:          assets/branding/icon.png
+    image:                assets/branding/splash_android12.png
+    image_dark:          assets/branding/splash_android12_dark.png
 
     # center-logo background color
     # icon_background_color: "#181C37"
@@ -244,8 +243,9 @@ flutter_native_splash:
     # branding:      assets/branding/banner.png    
     # branding_dark: assets/dart_dark.png
 
+# iOS only: tool/build_app_icons.py makes the Android icons, and the images here.
 flutter_launcher_icons:
-  android: "launcher_icon"
+  android: false
   ios: true
   remove_alpha_ios: true
   image_path: "assets/branding/logo.png"
