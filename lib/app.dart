@@ -157,16 +157,10 @@ class _RootGateState extends State<_RootGate> {
     try {
       final appLinks = AppLinks();
 
-      final initialLink = await appLinks.getInitialLink();
-      if (initialLink != null) {
-        AppLog.info(_kLog, 'App opened by a link');
-        _handleIncomingDeepLink(initialLink);
-      }
-
+      // Hands over the link that opened the app as well; asking for that one
+      // apart would open it twice.
       _appLinkSubscription = appLinks.uriLinkStream.listen(
-        (uri) {
-          _handleIncomingDeepLink(uri);
-        },
+        _handleIncomingDeepLink,
         onError: (Object error, StackTrace stackTrace) {
           AppLog.error(
             _kLog,
