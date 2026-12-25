@@ -11,6 +11,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:transportia/api/transitous_client.dart';
+import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/itinerary_response.dart';
 import 'package:transportia/models/results_view.dart';
 import 'package:transportia/models/routing_params.dart';
@@ -21,6 +22,8 @@ import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/transitous_geocode_service.dart';
 import 'package:transportia/utils/journey_graph.dart';
+import 'package:transportia/widgets/bidirectional_paged_list.dart';
+import 'package:transportia/widgets/date_label.dart';
 import 'package:transportia/widgets/journey/catch_from_sheet.dart';
 import 'package:transportia/widgets/journey/journey_graph_view.dart';
 import 'package:transportia/widgets/skeletons/skeleton_list.dart';
@@ -61,7 +64,7 @@ void main() {
   /// What the search itself finds.
   late String own;
 
-  /// What the search on from a locked ride waits for, and whether it fails.
+  /// What a search with something locked waits for, and whether it fails.
   Completer<void>? held;
   late bool isUnreachable;
 
@@ -94,7 +97,8 @@ void main() {
           cursors.add(cursor);
         }
         final fromStop = !place.contains(',');
-        if (fromStop) {
+        final query = request.url.queryParameters;
+        if (fromStop || (query['via'] ?? '').isNotEmpty) {
           await held?.future;
           if (isUnreachable) throw http.ClientException('offline');
         }
@@ -393,6 +397,118 @@ void main() {
     await answer(tester);
 
     expect(cursors, ['EARLIER|1793094000']);
+  });
+
+  group('results that take the place of others open at their top', () {
+    final list = find.byType(BidirectionalPagedList<Itinerary>);
+
+    /// "See previous" and the first day whole on screen, over the results.
+    void expectTopInView(WidgetTester tester) {
+      final top = tester.getRect(list).top;
+      final previous = tester.getRect(find.text('See previous'));
+      final day = tester.getRect(find.byType(DateLabel).first);
+      final result = tester.getRect(find.byType(ItineraryCard).first);
+      expect(previous.top, greaterThanOrEqualTo(top));
+      expect(day.top, greaterThanOrEqualTo(previous.bottom));
+      expect(result.top, greaterThanOrEqualTo(day.bottom));
+    }
+
+    testWidgets('after going back from a lock', (tester) async {
+      await lockInMesh(tester);
+      await show(tester, 'List');
+
+      await back(tester);
+
+      expectTopInView(tester);
+    });
+
+    testWidgets('however far down the locked ones were', (tester) async {
+      await lockInMesh(tester);
+      await show(tester, 'List');
+      for (var page = 0; page < 5; page++) {
+        await tester.scrollUntilVisible(
+          find.text('Load more'),
+          200,
+          scrollable: find.descendant(
+            of: list,
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.tap(find.text('Load more'));
+        await answer(tester);
+      }
+
+      await back(tester);
+
+      expectTopInView(tester);
+    });
+
+    testWidgets('after searching from the start again', (tester) async {
+      await lockInMesh(tester);
+      await show(tester, 'List');
+
+      await tester.tap(find.text('Search from Wildau'));
+      await answer(tester);
+
+      expectTopInView(tester);
+    });
+
+    testWidgets('after going back from a lock that found nothing', (
+      tester,
+    ) async {
+      isUnreachable = true;
+      await lockInMesh(tester);
+      await show(tester, 'List');
+      expect(list, findsNothing);
+
+      await back(tester);
+
+      expectTopInView(tester);
+    });
+
+    testWidgets('when a lock\'s search answers with the list open', (
+      tester,
+    ) async {
+      await pumpResults(tester, view: ResultsView.graph);
+      held = Completer<void>();
+      await tester.tap(find.text('München Hbf').first);
+      await answer(tester);
+      await tester.tap(find.text('Go via München Hbf'));
+      await answer(tester);
+      await show(tester, 'List');
+      expect(find.byType(SkeletonList), findsOne);
+
+      held!.complete();
+      await answer(tester);
+
+      expect(find.text('Via München Hbf.'), findsOne);
+      expectTopInView(tester);
+    });
+
+    testWidgets('but where the first ones start, with earlier ones loaded', (
+      tester,
+    ) async {
+      await pumpResults(tester, view: ResultsView.list);
+      await tester.tap(find.text('See previous'));
+      await answer(tester);
+      await show(tester, 'Mesh');
+      await tester.tap(find.text('München Hbf').first);
+      await answer(tester);
+      await tester.tap(find.text('Go via München Hbf'));
+      await answer(tester);
+      await answer(tester);
+      await show(tester, 'List');
+
+      await back(tester);
+
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(of: list, matching: find.byType(Scrollable)),
+          )
+          .position;
+      expect(position.pixels, 0);
+      expect(position.minScrollExtent, lessThan(0));
+    });
   });
 
   testWidgets('the list says where a ride is caught from, as the Mesh does', (
