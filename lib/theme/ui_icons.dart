@@ -34,7 +34,7 @@ abstract final class UiIcons {
   static const IconData settings = LucideIcons.settings;
 
   /// Every journey of a search drawn together.
-  static const IconData mesh = TransportiaIcons.mesh;
+  static const IconData mesh = LucideIcons.route;
   static const IconData list = LucideIcons.list;
 
   // Controls.

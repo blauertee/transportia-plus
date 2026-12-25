@@ -24,7 +24,7 @@ quarter and a half.
 
 | # | Where | Was | Now | Why |
 |---|---|---|---|---|
-| 1 | Mesh: tab, trip buttons, Appearance | `route` | our `mesh` | Search has the same icon. One start, two ways that come together, as the Mesh draws them. |
+| 1 | Mesh | `route` | open | Search has the same icon; see below. |
 | 2 | Timetables: tab, "View full timetable", "Departures near you" | `clock`, `map-pin` | `list-clock` | A bare clock means time. |
 | 3 | Time budget to and from the station | `clock` | `timer` | A limit, not a time of day. |
 | 4 | Off schedule (results) | `clock` | `clock-alert` | A delay should not look like a neutral time. |
@@ -102,15 +102,14 @@ quarter and a half.
   changed (39).
 - **The flag for "First to arrive".** Arriving is what the flag stands for.
 
-## The Mesh
-
-Lucide has nothing that forks and merges and stays readable: `git-fork` only
-forks, `kanban` does neither, `diagram-sankey` blurs at 16 px. Turned down
-among our own drawings: two crossing curves that looked like a leaf, two
-strengths of one colour, which no Lucide icon has, and an M, which means metro.
-
 ## Open
 
+- **The Mesh** still shares `route` with Search. It has to say "ways to get
+  there" to someone new at least as clearly as `route` does; showing that they
+  fork and merge comes second. Turned down so far: `kanban`, which shows
+  neither, `git-fork`, which only forks, `diagram-sankey`, which blurs at
+  16 px, and our own drawings of two ways that meet again, which left a new
+  rider clueless.
 - **Funicular.** Shares `cable-car` with aerial lifts, though it runs on rails.
 - **App icons on web, macOS and Windows** are still Flutter's defaults.
 
