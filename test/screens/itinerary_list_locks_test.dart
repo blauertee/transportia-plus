@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -15,11 +16,14 @@ import 'package:transportia/models/results_view.dart';
 import 'package:transportia/models/routing_params.dart';
 import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/models/transitous/itinerary_id.dart';
+import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/transitous_geocode_service.dart';
 import 'package:transportia/utils/journey_graph.dart';
+import 'package:transportia/widgets/journey/catch_from_sheet.dart';
 import 'package:transportia/widgets/journey/journey_graph_view.dart';
+import 'package:transportia/widgets/skeletons/skeleton_list.dart';
 
 import '../support/fake_planner.dart';
 
@@ -51,8 +55,22 @@ void main() {
   /// The `fromPlace` of every search the screen sent.
   late List<String> from;
 
+  /// The `pageCursor` of every search for another page.
+  late List<String> cursors;
+
+  /// What the search itself finds.
+  late String own;
+
+  /// What the search on from a locked ride waits for, and whether it fails.
+  Completer<void>? held;
+  late bool isUnreachable;
+
   setUp(() {
     from = [];
+    cursors = [];
+    own = plan;
+    held = null;
+    isUnreachable = false;
     // A search from a stop is the one going on from a locked ride.
     TransitousClient.instance = TransitousClient(
       httpClient: MockClient((request) async {
@@ -72,9 +90,16 @@ void main() {
         }
         final place = request.url.queryParameters['fromPlace']!;
         from.add(place);
+        if (request.url.queryParameters['pageCursor'] case final cursor?) {
+          cursors.add(cursor);
+        }
         final fromStop = !place.contains(',');
+        if (fromStop) {
+          await held?.future;
+          if (isUnreachable) throw http.ClientException('offline');
+        }
         return http.Response.bytes(
-          utf8.encode(fromStop ? onward : plan),
+          utf8.encode(fromStop ? onward : own),
           200,
           headers: {'content-type': 'application/json; charset=utf-8'},
         );
@@ -114,35 +139,42 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider<ThemeProvider>(
         create: (_) => ThemeProvider(),
-        child: CupertinoApp(
-          home: ItineraryListScreen(
-            params: RoutingParams(
-              from: TransitousLocationSuggestion(
-                id: 'from',
-                name: 'Wildau',
-                lat: origin.lat,
-                lon: origin.lon,
-                type: 'PLACE',
-              ),
-              to: TransitousLocationSuggestion(
-                id: 'to',
-                name: 'Destination',
-                lat: destination.lat,
-                lon: destination.lon,
-                type: 'PLACE',
-              ),
-              time: TimeSelection(
-                dateTime: viaIngolstadt.startTime,
-                isArriveBy: false,
-              ),
-            ),
-            lockedUpTo: lock,
-            catching: catching,
-            initialView: view,
-          ),
-        ),
+        child: const CupertinoApp(home: Text('Home')),
       ),
     );
+    // Over a home screen, so there is somewhere to go back to.
+    unawaited(
+      tester
+          .element(find.text('Home'))
+          .open(
+            ItineraryListScreen(
+              params: RoutingParams(
+                from: TransitousLocationSuggestion(
+                  id: 'from',
+                  name: 'Wildau',
+                  lat: origin.lat,
+                  lon: origin.lon,
+                  type: 'PLACE',
+                ),
+                to: TransitousLocationSuggestion(
+                  id: 'to',
+                  name: 'Destination',
+                  lat: destination.lat,
+                  lon: destination.lon,
+                  type: 'PLACE',
+                ),
+                time: TimeSelection(
+                  dateTime: viaIngolstadt.startTime,
+                  isArriveBy: false,
+                ),
+              ),
+              lockedUpTo: lock,
+              catching: catching,
+              initialView: view,
+            ),
+          ),
+    );
+    await tester.pump();
     await answer(tester);
   }
 
@@ -230,5 +262,213 @@ void main() {
 
     expect(find.textContaining('Backups from'), findsNothing);
     expect(find.textContaining('1507'), findsWidgets);
+  });
+
+  Future<void> back(WidgetTester tester) async {
+    await tester.binding.handlePopRoute();
+    await answer(tester);
+  }
+
+  Future<void> show(WidgetTester tester, String tab) async {
+    await tester.tap(find.text(tab));
+    await answer(tester);
+  }
+
+  final selectedColumn = find.byType(JourneyGraphView);
+  int selectedIn(WidgetTester tester) =>
+      tester.widget<JourneyGraphView>(selectedColumn).selected;
+
+  group('back', () {
+    testWidgets('lets go of a lock before it leaves', (tester) async {
+      await lockInMesh(tester);
+
+      await back(tester);
+      expect(find.byType(ItineraryListScreen), findsOne);
+      expect(find.textContaining('Backups from'), findsNothing);
+      expect(rideBar('ICE 1507'), findsOne);
+
+      await back(tester);
+      expect(find.byType(ItineraryListScreen), findsNothing);
+      expect(find.text('Home'), findsOne);
+    });
+
+    testWidgets('does so from the list, with the button on screen', (
+      tester,
+    ) async {
+      await lockInMesh(tester);
+      await show(tester, 'List');
+
+      await tester.tap(find.text('Back'));
+      await answer(tester);
+
+      expect(find.textContaining('Backups from'), findsNothing);
+      expect(find.textContaining('1507'), findsWidgets);
+
+      await tester.tap(find.text('Back'));
+      await answer(tester);
+      expect(find.text('Home'), findsOne);
+    });
+
+    testWidgets('leaves at once a screen opened on a lock', (tester) async {
+      await pumpLocked(tester);
+
+      await back(tester);
+
+      expect(find.byType(ItineraryListScreen), findsNothing);
+      expect(find.text('Home'), findsOne);
+    });
+
+    testWidgets('undoes a station locked there first', (tester) async {
+      await pumpLocked(tester);
+      // Cut short in the Mesh.
+      await tester.tap(find.textContaining(RegExp('^Ingolst')).first);
+      await answer(tester);
+      await tester.tap(find.text('Go via Ingolstadt Hbf'));
+      await answer(tester);
+      await answer(tester);
+      expect(find.text('Via Ingolstadt Hbf'), findsOne);
+
+      await back(tester);
+      expect(find.text('Via Ingolstadt Hbf'), findsNothing);
+      expect(find.text('Backups from Ingolstadt Hbf'), findsOne);
+
+      await back(tester);
+      expect(find.text('Home'), findsOne);
+    });
+  });
+
+  testWidgets('the Mesh keeps the journey selected while the list shows', (
+    tester,
+  ) async {
+    await pumpResults(tester, view: ResultsView.graph);
+    await tester.tap(rideBar('ICE 1009'));
+    await answer(tester);
+    final selected = selectedIn(tester);
+    expect(selected, isNot(0));
+
+    await show(tester, 'List');
+    expect(selectedColumn, findsNothing);
+    await show(tester, 'Mesh');
+
+    expect(selectedIn(tester), selected);
+  });
+
+  testWidgets('the Mesh is not built for a rider who stays in the list', (
+    tester,
+  ) async {
+    await pumpResults(tester, view: ResultsView.list);
+
+    expect(find.byType(JourneyGraphView, skipOffstage: false), findsNothing);
+  });
+
+  testWidgets('the locked list goes on to later results', (tester) async {
+    await lockInMesh(tester);
+    await show(tester, 'List');
+    final before = tester.widgetList(find.byType(ItineraryCard)).length;
+    // On from a locked ride nothing is earlier.
+    expect(find.text('See previous'), findsNothing);
+    expect(before, 2);
+
+    await tester.tap(find.text('Load more'));
+    await answer(tester);
+
+    expect(cursors, ['LATER|1793124360']);
+    expect(tester.widgetList(find.byType(ItineraryCard)).length, 4);
+  });
+
+  testWidgets('through a station the locked list also has earlier results', (
+    tester,
+  ) async {
+    await pumpResults(tester, view: ResultsView.graph);
+    await tester.tap(find.text('München Hbf').first);
+    await answer(tester);
+    await tester.tap(find.text('Go via München Hbf'));
+    await answer(tester);
+    await answer(tester);
+    await show(tester, 'List');
+    expect(find.text('Via München Hbf.'), findsOne);
+
+    // In view without scrolling.
+    await tester.tap(find.text('See previous'));
+    await answer(tester);
+
+    expect(cursors, ['EARLIER|1793094000']);
+  });
+
+  testWidgets('the list says where a ride is caught from, as the Mesh does', (
+    tester,
+  ) async {
+    // Beside the journey with ICE 1009, one that starts in München.
+    final response = jsonDecode(plan) as Map<String, dynamic>;
+    final journeys = (response['itineraries'] as List)
+        .cast<Map<String, dynamic>>();
+    final legs = (journeys.first['legs'] as List).cast<Map<String, dynamic>>();
+    final fromMunich = legs.sublist(
+      legs.indexWhere((leg) => leg['displayName'] == 'ECE 98'),
+    );
+    own = jsonEncode({
+      ...response,
+      'itineraries': [
+        journeys.last,
+        {
+          ...journeys.first,
+          'startTime': fromMunich.first['startTime'],
+          'legs': fromMunich,
+        },
+      ],
+    });
+    await pumpResults(tester, view: ResultsView.graph);
+    await tester.tap(rideBar('ICE 1009'));
+    await answer(tester);
+    await tester.tap(find.text('Ways to catch ICE 1009'));
+    await answer(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CatchFromSheet),
+        matching: find.text('München Hbf'),
+      ),
+    );
+    await answer(tester);
+    await answer(tester);
+    expect(find.text('Ways to catch ICE 1009 from München Hbf'), findsOne);
+
+    await show(tester, 'List');
+
+    expect(find.text('Ways to catch ICE 1009 from München Hbf.'), findsOne);
+  });
+
+  group('until its search answers', () {
+    testWidgets('the locked list shows no other results', (tester) async {
+      held = Completer<void>();
+      await lockInMesh(tester);
+      await show(tester, 'List');
+
+      expect(find.text('Backups from Ingolstadt Hbf.'), findsOne);
+      expect(find.text('Searching…'), findsOne);
+      expect(find.byType(SkeletonList), findsOne);
+      expect(find.byType(ItineraryCard), findsNothing);
+
+      held!.complete();
+      await answer(tester);
+      await answer(tester);
+      expect(find.byType(SkeletonList), findsNothing);
+      expect(find.byType(ItineraryCard), findsWidgets);
+    });
+
+    testWidgets('nor when it fails, until a retry works', (tester) async {
+      isUnreachable = true;
+      await lockInMesh(tester);
+      await show(tester, 'List');
+
+      expect(find.textContaining('Could not search again'), findsOne);
+      expect(find.byType(ItineraryCard), findsNothing);
+      expect(find.byType(SkeletonList), findsNothing);
+
+      isUnreachable = false;
+      await tester.tap(find.text('Retry'));
+      await answer(tester);
+      await answer(tester);
+      expect(find.byType(ItineraryCard), findsWidgets);
+    });
   });
 }

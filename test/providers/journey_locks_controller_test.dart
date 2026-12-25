@@ -105,6 +105,131 @@ void main() {
     );
   });
 
+  group('letting go', () {
+    final ice1507 = results
+        .expand((it) => it.legs)
+        .firstWhere((leg) => leg.displayName == 'ICE 1507');
+    final via1507 = results.firstWhere((it) => it.legs.contains(ice1507));
+
+    test('undoes nothing with nothing locked', () {
+      expect(controller.canLetGo, isFalse);
+      controller.letGo();
+      expect(searches, isEmpty);
+    });
+
+    test('takes the latest lock first, whatever kind it is', () async {
+      controller
+        ..toggleStation(_station('Ulm'))
+        ..lockRide(viaIngolstadt, ice1009)
+        ..toggleStation(_station('Augsburg'))
+        ..letGo();
+      expect(controller.stations.map((s) => s.name), ['Ulm']);
+      expect(controller.lock, isNotNull);
+
+      controller.letGo();
+      expect(controller.lock, isNull);
+      expect(controller.stations.map((s) => s.name), ['Ulm']);
+
+      controller.letGo();
+      expect(controller.isLocked, isFalse);
+      expect(controller.canLetGo, isFalse);
+      await pumpEventQueue();
+      expect(controller.results, isNull);
+    });
+
+    test('a ride locked in another\'s place is one lock', () {
+      controller
+        ..lockRide(viaIngolstadt, ice1009)
+        ..catchRide(via1507, ice1507)
+        ..letGo();
+
+      expect(controller.isLocked, isFalse);
+    });
+
+    test('passes over what was taken off already', () {
+      controller
+        ..toggleStation(_station('Ulm'))
+        ..lockRide(viaIngolstadt, ice1009)
+        ..unlockRide()
+        ..letGo();
+      expect(controller.isLocked, isFalse);
+
+      controller
+        ..toggleStation(_station('Ulm'))
+        ..clear();
+      expect(controller.canLetGo, isFalse);
+    });
+
+    group('on a screen opened on a ride', () {
+      setUp(() => controller.openOn(RideLock(viaIngolstadt, ice1009)));
+
+      test('that ride is not one to let go', () {
+        expect(controller.isLocked, isTrue);
+        expect(controller.canLetGo, isFalse);
+      });
+
+      test('it comes back once one in its place is let go', () {
+        controller
+          ..toggleStation(_station('Ulm'))
+          ..catchRide(via1507, ice1507)
+          ..letGo();
+
+        expect(controller.lock?.upTo, ice1009);
+        expect(controller.catching, isNull);
+        expect(controller.locks.rideKeys, {GraphRide.keyOf(ice1009)});
+        expect(controller.locks.keepsAfter, isFalse);
+        expect(controller.stations.single.name, 'Ulm');
+
+        controller.letGo();
+        expect(controller.canLetGo, isFalse);
+      });
+
+      test('it stays off once taken off', () {
+        controller
+          ..unlockRide()
+          ..lockRide(via1507, ice1507)
+          ..letGo();
+
+        expect(controller.isLocked, isFalse);
+      });
+    });
+  });
+
+  group('what the results keep to', () {
+    test('is the locks once their search answered', () async {
+      controller.lockRide(viaIngolstadt, ice1009);
+      expect(controller.resultsKeepLocks, isFalse);
+      await pumpEventQueue();
+      expect(controller.resultsKeepLocks, isTrue);
+
+      // Those of the lock before stay until the next one's search answers.
+      controller.toggleStation(_station('Ulm'));
+      expect(controller.results, isNotNull);
+      expect(controller.resultsKeepLocks, isFalse);
+      await pumpEventQueue();
+      expect(controller.resultsKeepLocks, isTrue);
+
+      controller.retry();
+      expect(controller.resultsKeepLocks, isTrue);
+    });
+
+    test('is not the locks when their search finds nothing', () async {
+      final locks = JourneyLocksController(
+        query: () => _query,
+        search: (search) async =>
+            JourneyGraphPage(search.lock == null ? results : const []),
+      );
+      addTearDown(locks.dispose);
+      locks.toggleStation(_station('Ulm'));
+      await pumpEventQueue();
+      locks.lockRide(viaIngolstadt, ice1009);
+      await pumpEventQueue();
+
+      expect(locks.results, results);
+      expect(locks.resultsKeepLocks, isFalse);
+    });
+  });
+
   group('journeys the planner could not check', () {
     /// A controller whose searches on from a lock find [found], and leave
     /// out [unchecked] the planner could not plan whole.
@@ -366,6 +491,7 @@ void main() {
       expect(asked.last.pageCursor, 'after');
       expect(asked.last.via.single.name, 'Ulm');
       expect(controller.results, [results[1], results[2]]);
+      expect(controller.resultsCenter, 0);
       expect(controller.hasLater, isFalse);
     });
 
@@ -376,7 +502,13 @@ void main() {
       await controller.loadEarlier();
 
       expect(controller.results, [results[0], results[1]]);
+      expect(controller.resultsCenter, 1);
       expect(controller.hasEarlier, isTrue);
+
+      // A new search starts over.
+      controller.toggleStation(_station('Augsburg'));
+      await pumpEventQueue();
+      expect(controller.resultsCenter, 0);
     });
 
     test('has nothing earlier on from a locked ride', () async {

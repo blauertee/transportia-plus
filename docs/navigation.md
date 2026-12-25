@@ -92,6 +92,10 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
     Appearance, its tab first). Only a search's results have the tabs:
     opened for a trip it is the Mesh alone — Trip Mesh View, Backup from
     here, Plan to get further and Plan to get here
+    - Step: what was locked here (Ways to catch it, Backup from …, Go via)
+      is let go, the latest first, in either tab; then back leaves. The ride
+      the screen was opened on is no step: back from it alone leaves, and
+      a ride locked in its place gives way to it again
     - Mesh: ride sheet (Ways to catch it, Backup from where it gets off,
       Ride details → Connection info) and station sheet (Go via, Backup from here) — back
       closes the sheet
