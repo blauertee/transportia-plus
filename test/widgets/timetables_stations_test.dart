@@ -8,6 +8,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:transportia/api/transitous_client.dart';
+import 'package:transportia/utils/time_utils.dart';
+import 'package:transportia/widgets/date_label.dart';
 import 'package:transportia/widgets/error_notice.dart';
 import 'package:transportia/widgets/load_more_button.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -356,13 +358,38 @@ void main() {
     /// Far enough off to be after any day the test runs on.
     final later = DateTime(2099, 1, 5, 5, 12);
 
+    /// A bus leaving at [at], headed for the time it leaves, to be found by.
+    Map<String, Object?> leaving(DateTime at) => {
+      'place': {
+        'name': 'Ostkreuz',
+        'lat': 52.503,
+        'lon': 13.469,
+        'departure': at.toUtc().toIso8601String(),
+      },
+      'mode': 'BUS',
+      'headsign': 'the ${formatTime(at)}',
+      'displayName': '100',
+      'tripId': 'trip-$at',
+    };
+
+    /// Opens a board of [stopTimes], with [before] and [after] a page away.
     Future<void> openBoard(
       WidgetTester tester,
-      List<Map<String, Object?>> stopTimes,
-    ) async {
+      List<Map<String, Object?>> stopTimes, {
+      List<Map<String, Object?>>? before,
+      List<Map<String, Object?>>? after,
+    }) async {
       TransitousClient.instance = _clientReturning(
         (request) async => http.Response(
-          jsonEncode({'stopTimes': stopTimes}),
+          jsonEncode(switch (request.url.queryParameters['pageCursor']) {
+            'EARLIER|1' => {'stopTimes': before},
+            'LATER|1' => {'stopTimes': after},
+            _ => {
+              'stopTimes': stopTimes,
+              if (before != null) 'previousPageCursor': 'EARLIER|1',
+              if (after != null) 'nextPageCursor': 'LATER|1',
+            },
+          }),
           200,
           headers: {'content-type': 'application/json'},
         ),
@@ -378,19 +405,7 @@ void main() {
     testWidgets('says so when every departure is on another one', (
       tester,
     ) async {
-      await openBoard(tester, [
-        {
-          'place': {
-            'name': 'Ostkreuz',
-            'lat': 52.503,
-            'lon': 13.469,
-            'departure': later.toUtc().toIso8601String(),
-          },
-          'mode': 'BUS',
-          'headsign': 'Alexanderplatz',
-          'displayName': '100',
-        },
-      ]);
+      await openBoard(tester, [leaving(later)]);
 
       expect(find.textContaining('No departures on '), findsOne);
       expect(
@@ -400,7 +415,7 @@ void main() {
         ),
         findsOne,
       );
-      // And on the departure itself.
+      // And over the departure itself.
       expect(find.text('Mon 5 Jan'), findsOne);
     });
 
@@ -409,6 +424,100 @@ void main() {
 
       expect(find.textContaining('No departures on '), findsOne);
       expect(find.textContaining('another day'), findsNothing);
+      expect(find.byType(DateLabel), findsNothing);
+    });
+
+    /// The board from the top: each day's divider and each bus, scrolled to
+    /// where there is nothing before it.
+    Future<List<String>> listed(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(420, 2400);
+      await tester.pumpAndSettle();
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position;
+      position.jumpTo(position.minScrollExtent);
+      await tester.pumpAndSettle();
+      final board = find.byType(CustomScrollView);
+      final rows = find.descendant(
+        of: board,
+        matching: find.textContaining(RegExp(r'^the |Jan$')),
+      );
+      final texts = [
+        for (final row in rows.evaluate())
+          (
+            tester.getTopLeft(find.byWidget(row.widget)).dy,
+            (row.widget as Text).data!,
+          ),
+      ]..sort((a, b) => a.$1.compareTo(b.$1));
+      return [for (final (_, text) in texts) text];
+    }
+
+    testWidgets('is said once, where it starts', (tester) async {
+      await openBoard(tester, [
+        leaving(DateTime(2099, 1, 5, 23, 58)),
+        leaving(DateTime(2099, 1, 5, 23, 59)),
+        leaving(DateTime(2099, 1, 6)),
+        leaving(DateTime(2099, 1, 6, 0, 1)),
+      ]);
+
+      expect(await listed(tester), [
+        'Mon 5 Jan',
+        'the 23:58',
+        'the 23:59',
+        'Tue 6 Jan',
+        'the 00:00',
+        'the 00:01',
+      ]);
+    });
+
+    testWidgets('moves up with earlier departures, and nothing on screen '
+        'moves', (tester) async {
+      await openBoard(
+        tester,
+        [leaving(later)],
+        before: [
+          leaving(DateTime(2099, 1, 4, 23)),
+          leaving(DateTime(2099, 1, 5, 4)),
+        ],
+      );
+      final top = tester.getTopLeft(find.text('the 05:12')).dy;
+      await tester.tap(find.text('See previous'));
+      await tester.pumpAndSettle();
+
+      expect(tester.getTopLeft(find.text('the 05:12')).dy, top);
+      expect(await listed(tester), [
+        'Sun 4 Jan',
+        'the 23:00',
+        'Mon 5 Jan',
+        'the 04:00',
+        'the 05:12',
+      ]);
+    });
+
+    testWidgets('parts later departures only where one starts', (tester) async {
+      await openBoard(
+        tester,
+        [leaving(later)],
+        after: [
+          leaving(DateTime(2099, 1, 5, 6)),
+          leaving(DateTime(2099, 1, 6, 5)),
+        ],
+      );
+      await tester.tap(find.text('Load more'));
+      await tester.pumpAndSettle();
+
+      expect(await listed(tester), [
+        'Mon 5 Jan',
+        'the 05:12',
+        'the 06:00',
+        'Tue 6 Jan',
+        'the 05:00',
+      ]);
     });
   });
 

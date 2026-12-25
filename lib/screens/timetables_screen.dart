@@ -25,9 +25,9 @@ import '../utils/nearby_stops.dart';
 import '../utils/other_day.dart';
 import '../utils/reported_time.dart';
 import '../utils/stop_time_utils.dart';
-import '../utils/time_utils.dart';
 import '../widgets/app_screen.dart';
 import '../widgets/buttons/pill_button.dart';
+import '../widgets/date_label.dart';
 import '../widgets/delayed_time.dart';
 import '../widgets/error_notice.dart';
 import '../widgets/gtfs_fields_row.dart';
@@ -624,6 +624,17 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     );
   }
 
+  /// The day of the departure at [index], where it is the first listed on it.
+  Widget? _dayDivider(List<StopTime> stopTimes, int index) {
+    final day = dayStartedBy(stopTimes, index);
+    if (day == null) return null;
+    return Padding(
+      // Level with what is on the cards under it.
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: DateLabel.divider(day),
+    );
+  }
+
   Widget _buildStopTimeTile(StopTime stopTime) {
     return GestureDetector(
       onTap: () {
@@ -717,6 +728,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       items: stopTimes,
       centerIndex: _centerIndex,
       itemBuilder: _buildStopTimeTile,
+      headingBuilder: (i) => _dayDivider(stopTimes, i),
       hasPrevious: _hasPreviousPage,
       hasNext: _hasNextPage,
       isLoadingPrevious: _isLoadingPrevious,
@@ -808,15 +820,6 @@ class _StopTimeCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (departureKey(stopTime) case final time?) ...[
-                  Text(
-                    formatDate(time),
-                    style: TextFormats.footnote.copyWith(
-                      color: AppColors.black.withValues(alpha: 0.8),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                ],
                 DelayedTime.end(
                   ReportedTime.from(
                     stopTime.place.arrival,

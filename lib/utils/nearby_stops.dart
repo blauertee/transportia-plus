@@ -72,8 +72,9 @@ DateTime? departureKey(StopTime stopTime) {
 DateTime? dayStartedBy(List<StopTime> departures, int index) {
   final time = departureKey(departures[index]);
   if (time == null) return null;
-  final before = index == 0 ? null : departureKey(departures[index - 1]);
-  return before != null && isSameDay(before, time) ? null : time;
+  // Past any without a time, which is on no day and starts none.
+  final before = departures.take(index).map(departureKey).nonNulls.lastOrNull;
+  return startsDay(time, before: before) ? time : null;
 }
 
 /// What the stops would show, as one string per stop: its name and the trips
