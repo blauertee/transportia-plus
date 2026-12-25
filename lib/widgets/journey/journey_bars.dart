@@ -12,6 +12,7 @@ import '../../utils/journey_bars.dart';
 import '../../utils/journey_colors.dart';
 import '../../utils/leg_helper.dart';
 import '../../utils/time_utils.dart';
+import '../plan_letter_tag.dart';
 import 'place_pin.dart';
 
 /// The Mesh's corners, which a bar shares.
@@ -81,20 +82,26 @@ class JourneyBarSize {
 /// The space between a journey's bars and the times beside them.
 const double kJourneyTimeGap = 8;
 
+/// The space between a plan's letter and the time after it.
+const double kPlanLetterGap = 6;
+
 /// When a journey leaves or gets in, beside its bars: digits all one width,
 /// so that times under each other line up. [isFaint] for one that says
-/// nothing new; [isMissed] for an arrival that won't be made.
+/// nothing new; [isMissed] for an arrival that won't be made; [isMarked]
+/// for the first arrival among search results.
 class JourneyTime extends StatelessWidget {
   const JourneyTime(
     this.time, {
     super.key,
     this.isFaint = false,
     this.isMissed = false,
+    this.isMarked = false,
   });
 
   final DateTime time;
   final bool isFaint;
   final bool isMissed;
+  final bool isMarked;
 
   static const TextStyle _format = TextStyle(
     fontFeatures: [FontFeature.tabularFigures()],
@@ -120,9 +127,9 @@ class JourneyTime extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = AppColors.black.withValues(
-      alpha: isFaint || isMissed ? 0.4 : 0.85,
-    );
+    final color = isMarked
+        ? AppColors.accentOf(context)
+        : AppColors.black.withValues(alpha: isFaint || isMissed ? 0.4 : 0.85);
     return Text(
       formatTime(time),
       maxLines: 1,
@@ -141,20 +148,38 @@ class JourneyTime extends StatelessWidget {
 /// A journey as [JourneyBars] between when it leaves and when it gets in,
 /// as a trip's plans are drawn; the bars under the times for large text.
 class TimedJourneyBars extends StatelessWidget {
-  const TimedJourneyBars({super.key, required this.itinerary});
+  const TimedJourneyBars({
+    super.key,
+    required this.itinerary,
+    this.isFirstToArrive = false,
+    this.planLetter,
+  });
 
   final Itinerary itinerary;
 
+  /// Whether it gets in first among search results, which marks when.
+  final bool isFirstToArrive;
+
+  /// Which plan of a saved trip it is, if any: before the times, as in the
+  /// trip's own rows.
+  final String? planLetter;
+
   @override
   Widget build(BuildContext context) {
+    final plan = [
+      if (planLetter case final letter?) ...[
+        PlanLetterTag.outlined(letter: letter),
+        const SizedBox(width: kPlanLetterGap),
+      ],
+    ];
     final departure = JourneyTime(itinerary.startTime);
-    final arrival = JourneyTime(itinerary.endTime);
+    final arrival = JourneyTime(itinerary.endTime, isMarked: isFirstToArrive);
     final bars = JourneyBars(itinerary: itinerary);
     if (isTextLarge(context)) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(children: [departure, const Spacer(), arrival]),
+          Row(children: [...plan, departure, const Spacer(), arrival]),
           const SizedBox(height: 4),
           bars,
         ],
@@ -165,6 +190,7 @@ class TimedJourneyBars extends StatelessWidget {
     final width = JourneyTime.widthIn(context);
     return Row(
       children: [
+        ...plan,
         SizedBox(width: width, child: departure),
         const SizedBox(width: kJourneyTimeGap),
         Expanded(child: bars),

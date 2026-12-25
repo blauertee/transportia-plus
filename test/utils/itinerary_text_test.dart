@@ -20,6 +20,10 @@ Itinerary _planned({bool withEdgeWalks = true, bool cancelled = false}) =>
     );
 
 void main() {
+  test('counts changes in words', () {
+    expect([0, 1, 2].map(changesText), ['0 changes', '1 change', '2 changes']);
+  });
+
   test('a journey reads as what to take, from where, when', () {
     final text = itineraryAsText(_planned());
 

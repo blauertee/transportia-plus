@@ -29,19 +29,37 @@ class JourneyLocksController extends ChangeNotifier {
          'A ride is locked or caught, not both',
        ) {
     if (initialLock != null) {
-      AppLog.info(_kLog, 'Opened as a backup from ${_rideOf(initialLock)}');
-      _lock = initialLock;
-      _locks = JourneyLocks(rideKeys: {initialLock.key});
+      openOn(initialLock);
     } else if (initialCatch != null) {
-      AppLog.info(_kLog, 'Opened catching ${_rideOf(initialCatch)}');
-      _catching = initialCatch;
-      _locks = JourneyLocks(rideKeys: {initialCatch.key}, keepsAfter: true);
-    } else {
-      return;
+      openOn(initialCatch, isCatch: true);
     }
+  }
+
+  /// Fixes [ride], or with [isCatch] finds ways to it, as what the screen
+  /// was opened for: [letGo] never takes it off, since going back is then
+  /// leaving the screen.
+  void openOn(RideLock ride, {bool isCatch = false}) {
+    AppLog.info(
+      _kLog,
+      'Opened ${isCatch ? 'catching' : 'as a backup from'} ${_rideOf(ride)}',
+    );
+    _opening = (ride: ride, isCatch: isCatch);
+    _fixOpening();
     // Until the search answers, the fixed journey on its own.
-    _results = [(initialLock ?? initialCatch)!.itinerary];
+    _results = [ride.itinerary];
     unawaited(_search());
+  }
+
+  void _fixOpening() {
+    final (:ride, :isCatch) = _opening!;
+    _lock = isCatch ? null : ride;
+    _catching = isCatch ? ride : null;
+    _catchFrom = _catchFromName = null;
+    _locks = JourneyLocks(
+      stationKeys: _locks.stationKeys,
+      rideKeys: {ride.key},
+      keepsAfter: isCatch,
+    );
   }
 
   /// The search being locked, read when a lock is set: the screen may only
@@ -75,10 +93,45 @@ class JourneyLocksController extends ChangeNotifier {
 
   bool get isLocked => !_locks.isEmpty;
 
+  /// The ride the screen was opened on ([openOn]), until it is taken off.
+  ({RideLock ride, bool isCatch})? _opening;
+
+  /// What the rider locked here, the latest last: a station by its key, a
+  /// ride as [_kRide], there being only one at a time.
+  final List<String> _lockedHere = [];
+  static const String _kRide = 'ride';
+
+  /// Whether there is a lock for [letGo] to undo.
+  bool get canLetGo => _lockedHere.isNotEmpty;
+
+  /// Undoes the latest lock set here. A ride locked in the place of the one
+  /// the screen was opened on gives way to that one again.
+  void letGo() {
+    if (_lockedHere.isEmpty) return;
+    final latest = _lockedHere.last;
+    if (_stations[latest] case final station?) return toggleStation(station);
+    if (_opening == null) return unlockRide();
+    AppLog.info(_kLog, 'Back to the ride opened on');
+    _lockedHere.remove(_kRide);
+    _fixOpening();
+    unawaited(_search());
+  }
+
   /// What the latest search found; null with nothing locked, when the
   /// screen's own results are the ones to show.
   List<Itinerary>? _results;
   List<Itinerary>? get results => _results;
+
+  /// Where the first page starts inside [results]: earlier pages go above
+  /// it.
+  int _resultsCenter = 0;
+  int get resultsCenter => _resultsCenter;
+
+  /// Whether [results] are what the locks as they are now found, rather
+  /// than those before: not until their search answers, nor when it fails
+  /// or finds nothing.
+  bool _resultsKeepLocks = false;
+  bool get resultsKeepLocks => _resultsKeepLocks;
 
   bool _searching = false;
   bool get searching => _searching;
@@ -117,6 +170,7 @@ class JourneyLocksController extends ChangeNotifier {
     _catching = null;
     _catchFrom = _catchFromName = null;
     _lock = RideLock(on, ride);
+    _rideLockedHere();
     _locks = JourneyLocks(
       stationKeys: _locks.stationKeys,
       rideKeys: {_lock!.key},
@@ -140,6 +194,7 @@ class JourneyLocksController extends ChangeNotifier {
     );
     _lock = null;
     _catching = RideLock(on, ride);
+    _rideLockedHere();
     _catchFrom = from;
     _catchFromName = from == null ? null : fromName;
     _locks = JourneyLocks(
@@ -150,8 +205,14 @@ class JourneyLocksController extends ChangeNotifier {
     unawaited(_search());
   }
 
+  void _rideLockedHere() => _lockedHere
+    ..remove(_kRide)
+    ..add(_kRide);
+
   void unlockRide() {
     AppLog.info(_kLog, 'Ride unlocked');
+    _opening = null;
+    _lockedHere.remove(_kRide);
     _lock = null;
     _catching = null;
     _catchFrom = _catchFromName = null;
@@ -171,8 +232,10 @@ class JourneyLocksController extends ChangeNotifier {
         return;
       }
       _stations[station.key] = station;
+      _lockedHere.add(station.key);
       AppLog.info(_kLog, 'Station kept (${_stations.length} kept)');
     } else {
+      _lockedHere.remove(station.key);
       AppLog.info(_kLog, 'Station let go (${_stations.length} kept)');
     }
     _locks = _locks.toggleStation(station.key);
@@ -183,7 +246,7 @@ class JourneyLocksController extends ChangeNotifier {
   /// left journeys out the planner could not check.
   void retry() {
     AppLog.info(_kLog, 'Searching again as it was');
-    unawaited(_search());
+    unawaited(_search(isRetry: true));
   }
 
   /// Drops every lock: back to the search from where the journey starts.
@@ -193,6 +256,8 @@ class JourneyLocksController extends ChangeNotifier {
     _catching = null;
     _catchFrom = _catchFromName = null;
     _stations.clear();
+    _opening = null;
+    _lockedHere.clear();
     _locks = const JourneyLocks();
     unawaited(_search());
   }
@@ -212,8 +277,11 @@ class JourneyLocksController extends ChangeNotifier {
       if (!(_lock?.passes(station.key) ?? false)) station,
   ];
 
-  Future<void> _search() async {
+  /// [isRetry] with the locks as they were: what the last search found
+  /// keeps them.
+  Future<void> _search({bool isRetry = false}) async {
     final generation = ++_generation;
+    if (!isRetry) _resultsKeepLocks = false;
     _problem = null;
     _canRetry = false;
     _earlier = _later = null;
@@ -246,6 +314,8 @@ class JourneyLocksController extends ChangeNotifier {
       );
       if (found.itineraries.isNotEmpty) {
         _results = found.itineraries;
+        _resultsCenter = 0;
+        _resultsKeepLocks = true;
         _earlier = found.earlier;
         _later = found.later;
       }
@@ -303,6 +373,7 @@ class JourneyLocksController extends ChangeNotifier {
       if (_disposed || generation != _generation) return;
       if (earlier) {
         _results = [...page.itineraries, ..._results!];
+        _resultsCenter += page.itineraries.length;
         _earlier = page.earlier;
       } else {
         _results = [..._results!, ...page.itineraries];

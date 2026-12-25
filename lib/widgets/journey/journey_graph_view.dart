@@ -17,10 +17,11 @@ import '../../utils/journey_colors.dart';
 import '../../utils/hyphenation.dart';
 import '../../utils/journey_graph.dart';
 import '../../utils/leg_helper.dart';
+import '../../utils/result_marks.dart';
 import '../../utils/station_names.dart';
 import '../../utils/time_utils.dart';
-import '../plan_letter_tag.dart';
 import '../../theme/text_formats.dart';
+import 'journey_column_header.dart';
 
 /// Room left of the first column for the hour labels.
 const double _kAxisWidth = 44;
@@ -36,8 +37,11 @@ const int _kMaxStationChars = 12;
 /// same time in the next: bars, station names, badges and arrivals.
 const double _kSideMargin = 8;
 
-/// Room kept between two durations in the header.
+/// Room kept between two columns' headers.
 const double _kHeaderGap = 14;
+
+/// The line under the headers.
+const double _kHeaderRule = 1;
 
 /// Room right of the last column.
 const double _kRightPad = 8;
@@ -62,15 +66,6 @@ const double _kStreetTimeHeight = 14;
 TextStyle get _streetTimeStyle =>
     TextFormats.tiny.copyWith(color: AppColors.muted);
 
-TextStyle get _durationStyle =>
-    TextFormats.tiny.copyWith(color: AppColors.black);
-
-/// Room a plan's tag takes beside a duration in the header, gap included.
-const double _kPlanTagRoom = 17;
-
-/// The row of journey durations above the columns.
-const double _kHeaderHeight = 24;
-
 /// Space above the first departure and below the last arrival, for the
 /// labels that hang off either end.
 const double _kTopPad =
@@ -92,9 +87,21 @@ const double _kMinLabelGap = 28;
 /// The steps the axis may label, finest first.
 const List<int> _kLabelMinutes = [10, 15, 30, 60, 120, 180, 360];
 
-/// How far everything off the selected result fades: still readable, so the
-/// other options stay one tap away, but clearly behind the selected one.
+/// How much of a ride's colour is left in its bar where the selected result
+/// is not on it. The colour itself is kept at the bar's edge, and what is
+/// written stays at full strength, so the other options can be read and
+/// compared.
+const double _kPaleOpacity = 0.2;
+
+/// How far the lines and nodes that join the rides off the selected result
+/// fade: at full strength they would stand out more than the pale bars.
 const double _kUnselectedOpacity = 0.35;
+
+/// The edge of a pale bar in the ride's own colour, and how much of it
+/// reaches out past the bar, into the room between two columns, to leave
+/// what is written on the bar its own.
+const double _kEdgeWidth = 5;
+const double _kEdgeOut = 3;
 
 /// How far the graph has to be pulled past its left or right edge to load
 /// the results before or after it.
@@ -139,14 +146,19 @@ class JourneyGraphView extends StatefulWidget {
     this.loadingLater = false,
     this.showCopyData = false,
     this.planLetters = const {},
+    this.marks = ResultMarks.none,
   });
 
   final JourneyGraph graph;
 
   /// Results already saved, by column: the plan's letter, or '' for a trip
-  /// saved on its own. Shown beside the column's duration, so saving one
-  /// marks it where it is.
+  /// saved on its own. Shown in the column's header, so saving one marks it
+  /// where it is.
   final Map<int, String> planLetters;
+
+  /// Which results stand out among the others: said in their headers, and
+  /// on the duration or the arrival it is about.
+  final ResultMarks marks;
 
   /// Index into [JourneyGraph.itineraries].
   final int selected;
@@ -182,6 +194,16 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
 
   /// Whether this drag has already asked for a page.
   bool _pulled = false;
+
+  /// What the columns are headed by, and how tall that is, less the row of
+  /// plan labels.
+  List<JourneyColumnHeader> _headers = const [];
+  double _headerHeight = 0;
+
+  /// The row of plan labels, or nothing while no column is a plan. It lies
+  /// over the top of the graph, in the room [_kTopPad] leaves above the
+  /// first departure, so saving the first plan moves nothing.
+  double _planRowHeight = 0;
 
   /// Null until fitted to the height available.
   double? _pxPerMinute;
@@ -326,9 +348,6 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     return () => onSelect(through.first);
   }
 
-  Widget _fade(bool onSelected, Widget child) =>
-      onSelected ? child : Opacity(opacity: _kUnselectedOpacity, child: child);
-
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
@@ -336,11 +355,12 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       builder: (context, constraints) {
         _size = constraints.biggest;
         _nameRides(context);
+        _headColumns(context);
         final implicit = _implicitlyLocked;
         final badges = _badges;
         final zoom = _pxPerMinute ??= _fittedPxPerMinute = graph.fitPxPerMinute(
           graph.firstArrival,
-          constraints.maxHeight - _kHeaderHeight - _kTopPad - _kBottomPad,
+          constraints.maxHeight - _headerHeight - _kTopPad - _kBottomPad,
           badges: badges,
         );
         _scale = GraphScale(graph, zoom, badges: badges);
@@ -351,14 +371,15 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         final width = math.max(columns.width, constraints.maxWidth);
         final header = Container(
           width: width,
-          height: _kHeaderHeight,
+          height: _headerHeight + _planRowHeight,
           decoration: BoxDecoration(
+            color: AppColors.white,
             border: Border(bottom: BorderSide(color: AppColors.hairline)),
           ),
           child: Stack(
             children: [
               for (var i = 0; i < graph.columnCount; i++)
-                _durationLabel(geometry, i),
+                _columnHeader(geometry, i),
               for (var i = 1; i < graph.columnCount; i++)
                 _headerDivider(geometry, i),
             ],
@@ -380,34 +401,19 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
                   ),
                 ),
               ),
-              for (final ride in graph.rides)
-                _rideBar(
-                  geometry,
-                  ride,
-                  accent,
-                  badged: badges.keys.contains(ride.key),
-                ),
-              ..._stationMarkers(geometry, accent, badges.keys),
-              for (final ride in graph.rides)
-                if (_lockOf(ride, implicit) case final lock?)
-                  _lockBadge(geometry, ride, lock, accent),
+              ..._layer(geometry, badges.keys, implicit, onSelected: false),
               ..._streetTimes(geometry, badges.keys),
-              for (final end in [...graph.departures, ...graph.arrivals])
-                if (end.hasStreetLeg) _endNode(geometry, end),
-              for (final departure in graph.departures)
-                _departureLabel(geometry, departure),
-              for (final arrival in graph.arrivals)
-                _arrivalLabel(geometry, arrival),
+              ..._layer(geometry, badges.keys, implicit, onSelected: true),
             ],
           ),
         );
         final body = SizedBox(
           width: width,
           height: constraints.maxHeight,
-          child: Column(
+          child: Stack(
             children: [
-              header,
-              Expanded(
+              Positioned.fill(
+                top: _headerHeight,
                 child: Listener(
                   onPointerDown: _pointerDown,
                   onPointerMove: _pointerMove,
@@ -422,6 +428,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
                   ),
                 ),
               ),
+              header,
             ],
           ),
         );
@@ -455,7 +462,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   /// down, and covers the columns that scroll under it.
   Widget _axis(_Geometry g, Color accent) => Positioned(
     left: 0,
-    top: _kHeaderHeight,
+    top: _headerHeight + _planRowHeight,
     bottom: 0,
     width: _kAxisWidth,
     child: IgnorePointer(
@@ -465,6 +472,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
             g,
             DefaultTextStyle.of(context).style,
             scroll: _scroll,
+            covered: _planRowHeight,
             now: widget.now ?? DateTime.now(),
             accent: accent,
           ),
@@ -677,17 +685,41 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     };
   }
 
-  double _textWidth(BuildContext context, String text, TextStyle style) =>
-      _textWidths.putIfAbsent(
-        '${style.fontSize}|$text',
-        () => (TextPainter(
-          text: TextSpan(
-            text: text,
-            style: DefaultTextStyle.of(context).style.merge(style),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout()).width,
-      );
+  double _textWidth(
+    BuildContext context,
+    String text,
+    TextStyle style, {
+    TextScaler scaler = TextScaler.noScaling,
+  }) => _textWidths.putIfAbsent(
+    '${scaler.scale(style.fontSize!)}|$text',
+    () => (TextPainter(
+      text: TextSpan(
+        text: text,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout()).width,
+  );
+
+  /// Fills [_headers], [_headerHeight] and [_planRowHeight].
+  void _headColumns(BuildContext context) {
+    final hasPlanRow = widget.planLetters.isNotEmpty;
+    _headers = [
+      for (final (i, itinerary) in graph.itineraries.indexed)
+        JourneyColumnHeader(
+          itinerary: itinerary,
+          hasPlanRow: hasPlanRow,
+          marks: widget.marks.of(itinerary),
+          isSelected: i == selected,
+          planLetter: widget.planLetters[i],
+        ),
+    ];
+    _headerHeight =
+        JourneyColumnHeader.heightFor(MediaQuery.textScalerOf(context)) +
+        _kHeaderRule;
+    _planRowHeight = hasPlanRow ? JourneyColumnHeader.planRowHeight : 0;
+  }
 
   double _stationWidth(BuildContext context, GraphStation station) =>
       _textWidth(
@@ -708,12 +740,19 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     RideBadges badges,
   ) {
     final zoom = math.min(_pxPerMinute!, _fittedPxPerMinute ?? _pxPerMinute!);
+    final scaler = MediaQuery.textScalerOf(context);
+    final headers = [
+      for (final header in _headers)
+        header.widthBy(
+          (text, format) => _textWidth(context, text, format, scaler: scaler),
+        ),
+    ];
     // Locked stations, whose names grow a lock.
     final key = (
       zoom,
       badges,
       '${(locks.stationKeys.toList()..sort()).join('|')}'
-          '#${widget.planLetters.keys.join(',')}',
+          '#${headers.join(',')}',
     );
     if (_spacedFor == key) return _columns;
     final scale = zoom == _pxPerMinute
@@ -835,22 +874,13 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       );
     }
 
-    final durations = [
-      for (var i = 0; i < graph.columnCount; i++)
-        _textWidth(
-              context,
-              formatDuration(graph.itineraries[i].duration),
-              _durationStyle,
-            ) +
-            (widget.planLetters.containsKey(i) ? _kPlanTagRoom : 0),
-    ];
     final xs = packColumns(
       graph.columnCount,
       boxes,
       minGaps: [
         0,
         for (var i = 1; i < graph.columnCount; i++)
-          (durations[i - 1] + durations[i]) / 2 + _kHeaderGap,
+          (headers[i - 1] + headers[i]) / 2 + _kHeaderGap,
       ],
       margin: _kSideMargin,
     );
@@ -860,8 +890,8 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         (xs[span.firstColumn] + xs[span.lastColumn]) / 2;
     var leftmost = 0.0, rightmost = 0.0;
     for (var i = 0; i < xs.length; i++) {
-      leftmost = math.min(leftmost, xs[i] - durations[i] / 2);
-      rightmost = math.max(rightmost, xs[i] + durations[i] / 2);
+      leftmost = math.min(leftmost, xs[i] - headers[i] / 2);
+      rightmost = math.max(rightmost, xs[i] + headers[i] / 2);
     }
     for (final box in boxes) {
       leftmost = math.min(leftmost, centreOf(box.span) - box.left);
@@ -899,7 +929,54 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     return implicit;
   }
 
-  Widget _durationLabel(_Geometry g, int column) {
+  bool _isOnSelected(List<int> itineraries) => itineraries.contains(selected);
+
+  /// What is drawn of the selected result, or of all the others. Where two
+  /// results leave each other and meet again, their bars can lie on one
+  /// another: the selected one is drawn last, so nothing covers it.
+  List<Widget> _layer(
+    _Geometry g,
+    Set<String> badged,
+    Set<String> implicit, {
+    required bool onSelected,
+  }) {
+    final accent = AppColors.accentOf(context);
+    bool isIn(List<int> itineraries) =>
+        _isOnSelected(itineraries) == onSelected;
+    final rides = graph.rides.where((ride) => isIn(ride.itineraries));
+    final departures = graph.departures.where((end) => isIn(end.itineraries));
+    final arrivals = graph.arrivals.where((end) => isIn(end.itineraries));
+    return [
+      for (final ride in rides)
+        _rideBar(g, ride, accent, badged: badged.contains(ride.key)),
+      for (final name in _stationNames(g, badged))
+        if (isIn(name.itineraries)) _stationMarker(name, accent),
+      for (final ride in rides)
+        if (_lockOf(ride, implicit) case final lock?)
+          _lockBadge(g, ride, lock, accent),
+      for (final end in [...departures, ...arrivals])
+        if (end.hasStreetLeg) _endNode(g, end),
+      for (final departure in departures)
+        if (!_isWrittenOver(g, departure, graph.departures))
+          _departureLabel(g, departure),
+      for (final arrival in arrivals)
+        if (!_isWrittenOver(g, arrival, graph.arrivals))
+          _arrivalLabel(g, arrival),
+    ];
+  }
+
+  /// Whether the selected result's time, among [ends], is written where
+  /// that of [end] would be: one over the other, neither can be read.
+  bool _isWrittenOver(_Geometry g, GraphEnd end, List<GraphEnd> ends) =>
+      !_isOnSelected(end.itineraries) &&
+      ends.any(
+        (other) =>
+            _isOnSelected(other.itineraries) &&
+            (g.x(other) - g.x(end)).abs() < _kArrivalWidth &&
+            (g.y(other.time) - g.y(end.time)).abs() < _kDepartureHeight,
+      );
+
+  Widget _columnHeader(_Geometry g, int column) {
     // As wide as the room either side, for something to tap.
     final xs = g.columns;
     final room = [
@@ -909,47 +986,18 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     final width = room.isFinite ? room : 80.0;
     return Positioned(
       left: xs[column] - width / 2,
-      top: 4,
+      top: 0,
+      bottom: 0,
       width: width,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => onSelect(column),
-        // The plan's mark stays at full strength on a faded column: a pale
-        // outline on white is lost, and it is how a plan is found.
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (widget.planLetters[column] case final letter?) ...[
-              if (letter.isEmpty)
-                Icon(
-                  LucideIcons.bookmarkCheck,
-                  size: 14,
-                  color: AppColors.accentOf(context),
-                )
-              else
-                PlanLetterTag(letter: letter, size: 14),
-              const SizedBox(width: 3),
-            ],
-            Flexible(
-              child: _fade(
-                column == selected,
-                Text(
-                  formatDuration(graph.itineraries[column].duration),
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  style: _durationStyle,
-                ),
-              ),
-            ),
-          ],
-        ),
+        child: _headers[column],
       ),
     );
   }
 
-  /// A hairline between [column]'s duration and the one before it.
+  /// A hairline between [column]'s header and the one before it.
   Widget _headerDivider(_Geometry g, int column) {
     final xs = g.columns;
     return Positioned(
@@ -1067,58 +1115,25 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
           ride.itineraries,
           onRideTap == null ? null : () => onRideTap!(ride),
         ),
-        child: _fade(
-          ride.itineraries.contains(selected),
-          Stack(
-            children: [
-              _RideBar(
-                ride: ride,
-                name: _names[ride.key]!,
-                color: color,
-                height: height,
-                badged: badged,
-              ),
-              ..._unridden(g, ride, top, height),
-            ],
-          ),
+        child: _RideBar(
+          ride: ride,
+          name: _names[ride.key]!,
+          color: color,
+          height: height,
+          badged: badged,
+          ridden: _ridden(g, ride),
         ),
       ),
     );
   }
 
-  /// Where the selected result is not on [ride]'s train, though others
-  /// are: before it gets on and after it gets off, veiled as a ride of
-  /// another result is.
-  List<Widget> _unridden(
-    _Geometry g,
-    GraphRide ride,
-    double top,
-    double height,
-  ) {
-    if (!ride.itineraries.contains(selected)) return const [];
-    final own = ride.legOf(selected);
-    final on = g.y(own.startTime) - top, off = g.y(own.endTime) - top;
-    final veil = AppColors.white.withValues(alpha: 1 - _kUnselectedOpacity);
-    Widget veiled(double from, double to, {required bool atTop}) => Positioned(
-      left: 0,
-      right: 0,
-      top: from,
-      height: to - from,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: veil,
-          borderRadius: atTop
-              ? const BorderRadius.vertical(top: Radius.circular(_kBarRadius))
-              : const BorderRadius.vertical(
-                  bottom: Radius.circular(_kBarRadius),
-                ),
-        ),
-      ),
-    );
-    return [
-      if (on > 0) veiled(0, on, atTop: true),
-      if (off < height) veiled(off, height, atTop: false),
-    ];
+  /// The stretch of [ride]'s bar the selected result is on the train for,
+  /// from the bar's top: others may get on before it or off after it. Null
+  /// when it takes another ride.
+  _Stretch? _ridden(_Geometry g, GraphRide ride) {
+    if (!ride.itineraries.contains(selected)) return null;
+    final own = ride.legOf(selected), top = g.y(ride.start);
+    return (from: g.y(own.startTime) - top, to: g.y(own.endTime) - top);
   }
 
   /// Where each station is named: where each change gets off, and where
@@ -1173,23 +1188,19 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     return names;
   }
 
-  List<Widget> _stationMarkers(_Geometry g, Color accent, Set<String> badged) =>
-      [
-        for (final name in _stationNames(g, badged))
-          _StationMarker.positioned(
-            station: name.station,
-            center: name.center,
-            width: name.width,
-            above: name.above,
-            locked: locks.stationKeys.contains(name.station.key),
-            accent: accent,
-            onSelected: name.itineraries.contains(selected),
-            onTap: _tap(
-              name.itineraries,
-              onStationTap == null ? null : () => onStationTap!(name.station),
-            ),
-          ),
-      ];
+  Widget _stationMarker(_StationName name, Color accent) =>
+      _StationMarker.positioned(
+        station: name.station,
+        center: name.center,
+        width: name.width,
+        above: name.above,
+        locked: locks.stationKeys.contains(name.station.key),
+        accent: accent,
+        onTap: _tap(
+          name.itineraries,
+          onStationTap == null ? null : () => onStationTap!(name.station),
+        ),
+      );
 
   /// Whether [change] stays at a station already named where it gets on,
   /// because some result sets off on that ride there: the name under the
@@ -1237,13 +1248,10 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _tap(departure.itineraries, null),
-        child: _fade(
-          departure.itineraries.contains(selected),
-          Text(
-            formatTime(departure.time),
-            textAlign: TextAlign.center,
-            style: TextFormats.caption.copyWith(color: AppColors.black),
-          ),
+        child: Text(
+          formatTime(departure.time),
+          textAlign: TextAlign.center,
+          style: TextFormats.caption.copyWith(color: AppColors.black),
         ),
       ),
     );
@@ -1252,7 +1260,11 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   /// Where a result sets off on its way to the first ride, or gets in on
   /// its way from the last: a circle with what that way is made by.
   Widget _endNode(_Geometry g, GraphEnd end) {
-    final color = kStreetLegColor;
+    // Faded into the page rather than see-through, so the line that ends
+    // here does not show in it.
+    final color = end.itineraries.contains(selected)
+        ? kStreetLegColor
+        : Color.lerp(AppColors.white, kStreetLegColor, _kUnselectedOpacity)!;
     return Positioned(
       left: g.x(end) - _kStartNodeSize / 2,
       top: g.y(end.time) - _kStartNodeSize / 2,
@@ -1260,16 +1272,13 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       height: _kStartNodeSize,
       child: GestureDetector(
         onTap: _tap(end.itineraries, null),
-        child: _fade(
-          end.itineraries.contains(selected),
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.white,
-              shape: BoxShape.circle,
-              border: Border.all(color: color, width: 2),
-            ),
-            child: Icon(getLegIcon(end.streetMode), size: 12, color: color),
+        child: Container(
+          decoration: BoxDecoration(
+            color: AppColors.white,
+            shape: BoxShape.circle,
+            border: Border.all(color: color, width: 2),
           ),
+          child: Icon(getLegIcon(end.streetMode), size: 12, color: color),
         ),
       ),
     );
@@ -1322,7 +1331,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       );
       if (taken.any(box.overlaps)) continue;
       taken.add(box);
-      shown.add(_streetTime(end, text, box));
+      shown.add(_streetTime(text, box));
     }
     return shown;
   }
@@ -1367,18 +1376,12 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         ),
   ];
 
-  /// The time the street leg at [end] takes, [text], in [box]: beside it
-  /// halfway along.
-  Widget _streetTime(GraphEnd end, String text, Rect box) {
+  /// The time a street leg takes, [text], in [box]: beside it halfway along.
+  Widget _streetTime(String text, Rect box) {
     return Positioned(
       left: box.left,
       top: box.top,
-      child: IgnorePointer(
-        child: _fade(
-          end.itineraries.contains(selected),
-          Text(text, style: _streetTimeStyle),
-        ),
-      ),
+      child: IgnorePointer(child: Text(text, style: _streetTimeStyle)),
     );
   }
 
@@ -1387,19 +1390,26 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       left: g.x(arrival) - _kArrivalWidth / 2,
       top: g.y(arrival.time) + 2 + _arrivalDrop(arrival, _badges.keys),
       width: _kArrivalWidth,
-      child: _fade(
-        arrival.itineraries.contains(selected),
-        Column(
-          children: [
-            // Where the result ends in a node, the node marks the place.
-            if (!arrival.hasStreetLeg)
-              Icon(LucideIcons.chevronDown, size: 14, color: AppColors.black),
-            Text(
-              formatTime(arrival.time),
-              style: TextFormats.caption.copyWith(color: AppColors.black),
-            ),
-          ],
-        ),
+      child: Column(
+        children: [
+          // Where the result ends in a node, the node marks the place.
+          if (!arrival.hasStreetLeg)
+            Icon(LucideIcons.chevronDown, size: 14, color: AppColors.black),
+          _arrivalTime(arrival),
+        ],
+      ),
+    );
+  }
+
+  /// In the accent where it is the first of all, as the header's flag is.
+  Widget _arrivalTime(GraphArrival arrival) {
+    final isFirst = arrival.itineraries.any(
+      (i) => _headers[i].marks.contains(ResultMark.earliest),
+    );
+    return Text(
+      formatTime(arrival.time),
+      style: TextFormats.caption.copyWith(
+        color: isFirst ? AppColors.accentOf(context) : AppColors.black,
       ),
     );
   }
@@ -1432,12 +1442,18 @@ class _Geometry {
   double y(DateTime time) => _kTopPad + scale.yOf(time);
 }
 
+/// Part of a bar, by the distance from its top.
+typedef _Stretch = ({double from, double to});
+
+/// A ride: solid where the selected result is on it, and pale with an edge
+/// in its colour where it is not.
 class _RideBar extends StatelessWidget {
   const _RideBar({
     required this.ride,
     required this.name,
     required this.color,
     required this.height,
+    required this.ridden,
     this.badged = false,
   });
 
@@ -1452,61 +1468,133 @@ class _RideBar extends StatelessWidget {
   final Color color;
   final double height;
 
+  /// Where the selected result is on it; null when it is not.
+  final _Stretch? ridden;
+
   @override
   Widget build(BuildContext context) {
-    // From the feed's colours rather than [color], which is moved to stand
-    // out against the background: the text is the one on the ride's badge.
-    final onColor = onLineColorOrAccent(
-      ride.leg.routeColor,
-      ride.leg.routeTextColor,
-    );
     final scaler = MediaQuery.textScalerOf(context);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: switch (ridden) {
+        null => _pale(scaler),
+        (:final from, :final to) when from <= 0 && to >= height => [
+          Positioned.fill(child: _fill(color)),
+          Positioned.fill(child: _text(_onColor, height, scaler)),
+        ],
+        final ridden => _partlyRidden(ridden, scaler),
+      },
+    );
+  }
+
+  /// From the feed's colours rather than [color], which is moved to stand
+  /// out against the background: the text is the one on the ride's badge.
+  Color get _onColor =>
+      onLineColorOrAccent(ride.leg.routeColor, ride.leg.routeTextColor);
+
+  List<Widget> _pale(TextScaler scaler) => [
+    Positioned.fill(
+      left: -_kEdgeOut,
+      child: _paleFill(width: _kBarWidth + _kEdgeOut),
+    ),
+    Positioned.fill(
+      left: _kEdgeWidth - _kEdgeOut,
+      child: _text(AppColors.black, height, scaler),
+    ),
+  ];
+
+  /// On a train others get on before or off after. The edge stays within
+  /// the bar, whose sides are in line all the way down.
+  List<Widget> _partlyRidden(_Stretch ridden, TextScaler scaler) {
+    final (:from, :to) = ridden;
+    final others = <_Stretch>[
+      if (from > 0) (from: 0, to: from),
+      if (to < height) (from: to, to: height),
+    ];
+    return [
+      for (final stretch in others)
+        _part(stretch, _paleFill(width: _kBarWidth)),
+      _part(ridden, _fill(color)),
+      if (to - from >= heightFor(name, scaler))
+        Positioned(
+          left: 0,
+          right: 0,
+          top: from,
+          height: to - from,
+          child: _text(_onColor, to - from, scaler),
+        )
+      // Too short a way to be named on: the name runs over the edge, in
+      // the colour that reads on either side of it.
+      else ...[
+        for (final stretch in others)
+          _part(
+            stretch,
+            ExcludeSemantics(child: _text(AppColors.black, height, scaler)),
+          ),
+        _part(ridden, _text(_onColor, height, scaler)),
+      ],
+    ];
+  }
+
+  /// What of [bar], as large as the whole of it, lies in [stretch].
+  Widget _part(_Stretch stretch, Widget bar) => Positioned.fill(
+    child: ClipRect(clipper: _StretchClipper(stretch), child: bar),
+  );
+
+  static Widget _fill(Color color) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(_kBarRadius),
+    ),
+  );
+
+  /// Mixed into the page rather than see-through, so the grid does not run
+  /// through what is written on it.
+  Widget _paleFill({required double width}) => DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        colors: [
+          color,
+          color,
+          Color.lerp(AppColors.white, color, _kPaleOpacity)!,
+        ],
+        stops: [0, _kEdgeWidth / width, _kEdgeWidth / width],
+      ),
+      borderRadius: BorderRadius.circular(_kBarRadius),
+    ),
+  );
+
+  /// The name, and how long the ride takes when [room] has space for it.
+  Widget _text(Color color, double room, TextScaler scaler) {
     final timed =
-        height >=
+        room >=
         heightFor(name, scaler) +
             name.time.length * scaler.scale(TextFormats.tiny.fontSize!) * 1.15 +
             (badged ? _LockBadge.inside : 0);
     return Container(
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(_kBarRadius),
-      ),
-      padding: const EdgeInsets.fromLTRB(textSide, _textTop, textSide, 0),
+      padding: const EdgeInsets.only(top: _textTop),
       alignment: Alignment.topCenter,
       clipBehavior: Clip.hardEdge,
+      decoration: const BoxDecoration(),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final line in name.main)
-            Text(
-              line,
-              maxLines: 1,
-              softWrap: false,
-              textAlign: TextAlign.center,
-              style: nameStyle(onColor),
-            ),
-          for (final line in name.note)
-            Text(
-              line,
-              maxLines: 1,
-              softWrap: false,
-              textAlign: TextAlign.center,
-              style: noteStyle(onColor),
-            ),
-          // How long the ride takes, when the bar has room for it.
+          for (final line in name.main) _line(line, nameStyle(color)),
+          for (final line in name.note) _line(line, noteStyle(color)),
           if (timed)
-            for (final line in name.time)
-              Text(
-                line,
-                maxLines: 1,
-                softWrap: false,
-                textAlign: TextAlign.center,
-                style: timeStyle(onColor),
-              ),
+            for (final line in name.time) _line(line, timeStyle(color)),
         ],
       ),
     );
   }
+
+  static Widget _line(String text, TextStyle style) => Text(
+    text,
+    maxLines: 1,
+    softWrap: false,
+    textAlign: TextAlign.center,
+    style: style,
+  );
 
   static const double _textTop = 3;
 
@@ -1547,6 +1635,19 @@ class _RideBar extends StatelessWidget {
   }
 }
 
+class _StretchClipper extends CustomClipper<Rect> {
+  const _StretchClipper(this.stretch);
+
+  final _Stretch stretch;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(0, stretch.from, size.width, stretch.to);
+
+  @override
+  bool shouldReclip(_StretchClipper old) => old.stretch != stretch;
+}
+
 /// What a ride's bar says, each in lines that fit: its name, what the name
 /// had in brackets, and how long the ride takes.
 typedef _Name = ({List<String> main, List<String> note, List<String> time});
@@ -1556,13 +1657,11 @@ class _StationMarker extends StatelessWidget {
     required this.station,
     required this.locked,
     required this.accent,
-    required this.onSelected,
     this.onTap,
   });
 
   final GraphStation station;
   final bool locked;
-  final bool onSelected;
   final Color accent;
   final VoidCallback? onTap;
 
@@ -1596,7 +1695,6 @@ class _StationMarker extends StatelessWidget {
     required bool above,
     required bool locked,
     required Color accent,
-    required bool onSelected,
     VoidCallback? onTap,
   }) {
     final box = boxOf(center: center, width: width, above: above);
@@ -1608,7 +1706,6 @@ class _StationMarker extends StatelessWidget {
         station: station,
         locked: locked,
         accent: accent,
-        onSelected: onSelected,
         onTap: onTap,
       ),
     );
@@ -1646,11 +1743,7 @@ class _StationMarker extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Center(
-        child: onSelected
-            ? label
-            : Opacity(opacity: _kUnselectedOpacity, child: label),
-      ),
+      child: Center(child: label),
     );
   }
 }
@@ -1912,6 +2005,7 @@ class _AxisPainter extends CustomPainter {
     this.g,
     this.textStyle, {
     required this.scroll,
+    required this.covered,
     required this.now,
     required this.accent,
   }) : super(repaint: scroll);
@@ -1921,13 +2015,16 @@ class _AxisPainter extends CustomPainter {
   /// The ambient text style, for its font: a painter inherits none.
   final TextStyle textStyle;
   final ScrollController scroll;
+
+  /// How much of the graph's top the strip starts below.
+  final double covered;
   final DateTime now;
   final Color accent;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = AppColors.white);
-    canvas.translate(0, scroll.hasClients ? -scroll.offset : 0);
+    canvas.translate(0, -covered - (scroll.hasClients ? scroll.offset : 0));
     _paintLabels(canvas);
     _paintRule(canvas);
     if (_isUnderway(g, now)) {
@@ -2005,5 +2102,6 @@ class _AxisPainter extends CustomPainter {
       old.g.scale != g.scale ||
       old.now != now ||
       old.accent != accent ||
+      old.covered != covered ||
       old.scroll != scroll;
 }

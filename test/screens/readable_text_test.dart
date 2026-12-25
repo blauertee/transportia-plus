@@ -145,14 +145,8 @@ void main() {
       expectReadableText(tester);
     });
 
-    testWidgets('a journey locked part way, as a list and as a graph', (
-      tester,
-    ) async {
+    testWidgets('a journey locked part way', (tester) async {
       await pump(tester, resultsScreen(lock: RideLock(viaIngolstadt, ice1009)));
-      expectReadableText(tester);
-
-      await tester.tap(find.text('Mesh'));
-      await answer(tester);
       expectReadableText(tester);
     });
 

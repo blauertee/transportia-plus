@@ -190,6 +190,31 @@ void main() {
     expect(find.text(_nothingOnSunday), findsOne);
   });
 
+  testWidgets('the list drops it with the results it is about, once a ride is '
+      'locked', (tester) async {
+    found = [planItineraryJson(departure: _monday)];
+    await pumpResults(tester, view: ResultsView.graph);
+    // The Mesh keeps showing the results when the lock's search fails, the
+    // list does not.
+    fails = true;
+    await tester.tap(find.text('RE7'));
+    await answer(tester);
+    await tester.tap(find.textContaining('Ways to catch'));
+    await answer(tester);
+    await answer(tester);
+    expect(find.text(_nothingOnSunday), findsOne);
+
+    // The test font is twice as wide as a real one, and the list names the
+    // place the search is from by its coordinates.
+    tester.view.physicalSize = const Size(800, 900);
+    await tester.tap(find.text('List'));
+    await answer(tester);
+
+    expect(find.textContaining('Ways to catch RE7'), findsWidgets);
+    expect(find.byType(ItineraryCard), findsNothing);
+    expect(find.byType(OtherDayNotice), findsNothing);
+  });
+
   testWidgets('a search by arrival goes by when trips arrive', (tester) async {
     found = [planItineraryJson(departure: DateTime(2026, 12, 26, 22))];
     await pumpResults(tester, isArriveBy: true);
