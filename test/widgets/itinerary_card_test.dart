@@ -190,6 +190,23 @@ void main() {
       expect(find.bySemanticsLabel('Plan A'), findsOne);
     });
 
+    testWidgets('goes by the plan saved as it, not one it is a part of', (
+      tester,
+    ) async {
+      final b = SavedTrip.fromItinerary(itinerary: tripPlanB());
+      final main = SavedTrip.fromItinerary(
+        itinerary: tripPlanA(),
+        parts: [b.id, SavedTrip.idOf(tripPlanU5())!],
+      );
+      await SavedTripsService.saveTrip(main);
+      await SavedTripsService.saveTrip(b, into: main.group);
+
+      await _pump(tester, tripPlanB());
+      expect(find.bySemanticsLabel('Plan B'), findsOne);
+      await _pump(tester, tripPlanU5());
+      expect(find.bySemanticsLabel('Plan A'), findsOne);
+    });
+
     testWidgets('has none when only others are', (tester) async {
       await savePlans();
       await _pump(tester, tripPlanU5());

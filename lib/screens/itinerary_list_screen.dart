@@ -647,11 +647,13 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   /// turns up on the wrong day.
   ///
   /// Null when there is a trip on that day, when nothing was searched, and
-  /// when something is locked and its own results are shown.
+  /// when something is locked and the search's results are not shown: in the
+  /// list from the start, in the Mesh once the lock has its own.
   Widget? _otherDayNotice() {
     if (_isLoading || widget.plans != null || _locks.results != null) {
       return null;
     }
+    if (_view == ResultsView.list && _locks.isLocked) return null;
     final asked = widget.params.time;
     final nearest = nearestOnOtherDay(asked, [
       for (final route in _shown)
@@ -1044,7 +1046,7 @@ class _ItineraryCardState extends State<ItineraryCard>
   String? _planLetterIn(List<SavedTrip> saved) {
     final id = _savedId;
     if (id == null) return null;
-    return saved.where((trip) => trip.covers(id)).firstOrNull?.letter;
+    return SavedTrip.covering(saved, id)?.letter;
   }
 
   @override
