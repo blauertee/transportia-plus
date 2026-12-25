@@ -94,6 +94,32 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('says which labels the keyboard covers', (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 800);
+    addTearDown(tester.view.reset);
+    await pump(
+      tester,
+      const Column(
+        children: [
+          SizedBox(height: 500, child: Text('Above')),
+          SizedBox(height: 300, child: Text('Below')),
+        ],
+      ),
+    );
+    List<Object?> covered() => [
+      for (final node in nodes())
+        if (node['covered'] == true) node['label'],
+    ];
+    expect(covered(), isEmpty);
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pump();
+    expect(covered(), ['Below']);
+    semantics.dispose();
+  });
+
   testWidgets('names what is open, and says when it is moving', (tester) async {
     await pump(tester, const Text('Tabs'));
     contextOf(tester, 'Tabs').open(const _Page(Text('Next')));

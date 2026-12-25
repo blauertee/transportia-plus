@@ -150,6 +150,19 @@ void main() {
     );
   });
 
+  testWidgets('a storage file in parts is read as one', (tester) async {
+    await pumpTabs(tester);
+    final bytes = gzip.encode('{"set": {"show_calories": true}}'.codeUnits);
+    File('${folder.path}/a.1').writeAsBytesSync(bytes.sublist(0, 9));
+    File('${folder.path}/a.2').writeAsBytesSync(bytes.sublist(9));
+
+    var link = await follow(tester, 'storage/patch?file=a&parts=3&restart=0');
+    expect(link['error'], contains('a.3'));
+    link = await follow(tester, 'storage/patch?file=a&parts=2&restart=0');
+    expect(link['state'], 'done');
+    expect(await SharedPreferencesAsync().getBool('show_calories'), isTrue);
+  });
+
   testWidgets('a storage file that is no good changes nothing', (tester) async {
     await pumpTabs(tester);
     var link = await follow(tester, 'storage/replace?file=none.json&restart=0');

@@ -53,6 +53,21 @@ void main() {
     expect((_parse('storage/dump') as ChangeStorage).restart, isFalse);
   });
 
+  test('a storage file may come in parts, counted from 1', () {
+    expect((_parse('storage/patch?file=a') as ChangeStorage).files, ['a']);
+    expect((_parse('storage/patch?file=a&parts=2') as ChangeStorage).files, [
+      'a.1',
+      'a.2',
+    ]);
+    for (final parts in ['0', '-1', 'x', '']) {
+      expect(
+        () => _parse('storage/patch?parts=$parts'),
+        _failsWith('number of parts'),
+        reason: parts,
+      );
+    }
+  });
+
   test('a storage file cannot be outside the test folder', () {
     for (final file in ['../x', 'a/b', '%2Fetc%2Fhosts', '.hidden', '..']) {
       expect(

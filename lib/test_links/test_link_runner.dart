@@ -268,15 +268,15 @@ class TestLinkRunner {
   }
 
   Future<void> _changeStorage(ChangeStorage link) async {
-    final file = File('${folder.path}/${link.file}');
     if (link.action == StorageAction.dump) {
-      file.writeAsStringSync(await TestStorage.dump());
+      File(
+        '${folder.path}/${link.file}',
+      ).writeAsStringSync(await TestStorage.dump());
       return;
     }
-    if (!file.existsSync()) {
-      throw TestLinkException('There is no file "${link.file}"');
-    }
-    final change = StorageChange.decode(file.readAsBytesSync());
+    final change = StorageChange.decode([
+      for (final name in link.files) ..._read(name),
+    ]);
     if (link.action == StorageAction.replace) {
       if (change.remove.isNotEmpty) {
         throw const TestLinkException(
@@ -287,5 +287,13 @@ class TestLinkRunner {
       return TestStorage.replace(change);
     }
     return TestStorage.patch(change);
+  }
+
+  List<int> _read(String name) {
+    final file = File('${folder.path}/$name');
+    if (!file.existsSync()) {
+      throw TestLinkException('There is no file "$name"');
+    }
+    return file.readAsBytesSync();
   }
 }

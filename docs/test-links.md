@@ -54,6 +54,9 @@ written: `1` is an int, `1.0` a double. Lists of trips and places are kept
 as JSON inside a text. The file may be gzipped. A dump has the same form, so
 `replace` puts it back.
 
+Where only small files can be written, cut it into `x.1`, `x.2`, … and pass
+`file=x&parts=2`.
+
 The app holds much of its storage in memory, so `patch` and `replace`
 restart it; `&restart=0` leaves that to a later one. The map's rendering
 settings are kept apart and are not part of this.
@@ -80,8 +83,8 @@ folder is removed.
 
 Each of `nodes` has its `label`, `value` or `hint`, its `rect` in physical
 pixels (left, top, right, bottom), what it `can` do (`tap`, `scrollUp`, …),
-and, where they apply, `checked`, `selected`, `disabled`, `field` and
-`offscreen` (scrolled out of view).
+and, where they apply, `checked`, `selected`, `disabled`, `field`,
+`offscreen` (scrolled out of view) and `covered` (behind the keyboard).
 
 ## A new screen
 

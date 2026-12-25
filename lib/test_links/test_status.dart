@@ -170,37 +170,49 @@ class TestStatus {
   /// What a screen reader is told is on the screen, top to bottom as it
   /// would read it, with each one's place in physical pixels.
   static List<Map<String, Object?>> _nodes() {
-    final owner =
-        RendererBinding.instance.renderViews.firstOrNull?.owner?.semanticsOwner;
-    final root = owner?.rootSemanticsNode;
+    final view = RendererBinding.instance.renderViews.firstOrNull;
+    final root = view?.owner?.semanticsOwner?.rootSemanticsNode;
     final nodes = <Map<String, Object?>>[];
-    if (root != null) _collect(root, Matrix4.identity(), nodes);
+    if (view == null || root == null) return nodes;
+    final keyboard = view.flutterView.viewInsets.bottom;
+    final screen = view.flutterView.physicalSize.height;
+    _collect(
+      root,
+      Matrix4.identity(),
+      nodes,
+      keyboardTop: keyboard > 0 ? screen - keyboard : null,
+    );
     return nodes;
   }
 
   static void _collect(
     SemanticsNode node,
     Matrix4 parentToScreen,
-    List<Map<String, Object?>> into,
-  ) {
+    List<Map<String, Object?>> into, {
+    required double? keyboardTop,
+  }) {
     final transform = node.transform;
     final toScreen = transform == null
         ? parentToScreen
         : parentToScreen.multiplied(transform);
-    final described = _describe(node, toScreen);
+    final described = _describe(node, toScreen, keyboardTop);
     if (described != null) into.add(described);
     // A merging node's data holds that of everything under it.
     if (node.mergeAllDescendantsIntoThisNode) return;
     for (final child in node.debugListChildrenInOrder(
       DebugSemanticsDumpOrder.traversalOrder,
     )) {
-      _collect(child, toScreen, into);
+      _collect(child, toScreen, into, keyboardTop: keyboardTop);
     }
   }
 
   /// Null for a node with nothing to read or press: one that only groups
   /// others.
-  static Map<String, Object?>? _describe(SemanticsNode node, Matrix4 toScreen) {
+  static Map<String, Object?>? _describe(
+    SemanticsNode node,
+    Matrix4 toScreen,
+    double? keyboardTop,
+  ) {
     final data = node.getSemanticsData();
     final can = [
       for (final action in _kActions)
@@ -235,6 +247,8 @@ class TestStatus {
       if (flags.isTextField) 'field': true,
       // In the tree, but scrolled out of view: a tap would miss it.
       if (flags.isHidden) 'offscreen': true,
+      // A tap on its middle would press a key.
+      if (keyboardTop != null && rect.center.dy >= keyboardTop) 'covered': true,
     };
   }
 
