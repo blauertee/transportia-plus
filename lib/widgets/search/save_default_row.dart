@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/readable_text_scaler.dart';
 import '../../utils/haptics.dart';
@@ -35,15 +35,6 @@ class SaveDefaultRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
 
-    final icon = Icon(
-      saved
-          ? LucideIcons.check
-          : (differsFromStored
-                ? LucideIcons.pencilLine
-                : LucideIcons.settings2),
-      size: 13,
-      color: saved ? accent : AppColors.faint,
-    );
     final status = Text(
       saved
           ? 'Saved as your default'
@@ -69,8 +60,10 @@ class SaveDefaultRow extends StatelessWidget {
     ];
     final line = Row(
       children: [
-        icon,
-        const SizedBox(width: 7),
+        if (saved) ...[
+          Icon(UiIcons.check, size: 13, color: accent),
+          const SizedBox(width: 7),
+        ],
         Expanded(child: status),
         if (!saved && !isTextLarge(context))
           for (final action in actions) ...[const SizedBox(width: 14), action],

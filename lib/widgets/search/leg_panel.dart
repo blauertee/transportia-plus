@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../models/transit_mode_group.dart';
 import '../../theme/app_colors.dart';
 import '../app_toggle_switch.dart';
@@ -229,7 +229,7 @@ class LegPanel extends StatelessWidget {
                   icon: option.icon!,
                   label: option.title,
                   value: option.value,
-                  valueIcon: option.value == null ? LucideIcons.infinity : null,
+                  valueIcon: option.value == null ? UiIcons.unlimited : null,
                   tooltips: tooltips,
                   expanded: option == revealed,
                   onPressed: () => _toggleRevealed(option),
@@ -299,7 +299,7 @@ class LegPanel extends StatelessWidget {
             title: option.title,
             look: HeadingLook.value,
             trailing: option.value == null
-                ? const Icon(LucideIcons.infinity, size: 18)
+                ? const Icon(UiIcons.unlimited, size: 18)
                 : Text(option.value!, style: TextFormats.body),
           ),
           Padding(
@@ -500,7 +500,7 @@ class _MoreLink extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(LucideIcons.slidersHorizontal, size: 15, color: accent),
+              Icon(UiIcons.options, size: 15, color: accent),
               const SizedBox(width: 6),
               Text(
                 expanded ? 'Fewer options' : 'All options',
@@ -508,7 +508,7 @@ class _MoreLink extends StatelessWidget {
               ),
               const SizedBox(width: 2),
               Icon(
-                expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                expanded ? UiIcons.collapse : UiIcons.expand,
                 size: 14,
                 color: accent,
               ),

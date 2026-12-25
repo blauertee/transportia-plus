@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/itinerary.dart';
 import '../theme/app_colors.dart';
 import '../utils/leg_helper.dart';
@@ -12,9 +12,7 @@ import '../theme/text_formats.dart';
 /// for a mix.
 IconData _iconFor(Iterable<StreetOverrun> overruns) {
   final modes = {for (final o in overruns) o.mode};
-  return modes.length == 1
-      ? getLegIcon(modes.single)
-      : LucideIcons.triangleAlert;
+  return modes.length == 1 ? getLegIcon(modes.single) : UiIcons.warning;
 }
 
 /// Over routes that only the wider search found, because the rider's limits
@@ -93,14 +91,14 @@ class FasterRoutesNotice extends StatelessWidget {
     final onDismiss = this.onDismiss;
     if (onDismiss == null) {
       return WarningNotice(
-        icon: LucideIcons.zap,
+        icon: UiIcons.faster,
         title: text.title,
         body: text.body,
         action: action,
       );
     }
     return WarningNotice.floating(
-      icon: LucideIcons.zap,
+      icon: UiIcons.faster,
       title: text.title,
       body: text.body,
       action: action,
@@ -125,13 +123,9 @@ class _ShowButton extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(LucideIcons.eye, size: 14, color: accent),
-              const SizedBox(width: 6),
-              Text(label, style: TextFormats.footnote.copyWith(color: accent)),
-            ],
+          child: Text(
+            label,
+            style: TextFormats.footnote.copyWith(color: accent),
           ),
         ),
       ),

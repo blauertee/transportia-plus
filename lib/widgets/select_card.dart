@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../theme/app_colors.dart';
 import 'settings_tile.dart';
 
@@ -56,7 +56,7 @@ class SelectCard extends StatelessWidget {
           iconColor: iconColor,
           title: label,
           subtitle: detail == null ? value : '$value\n$detail',
-          trailingIcon: LucideIcons.chevronDown,
+          trailingIcon: UiIcons.expand,
           onPressed: onPressed,
         ),
       ),

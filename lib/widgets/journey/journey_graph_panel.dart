@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../models/itinerary.dart';
 import '../../navigation/routes.dart';
 import '../../providers/journey_locks_controller.dart';
@@ -205,7 +205,8 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
           label: 'Ride actions',
           options: [
             SheetOption(
-              icon: LucideIcons.lock,
+              icon: UiIcons.waysToCatch,
+              turnIcon: true,
               title: 'Ways to catch $name',
               subtitle:
                   'Keeps this ride and what comes after, finds other '
@@ -215,7 +216,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             // Off the last ride only a walk is left: nothing to back up.
             if (!isLastRide(itinerary, leg))
               SheetOption(
-                icon: LucideIcons.split,
+                icon: UiIcons.backup,
                 turnIcon: true,
                 title: 'Backup from $alighting',
                 subtitle:
@@ -227,7 +228,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
               ),
             if (widget.onRideDetails case final details?)
               SheetOption(
-                icon: LucideIcons.info,
+                icon: UiIcons.info,
                 title: 'Ride details',
                 subtitle: 'Every stop, and what is known about it today',
                 onTap: () {
@@ -328,7 +329,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
                     '${formatTime(arriving.endTime)}',
           options: [
             SheetOption(
-              icon: LucideIcons.mapPin,
+              icon: UiIcons.viaStop,
               title: 'Go via $name',
               subtitle: 'Only journeys through this station',
               onTap: () {
@@ -337,7 +338,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             ),
             if (backup != null)
               SheetOption(
-                icon: LucideIcons.split,
+                icon: UiIcons.backup,
                 turnIcon: true,
                 title: 'Backup from here',
                 subtitle:
@@ -397,7 +398,8 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
                     if (controller.catchingFrom case final from?)
                       fromPlace(from),
                   ].join(' '),
-                  icon: LucideIcons.lock,
+                  icon: UiIcons.waysToCatch,
+                  turnIcon: true,
                   onRemove: () {
                     Haptics.lightTick();
                     controller.unlockRide();
@@ -406,7 +408,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
               if (controller.lock case final lock?)
                 _LockChip(
                   label: 'Backups from ${shortStationName(lock.upTo.to.name)}',
-                  icon: LucideIcons.split,
+                  icon: UiIcons.backup,
                   turnIcon: true,
                   onRemove: () {
                     Haptics.lightTick();
@@ -416,7 +418,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
               for (final station in controller.stations)
                 _LockChip(
                   label: 'Via ${shortStationName(station.name)}',
-                  icon: LucideIcons.mapPin,
+                  icon: UiIcons.viaStop,
                   onRemove: () {
                     Haptics.lightTick();
                     controller.toggleStation(station);
@@ -646,7 +648,7 @@ class _LockChip extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              Icon(LucideIcons.x, size: 12, color: accent),
+              Icon(UiIcons.close, size: 12, color: accent),
             ],
           ),
         ),

@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:provider/provider.dart';
 
+import '../theme/ui_icons.dart';
 import '../navigation/routes.dart';
 import '../models/itinerary.dart';
 import '../providers/theme_provider.dart';
@@ -844,7 +844,7 @@ class _JourneySummaryCard extends StatelessWidget {
               Expanded(
                 child: Column(
                   children: [
-                    Icon(LucideIcons.clock, size: 20),
+                    Icon(UiIcons.duration, size: 20),
                     const SizedBox(height: 4),
                     Text(
                       formatDuration(itinerary.duration),
@@ -959,7 +959,7 @@ class _StopInfoPopup extends StatelessWidget {
                         ),
                         const SizedBox(width: 4),
                         Icon(
-                          LucideIcons.chevronRight,
+                          UiIcons.next,
                           size: 14,
                           color: AppColors.accentOf(context),
                         ),
@@ -975,7 +975,7 @@ class _StopInfoPopup extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(4),
               child: Icon(
-                LucideIcons.x,
+                UiIcons.close,
                 size: 16,
                 color: AppColors.black.withValues(alpha: 0.5),
               ),
@@ -1071,7 +1071,7 @@ class _LegCarouselCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           _LegStopRow(
-            icon: LucideIcons.circleDot,
+            icon: UiIcons.origin,
             time: ReportedTime.from(
               leg.startTime,
               leg.scheduledStartTime,
@@ -1081,7 +1081,7 @@ class _LegCarouselCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           _LegStopRow(
-            icon: LucideIcons.flag,
+            icon: UiIcons.destination,
             time: ReportedTime.from(
               leg.endTime,
               leg.scheduledEndTime,
@@ -1159,7 +1159,7 @@ class _TransferCarouselCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(LucideIcons.arrowLeftRight, size: 20),
+              const Icon(UiIcons.changes, size: 20),
               const SizedBox(width: 8),
               Text(
                 'Transfer',
@@ -1171,7 +1171,7 @@ class _TransferCarouselCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           _LegStopRow(
-            icon: LucideIcons.arrowRight,
+            icon: UiIcons.towards,
             time: arrives,
             label: leg.fromName,
           ),
@@ -1180,7 +1180,7 @@ class _TransferCarouselCard extends StatelessWidget {
             Row(
               children: [
                 Icon(
-                  LucideIcons.footprints,
+                  UiIcons.walking,
                   size: 16,
                   color: AppColors.black.withValues(alpha: 0.4),
                 ),
@@ -1195,11 +1195,7 @@ class _TransferCarouselCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 6),
-          _LegStopRow(
-            icon: LucideIcons.arrowDown,
-            time: walked,
-            label: leg.toName,
-          ),
+          _LegStopRow(icon: UiIcons.walkTo, time: walked, label: leg.toName),
           LegNoticeStack.headline(
             legNotices(changeover.transfer, changeover: changeover),
           ),

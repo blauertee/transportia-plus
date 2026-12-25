@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/device_calendar.dart';
 import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
@@ -68,9 +68,7 @@ class CalendarPickerSheet extends StatelessWidget with Sheet<DeviceCalendar> {
                 ),
                 for (final calendar in group)
                   SettingsTile(
-                    icon: calendar.isLocal
-                        ? LucideIcons.smartphone
-                        : LucideIcons.cloud,
+                    icon: calendar.isLocal ? UiIcons.thisPhone : UiIcons.online,
                     iconColor: Color(calendar.color),
                     title: calendar.name,
                     subtitle: calendar.isOwn
@@ -78,7 +76,7 @@ class CalendarPickerSheet extends StatelessWidget with Sheet<DeviceCalendar> {
                         : null,
                     trailingIcon: null,
                     trailing: calendar.id == selectedId
-                        ? Icon(LucideIcons.check, size: 20, color: accent)
+                        ? Icon(UiIcons.check, size: 20, color: accent)
                         : null,
                     onPressed: () => answer(context, calendar),
                   ),

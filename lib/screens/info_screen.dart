@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../theme/ui_icons.dart';
 import '../navigation/routes.dart';
 import '../environment.dart';
 import '../providers/theme_provider.dart';
@@ -22,9 +22,9 @@ class InfoScreen extends StatelessWidget with Screen<Never> {
   @override
   Widget build(BuildContext context) {
     final appName = Environment.appName;
-    context.watch<ThemeProvider>();
+    final shade = context.watch<ThemeProvider>().isDark ? 'dark' : 'light';
     return AppScreen.page(
-      icon: LucideIcons.info,
+      icon: UiIcons.info,
       title: 'About $appName',
       subtitle: 'Version ${AppVersion.current}',
       body: Column(
@@ -52,7 +52,7 @@ class InfoScreen extends StatelessWidget with Screen<Never> {
             context,
             'Issue tracker',
             'github.com/blauertee/transportia-plus/issues',
-            LucideIcons.bug,
+            UiIcons.bug,
             Environment.issueTrackerUrl,
           ),
           if (Environment.contactEmail.isNotEmpty)
@@ -60,7 +60,7 @@ class InfoScreen extends StatelessWidget with Screen<Never> {
               context,
               'Email',
               Environment.contactEmail,
-              LucideIcons.mail,
+              UiIcons.email,
               'mailto:${Environment.contactEmail}',
             ),
           const SizedBox(height: 24),
@@ -71,23 +71,16 @@ class InfoScreen extends StatelessWidget with Screen<Never> {
             style: AppText.bodyMuted,
           ),
           const SizedBox(height: 12),
-          _buildCreditItem(
-            context,
-            'Transitous',
-            'Public transit routing service',
-            LucideIcons.route,
-          ),
-          _buildCreditItem(
-            context,
-            'MapLibre GL',
-            'Mapping platform',
-            LucideIcons.map,
-          ),
-          _buildCreditItem(
-            context,
-            'Lucide Icons',
-            'Icon library',
-            LucideIcons.palette,
+          _buildCredits([
+            ('Transitous', 'Public transit routing service', 'transitous'),
+            ('MapLibre GL', 'Mapping platform', 'maplibre_$shade'),
+            ('Lucide Icons', 'Icon library', 'lucide_$shade'),
+          ]),
+          const SizedBox(height: 8),
+          // The licence asks for the author's name.
+          Text(
+            'Transitous logo by Mathis Brüchert, CC BY-SA 4.0',
+            style: TextFormats.caption.copyWith(color: AppColors.faint),
           ),
           const SizedBox(height: 32),
         ],
@@ -113,7 +106,7 @@ class InfoScreen extends StatelessWidget with Screen<Never> {
           icon: icon,
           title: title,
           subtitle: value,
-          trailingIcon: LucideIcons.externalLink,
+          trailingIcon: UiIcons.openExternally,
           onPressed: () async {
             try {
               final uri = Uri.parse(url);
@@ -132,22 +125,49 @@ class InfoScreen extends StatelessWidget with Screen<Never> {
     );
   }
 
-  Widget _buildCreditItem(
-    BuildContext context,
-    String name,
-    String description,
-    IconData icon,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: SettingsCard(
-        child: SettingsTile(
-          icon: icon,
-          title: name,
-          subtitle: description,
-          trailingIcon: null,
-        ),
-      ),
-    );
-  }
+  /// The projects the app is built on, each by its own logo, its name and
+  /// what it does.
+  Widget _buildCredits(List<(String, String, String)> credits) => SettingsCard(
+    child: Column(
+      children: [
+        for (final (i, (name, description, logo)) in credits.indexed) ...[
+          if (i > 0)
+            Container(
+              height: 1,
+              margin: const EdgeInsets.only(left: 64, right: 16),
+              color: AppColors.hairline,
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                Image.asset(
+                  'assets/images/credits/$logo.png',
+                  width: 32,
+                  height: 32,
+                  excludeFromSemantics: true,
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        style: TextFormats.callout.copyWith(
+                          color: AppColors.black,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(description, style: AppText.subtitle),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
 }

@@ -14,9 +14,9 @@ import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/screens/search_options_screen.dart';
 import 'package:transportia/environment.dart';
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../theme/ui_icons.dart';
 import '../providers/theme_provider.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/settings_section.dart';
@@ -67,7 +67,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     context.watch<ThemeProvider>();
     return AppScreen.tab(
-      icon: LucideIcons.settings,
+      icon: UiIcons.settings,
       title: 'Settings',
       subtitle: 'Preferences and information',
       // The sections carry their own side padding.
@@ -79,7 +79,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: 'Preferences',
             children: [
               SettingsTile(
-                icon: LucideIcons.mapPin,
+                icon: UiIcons.myLocation,
                 title: 'Location',
                 subtitle: 'Location permissions',
                 onPressed: () {
@@ -87,7 +87,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
               ),
               SettingsTile(
-                icon: LucideIcons.palette,
+                icon: UiIcons.appearance,
                 title: 'Appearance',
                 subtitle: 'Theme and display',
                 onPressed: () {
@@ -95,7 +95,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
               ),
               SettingsTile(
-                icon: LucideIcons.settings2,
+                icon: UiIcons.options,
                 title: 'Search and routing options',
                 subtitle: 'Place search, rental providers, transfers',
                 onPressed: () {
@@ -103,7 +103,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
               ),
               SettingsTile(
-                icon: LucideIcons.terminal,
+                icon: UiIcons.advanced,
                 title: 'Advanced',
                 subtitle: 'Technical details for debugging',
                 onPressed: () {
@@ -120,7 +120,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               if (CalendarService.isSupported)
                 SettingsTile(
-                  icon: LucideIcons.calendarSync,
+                  icon: UiIcons.calendarSync,
                   title: CalendarSettingsScreen.title,
                   subtitle: 'Add saved trips to your calendar',
                   onPressed: () {
@@ -128,7 +128,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                 ),
               SettingsTile(
-                icon: LucideIcons.mapPinned,
+                icon: UiIcons.geoData,
                 title: GeoDataScreen.title,
                 subtitle: 'Saved places to and from map files',
                 onPressed: () {
@@ -136,7 +136,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
               ),
               SettingsTile(
-                icon: LucideIcons.databaseBackup,
+                icon: UiIcons.backupFile,
                 title: BackupScreen.title,
                 subtitle: 'Everything the app keeps, in one file',
                 onPressed: () {
@@ -152,7 +152,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: 'About',
             children: [
               SettingsTile(
-                icon: LucideIcons.info,
+                icon: UiIcons.info,
                 title: 'About ${Environment.appName}',
                 subtitle: 'About, credits, and more',
                 onPressed: () {
@@ -160,7 +160,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
               ),
               SettingsTile(
-                icon: LucideIcons.scale,
+                icon: UiIcons.legal,
                 title: 'Legal',
                 subtitle: 'Privacy policy and terms of service',
                 onPressed: () {

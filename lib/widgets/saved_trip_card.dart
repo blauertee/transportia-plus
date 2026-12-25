@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
@@ -215,14 +215,14 @@ class _SavedTripCardState extends State<SavedTripCard> {
                 ),
                 if (widget.onOpenMesh case final onOpenMesh?)
                   _CardButton(
-                    icon: LucideIcons.route,
+                    icon: UiIcons.mesh,
                     label: 'View in Mesh',
                     onTap: onOpenMesh,
                   ),
                 // On every card: a long press alone is found by nobody.
                 if (widget.onLongPress case final onMore?)
                   _CardButton(
-                    icon: LucideIcons.ellipsis,
+                    icon: UiIcons.more,
                     label: 'Manage this trip',
                     onTap: onMore,
                   ),
@@ -302,7 +302,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
     return Row(
       children: [
         Icon(
-          LucideIcons.calendar,
+          UiIcons.date,
           size: 14,
           color: AppColors.black.withValues(alpha: 0.5),
         ),

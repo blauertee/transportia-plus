@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
+import '../theme/ui_icons.dart';
 import '../widgets/group_heading.dart';
 import '../models/my_location.dart';
 import '../models/saved_place.dart';
@@ -567,7 +567,7 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
       prefix: Padding(
         padding: const EdgeInsets.only(left: 12),
         child: Icon(
-          LucideIcons.search,
+          UiIcons.search,
           size: 17,
           color: AppColors.black.withValues(alpha: 0.4),
         ),
@@ -582,7 +582,7 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 10, 14, 10),
                 child: Icon(
-                  LucideIcons.x,
+                  UiIcons.close,
                   size: 16,
                   color: AppColors.black.withValues(alpha: 0.4),
                 ),
@@ -635,7 +635,7 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
   Widget _buildMapRow() {
     final showsResults = _mapResults.isNotEmpty;
     return _ResultRow(
-      icon: LucideIcons.map,
+      icon: UiIcons.map,
       title: showsResults ? 'Show results on map' : 'Pick a point on the map',
       subtitle: showsResults
           ? 'See where each one is'
@@ -662,7 +662,7 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
               children: [
                 if (widget.showMyLocation)
                   _ResultRow(
-                    icon: LucideIcons.locateFixed,
+                    icon: UiIcons.myLocation,
                     title: myLocationName,
                     subtitle: 'Where you are now',
                     onTap: () => _pick(myLocationSuggestion),
@@ -945,7 +945,7 @@ class _FavouriteRow extends StatelessWidget {
                       vertical: 6,
                     ),
                     child: Icon(
-                      LucideIcons.ellipsisVertical,
+                      UiIcons.more,
                       size: 18,
                       color: AppColors.black.withValues(alpha: 0.45),
                     ),
@@ -1054,7 +1054,7 @@ class _ShowMoreRow extends StatelessWidget {
               ),
               if (!isLoading) ...[
                 const SizedBox(width: 6),
-                Icon(LucideIcons.chevronDown, size: 18, color: accent),
+                Icon(UiIcons.expand, size: 18, color: accent),
               ],
             ],
           ),

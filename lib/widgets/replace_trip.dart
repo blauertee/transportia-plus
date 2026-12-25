@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../services/saved_trips_service.dart';
@@ -21,11 +21,7 @@ OverlayRow replaceTripRow(
   TripGroup trip, {
   required VoidCallback onTap,
 }) => OverlayRow.answer(
-  leading: Icon(
-    LucideIcons.replace,
-    size: 20,
-    color: AppColors.accentOf(context),
-  ),
+  leading: Icon(UiIcons.replace, size: 20, color: AppColors.accentOf(context)),
   title: 'Replace trip',
   subtitle: 'Instead of ${planTimes(trip.main)}',
   onTap: onTap,

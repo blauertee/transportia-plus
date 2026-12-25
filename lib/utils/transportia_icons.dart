@@ -11,4 +11,7 @@ abstract final class TransportiaIcons {
   /// A tram from the front, with the pantograph on its roof that tells it
   /// from a suburban train.
   static const IconData tram = IconData(0xe000, fontFamily: _family);
+
+  /// A train seat struck through: no seat to reserve.
+  static const IconData seatOff = IconData(0xe001, fontFamily: _family);
 }

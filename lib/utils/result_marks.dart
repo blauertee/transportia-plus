@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart' show IconData;
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/itinerary.dart';
 import 'departure_label.dart';
 import 'itinerary_text.dart';
@@ -10,9 +10,9 @@ import 'still_works.dart';
 
 /// What makes some of several results stand out.
 enum ResultMark {
-  shortest(LucideIcons.timer, label: 'Shortest trip'),
-  earliest(LucideIcons.flag, label: 'First to arrive'),
-  fewestChanges(LucideIcons.repeat, label: 'Fewest changes');
+  shortest(UiIcons.shortest, label: 'Shortest trip'),
+  earliest(UiIcons.firstToArrive, label: 'First to arrive'),
+  fewestChanges(UiIcons.changes, label: 'Fewest changes');
 
   const ResultMark(this.icon, {required this.label});
 

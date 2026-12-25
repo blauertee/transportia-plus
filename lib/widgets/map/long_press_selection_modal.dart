@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
+import '../../theme/ui_icons.dart';
 import 'map_selection_modal.dart';
 import '../buttons/text_action.dart';
 import '../group_heading.dart';
@@ -47,7 +47,7 @@ class LongPressSelectionModal extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             MapModalHeader(
-              icon: LucideIcons.mapPin,
+              icon: UiIcons.place,
               title: 'Use this spot',
               subtitle: _coordinates,
             ),
@@ -61,7 +61,7 @@ class LongPressSelectionModal extends StatelessWidget {
             const SizedBox(height: 24),
             Center(
               child: TextAction(
-                icon: LucideIcons.x,
+                icon: UiIcons.close,
                 label: 'Dismiss',
                 onTap: onDismissRequested,
               ),

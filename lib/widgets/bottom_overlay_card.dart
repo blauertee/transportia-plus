@@ -1,5 +1,5 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../theme/ui_icons.dart';
 import '../theme/app_colors.dart';
 import 'pressable_highlight.dart';
 import '../theme/app_text.dart';
@@ -105,7 +105,7 @@ class _BottomOverlayCardState extends State<BottomOverlayCard> {
                       borderRadius: BorderRadius.circular(10),
                       enableHaptics: false,
                       child: Icon(
-                        LucideIcons.x,
+                        UiIcons.close,
                         size: 16,
                         color: AppColors.black.withValues(alpha: 0.6),
                       ),

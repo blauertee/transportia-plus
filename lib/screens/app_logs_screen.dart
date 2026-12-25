@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../theme/ui_icons.dart';
 import '../navigation/routes.dart';
 import '../services/logcat_service.dart';
 import '../theme/app_colors.dart';
@@ -122,7 +122,6 @@ class _AppLogsScreenState extends State<AppLogsScreen> {
               ),
               const SizedBox(height: 12),
               const WarningNotice(
-                icon: LucideIcons.eye,
                 body:
                     'Logs can contain places you searched and coordinates. '
                     'Read them before you share them.',
@@ -132,7 +131,7 @@ class _AppLogsScreenState extends State<AppLogsScreen> {
                 children: [
                   Expanded(
                     child: AppButton.primary(
-                      icon: _copied ? LucideIcons.check : LucideIcons.copy,
+                      icon: _copied ? UiIcons.check : UiIcons.copy,
                       label: _copied ? 'Copied' : 'Copy',
                       onTap: () => _copy(lines),
                     ),
@@ -140,7 +139,7 @@ class _AppLogsScreenState extends State<AppLogsScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: AppButton.secondary(
-                      icon: LucideIcons.share2,
+                      icon: UiIcons.share,
                       label: 'Share',
                       onTap: () => _share(lines),
                     ),
@@ -199,7 +198,7 @@ class _RefreshButton extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(8),
           child: Icon(
-            LucideIcons.refreshCw,
+            UiIcons.refresh,
             size: 20,
             color: AppColors.accentOf(context),
           ),
@@ -218,7 +217,7 @@ class _NoLogs extends StatelessWidget {
       child: EmptyState(
         padding: const EdgeInsets.all(32),
         icon: Icon(
-          LucideIcons.scrollText,
+          UiIcons.logs,
           size: 40,
           color: AppColors.black.withValues(alpha: 0.25),
         ),

@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/geo_file_format.dart';
 import '../navigation/routes.dart';
 import '../providers/theme_provider.dart';
@@ -25,10 +25,10 @@ import 'import_places_screen.dart';
 const String _kLog = 'GeoData';
 
 IconData _iconOf(GeoFileFormat format) => switch (format) {
-  GeoFileFormat.kmz => LucideIcons.fileArchive,
-  GeoFileFormat.kml => LucideIcons.fileCode,
-  GeoFileFormat.gpx => LucideIcons.navigation,
-  GeoFileFormat.geoJson => LucideIcons.braces,
+  GeoFileFormat.kmz => UiIcons.kmz,
+  GeoFileFormat.kml => UiIcons.kml,
+  GeoFileFormat.gpx => UiIcons.gpx,
+  GeoFileFormat.geoJson => UiIcons.geoJson,
 };
 
 /// Where the rider takes their saved places to other map apps as a file,
@@ -199,7 +199,7 @@ class GeoDataView extends StatelessWidget {
   Widget build(BuildContext context) {
     context.watch<ThemeProvider>();
     return AppScreen.page(
-      icon: LucideIcons.mapPinned,
+      icon: UiIcons.geoData,
       title: GeoDataScreen.title,
       subtitle: _hasPlaces ? '$_places saved' : 'No saved places yet',
       body: Column(
@@ -219,10 +219,10 @@ class GeoDataView extends StatelessWidget {
               opacity: _hasPlaces ? 1 : 0.5,
               child: SettingsCard(
                 child: SettingsTile(
-                  icon: LucideIcons.fileOutput,
+                  icon: UiIcons.exportFile,
                   title: 'Export places',
                   subtitle: _exportDetail,
-                  trailingIcon: LucideIcons.share2,
+                  trailingIcon: UiIcons.share,
                   onPressed: onExport,
                 ),
               ),
@@ -238,10 +238,10 @@ class GeoDataView extends StatelessWidget {
           const SizedBox(height: 16),
           SettingsCard(
             child: SettingsTile(
-              icon: LucideIcons.fileInput,
+              icon: UiIcons.importFile,
               title: 'Import places',
               subtitle: 'From a ${GeoFileFormat.importable} file',
-              trailingIcon: LucideIcons.folderOpen,
+              trailingIcon: UiIcons.pickFile,
               onPressed: onImport,
             ),
           ),
@@ -249,25 +249,25 @@ class GeoDataView extends StatelessWidget {
           const SectionTitle(text: 'How it works'),
           const SizedBox(height: 16),
           const RuleLine(
-            icon: LucideIcons.mapPin,
+            icon: UiIcons.place,
             text:
                 'Each place is a pin with its name and position, which any '
                 'map app can read.',
           ),
           const RuleLine(
-            icon: LucideIcons.smartphone,
+            icon: UiIcons.thisPhone,
             text:
                 'Between Transportia+ phones, aliases, icons and stops come '
                 'along too.',
           ),
           const RuleLine(
-            icon: LucideIcons.listPlus,
+            icon: UiIcons.onlyAdds,
             text:
                 'Importing only adds. You pick which pins to keep; places '
                 'you already saved stay as they are.',
           ),
           const RuleLine(
-            icon: LucideIcons.route,
+            icon: UiIcons.tracks,
             text: 'Lines, areas and tracks in a file are left out.',
           ),
         ],

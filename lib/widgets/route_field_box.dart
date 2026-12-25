@@ -1,5 +1,5 @@
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../theme/ui_icons.dart';
 import '../utils/haptics.dart';
 import '../theme/app_colors.dart';
 import '../theme/journey_metrics.dart';
@@ -235,11 +235,7 @@ class _RouteFieldBoxState extends State<RouteFieldBox> {
                 ),
               ],
             ),
-            child: Icon(
-              LucideIcons.arrowUpDown,
-              size: 16,
-              color: widget.accentColor,
-            ),
+            child: Icon(UiIcons.swap, size: 16, color: widget.accentColor),
           ),
         ),
       ),

@@ -196,11 +196,10 @@ sealed class GraphEnd implements GraphSpan {
   Duration get streetTime =>
       Duration(seconds: streetLegs.fold(0, (sum, leg) => sum + leg.duration));
 
-  /// What the way is made by: a bike, car or scooter where one is used,
-  /// else on foot.
-  String get streetMode => streetLegs
-      .map((leg) => leg.mode)
-      .firstWhere((mode) => mode != 'WALK', orElse: () => 'WALK');
+  /// The leg the way is made by: on a bike, car or scooter where one is used,
+  /// else null, on foot.
+  Leg? get riddenLeg =>
+      streetLegs.where((leg) => leg.mode != 'WALK').firstOrNull;
 
   @override
   int get firstColumn => itineraries.reduce(math.min);

@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/device_calendar.dart';
 import '../navigation/routes.dart';
 import '../providers/theme_provider.dart';
@@ -226,7 +226,7 @@ class _CalendarSettingsScreenState extends State<CalendarSettingsScreen> {
   Widget build(BuildContext context) {
     if (_isLoading) {
       return const AppScreen.page(
-        icon: LucideIcons.calendarSync,
+        icon: UiIcons.calendarSync,
         title: CalendarSettingsScreen.title,
         subtitle: 'Checking calendar access…',
         body: SizedBox.shrink(),
@@ -290,14 +290,14 @@ class CalendarSettingsView extends StatelessWidget {
         'account and pick it ${_isOn ? 'above' : 'here once this is on'}.';
     if (!synced) {
       return [
-        const RuleLine(icon: LucideIcons.smartphone, text: local),
-        RuleLine.hint(icon: LucideIcons.cloud, text: toSynced),
+        const RuleLine(icon: UiIcons.thisPhone, text: local),
+        RuleLine.hint(icon: UiIcons.online, text: toSynced),
       ];
     }
     return [
-      const RuleLine.hint(icon: LucideIcons.smartphone, text: toLocal),
+      const RuleLine.hint(icon: UiIcons.thisPhone, text: toLocal),
       RuleLine(
-        icon: LucideIcons.cloud,
+        icon: UiIcons.online,
         text:
             '${calendar.syncedBy ?? 'Its account'} syncs this calendar to '
             'your other devices.',
@@ -317,14 +317,14 @@ class CalendarSettingsView extends StatelessWidget {
     context.watch<ThemeProvider>();
     final calendar = this.calendar;
     return AppScreen.page(
-      icon: LucideIcons.calendarSync,
+      icon: UiIcons.calendarSync,
       title: CalendarSettingsScreen.title,
       subtitle: _statusLine,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ToggleCard(
-            icon: LucideIcons.calendarPlus,
+            icon: UiIcons.addToCalendar,
             title: 'Add saved trips to calendar',
             subtitle: 'Creates an event for each trip you save',
             value: _isOn,
@@ -333,7 +333,7 @@ class CalendarSettingsView extends StatelessWidget {
           if (_isBlocked) ...[
             const SizedBox(height: 12),
             WarningNotice(
-              icon: LucideIcons.lock,
+              icon: UiIcons.blocked,
               title: 'Calendar access is off',
               body:
                   'Allow Transportia+ to use your calendar in Android '
@@ -345,9 +345,7 @@ class CalendarSettingsView extends StatelessWidget {
             const SizedBox(height: 12),
             SelectCard(
               label: 'Saved trips go to',
-              icon: calendar!.isLocal
-                  ? LucideIcons.smartphone
-                  : LucideIcons.cloud,
+              icon: calendar!.isLocal ? UiIcons.thisPhone : UiIcons.online,
               iconColor: Color(calendar.color),
               value: calendar.name,
               detail: calendar.whereabouts,
@@ -359,21 +357,21 @@ class CalendarSettingsView extends StatelessWidget {
           const SizedBox(height: 16),
           ..._whereRules(),
           const RuleLine(
-            icon: LucideIcons.bookmark,
+            icon: UiIcons.savedTrips,
             text: 'Only trips you save. Recent trips and searches never.',
           ),
           const RuleLine(
-            icon: LucideIcons.clock,
+            icon: UiIcons.timeOfDay,
             text: 'Planned times. Delays and live changes stay in the app.',
           ),
           const RuleLine(
-            icon: LucideIcons.pencil,
+            icon: UiIcons.edit,
             text:
                 'Renaming or removing a saved trip changes its event, '
                 'unless you edited the event yourself.',
           ),
           const RuleLine(
-            icon: LucideIcons.history,
+            icon: UiIcons.history,
             text: 'Past trips stay in the calendar when the app clears them.',
           ),
         ],
@@ -406,7 +404,7 @@ class _OpenSettingsLink extends StatelessWidget {
               style: TextFormats.subheadline.copyWith(color: accent),
             ),
             const SizedBox(width: 6),
-            Icon(LucideIcons.settings, size: 18, color: accent),
+            Icon(UiIcons.settings, size: 18, color: accent),
           ],
         ),
       ),

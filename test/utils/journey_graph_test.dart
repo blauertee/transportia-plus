@@ -296,7 +296,7 @@ void main() {
     test('knows how the way to the first ride goes, and how long', () {
       for (final end in graph.departures) {
         final itinerary = graph.itineraries[end.itineraries.first];
-        expect(end.streetMode, 'WALK');
+        expect(end.riddenLeg, isNull);
         expect(
           end.streetTime.inSeconds,
           itinerary.firstMileLegs.fold<int>(

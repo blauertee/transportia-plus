@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../navigation/routes.dart';
@@ -137,7 +137,7 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
 
     return OverlayDialogCard(
       header: OverlayDialogHeader.trip(
-        icon: group == null ? LucideIcons.bookmark : LucideIcons.layers,
+        icon: group == null ? UiIcons.savedTrips : UiIcons.plans,
         title: 'Edit saved trip',
         route: (from: trip.fromName, to: trip.toName),
       ),
@@ -154,7 +154,7 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
             rows: [
               OverlayRow.answer(
                 leading: Icon(
-                  LucideIcons.route,
+                  UiIcons.mesh,
                   size: 20,
                   color: AppColors.accentOf(context),
                 ),

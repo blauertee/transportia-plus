@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/time_selection.dart';
 import '../utils/other_day.dart';
 import '../utils/time_utils.dart';
@@ -28,7 +28,7 @@ class OtherDayNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return WarningNotice(
-      icon: LucideIcons.calendarX,
+      icon: UiIcons.otherDay,
       title: nothingOnDayText(asked, things: things),
       body: switch (nearest) {
         null => null,

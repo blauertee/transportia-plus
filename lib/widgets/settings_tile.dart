@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../theme/app_colors.dart';
 import 'pressable_highlight.dart';
 import '../theme/app_text.dart';
@@ -13,7 +13,7 @@ class SettingsTile extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.onPressed,
-    this.trailingIcon = LucideIcons.chevronRight,
+    this.trailingIcon = UiIcons.next,
     this.iconColor,
     this.trailing,
   });

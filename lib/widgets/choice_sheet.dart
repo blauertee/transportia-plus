@@ -1,9 +1,9 @@
 import 'package:flutter/widgets.dart';
+import '../theme/ui_icons.dart';
 import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
 import 'bottom_overlay_card.dart';
 import '../theme/text_formats.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// One of the choices a [ChoiceSheet] offers: its name, an icon, and a line
 /// saying what picking it means.
@@ -153,7 +153,7 @@ class _ChoiceTile<T> extends StatelessWidget {
               )
             else
               Icon(
-                LucideIcons.check,
+                UiIcons.check,
                 size: 16,
                 color: selected ? accent : const Color(0x00000000),
               ),

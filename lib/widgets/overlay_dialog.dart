@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
@@ -223,6 +223,7 @@ class OverlayDialogHeader extends StatelessWidget {
     required IconData this.icon,
     required this.title,
     this.subtitle,
+    this.turnIcon = false,
   }) : glyph = null,
        route = null;
 
@@ -233,6 +234,7 @@ class OverlayDialogHeader extends StatelessWidget {
     required this.title,
     required ({String from, String to}) this.route,
   }) : glyph = null,
+       turnIcon = false,
        subtitle = null;
 
   /// For a dialog that edits an icon: [glyph], drawn in the accent, is
@@ -243,9 +245,13 @@ class OverlayDialogHeader extends StatelessWidget {
     required this.title,
     this.subtitle,
   }) : icon = null,
+       turnIcon = false,
        route = null;
 
   final IconData? icon;
+
+  /// Draws [icon] upside down.
+  final bool turnIcon;
   final Widget? glyph;
 
   /// What the dialog does or asks.
@@ -273,7 +279,9 @@ class OverlayDialogHeader extends StatelessWidget {
           ),
           child: IconTheme(
             data: IconThemeData(size: 20, color: accent),
-            child: glyph ?? Icon(icon),
+            child:
+                glyph ??
+                RotatedBox(quarterTurns: turnIcon ? 2 : 0, child: Icon(icon)),
           ),
         ),
         const SizedBox(width: 12),
@@ -415,7 +423,7 @@ class OverlayFieldAction extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(label, style: TextFormats.footnote.copyWith(color: accent)),
-              Icon(LucideIcons.chevronRight, size: 16, color: accent),
+              Icon(UiIcons.next, size: 16, color: accent),
             ],
           ),
         ),
@@ -619,7 +627,7 @@ class OverlayDestructiveAction extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(LucideIcons.trash2, size: 18, color: color),
+              Icon(UiIcons.remove, size: 18, color: color),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
@@ -743,7 +751,7 @@ class OverlayRow extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Icon(
-              _opensActions ? LucideIcons.ellipsis : LucideIcons.chevronRight,
+              _opensActions ? UiIcons.more : UiIcons.next,
               size: _opensActions ? 20 : 18,
               color: faint,
             ),

@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../theme/ui_icons.dart';
 import '../api/transitous_endpoint.dart';
 import '../models/motis_request_record.dart';
 import '../providers/theme_provider.dart';
@@ -118,7 +118,7 @@ class _RequestLogScreenState extends State<RequestLogScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(LucideIcons.trash2, size: 18, color: accent),
+            Icon(UiIcons.remove, size: 18, color: accent),
             const SizedBox(width: 4),
             Text('Clear', style: TextFormats.callout.copyWith(color: accent)),
           ],
@@ -132,7 +132,7 @@ class _RequestLogScreenState extends State<RequestLogScreen> {
       child: EmptyState(
         padding: const EdgeInsets.all(32),
         icon: Icon(
-          LucideIcons.scrollText,
+          UiIcons.logs,
           size: 40,
           color: AppColors.black.withValues(alpha: 0.25),
         ),
@@ -155,7 +155,7 @@ class _LoggingOffNotice extends StatelessWidget {
     return const Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: WarningNotice(
-        icon: LucideIcons.circleAlert,
+        icon: UiIcons.info,
         body: 'Logging is off. New requests are not recorded.',
       ),
     );
@@ -462,7 +462,7 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
 
   Widget _copyButton() {
     return AppButton.primary(
-      icon: _copied ? LucideIcons.check : LucideIcons.copy,
+      icon: _copied ? UiIcons.check : UiIcons.copy,
       label: _copied ? 'Copied' : 'Copy request',
       onTap: _copy,
     );

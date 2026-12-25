@@ -1,7 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:oktoast/oktoast.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../theme/ui_icons.dart';
 import '../theme/app_colors.dart';
 import 'floating_nav_bar.dart';
 import '../theme/text_formats.dart';
@@ -93,8 +93,8 @@ void _showToast(
         _ToastKind.confirmation => AppColors.accentOf(context),
       },
       icon: switch (kind) {
-        _ToastKind.warning => LucideIcons.triangleAlert,
-        _ToastKind.confirmation => LucideIcons.circleCheck,
+        _ToastKind.warning => UiIcons.warning,
+        _ToastKind.confirmation => UiIcons.confirmed,
       },
       message: message,
       actionLabel: actionLabel,

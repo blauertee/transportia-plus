@@ -27,7 +27,7 @@ SOURCE = ROOT / "assets" / "icons"
 OUTPUT = ROOT / "assets" / "fonts" / "transportia_icons.ttf"
 
 FAMILY = "TransportiaIcons"
-CODEPOINTS = {"tram": 0xE000}
+CODEPOINTS = {"tram": 0xE000, "seat-off": 0xE001}
 
 EM = 1000
 GRID = 24

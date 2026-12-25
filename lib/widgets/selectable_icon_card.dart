@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../theme/app_colors.dart';
 import '../theme/text_formats.dart';
 
@@ -54,7 +54,7 @@ class SelectableIconCard extends StatelessWidget {
               ),
             ),
             Icon(
-              selected ? LucideIcons.check : LucideIcons.plus,
+              selected ? UiIcons.check : UiIcons.add,
               size: 16,
               color: selected ? accent : const Color(0x33000000),
             ),

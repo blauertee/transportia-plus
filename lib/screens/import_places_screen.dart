@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../theme/ui_icons.dart';
 import '../navigation/routes.dart';
 import '../providers/theme_provider.dart';
 import '../services/favorites_service.dart';
@@ -140,7 +140,7 @@ class _PinRow extends StatelessWidget {
       trailing: isAlreadySaved
           ? null
           : Icon(
-              isPicked ? LucideIcons.circleCheck : LucideIcons.circle,
+              isPicked ? UiIcons.picked : UiIcons.notPicked,
               size: 22,
               color: isPicked ? accent : AppColors.black.withValues(alpha: 0.2),
             ),

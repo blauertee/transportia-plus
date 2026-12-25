@@ -1,6 +1,6 @@
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text.dart';
 import '../../widgets/section_title.dart';
@@ -256,7 +256,7 @@ class OptionsTextRow extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.only(left: 8),
               child: Icon(
-                LucideIcons.rotateCcw,
+                UiIcons.reset,
                 size: 14,
                 color: AppColors.black.withValues(alpha: 0.35),
               ),

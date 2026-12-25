@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/journey_metrics.dart';
 import '../../utils/app_icons.dart';
@@ -156,7 +156,7 @@ class JourneySegment extends StatelessWidget {
       turns: isOpen ? 0.25 : 0,
       duration: const Duration(milliseconds: 180),
       child: Icon(
-        LucideIcons.chevronRight,
+        UiIcons.next,
         size: 14,
         color: AppColors.black.withValues(alpha: 0.45),
       ),
@@ -219,7 +219,7 @@ class _LinkedMeta extends StatelessWidget {
                   child: RotatedBox(
                     quarterTurns: 1,
                     child: Icon(
-                      LucideIcons.link2,
+                      link.linked ? UiIcons.linked : UiIcons.unlinked,
                       size: JourneyMetrics.iconSize,
                       color: color,
                     ),

@@ -81,13 +81,10 @@ void main() {
     });
 
     test('that is not a stop is drawn by its type', () {
-      expect(placeIcon('ADDRESS'), LucideIcons.locateFixed);
+      expect(placeIcon('ADDRESS'), LucideIcons.mapPin);
       expect(placeIcon('PLACE'), LucideIcons.mapPin);
       // Modes do not turn an address into a station.
-      expect(
-        placeIcon('ADDRESS', modes: _modes(['RAIL'])),
-        LucideIcons.locateFixed,
-      );
+      expect(placeIcon('ADDRESS', modes: _modes(['RAIL'])), LucideIcons.mapPin);
     });
   });
 

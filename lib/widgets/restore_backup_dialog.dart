@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/backup_summary.dart';
 import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
@@ -38,7 +38,7 @@ class RestoreBackupDialog extends StatelessWidget with Dialog<bool> {
   Widget build(BuildContext context) {
     return OverlayDialogCard(
       header: OverlayDialogHeader(
-        icon: LucideIcons.archiveRestore,
+        icon: UiIcons.restoreFile,
         title: 'Replace this phone’s data?',
         subtitle: _madeLine,
       ),

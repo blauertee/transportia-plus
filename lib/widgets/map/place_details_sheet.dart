@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../theme/ui_icons.dart';
 import '../group_heading.dart';
 import '../../models/place_details.dart';
 import '../../models/stop_time.dart';
@@ -81,7 +81,7 @@ class PlaceDetailsBody extends StatelessWidget {
     required this.title,
     this.caption,
     bool isLoading = false,
-  }) : icon = LucideIcons.mapPin,
+  }) : icon = UiIcons.place,
        chip = 'Point on the map',
        isTitleLoading = isLoading,
        body = const [],
@@ -101,26 +101,26 @@ class PlaceDetailsBody extends StatelessWidget {
   static List<Widget> _facts(PlaceDetails d) => [
     if (d.street != null || d.locality != null)
       _Fact(
-        LucideIcons.mapPin,
+        UiIcons.place,
         [d.street, d.locality].whereType<String>().join(', '),
       ),
     if (d.openingHours case final hours?)
-      _Fact(LucideIcons.clock, hours.replaceAll('-', '–')),
+      _Fact(UiIcons.timeOfDay, hours.replaceAll('-', '–')),
     if (d.phone case final phone?)
       _Fact(
-        LucideIcons.phone,
+        UiIcons.phone,
         phone,
         onTap: () => _open(Uri(scheme: 'tel', path: phone)),
       ),
     if (d.website case final website?)
       _Fact(
-        LucideIcons.globe,
+        UiIcons.website,
         _displayHost(website),
         onTap: () => _open(_webUri(website)),
       ),
     if (_wheelchairText(d.wheelchair) case final text?)
-      _Fact(LucideIcons.accessibility, text),
-    if (_levelText(d.level) case final text?) _Fact(LucideIcons.layers, text),
+      _Fact(UiIcons.stepFree, text),
+    if (_levelText(d.level) case final text?) _Fact(UiIcons.floor, text),
   ];
 
   static String? _wheelchairText(String? value) => switch (value) {

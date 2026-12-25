@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../models/routing_options.dart';
 import '../../models/transitous/enums.dart';
 import '../../theme/app_colors.dart';
@@ -54,7 +54,7 @@ class TravellerStrip extends StatelessWidget {
             SizedBox(
               width: 36,
               child: IconPick.compact(
-                icon: LucideIcons.gauge,
+                icon: UiIcons.pace,
                 label: 'Pace',
                 selected: paceOpen,
                 size: 15,
@@ -129,7 +129,7 @@ class _StepFreeChip extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                LucideIcons.accessibility,
+                UiIcons.stepFree,
                 size: 13,
                 color: enabled ? accent : AppColors.black,
               ),

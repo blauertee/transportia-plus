@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/itinerary.dart';
 import '../providers/theme_provider.dart';
 import '../services/trip_details_service.dart';
@@ -179,7 +179,7 @@ class _ConnectionInfoScreenState extends State<ConnectionInfoScreen> {
         child: Container(
           padding: const EdgeInsets.all(8),
           child: Icon(
-            LucideIcons.map,
+            UiIcons.map,
             size: 20,
             color: AppColors.accentOf(context),
           ),

@@ -4,8 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../theme/app_colors.dart';
 import '../theme/text_formats.dart';
 import '../utils/haptics.dart';
@@ -219,7 +219,7 @@ class _Bin extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(LucideIcons.trash2, size: 22, color: ink),
+                  Icon(UiIcons.remove, size: 22, color: ink),
                   const SizedBox(width: 10),
                   Flexible(
                     child: Text(

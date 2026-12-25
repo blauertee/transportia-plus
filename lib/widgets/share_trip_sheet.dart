@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../theme/ui_icons.dart';
 import '../environment.dart';
 import '../models/itinerary.dart';
 import '../navigation/routes.dart';
@@ -202,7 +202,7 @@ class _ShareTripSheetState extends State<ShareTripSheet> {
       options: [
         ..._linkOptions(),
         SheetOption(
-          icon: LucideIcons.listOrdered,
+          icon: UiIcons.shareAsText,
           title: 'Text',
           subtitle: 'The trip written out, step by step',
           onTap: () => _send('text', _text),
@@ -211,11 +211,11 @@ class _ShareTripSheetState extends State<ShareTripSheet> {
           // Waits with the links: the event carries one.
           _waitingForLink
               ? const SheetOption.loading(
-                  icon: LucideIcons.calendarPlus,
+                  icon: UiIcons.addToCalendar,
                   title: 'Add to calendar',
                 )
               : SheetOption(
-                  icon: LucideIcons.calendarPlus,
+                  icon: UiIcons.addToCalendar,
                   title: 'Add to calendar',
                   subtitle: 'A filled-in event in your calendar app',
                   onTap: () => _addToCalendar(addToCalendar),
@@ -227,15 +227,15 @@ class _ShareTripSheetState extends State<ShareTripSheet> {
   List<SheetOption> _linkOptions() {
     if (_waitingForLink) {
       return const [
-        SheetOption.loading(icon: LucideIcons.smartphone, title: 'App link'),
-        SheetOption.loading(icon: LucideIcons.globe, title: 'Web link'),
+        SheetOption.loading(icon: UiIcons.thisPhone, title: 'App link'),
+        SheetOption.loading(icon: UiIcons.website, title: 'Web link'),
       ];
     }
     final link = _link;
     const unavailable = 'Not available for this trip';
     return [
       SheetOption(
-        icon: LucideIcons.smartphone,
+        icon: UiIcons.thisPhone,
         title: 'App link',
         subtitle: link == null
             ? unavailable
@@ -245,7 +245,7 @@ class _ShareTripSheetState extends State<ShareTripSheet> {
             : () => _send('app link', link.shareLink.toString()),
       ),
       SheetOption(
-        icon: LucideIcons.globe,
+        icon: UiIcons.website,
         title: 'Web link',
         subtitle: link == null
             ? unavailable

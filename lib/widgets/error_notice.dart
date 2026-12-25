@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../theme/app_colors.dart';
 import 'pressable_highlight.dart';
 import '../theme/text_formats.dart';
@@ -42,7 +42,7 @@ class ErrorNotice extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(LucideIcons.triangleAlert, size: iconSize, color: accent),
+          Icon(UiIcons.warning, size: iconSize, color: accent),
           SizedBox(height: spacing),
           Text(
             message,
@@ -61,11 +61,7 @@ class ErrorNotice extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    LucideIcons.refreshCw,
-                    size: iconSize - 4,
-                    color: accent,
-                  ),
+                  Icon(UiIcons.refresh, size: iconSize - 4, color: accent),
                   const SizedBox(width: 6),
                   Text(retryLabel, style: format.copyWith(color: accent)),
                 ],

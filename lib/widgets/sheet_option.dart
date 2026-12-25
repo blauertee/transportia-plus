@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/itinerary.dart';
 import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
@@ -160,7 +160,7 @@ class ActionSheetCard extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(6),
                 child: Icon(
-                  LucideIcons.x,
+                  UiIcons.close,
                   size: 16,
                   color: AppColors.black.withValues(alpha: 0.6),
                 ),

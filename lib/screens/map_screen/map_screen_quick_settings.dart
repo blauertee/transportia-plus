@@ -147,7 +147,7 @@ class _QuickSettingsContent extends StatelessWidget {
                       width: width,
                       child: SelectableIconCard(
                         label: 'Stops',
-                        icon: LucideIcons.mapPin,
+                        icon: UiIcons.stop,
                         selected: showStops,
                         onTap: () => onShowStopsChanged(!showStops),
                       ),
@@ -208,7 +208,7 @@ class _QuickSettingsContent extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(LucideIcons.settings, size: 18, color: accent),
+                    Icon(UiIcons.settings, size: 18, color: accent),
                     const SizedBox(width: 8),
                     Text(
                       'All settings',
@@ -310,7 +310,7 @@ class _QuickButtonSelectFieldState extends State<_QuickButtonSelectField> {
               ),
             ),
             Icon(
-              LucideIcons.chevronDown,
+              UiIcons.expand,
               size: 16,
               color: AppColors.black.withValues(alpha: 0.5),
             ),
@@ -393,7 +393,7 @@ class _VehicleModesGrid extends StatelessWidget {
         case _VehicleModeGroup.lift:
           return lookOf(TransitMode.aerialLift).icon;
         case _VehicleModeGroup.other:
-          return LucideIcons.sparkles;
+          return lookOf(TransitMode.other).icon;
       }
     }
 

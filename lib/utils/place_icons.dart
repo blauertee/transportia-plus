@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../constants/mode_looks.dart';
 import '../models/transit_mode_group.dart';
 import '../models/transit_mode_ranking.dart';
@@ -29,7 +29,7 @@ int _stopRank(TransitMode shownAs) =>
 
 /// A stop nothing is known to serve: one remembered before modes were, or
 /// one served only by modes too vague to draw (on demand, flexible).
-const IconData kUnknownStopIcon = LucideIcons.signpost;
+const IconData kUnknownStopIcon = UiIcons.stop;
 
 /// The mode a stop is known by, or null when nothing drawable serves it.
 ///
@@ -55,6 +55,5 @@ IconData stopIcon(Iterable<TransitMode> modes) => switch (headlineMode(modes)) {
 IconData placeIcon(String type, {Iterable<TransitMode> modes = const []}) =>
     switch (type.toUpperCase()) {
       'STOP' => stopIcon(modes),
-      'ADDRESS' => LucideIcons.locateFixed,
-      _ => LucideIcons.mapPin,
+      _ => UiIcons.place,
     };

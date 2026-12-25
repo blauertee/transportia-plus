@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../theme/app_colors.dart';
 import '../buttons/pill_button.dart';
 import '../../theme/text_formats.dart';
@@ -248,7 +248,7 @@ class OriginDestinationPicker extends StatelessWidget {
         children: [
           _segment(
             label: 'Origin',
-            icon: LucideIcons.arrowUpFromDot,
+            icon: UiIcons.origin,
             onTap: onSelectFrom,
             radius: const BorderRadius.only(
               topLeft: Radius.circular(14),
@@ -264,7 +264,7 @@ class OriginDestinationPicker extends StatelessWidget {
           ),
           _segment(
             label: 'Destination',
-            icon: LucideIcons.arrowDownToDot,
+            icon: UiIcons.destination,
             onTap: onSelectTo,
             radius: const BorderRadius.only(
               topRight: Radius.circular(14),

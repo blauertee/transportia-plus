@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../models/quick_access_layout.dart';
 import '../../models/routing_options.dart';
 import '../../models/street_leg_choice.dart';
@@ -10,7 +10,7 @@ import '../options/icon_controls.dart';
 import 'leg_panel.dart';
 
 /// What a leg's ring shows with nothing on: it is still walking.
-const AppIcon _walking = GlyphIcon(LucideIcons.footprints);
+const AppIcon _walking = GlyphIcon(UiIcons.walking);
 
 /// The icon standing for a whole leg: the last of [sections] that is on, as
 /// the row reads — picking up a bike on the way out should change it; which
@@ -93,7 +93,7 @@ class StreetLegSection extends StatelessWidget {
         // to all of them, so it shows whenever anything is rented.
         if (choice.rentsAnything)
           LegOption.switchRow(
-            icon: LucideIcons.userCheck,
+            icon: UiIcons.myProviders,
             title: 'Only my sharing providers',
             subtitle: providerNames.isEmpty
                 ? 'None set yet'
@@ -102,7 +102,7 @@ class StreetLegSection extends StatelessWidget {
             onToggle: onLimitToMyProvidersPressed,
           ),
         LegOption.value(
-          icon: LucideIcons.clock,
+          icon: UiIcons.timeBudget,
           title: 'Time budget',
           value: budgetSummaryText(budget),
           slider: (onChangeEnd) => _BudgetSlider(

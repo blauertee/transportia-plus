@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/geo_utils.dart';
 import '../../utils/map_framing.dart';
@@ -200,11 +200,7 @@ class EdgeTab extends StatelessWidget {
           ),
         ],
       ),
-      child: const Icon(
-        LucideIcons.arrowRight,
-        size: 16,
-        color: AppColors.solidWhite,
-      ),
+      child: const Icon(UiIcons.towards, size: 16, color: AppColors.solidWhite),
     );
   }
 }

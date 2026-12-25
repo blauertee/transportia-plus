@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:provider/provider.dart';
+import '../theme/ui_icons.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_colors.dart';
 import '../models/time_selection.dart';
@@ -534,7 +534,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
               child: Row(
                 children: [
                   Icon(
-                    LucideIcons.search,
+                    UiIcons.search,
                     size: 20,
                     color: AppColors.black.withValues(alpha: 0.4),
                   ),
@@ -570,7 +570,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                       child: Padding(
                         padding: const EdgeInsets.only(left: 8),
                         child: Icon(
-                          LucideIcons.x,
+                          UiIcons.close,
                           size: 20,
                           color: AppColors.black.withValues(alpha: 0.4),
                         ),
@@ -593,7 +593,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(LucideIcons.clock, size: 16, color: AppColors.black),
+                    Icon(UiIcons.timeOfDay, size: 16, color: AppColors.black),
                     const SizedBox(width: 8),
                     Text(
                       _timeSelection.toDisplayString(),
@@ -667,7 +667,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
           _searchFocus.unfocus();
         },
         child: AppScreen.tab(
-          icon: LucideIcons.clock,
+          icon: UiIcons.timetables,
           title: 'Timetables',
           subtitle: 'Stop departures & arrivals',
           scrollable: false,

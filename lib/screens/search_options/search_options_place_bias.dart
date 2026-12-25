@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/place_bias.dart';
 import '../../widgets/options/icon_controls.dart';
@@ -28,7 +28,7 @@ class SearchOptionsPlaceBiasGroup extends StatelessWidget {
       title: 'Place search',
       children: [
         OptionsRow(
-          icon: off ? LucideIcons.locateOff : LucideIcons.locateFixed,
+          icon: UiIcons.myLocation,
           label: 'Prefer nearby places',
           value: off
               ? 'Off'
