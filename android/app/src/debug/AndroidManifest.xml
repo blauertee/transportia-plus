@@ -4,4 +4,16 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <application>
+        <!-- Merged into the app's own activity. Test links are for debug
+             builds only, see docs/test-links.md. Not BROWSABLE: no web
+             page can open one. -->
+        <activity android:name=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="transportia-test"/>
+            </intent-filter>
+        </activity>
+    </application>
 </manifest>

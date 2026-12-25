@@ -8,6 +8,7 @@ import 'providers/backend_provider.dart';
 import 'services/location_service.dart';
 import 'services/log_level_service.dart';
 import 'services/map_rendering_service.dart';
+import 'test_links/test_status.dart';
 import 'utils/app_log.dart';
 import 'utils/app_version.dart';
 
@@ -34,6 +35,7 @@ Future<void> main() async {
   // never sent to the default one.
   final backend = await BackendProvider.load();
   AppLog.info(_kLog, 'Backend: ${backend.logSummary}');
+  TestStatus.resume();
   AppLog.debug(_kLog, 'Ready to run in ${startup.elapsedMilliseconds} ms');
   runApp(Transportia(backend: backend));
   LocationService.logServiceChanges();

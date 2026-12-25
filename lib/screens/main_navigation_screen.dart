@@ -80,6 +80,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           'a stop\'s timetable was asked for',
           alongside: () => _timetable = request,
         );
+      case ShowTab(:final tab):
+        _showTab(tab.index, 'asked for');
       case OpenSettings():
         _showTab(_kSettingsTabIndex, 'settings were asked for');
     }
