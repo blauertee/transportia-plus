@@ -2,7 +2,8 @@
 
 The icon is a T and a plus drawn as four transit lines, joined by two change
 stops. Its colours follow the Appearance screen, so each accent has a light and
-a dark icon; teal light is the default.
+a dark icon; teal light is the default. Inside the app the logo is drawn by
+lib/widgets/app_logo.dart, from the same shape and colour rules: change both.
 
     python3 tool/build_app_icons.py
     dart run flutter_launcher_icons
@@ -475,7 +476,6 @@ def main():
     write(BRANDING / "logo.png", png(light, 1024, square))
     logo = png(light, 512, rounded)
     write(BRANDING / "logo_rounded.png", logo)
-    write(BRANDING / "logo_rounded_min.png", logo)
     write(STORE / "icon.png", logo)
     write(BRANDING / "logo_rounded_dark.png", png(dark, 512, rounded))
     # Android 12 and up show the middle two thirds of the splash image, in a

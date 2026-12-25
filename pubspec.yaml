@@ -59,7 +59,6 @@ flutter:
 
   assets:
     - assets/images/welcome-image.webp
-    - assets/branding/logo_rounded_min.png
     - assets/styles/default.json
     - assets/styles/dark.json
     - assets/styles/light.json
