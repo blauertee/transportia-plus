@@ -17,6 +17,7 @@ import '../widgets/pressable_highlight.dart';
 import '../widgets/warning_notice.dart';
 import '../theme/text_formats.dart';
 import '../widgets/buttons/app_button.dart';
+import '../widgets/trip_route.dart';
 
 /// Raw request text: URLs, parameters and bodies are read character by
 /// character, so they are set in a fixed-width face.
@@ -251,6 +252,7 @@ class _RequestCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final route = motisRequestRoute(record.endpoint, record.uri);
     final summary = motisRequestSummary(record.endpoint, record.uri);
     final meta = [
       _clock(record.sentAt),
@@ -285,6 +287,10 @@ class _RequestCard extends StatelessWidget {
                 _StatusTag(record: record),
               ],
             ),
+            if (route != null) ...[
+              const SizedBox(height: 6),
+              TripRoute(from: route.from, to: route.to, style: _mono()),
+            ],
             if (summary.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(

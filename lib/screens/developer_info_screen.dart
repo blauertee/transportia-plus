@@ -19,6 +19,7 @@ import '../constants/prefs_keys.dart';
 import '../theme/app_text.dart';
 import '../utils/log_caught.dart';
 import '../theme/text_formats.dart';
+import '../widgets/trip_route.dart';
 
 /// The metadata lines under every entry on this screen: coordinates, ids,
 /// timestamps. Local rather than in [AppText] because this screen is the only
@@ -372,8 +373,9 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          '${trip.fromName} \u2192 ${trip.toName}',
+        TripRoute(
+          from: trip.fromName,
+          to: trip.toName,
           style: TextFormats.footnote.copyWith(color: AppColors.black),
         ),
         Text(
@@ -406,8 +408,9 @@ class _DeveloperInfoScreenState extends State<DeveloperInfoScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          '$from → $to',
+        TripRoute(
+          from: from,
+          to: to,
           style: TextFormats.footnote.copyWith(color: AppColors.black),
         ),
         Text(

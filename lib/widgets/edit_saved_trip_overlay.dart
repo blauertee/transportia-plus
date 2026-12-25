@@ -136,10 +136,10 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
     final group = widget.group;
 
     return OverlayDialogCard(
-      header: OverlayDialogHeader(
+      header: OverlayDialogHeader.trip(
         icon: group == null ? LucideIcons.bookmark : LucideIcons.layers,
         title: 'Edit saved trip',
-        subtitle: '${trip.fromName} → ${trip.toName}',
+        route: (from: trip.fromName, to: trip.toName),
       ),
       body: [
         if (group != null)
@@ -166,10 +166,10 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
           ),
         OverlayField(
           label: 'Name',
-          hint: 'Leave empty to use the destination.',
+          hint: 'Leave empty to use its start and destination.',
           child: OverlayTextField(
             controller: _nameController,
-            placeholder: trip.toName,
+            placeholder: 'No name',
             onSubmitted: (_) => _save(),
           ),
         ),

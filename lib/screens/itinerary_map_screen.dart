@@ -29,6 +29,7 @@ import '../theme/app_text.dart';
 import '../widgets/map/switchable_map.dart';
 import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
+import '../utils/time_utils.dart';
 import '../theme/text_formats.dart';
 
 const String _kLog = 'ItineraryMap';
@@ -1234,6 +1235,14 @@ class _JourneyTimeTile extends StatelessWidget {
         alignEnd
             ? DelayedTime.end(time, format: TextFormats.titleRegular)
             : DelayedTime.start(time, format: TextFormats.titleRegular),
+        if (time case final time?) ...[
+          const SizedBox(height: 2),
+          Text(
+            formatDate(time.shown),
+            textAlign: alignEnd ? TextAlign.end : TextAlign.start,
+            style: AppText.body,
+          ),
+        ],
       ],
     );
   }

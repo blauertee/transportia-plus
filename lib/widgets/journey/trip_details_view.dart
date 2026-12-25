@@ -9,6 +9,7 @@ import '../../utils/color_utils.dart';
 import '../../utils/duration_formatter.dart';
 import '../../utils/journey_utils.dart';
 import '../../utils/leg_helper.dart' show getLegIcon, getTransitModeName;
+import '../../utils/time_utils.dart';
 import '../../utils/vehicle_position.dart';
 import '../alert_notice.dart';
 import '../custom_card.dart';
@@ -246,6 +247,10 @@ class _TripInfoCard extends StatelessWidget {
     final routeLongName = leg.routeLongName;
     final fare = this.fare;
     return [
+      InfoChip(
+        icon: LucideIcons.calendar,
+        label: formatDateRange(leg.startTime, leg.endTime),
+      ),
       if (leg.realTime)
         const InfoChip(icon: LucideIcons.radio, label: 'Real-time'),
       if (leg.cancelled)

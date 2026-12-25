@@ -1066,6 +1066,48 @@ void main() {
   });
 
   group('the journey header', () {
+    testWidgets('says the day of each time, over midnight both', (
+      tester,
+    ) async {
+      Itinerary journey(DateTime start, DateTime end) => Itinerary(
+        duration: end.difference(start).inSeconds,
+        startTime: start,
+        endTime: end,
+        transfers: 0,
+        legs: const [],
+      );
+      await _pump(
+        tester,
+        JourneyOverviewWidget(
+          itinerary: journey(
+            DateTime(2026, 12, 28, 23, 59),
+            DateTime(2026, 12, 29),
+          ),
+        ),
+      );
+      expect(find.text('Mon 28 Dec'), findsOneWidget);
+      expect(find.text('Tue 29 Dec'), findsOneWidget);
+
+      // A lost arrival's day is that of the plan still getting in.
+      await _pump(
+        tester,
+        JourneyOverviewWidget(
+          itinerary: journey(
+            DateTime(2026, 12, 28, 20),
+            DateTime(2026, 12, 28, 23, 50),
+          ),
+          arrivalLost: true,
+          arrivalInstead: (
+            letter: 'B',
+            leaves: DateTime(2026, 12, 28, 21),
+            time: DateTime(2026, 12, 29, 0, 40),
+          ),
+        ),
+      );
+      expect(find.text('Mon 28 Dec'), findsOneWidget);
+      expect(find.text('Tue 29 Dec'), findsOneWidget);
+    });
+
     testWidgets('shows calories only while the setting allows', (tester) async {
       await _pump(
         tester,

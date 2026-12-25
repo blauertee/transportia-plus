@@ -100,6 +100,11 @@ void main() {
         InMemorySharedPreferencesAsync.empty();
   });
 
+  testWidgets('says which day the trip is on', (tester) async {
+    await _pump(tester, _trip(id: _id));
+    expect(find.textContaining('Fri 2 Oct · 16:20'), findsOne);
+  });
+
   testWidgets('the app link is an https link to the share page', (
     tester,
   ) async {

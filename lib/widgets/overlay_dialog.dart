@@ -9,6 +9,7 @@ import '../theme/app_text.dart';
 import '../theme/readable_text_scaler.dart';
 import '../theme/text_formats.dart';
 import 'buttons/app_button.dart';
+import 'trip_route.dart';
 
 /// The rules every centred dialog follows, so they read as one family with
 /// each other and with the action sheets (`ActionSheetCard`):
@@ -17,7 +18,7 @@ import 'buttons/app_button.dart';
 ///   closes on a tap outside the card.
 /// - The **title** says what the dialog does or asks, in a few words, in
 ///   sentence case: "Edit favourite", "Remove the calendar?". The item it
-///   is about goes in the **subtitle**: its name, or from → to.
+///   is about goes in the **subtitle**: its name, or where it goes.
 /// - The **body** explains, or holds the fields; it alone scrolls when the
 ///   card does not fit, so the header and the buttons stay in view.
 /// - The **actions** end every dialog: Cancel, then the confirm, named for
@@ -222,7 +223,17 @@ class OverlayDialogHeader extends StatelessWidget {
     required IconData this.icon,
     required this.title,
     this.subtitle,
-  }) : glyph = null;
+  }) : glyph = null,
+       route = null;
+
+  /// For a dialog about a trip: where it goes is the subtitle.
+  const OverlayDialogHeader.trip({
+    super.key,
+    required IconData this.icon,
+    required this.title,
+    required ({String from, String to}) this.route,
+  }) : glyph = null,
+       subtitle = null;
 
   /// For a dialog that edits an icon: [glyph], drawn in the accent, is
   /// the one picked, so the header shows the result as it changes.
@@ -231,7 +242,8 @@ class OverlayDialogHeader extends StatelessWidget {
     required Widget this.glyph,
     required this.title,
     this.subtitle,
-  }) : icon = null;
+  }) : icon = null,
+       route = null;
 
   final IconData? icon;
   final Widget? glyph;
@@ -239,9 +251,10 @@ class OverlayDialogHeader extends StatelessWidget {
   /// What the dialog does or asks.
   final String title;
 
-  /// What it is about: the item's name, or from → to. Nothing else: no
-  /// counts, no state.
+  /// What it is about: the item's name, or a trip's [route]. Nothing else:
+  /// no counts, no state.
   final String? subtitle;
+  final ({String from, String to})? route;
 
   @override
   Widget build(BuildContext context) {
@@ -287,6 +300,14 @@ class OverlayDialogHeader extends StatelessWidget {
                   subtitle,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
+                  style: AppText.bodyMuted,
+                ),
+              ],
+              if (route case final route?) ...[
+                const SizedBox(height: 2),
+                TripRoute(
+                  from: route.from,
+                  to: route.to,
                   style: AppText.bodyMuted,
                 ),
               ],
