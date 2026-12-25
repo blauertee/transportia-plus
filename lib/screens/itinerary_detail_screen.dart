@@ -535,6 +535,10 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   }
 
   Future<void> _refreshRealTimeInfo() async {
+    if (ItineraryRefreshService.isLongPast(_itinerary, now: _now)) {
+      AppLog.debug(_kLog, 'No live check: the journey is long past');
+      return;
+    }
     if (_isRefreshing) {
       AppLog.debug(_kLog, 'Live check already running');
       return;

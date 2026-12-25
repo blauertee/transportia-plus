@@ -14,6 +14,7 @@ import '../utils/log_caught.dart';
 import '../navigation/routes.dart';
 import '../providers/trip_task.dart';
 import '../widgets/app_screen.dart';
+import '../widgets/buttons/text_action.dart';
 import '../widgets/edit_saved_trip_overlay.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/plan_actions_sheet.dart';
@@ -26,9 +27,9 @@ import '../widgets/group_heading.dart';
 /// The full list of kept connections, split into what is still ahead and
 /// what has already happened.
 ///
-/// Past trips are not hidden outright: seeing the trip you took last week
-/// is how you find it again, and it is the fastest route to re-running the
-/// same journey.
+/// Past trips are hidden until asked for: the list is for what is ahead. They
+/// stay a tap away, since the trip you took last week is the fastest route to
+/// re-running the same journey.
 class SavedTripsScreen extends StatefulWidget {
   const SavedTripsScreen({super.key, this.now});
 
@@ -50,6 +51,10 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
   bool _isLoading = true;
   Timer? _liveTicker;
   bool _refreshing = false;
+
+  /// Whether the rider asked for the past trips. Not stored: every start of
+  /// the app hides them again.
+  bool _showsPast = false;
 
   DateTime get _now => widget.now ?? DateTime.now();
 
@@ -224,48 +229,68 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
       // Clears the floating navigation bar, as the timetables tab does.
       padding: const EdgeInsets.only(bottom: 96),
       children: [
-        if (upcoming.isNotEmpty) ...[
+        if (upcoming.isEmpty)
+          const _NothingAhead()
+        else ...[
           _sectionLabel('Upcoming'),
           for (final group in upcoming) _card(group),
         ],
-        if (past.isNotEmpty) ...[
+        if (past.isNotEmpty) _pastToggle(),
+        if (past.isNotEmpty && _showsPast) ...[
           _sectionLabel('Past'),
           for (final group in past) _card(group),
         ],
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-          child: Text.rich(
-            TextSpan(
-              children: [
-                const TextSpan(text: 'Tap a trip to open it. Tap '),
-                // The card's own button, drawn as it is there.
-                WidgetSpan(
-                  alignment: PlaceholderAlignment.middle,
-                  child: Icon(
-                    LucideIcons.ellipsis,
-                    size: 16,
-                    color: AppText.subtitle.color,
-                    semanticLabel: 'the more button',
-                  ),
-                ),
-                const TextSpan(
-                  text: ' or long press to rename, remove or manage its plans.',
-                ),
-                if (upcoming.any((group) => group.hasPlans))
-                  const TextSpan(
-                    text:
-                        ' Hold a plan and drag it to change the order, or '
-                        'to the bin to remove it.',
-                  ),
-              ],
-            ),
-            textAlign: TextAlign.center,
-            style: AppText.subtitle,
-          ),
-        ),
+        if (upcoming.isNotEmpty || _showsPast)
+          _cardHint(canDragPlans: upcoming.any((group) => group.hasPlans)),
       ],
     );
   }
+
+  /// Under what is ahead, where it stays when tapped: the past trips open
+  /// below it.
+  Widget _pastToggle() => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Center(
+      child: TextAction(
+        label: _showsPast ? 'Hide past trips' : 'Show past trips',
+        chevron: _showsPast ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+        onTap: () => setState(() => _showsPast = !_showsPast),
+      ),
+    ),
+  );
+
+  /// What the cards above can do.
+  Widget _cardHint({required bool canDragPlans}) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+    child: Text.rich(
+      TextSpan(
+        children: [
+          const TextSpan(text: 'Tap a trip to open it. Tap '),
+          // The card's own button, drawn as it is there.
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Icon(
+              LucideIcons.ellipsis,
+              size: 16,
+              color: AppText.subtitle.color,
+              semanticLabel: 'the more button',
+            ),
+          ),
+          const TextSpan(
+            text: ' or long press to rename, remove or manage its plans.',
+          ),
+          if (canDragPlans)
+            const TextSpan(
+              text:
+                  ' Hold a plan and drag it to change the order, or '
+                  'to the bin to remove it.',
+            ),
+        ],
+      ),
+      textAlign: TextAlign.center,
+      style: AppText.subtitle,
+    ),
+  );
 
   Widget _card(TripGroup group) {
     if (!group.hasPlans) {
@@ -312,4 +337,18 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
       ),
     );
   }
+}
+
+/// In place of the upcoming trips when all that is saved is past.
+class _NothingAhead extends StatelessWidget {
+  const _NothingAhead();
+
+  @override
+  Widget build(BuildContext context) => const EmptyState(
+    padding: EdgeInsets.fromLTRB(32, 48, 32, 8),
+    title: 'No upcoming trips',
+    subtitle:
+        'Search for a journey, then tap the bookmark on the connection '
+        'you want to keep.',
+  );
 }

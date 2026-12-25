@@ -77,8 +77,21 @@ typedef ItineraryFetcher = Future<Itinerary> Function(Itinerary itinerary);
 /// itinerary it did not just fetch needs to re-check it.
 const String _kLog = 'ItineraryRefresh';
 
+/// How long after it got in a journey is still looked up.
+///
+/// Transitous only knows rides from yesterday on, and answers for an older
+/// one that it is cancelled. Half a day keeps a journey that took up to
+/// another half within that, and one running late is over by then.
+const Duration kRefreshableFor = Duration(hours: 12);
+
 class ItineraryRefreshService {
   const ItineraryRefreshService._();
+
+  /// Whether [itinerary] is so far in the past at [now] that the server can't
+  /// tell how it ran, and would call its rides cancelled: what is known of it
+  /// is then all there is. See [kRefreshableFor].
+  static bool isLongPast(Itinerary itinerary, {required DateTime now}) =>
+      now.isAfter(itinerary.endTime.add(kRefreshableFor));
 
   /// Re-checks [itinerary] against current real-time data.
   ///
