@@ -21,14 +21,18 @@ import '../navigation/routes.dart';
 import '../utils/app_log.dart';
 import '../utils/leg_helper.dart' show getLegIcon;
 import '../utils/log_caught.dart';
+import '../utils/nearby_stops.dart';
+import '../utils/other_day.dart';
 import '../utils/reported_time.dart';
 import '../utils/stop_time_utils.dart';
 import '../widgets/app_screen.dart';
 import '../widgets/buttons/pill_button.dart';
+import '../widgets/date_label.dart';
 import '../widgets/delayed_time.dart';
 import '../widgets/error_notice.dart';
 import '../widgets/gtfs_fields_row.dart';
 import '../widgets/nearby_departures_section.dart';
+import '../widgets/other_day_notice.dart';
 import '../widgets/route_badge_pill.dart';
 import '../widgets/buttons/app_button.dart';
 import '../widgets/skeletons/skeleton_list.dart';
@@ -79,6 +83,10 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   final LayerLink _timeSelectionLayerLink = LayerLink();
 
   TimeSelection _timeSelection = TimeSelection.now();
+
+  /// The time [_stopTimes] were asked for: [_timeSelection] can have been
+  /// changed since without searching again.
+  TimeSelection? _searchedTime;
   LatLng? _lastUserLatLng;
   TransitousLocationSuggestion? _selectedStop;
   List<StopTime>? _stopTimes;
@@ -308,6 +316,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     }
 
     try {
+      final asked = _timeSelection.isNow ? TimeSelection.now() : _timeSelection;
       final response = await StopTimesService.fetchStopTimes(
         stopId: stopId,
         n: 20,
@@ -333,6 +342,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       }
 
       setState(() {
+        _searchedTime = asked;
         _stopTimes = deduplicateStopTimes(response.stopTimes);
         _centerIndex = 0;
         _nextPageCursor = _normalizeCursor(response.nextPageCursor);
@@ -614,6 +624,17 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     );
   }
 
+  /// The day of the departure at [index], where it is the first listed on it.
+  Widget? _dayDivider(List<StopTime> stopTimes, int index) {
+    final day = dayStartedBy(stopTimes, index);
+    if (day == null) return null;
+    return Padding(
+      // Level with what is on the cards under it.
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: DateLabel.divider(day),
+    );
+  }
+
   Widget _buildStopTimeTile(StopTime stopTime) {
     return GestureDetector(
       onTap: () {
@@ -659,10 +680,37 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
                   child: _buildStopControls(context),
                 ),
+              ?_otherDayNotice(),
               Expanded(child: _buildResults()),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// Over departures that are all for another day than the one asked for, or
+  /// in place of any; null when there are some on that day.
+  Widget? _otherDayNotice() {
+    final asked = _searchedTime;
+    final stopTimes = _stopTimes;
+    if (asked == null || stopTimes == null) return null;
+    final nearest = nearestOnOtherDay(
+      asked,
+      stopTimes.map(departureKey).nonNulls,
+    );
+    if (nearest == null && stopTimes.isNotEmpty) return null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        _kResultsHorizontalPadding,
+        0,
+        _kResultsHorizontalPadding,
+        12,
+      ),
+      child: OtherDayNotice(
+        asked: asked,
+        nearest: nearest,
+        things: 'departures',
       ),
     );
   }
@@ -680,6 +728,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       items: stopTimes,
       centerIndex: _centerIndex,
       itemBuilder: _buildStopTimeTile,
+      headingBuilder: (i) => _dayDivider(stopTimes, i),
       hasPrevious: _hasPreviousPage,
       hasNext: _hasNextPage,
       isLoadingPrevious: _isLoadingPrevious,

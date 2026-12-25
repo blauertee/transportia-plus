@@ -12,6 +12,7 @@ Future<ScrollController> _pumpList(
   bool hasNext = false,
   VoidCallback? onLoadPrevious,
   VoidCallback? onLoadNext,
+  Widget? Function(int index)? headingBuilder,
 }) async {
   final controller = ScrollController();
   await tester.pumpWidget(
@@ -24,6 +25,7 @@ Future<ScrollController> _pumpList(
           centerIndex: centerIndex,
           itemBuilder: (item) =>
               SizedBox(height: 40, child: Text(item, key: ValueKey(item))),
+          headingBuilder: headingBuilder,
           hasPrevious: hasPrevious,
           hasNext: hasNext,
           isLoadingPrevious: false,
@@ -101,6 +103,46 @@ void main() {
       await _pumpList(tester, items: const ['a', 'b', 'c'], centerIndex: 0);
       expect(find.byKey(const ValueKey('a')), findsOneWidget);
       expect(_topOf(tester, 'a'), lessThan(_topOf(tester, 'c')));
+    });
+
+    for (final (hasPrevious, centerIndex) in [
+      (false, 0),
+      (true, 0),
+      (false, 2),
+      (true, 2),
+      (true, 3),
+    ]) {
+      testWidgets('puts each heading over its item, anchored at $centerIndex '
+          '${hasPrevious ? 'with' : 'without'} more before', (tester) async {
+        Widget heading(int index) => SizedBox(
+          height: 20,
+          child: Text('h$index', key: ValueKey('h$index')),
+        );
+        await _pumpList(
+          tester,
+          items: const ['a', 'b', 'c'],
+          centerIndex: centerIndex,
+          hasPrevious: hasPrevious,
+          headingBuilder: (index) => index == 1 ? null : heading(index),
+        );
+
+        final top = _topOf(tester, 'h0');
+        expect(_topOf(tester, 'a'), top + 20);
+        expect(_topOf(tester, 'b'), top + 60);
+        expect(_topOf(tester, 'h2'), top + 100);
+        expect(_topOf(tester, 'c'), top + 120);
+      });
+    }
+
+    testWidgets('an empty list asks for no heading', (tester) async {
+      await _pumpList(
+        tester,
+        items: const [],
+        centerIndex: 0,
+        hasPrevious: true,
+        headingBuilder: (index) => throw StateError('no item $index'),
+      );
+      expect(find.text('See previous'), findsOneWidget);
     });
 
     testWidgets('the buttons ask for their own end', (tester) async {

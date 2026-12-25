@@ -5,14 +5,18 @@ import 'package:transportia/utils/motis_request_summary.dart';
 Uri _uri(Map<String, String> q) => Uri.https('example.org', '/x', q);
 
 void main() {
-  test('a plan reads as from → to, with its time', () {
-    expect(
-      motisRequestSummary(
-        TransitousEndpoint.plan,
-        _uri({'fromPlace': 'a', 'toPlace': 'b', 'time': 't', 'other': 'x'}),
-      ),
-      'a → b · t',
-    );
+  test('a plan has its route, and its time as the line', () {
+    final uri = _uri({
+      'fromPlace': 'a',
+      'toPlace': 'b',
+      'time': 't',
+      'other': 'x',
+    });
+    expect(motisRequestRoute(TransitousEndpoint.plan, uri), (
+      from: 'a',
+      to: 'b',
+    ));
+    expect(motisRequestSummary(TransitousEndpoint.plan, uri), 't');
   });
 
   test('a later page of a plan says so', () {
@@ -21,7 +25,24 @@ void main() {
         TransitousEndpoint.plan,
         _uri({'fromPlace': 'a', 'toPlace': 'b', 'pageCursor': 'c'}),
       ),
-      'a → b · next page',
+      'next page',
+    );
+  });
+
+  test('there is no route with an end missing, nor for other requests', () {
+    for (final q in [
+      {'fromPlace': 'a'},
+      {'fromPlace': 'a', 'toPlace': ''},
+      <String, String>{},
+    ]) {
+      expect(motisRequestRoute(TransitousEndpoint.plan, _uri(q)), isNull);
+    }
+    expect(
+      motisRequestRoute(
+        TransitousEndpoint.stopTimes,
+        _uri({'fromPlace': 'a', 'toPlace': 'b'}),
+      ),
+      isNull,
     );
   });
 

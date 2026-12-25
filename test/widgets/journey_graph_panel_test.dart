@@ -121,6 +121,7 @@ void main() {
     ValueChanged<Leg>? onRideDetails,
     Size size = const Size(400, 860),
     JourneyQuery? query,
+    bool markResults = true,
   }) async {
     searches = [];
     opened = null;
@@ -146,6 +147,7 @@ void main() {
             onLoadLater: () => later++,
             showCopyData: showCopyData,
             onRideDetails: onRideDetails,
+            markResults: markResults,
           ),
         ),
       ),
@@ -191,6 +193,21 @@ void main() {
     expect(searches, isEmpty);
     expect(rideBar('ICE 1507'), findsOneWidget);
     expect(find.textContaining('Open ·'), findsOneWidget);
+  });
+
+  testWidgets('marks results, but not the plans of a trip until it searches', (
+    tester,
+  ) async {
+    await pumpPanel(tester);
+    expect(find.byIcon(LucideIcons.timer), findsOneWidget);
+
+    // The shell keeps the page it was first given.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pumpPanel(tester, markResults: false);
+    expect(find.byIcon(LucideIcons.timer), findsNothing);
+
+    await openBackupFrom(tester, 'ICE 1507');
+    expect(find.byIcon(LucideIcons.timer), findsWidgets);
   });
 
   testWidgets('locking a ride on the selected result searches on from it', (

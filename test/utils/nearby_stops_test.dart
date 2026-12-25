@@ -125,6 +125,48 @@ void main() {
     });
   });
 
+  group('dayStartedBy', () {
+    StopTime at(DateTime? departure) => StopTime.fromJson({
+      'place': {
+        'name': 'Alexanderplatz',
+        'lat': 52.52,
+        'lon': 13.41,
+        'departure': ?departure?.toUtc().toIso8601String(),
+      },
+    });
+
+    test('is the first departure of each day', () {
+      final departures = [
+        at(DateTime(2026, 12, 27, 23, 58)),
+        at(DateTime(2026, 12, 27, 23, 59)),
+        at(DateTime(2026, 12, 28)),
+        at(DateTime(2026, 12, 28, 0, 1)),
+      ];
+
+      expect(
+        [
+          for (var i = 0; i < departures.length; i++)
+            dayStartedBy(departures, i)?.toLocal(),
+        ],
+        [DateTime(2026, 12, 27, 23, 58), null, DateTime(2026, 12, 28), null],
+      );
+    });
+
+    test('is nothing for a departure without a time', () {
+      expect(dayStartedBy([at(null)], 0), isNull);
+    });
+
+    test('is not named again after a departure without a time', () {
+      final departures = [
+        at(DateTime(2026, 12, 27, 9)),
+        at(null),
+        at(DateTime(2026, 12, 27, 10)),
+      ];
+
+      expect(dayStartedBy(departures, 2), isNull);
+    });
+  });
+
   group('lineNames', () {
     test('names each line once, soonest first', () {
       final names = lineNames(_departures());

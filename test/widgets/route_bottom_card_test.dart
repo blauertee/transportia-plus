@@ -9,6 +9,8 @@ import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/widgets/map/bottom_sheet_chrome.dart';
 import 'package:transportia/widgets/search/editable_value.dart';
+import 'package:transportia/widgets/trip_route.dart';
+import 'package:transportia/utils/time_utils.dart';
 
 import '../support/bottom_card_host.dart';
 import '../support/plan_fixtures.dart';
@@ -193,6 +195,18 @@ void main() {
       for (final name in ['Home', 'Airport', 'Office', 'Stadium']) {
         expect(find.text(name), findsOneWidget);
       }
+    });
+
+    testWidgets('say where each went as a saved trip does, and its date', (
+      tester,
+    ) async {
+      final trip = _trip(from: 'Home', to: 'Airport');
+      await _pump(tester, BottomCardHost(recentTrips: [trip]));
+
+      final route = tester.widget<TripRoute>(find.byType(TripRoute));
+      expect((route.from, route.to), ('Home', 'Airport'));
+      expect(find.text(formatDate(trip.departureTime)), findsOneWidget);
+      expect(find.byIcon(LucideIcons.route), findsNothing);
     });
 
     testWidgets('hand back the trip that was tapped', (tester) async {

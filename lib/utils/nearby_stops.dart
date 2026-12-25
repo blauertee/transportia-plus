@@ -5,6 +5,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import '../models/stop_time.dart';
 import '../services/transitous_map_service.dart';
 import 'geo_utils.dart';
+import 'time_utils.dart';
 
 /// Metres each way from the rider that stops are looked for, which is as far
 /// as most people will walk to a departure they can see on a list.
@@ -63,6 +64,17 @@ DateTime? departureKey(StopTime stopTime) {
       place.scheduledDeparture ??
       place.arrival ??
       place.scheduledArrival;
+}
+
+/// The day the departure at [index] is on, where it is the first of
+/// [departures] on it: a list names each day once, over its first departure.
+/// Null for the others.
+DateTime? dayStartedBy(List<StopTime> departures, int index) {
+  final time = departureKey(departures[index]);
+  if (time == null) return null;
+  // Past any without a time, which is on no day and starts none.
+  final before = departures.take(index).map(departureKey).nonNulls.lastOrNull;
+  return startsDay(time, before: before) ? time : null;
 }
 
 /// What the stops would show, as one string per stop: its name and the trips

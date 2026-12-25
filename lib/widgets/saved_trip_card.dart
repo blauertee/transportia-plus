@@ -25,10 +25,10 @@ import '../utils/trip_plan_summary.dart';
 import 'custom_card.dart';
 import 'draggable_rows.dart';
 import 'group_heading.dart';
-import 'icon_badge.dart';
 import 'journey/journey_bars.dart';
 import 'journey/place_pin.dart';
 import 'plan_letter_tag.dart';
+import 'trip_route.dart';
 
 /// How long either side of departure a trip reads "Departing now".
 const int _kDepartingSeconds = 60;
@@ -183,7 +183,6 @@ class _SavedTripCardState extends State<SavedTripCard> {
   @override
   Widget build(BuildContext context) {
     final trip = _trip;
-    final accent = AppColors.accentOf(context);
     final group = _group;
     // A trip with plans is over once its last plan is: the rider may have
     // taken any of them.
@@ -207,18 +206,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                IconBadge(
-                  icon: group == null
-                      ? LucideIcons.bookmark
-                      : LucideIcons.layers,
-                  size: 36,
-                  iconSize: 18,
-                  backgroundColor: AppColors.accentWash(accent),
-                  iconColor: accent,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                const SizedBox(width: 12),
-                Expanded(child: _routeSummary(trip)),
+                Expanded(child: _heading(trip)),
                 _StatusDot(
                   freshness: widget.freshness,
                   isPast: isPast,
@@ -240,7 +228,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
                   ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 4),
             if (group != null && group.hasPlans) ...[
               _metaRow(
                 context,
@@ -273,39 +261,44 @@ class _SavedTripCardState extends State<SavedTripCard> {
     );
   }
 
-  /// Where the trip goes is what tells two saved trips apart at a glance, so
-  /// the destination (or the rider's own name for the trip) is the title and
-  /// where it starts is the line under it.
-  Widget _routeSummary(SavedTrip trip) {
-    final label = trip.label?.trim();
-    final hasCustomLabel = label != null && label.isNotEmpty;
+  /// The rider's own name for the trip with where it goes under it; without
+  /// one, where it goes is the title.
+  Widget _heading(SavedTrip trip) {
+    final name = trip.label?.trim() ?? '';
+    final title = TextFormats.calloutMedium.copyWith(color: AppColors.black);
+    TripRoute route(TextStyle style) =>
+        TripRoute(from: trip.fromName, to: trip.toName, style: style);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          hasCustomLabel ? label : trip.toName,
-          style: TextFormats.subheadlineMedium.copyWith(color: AppColors.black),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        const SizedBox(height: 2),
-        Text(
-          hasCustomLabel
-              ? '${trip.fromName} → ${trip.toName}'
-              : 'from ${trip.fromName}',
-          style: TextFormats.footnote.copyWith(color: AppColors.muted),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ],
+    return Padding(
+      // Inside the row: the buttons beside a title of one line are taller
+      // than it, and space under the row would add to that.
+      padding: const EdgeInsets.only(bottom: 4),
+      child: name.isEmpty
+          ? route(title)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                route(TextFormats.footnote.copyWith(color: AppColors.muted)),
+              ],
+            ),
     );
   }
 
-  /// The day the trip leaves, with a [note] about it, and how long that is
-  /// from now. The times are beside the bars below.
+  /// The day the trip is on, with a [note] about it, and how long until it
+  /// leaves. The times are beside the bars below.
   Widget _metaRow(BuildContext context, {required bool isPast, String? note}) {
-    final day = formatRelativeDay(_trip.departureTime, now: _now);
+    final day = formatRelativeDay(
+      _trip.departureTime,
+      end: _trip.arrivalTime,
+      now: _now,
+    );
     return Row(
       children: [
         Icon(
@@ -770,7 +763,6 @@ class _Plans extends StatelessWidget {
 bool _sameMinute(DateTime a, DateTime b) => formatTime(a) == formatTime(b);
 
 const double _kLetter = 18;
-const double _kLetterGap = 6;
 
 /// One plan's row, and what it says.
 class _Line {
@@ -954,7 +946,7 @@ class _Grid {
 
   /// Where a row's bars start, and the lines under it.
   double get barsStart =>
-      isStacked ? 0 : _kLetter + _kLetterGap + timeWidth + kJourneyTimeGap;
+      isStacked ? 0 : _kLetter + kPlanLetterGap + timeWidth + kJourneyTimeGap;
 
   /// Row [row] in the [room] every row has for its bars.
   PlacedRow rowIn(double room, int row) {
@@ -1049,7 +1041,7 @@ class _PlanRow extends StatelessWidget {
           Row(
             children: [
               letter,
-              const SizedBox(width: _kLetterGap),
+              const SizedBox(width: kPlanLetterGap),
               departure,
               const Spacer(),
               arrival,
@@ -1063,7 +1055,7 @@ class _PlanRow extends StatelessWidget {
     return Row(
       children: [
         letter,
-        const SizedBox(width: _kLetterGap),
+        const SizedBox(width: kPlanLetterGap),
         departure,
         const SizedBox(width: kJourneyTimeGap),
         Expanded(child: _bars()),

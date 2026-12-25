@@ -18,6 +18,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/theme_provider.dart';
+import '../widgets/app_logo.dart';
 import '../widgets/settings_section.dart';
 import '../utils/app_version.dart';
 import '../widgets/settings_tile.dart';
@@ -178,15 +179,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTapDown: (_) => _startDebugHold(),
                   onTapUp: (_) => _cancelDebugHold(),
                   onTapCancel: _cancelDebugHold,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.asset(
-                      'assets/branding/logo_rounded_min.png',
-                      width: 56,
-                      height: 56,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
+                  child: const AppLogo(size: 56),
                 ),
                 const SizedBox(height: 12),
                 Text(Environment.appName, style: AppText.heading),

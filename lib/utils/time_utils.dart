@@ -81,22 +81,57 @@ const List<String> _fullMonthNames = [
   'December',
 ];
 
-/// Day label for a date the user is looking at in relation to now:
-/// 'Today', 'Tomorrow', a weekday name within the coming week, or a
-/// short date beyond that.
-String formatRelativeDay(DateTime dateTime, {DateTime? now}) {
+/// How many local calendar days [dateTime] is after [now]: 0 for today, 1
+/// for tomorrow, negative for the past.
+int calendarDaysFrom(DateTime now, DateTime dateTime) {
+  // In UTC, where every day has 24 hours: local midnights are 23 apart when
+  // the clocks go forward, which counted tomorrow as today.
+  DateTime dayOf(DateTime time) {
+    final local = time.toLocal();
+    return DateTime.utc(local.year, local.month, local.day);
+  }
+
+  return dayOf(dateTime).difference(dayOf(now)).inDays;
+}
+
+/// Whether [a] and [b] fall on the same local calendar day.
+bool isSameDay(DateTime a, DateTime b) => calendarDaysFrom(a, b) == 0;
+
+/// Whether a list that names each day once names it over an entry at [time]:
+/// over the first one, and wherever the entry [before] is on another day.
+bool startsDay(DateTime time, {required DateTime? before}) =>
+    before == null || !isSameDay(before, time);
+
+/// The date with its weekday, e.g. 'Mon 28 Dec': how the app says which day
+/// a trip is on, everywhere.
+String formatDate(DateTime dateTime) {
   final local = dateTime.toLocal();
-  final reference = (now ?? DateTime.now()).toLocal();
+  return '${formatWeekday(local)} ${formatDayMonth(local)}';
+}
 
-  final day = DateTime(local.year, local.month, local.day);
-  final today = DateTime(reference.year, reference.month, reference.day);
-  final dayDifference = day.difference(today).inDays;
+/// The day or days from [start] to [end]: 'Mon 28 Dec', or, for a trip over
+/// midnight, 'Mon 28 – Tue 29 Dec' and 'Thu 31 Dec – Fri 1 Jan'.
+String formatDateRange(DateTime start, DateTime end) {
+  if (isSameDay(start, end)) return formatDate(start);
+  final from = start.toLocal();
+  final to = end.toLocal();
+  final first = from.month == to.month
+      ? '${formatWeekday(from)} ${from.day}'
+      : formatDate(from);
+  return '$first – ${formatDate(to)}';
+}
 
-  if (dayDifference == 0) return 'Today';
-  if (dayDifference == 1) return 'Tomorrow';
-  if (dayDifference == -1) return 'Yesterday';
-  if (dayDifference > 1 && dayDifference < 7) return formatWeekday(local);
-  return formatDayMonth(local);
+/// The date, and next to now also what the rider calls it: 'Today, Thu 24
+/// Dec', 'Tomorrow, Fri 25 Dec', and just 'Mon 28 Dec' further off. For a
+/// trip getting in at [end], both days when that is past midnight.
+String formatRelativeDay(DateTime dateTime, {DateTime? end, DateTime? now}) {
+  final date = formatDateRange(dateTime, end ?? dateTime);
+  return switch (calendarDaysFrom(now ?? DateTime.now(), dateTime)) {
+    0 => 'Today, $date',
+    1 => 'Tomorrow, $date',
+    -1 => 'Yesterday, $date',
+    _ => date,
+  };
 }
 
 /// Short weekday name, e.g. 'Thu'.

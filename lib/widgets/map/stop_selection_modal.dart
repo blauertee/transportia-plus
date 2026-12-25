@@ -5,7 +5,9 @@ import '../../models/stop_time.dart';
 import '../../services/transitous_map_service.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/color_utils.dart';
+import '../../utils/nearby_stops.dart';
 import '../../utils/time_utils.dart';
+import '../date_label.dart';
 import '../error_notice.dart';
 import '../route_badge_pill.dart';
 import '../skeletons/skeleton_shimmer.dart';
@@ -147,6 +149,10 @@ class _StopTimesPreview extends StatelessWidget {
     return Column(
       children: [
         for (int i = 0; i < stopTimes.length; i++) ...[
+          if (dayStartedBy(stopTimes, i) case final day?) ...[
+            DateLabel(day),
+            const SizedBox(height: 10),
+          ],
           _StopTimePreviewRow(
             stopTime: stopTimes[i],
             onTap: () => onStopTimeTap(stopTimes[i]),

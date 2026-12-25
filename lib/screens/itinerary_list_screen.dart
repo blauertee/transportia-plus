@@ -10,6 +10,7 @@ import '../models/trip_group.dart';
 import '../models/time_selection.dart';
 import '../widgets/custom_card.dart';
 import '../widgets/buttons/retry_link.dart';
+import '../widgets/date_label.dart';
 import '../widgets/empty_state.dart';
 import '../models/itinerary.dart';
 import '../models/itinerary_response.dart';
@@ -22,6 +23,7 @@ import '../providers/trip_task.dart';
 import '../models/route_field_kind.dart';
 import '../models/routing_params.dart';
 import '../models/saved_trip.dart';
+import '../navigation/back_step.dart';
 import '../navigation/tabs.dart';
 import '../services/saved_trips_service.dart';
 import '../providers/theme_provider.dart';
@@ -37,8 +39,11 @@ import '../utils/departure_label.dart';
 import '../utils/leg_notices.dart';
 import '../utils/duration_formatter.dart';
 import '../utils/journey_graph.dart';
+import '../utils/journey_starts.dart' show fromPlace;
 import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
+import '../utils/other_day.dart';
+import '../utils/result_marks.dart';
 import '../utils/street_leg_limits.dart';
 import '../utils/time_utils.dart';
 import 'connection_info_screen.dart';
@@ -46,8 +51,10 @@ import 'search_card_screen.dart';
 import 'itinerary_detail_screen.dart';
 import '../widgets/bidirectional_paged_list.dart';
 import '../widgets/journey/journey_bars.dart';
+import '../widgets/journey/result_mark_icon.dart';
 import '../widgets/journey/journey_graph_panel.dart';
 import '../widgets/save_trip_button.dart';
+import '../widgets/other_day_notice.dart';
 import '../widgets/skeletons/skeleton_list.dart';
 import '../widgets/street_leg_notices.dart';
 import '../theme/app_text.dart';
@@ -310,9 +317,25 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   bool _appliedInitialPreviousOffset = false;
   late ResultsView _view;
 
+  /// Whether the Mesh has been shown: from then on it stays in place behind
+  /// the list, with its selected journey, zoom and scroll.
+  bool _meshOpened = false;
+
+  /// The clock the marks go by: a result that has left loses its own.
+  DateTime _now = DateTime.now();
+  late final Timer _clock;
+
   /// What saving one of these results means, for them and the detail
   /// screens they open.
   TripTask? get _task => context.task<TripTask>();
+
+  /// Whether this is the Mesh of a trip, to look at or to change: its
+  /// plans, or the trip fixed while looking for other ways on from it or to
+  /// it. A list would say nothing about the trip, so there is none.
+  bool get _isOfATrip =>
+      widget.plans != null ||
+      widget.lockedUpTo != null ||
+      widget.catching != null;
 
   /// What is locked, shared by the list and the graph.
   late final JourneyLocksController _locks = JourneyLocksController(
@@ -334,15 +357,22 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   @override
   void initState() {
     super.initState();
-    _view =
-        widget.initialView ?? context.read<ThemeProvider>().defaultResultsView;
+    _view = _isOfATrip
+        ? ResultsView.graph
+        : widget.initialView ??
+              context.read<ThemeProvider>().defaultResultsView;
+    _meshOpened = _view == ResultsView.graph;
     _scrollController = ScrollController();
+    _clock = Timer.periodic(_kDepartsInTick, (_) {
+      if (mounted) setState(() => _now = DateTime.now());
+    });
     SavedTripsService.savedTripsListenable.addListener(_adoptTrip);
     _loadInitial();
   }
 
   @override
   void dispose() {
+    _clock.cancel();
     _scrollController.dispose();
     _locks.dispose();
     SavedTripsService.savedTripsListenable.removeListener(_adoptTrip);
@@ -370,9 +400,9 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   /// Fixes the journey given in advance, once [_endsGiven] was not.
   void _fixJourney() {
     if (widget.lockedUpTo case final lock?) {
-      _locks.lockRide(lock.itinerary, lock.upTo);
+      _locks.openOn(lock);
     } else if (widget.catching case final target?) {
-      _locks.catchRide(target.itinerary, target.upTo);
+      _locks.openOn(target, isCatch: true);
     }
   }
 
@@ -612,6 +642,31 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     _refreshShown();
   });
 
+  /// Over results that are all for another day than the one searched for, in
+  /// the list and the Mesh alike. It cannot be dismissed: missed, the rider
+  /// turns up on the wrong day.
+  ///
+  /// Null when there is a trip on that day, when nothing was searched, and
+  /// when something is locked and the search's results are not shown: in the
+  /// list from the start, in the Mesh once the lock has its own.
+  Widget? _otherDayNotice() {
+    if (_isLoading || widget.plans != null || _locks.results != null) {
+      return null;
+    }
+    if (_view == ResultsView.list && _locks.isLocked) return null;
+    final asked = widget.params.time;
+    final nearest = nearestOnOtherDay(asked, [
+      for (final route in _shown)
+        // Walking the whole way goes on any day: it is no trip on this one.
+        if (!route.isDirect) asked.isArriveBy ? route.endTime : route.startTime,
+    ]);
+    if (nearest == null) return null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+      child: OtherDayNotice(asked: asked, nearest: nearest),
+    );
+  }
+
   /// The warning about what is listed, for the top of the list or, with
   /// [onDismiss], floating over the graph. Null when there is nothing to
   /// say, or something is locked and its own results are shown.
@@ -654,67 +709,113 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _adoptTrip();
     });
-    return Container(
-      color: AppColors.white,
-      child: SafeArea(
-        child: Column(
-          children: [
-            CustomAppBar(
-              title: widget.plans == null ? 'Search results' : 'Trip Mesh View',
-            ),
-            ResultsViewTabs(
-              selected: _view,
-              first: theme.defaultResultsView,
-              onSelect: (view) {
-                if (view == _view) return;
-                AppLog.info(_kLog, 'Showing the ${view.name}');
-                setState(() => _view = view);
-              },
-            ),
-            if (widget.fixedEnd case final fixed?)
-              _SearchLine(
-                params: widget.params,
-                fixed: fixed,
-                onTap: () => unawaited(_changeSearch(fixed)),
+    return BackStep(
+      canStepBack: _locks.canLetGo,
+      onStepBack: _locks.letGo,
+      child: Container(
+        color: AppColors.white,
+        child: SafeArea(
+          child: Column(
+            children: [
+              CustomAppBar(
+                title: widget.plans == null
+                    ? 'Search results'
+                    : 'Trip Mesh View',
               ),
-            if (_view == ResultsView.list && _locks.isLocked)
-              _LockedJourneyHint(
-                controller: _locks,
-                originName: widget.params.fromName,
-              ),
-            if (_view == ResultsView.list)
-              if (_streetLegNotice() case final notice?)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-                  child: notice,
+              if (!_isOfATrip)
+                ResultsViewTabs(
+                  selected: _view,
+                  first: theme.defaultResultsView,
+                  onSelect: _showView,
                 ),
-            Expanded(
-              child: _view == ResultsView.graph
-                  ? _buildGraph()
-                  : _locks.results != null
-                  ? _buildLockedList(_locks.results!)
-                  : _isLoading
-                  ? _buildLoadingSkeleton()
-                  : _shown.isEmpty
-                  ? _buildEmpty()
-                  : BidirectionalPagedList<Itinerary>(
-                      controller: _scrollController,
-                      centerKey: _centerKey,
-                      items: _shown,
-                      centerIndex: _shownCenter,
-                      itemBuilder: _buildItineraryTile,
-                      hasPrevious: _listed?.previous != null,
-                      hasNext: _listed?.next != null,
-                      isLoadingPrevious: _isLoadingPrevious,
-                      isLoadingNext: _isLoadingMore,
-                      onLoadPrevious: _loadPrevious,
-                      onLoadNext: _loadMore,
-                      trailingExtent: _kListBottomSpacing,
-                    ),
-            ),
-          ],
+              if (widget.fixedEnd case final fixed?)
+                _SearchLine(
+                  params: widget.params,
+                  fixed: fixed,
+                  onTap: () => unawaited(_changeSearch(fixed)),
+                ),
+              ?_otherDayNotice(),
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (_view == ResultsView.list) _buildList(),
+                    if (_meshOpened)
+                      Offstage(
+                        offstage: _view != ResultsView.graph,
+                        child: TickerMode(
+                          enabled: _view == ResultsView.graph,
+                          child: _buildGraph(),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+
+  void _showView(ResultsView view) {
+    if (view == _view) return;
+    AppLog.info(_kLog, 'Showing the ${view.name}');
+    setState(() {
+      _view = view;
+      if (view == ResultsView.graph) _meshOpened = true;
+    });
+    if (view == ResultsView.list) _seePrevious();
+  }
+
+  /// Opens the list with its "See previous" in view, unless earlier results
+  /// are there already: then it opens where the first ones start.
+  void _seePrevious() {
+    final center = _locks.isLocked ? _locks.resultsCenter : _shownCenter;
+    if (center > 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) scrollToSeePrevious(_scrollController);
+    });
+  }
+
+  /// The list, under what is locked or the warning about what is listed.
+  Widget _buildList() {
+    final notice = _locks.isLocked ? null : _streetLegNotice();
+    return Column(
+      children: [
+        if (_locks.isLocked)
+          _LockedJourneyHint(
+            controller: _locks,
+            originName: widget.params.fromName,
+          ),
+        if (notice != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+            child: notice,
+          ),
+        Expanded(child: _locks.isLocked ? _buildLockedList() : _buildOwnList()),
+      ],
+    );
+  }
+
+  /// What the search found, with nothing locked.
+  Widget _buildOwnList() {
+    if (_isLoading) return _buildLoadingSkeleton();
+    if (_shown.isEmpty) return _buildEmpty();
+    return BidirectionalPagedList<Itinerary>(
+      controller: _scrollController,
+      centerKey: _centerKey,
+      items: _shown,
+      centerIndex: _shownCenter,
+      itemBuilder: _tileBuilder(_shown),
+      headingBuilder: (i) => _dayDivider(_shown, i),
+      hasPrevious: _listed?.previous != null,
+      hasNext: _listed?.next != null,
+      isLoadingPrevious: _isLoadingPrevious,
+      isLoadingNext: _isLoadingMore,
+      onLoadPrevious: _loadPrevious,
+      onLoadNext: _loadMore,
+      trailingExtent: _kListBottomSpacing,
     );
   }
 
@@ -776,6 +877,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       controller: _locks,
       results: _shown,
       onOpen: _openItinerary,
+      markResults: widget.plans == null,
       fromName: widget.params.fromName,
       toName: widget.params.toName,
       onRideDetails: (leg) {
@@ -797,20 +899,29 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     );
   }
 
-  /// What the locks found: one search's results, with no pages around them.
-  Widget _buildLockedList(List<Itinerary> locked) {
+  /// What the locks found, and only that: other results under a card saying
+  /// what is locked would be taken for what keeps it. That card says why
+  /// when there is nothing to list.
+  Widget _buildLockedList() {
+    final locked = _locks.results;
+    if (locked == null || !_locks.resultsKeepLocks) {
+      return _locks.searching
+          ? _buildLoadingSkeleton()
+          : const SizedBox.shrink();
+    }
     return BidirectionalPagedList<Itinerary>(
       controller: _scrollController,
       centerKey: _centerKey,
       items: locked,
-      centerIndex: 0,
-      itemBuilder: _buildItineraryTile,
-      hasPrevious: false,
-      hasNext: false,
-      isLoadingPrevious: false,
-      isLoadingNext: false,
-      onLoadPrevious: () async {},
-      onLoadNext: () async {},
+      centerIndex: _locks.resultsCenter,
+      itemBuilder: _tileBuilder(locked),
+      headingBuilder: (i) => _dayDivider(locked, i),
+      hasPrevious: _locks.hasEarlier,
+      hasNext: _locks.hasLater,
+      isLoadingPrevious: _locks.loadingEarlier,
+      isLoadingNext: _locks.loadingLater,
+      onLoadPrevious: _locks.loadEarlier,
+      onLoadNext: _locks.loadLater,
       trailingExtent: _kListBottomSpacing,
     );
   }
@@ -819,16 +930,44 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     child: EmptyState(
       title: 'No routes found.',
       titleStyle: TextFormats.subheadline.copyWith(color: AppColors.faint),
+      // Not after a search that failed: there may well be trips that day.
+      subtitle: _own == null || widget.plans != null
+          ? null
+          : '${nothingOnDayText(widget.params.time)}.',
     ),
   );
 
-  Widget _buildItineraryTile(Itinerary itinerary) {
+  /// The day of the route at [index] of [routes], where it is the first
+  /// listed on it. The list opens with one too: a search for today or now is
+  /// not named anywhere else on the screen.
+  ///
+  /// By when a route leaves, for a search by arrival as well: that is the
+  /// day the rider has to be there.
+  Widget? _dayDivider(List<Itinerary> routes, int index) {
+    final leaves = routes[index].startTime;
+    final before = index == 0 ? null : routes[index - 1].startTime;
+    if (!startsDay(leaves, before: before)) return null;
+    return Padding(
+      // Level with the text on the cards under it.
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
+      child: DateLabel.divider(leaves),
+    );
+  }
+
+  /// Tiles for [results], the marks among them worked out once.
+  Widget Function(Itinerary) _tileBuilder(List<Itinerary> results) {
+    final marks = ResultMarks.of(results, now: _now);
+    return (itinerary) => _buildItineraryTile(itinerary, marks);
+  }
+
+  Widget _buildItineraryTile(Itinerary itinerary, ResultMarks marks) {
     final card = GestureDetector(
       onTap: () => _openItinerary(itinerary),
       child: ItineraryCard(
         itinerary: itinerary,
         fromName: widget.params.fromName,
         toName: widget.params.toName,
+        marks: marks.of(itinerary),
       ),
     );
     // Only the routes Show added: in a list of nothing else, the warning at
@@ -860,11 +999,15 @@ class ItineraryCard extends StatefulWidget {
   final String? fromName;
   final String? toName;
 
+  /// What makes it stand out among the other results.
+  final Set<ResultMark> marks;
+
   const ItineraryCard({
     super.key,
     required this.itinerary,
     this.fromName,
     this.toName,
+    this.marks = const {},
   });
 
   @override
@@ -873,6 +1016,9 @@ class ItineraryCard extends StatefulWidget {
 
 class _ItineraryCardState extends State<ItineraryCard>
     with SingleTickerProviderStateMixin {
+  /// The id it would be saved under, to tell which plan it is.
+  late String? _savedId = SavedTrip.idOf(widget.itinerary);
+
   late final Timer _departInTimer;
   late final AnimationController _realTimeIconController;
 
@@ -886,6 +1032,21 @@ class _ItineraryCardState extends State<ItineraryCard>
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     )..repeat(reverse: true);
+  }
+
+  @override
+  void didUpdateWidget(ItineraryCard old) {
+    super.didUpdateWidget(old);
+    if (identical(old.itinerary, widget.itinerary)) return;
+    _savedId = SavedTrip.idOf(widget.itinerary);
+  }
+
+  /// The letter it has as a plan of a saved trip. Null for a trip saved on
+  /// its own, which its bookmark says.
+  String? _planLetterIn(List<SavedTrip> saved) {
+    final id = _savedId;
+    if (id == null) return null;
+    return SavedTrip.covering(saved, id)?.letter;
   }
 
   @override
@@ -922,12 +1083,7 @@ class _ItineraryCardState extends State<ItineraryCard>
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(
-                      formatDuration(itinerary.duration),
-                      style: TextFormats.calloutMedium.copyWith(
-                        color: AppColors.black,
-                      ),
-                    ),
+                    _duration(),
                     if (departure != null)
                       Text(
                         departure.text,
@@ -983,17 +1139,40 @@ class _ItineraryCardState extends State<ItineraryCard>
             ],
           ),
           const SizedBox(height: 10),
-          TimedJourneyBars(itinerary: itinerary),
+          ValueListenableBuilder<List<SavedTrip>>(
+            valueListenable: SavedTripsService.savedTripsListenable,
+            builder: (context, saved, _) => TimedJourneyBars(
+              itinerary: itinerary,
+              isFirstToArrive: widget.marks.contains(ResultMark.earliest),
+              planLetter: _planLetterIn(saved),
+            ),
+          ),
           if (isLarge) ...[
             const SizedBox(height: 6),
-            Wrap(spacing: 12, runSpacing: 4, children: facts),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: facts,
+            ),
           ],
         ],
       ),
     );
   }
 
-  /// What else tells results apart, each an icon and a count.
+  Widget _duration() {
+    final isShortest = widget.marks.contains(ResultMark.shortest);
+    return Text(
+      formatDuration(widget.itinerary.duration),
+      style: TextFormats.calloutMedium.copyWith(
+        color: isShortest ? AppColors.accentOf(context) : AppColors.black,
+      ),
+    );
+  }
+
+  /// What else tells results apart: what this one is best at, then an icon
+  /// and a count each.
   List<Widget> _facts({required bool showCalories}) {
     final itinerary = widget.itinerary;
     final offSchedule = _legsOffSchedule();
@@ -1001,11 +1180,21 @@ class _ItineraryCardState extends State<ItineraryCard>
     final notices = journeyNotices(itinerary.legs).length;
     String counted(int count, String one, String many) =>
         '$count ${count == 1 ? one : many}';
+    final marks = widget.marks;
+    final icons = [
+      for (final mark in [ResultMark.shortest, ResultMark.earliest])
+        if (marks.contains(mark)) ResultMarkIcon(mark),
+    ];
     return [
+      // One fact of two icons, closer than two facts: with a gap for each,
+      // the countdown beside them would not fit its line.
+      if (icons.isNotEmpty)
+        Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: icons),
       _Fact(
         icon: LucideIcons.repeat,
         count: itinerary.transfers,
-        label: counted(itinerary.transfers, 'change', 'changes'),
+        label: changesLabel(itinerary.transfers, marks),
+        isMarked: marks.contains(ResultMark.fewestChanges),
       ),
       if (showCalories && itinerary.walkingDistance > 0)
         _Fact(
@@ -1046,7 +1235,12 @@ class _ItineraryCardState extends State<ItineraryCard>
 
 /// An icon and how many of what it stands for, on a result's card.
 class _Fact extends StatelessWidget {
-  const _Fact({required this.icon, required this.label, this.count});
+  const _Fact({
+    required this.icon,
+    required this.label,
+    this.count,
+    this.isMarked = false,
+  });
 
   final IconData icon;
   final int? count;
@@ -1054,18 +1248,22 @@ class _Fact extends StatelessWidget {
   /// Read out in the icon's place.
   final String label;
 
+  /// Whether it is the best among the results, and so in the accent.
+  final bool isMarked;
+
   @override
   Widget build(BuildContext context) {
+    final color = isMarked ? AppColors.accentOf(context) : null;
     return Semantics(
       label: label,
       excludeSemantics: true,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: AppColors.muted),
+          Icon(icon, size: 14, color: color ?? AppColors.muted),
           if (count != null) ...[
             const SizedBox(width: 4),
-            Text('$count', style: AppText.footnote),
+            Text('$count', style: AppText.footnote.copyWith(color: color)),
           ],
         ],
       ),
@@ -1090,7 +1288,10 @@ class _LockedJourneyHint extends StatelessWidget {
     // In the Mesh's words: a search on from a change is for a backup.
     final parts = [
       if (controller.catching case final target?)
-        'Ways to catch ${target.upTo.displayName ?? 'this ride'}',
+        [
+          'Ways to catch ${target.upTo.displayName ?? 'this ride'}',
+          if (controller.catchingFrom case final from?) fromPlace(from),
+        ].join(' '),
       if (controller.lock case final lock?) 'Backups from ${lock.upTo.to.name}',
       for (final station in controller.stations) 'via ${station.name}',
     ];
@@ -1175,14 +1376,9 @@ class _SearchLine extends StatelessWidget {
     final end = fixed == RouteFieldKind.from
         ? 'From ${params.fromName ?? 'your trip'}'
         : 'To ${params.toName ?? 'your trip'}';
-    final day = formatRelativeDay(time);
-    final when = [
-      params.time.isArriveBy ? 'by' : 'after',
-      // "tomorrow" mid-sentence; a weekday or a date keeps its capital.
-      if (day != 'Today')
-        day == 'Tomorrow' || day == 'Yesterday' ? day.toLowerCase() : day,
-      formatTime(time),
-    ].join(' ');
+    final when =
+        '${params.time.isArriveBy ? 'by' : 'after'} '
+        '${formatDate(time)} ${formatTime(time)}';
     final options =
         params.options == null ||
             params.options == RoutingOptionsService.optionsListenable.value
