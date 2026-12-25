@@ -155,6 +155,16 @@ void main() {
     test('is nothing for a departure without a time', () {
       expect(dayStartedBy([at(null)], 0), isNull);
     });
+
+    test('is not named again after a departure without a time', () {
+      final departures = [
+        at(DateTime(2026, 12, 27, 9)),
+        at(null),
+        at(DateTime(2026, 12, 27, 10)),
+      ];
+
+      expect(dayStartedBy(departures, 2), isNull);
+    });
   });
 
   group('lineNames', () {
