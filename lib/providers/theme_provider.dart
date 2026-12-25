@@ -138,23 +138,44 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   Color get textColor => isDark ? darkText : lightText;
 
+  /// Completes once the stored settings are read.
+  late final Future<void> loaded;
+
   ThemeProvider() {
     _instance = this;
     WidgetsBinding.instance.addObserver(this);
-    _loadSettings();
+    loaded = _loadSettings();
   }
 
   Future<void> _loadSettings() async {
-    final prefs = SharedPreferencesAsync();
+    // In one go rather than key by key: the app's first frame waits for it.
+    final stored = await SharedPreferencesAsync().getAll(
+      allowList: const {
+        _accentColorKey,
+        _mapStyleKey,
+        _appThemeKey,
+        _vibrationsEnabledKey,
+        _searchMapEnabledKey,
+        _searchOptionsOpeningKey,
+        _showCaloriesKey,
+        _showGtfsFieldsKey,
+        _showGraphCopyButtonKey,
+        _logMotisRequestsKey,
+        _showNearbyDeparturesKey,
+        _defaultResultsViewKey,
+      },
+    );
+    bool flag(String key, {required bool orElse}) =>
+        stored[key] as bool? ?? orElse;
 
-    final colorValue = await prefs.getInt(_accentColorKey);
+    final colorValue = stored[_accentColorKey] as int?;
     if (colorValue != null) {
       _accentColor = Color(colorValue);
     }
 
-    _mapStyle = await prefs.getString(_mapStyleKey) ?? defaultMapStyle;
+    _mapStyle = stored[_mapStyleKey] as String? ?? defaultMapStyle;
 
-    final savedTheme = await prefs.getString(_appThemeKey);
+    final savedTheme = stored[_appThemeKey] as String?;
     if (savedTheme != null) {
       _appThemeMode = AppThemeMode.values.firstWhere(
         (mode) => mode.name == savedTheme,
@@ -162,37 +183,40 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       );
     }
 
-    _vibrationsEnabled =
-        await prefs.getBool(_vibrationsEnabledKey) ?? defaultVibrationsEnabled;
+    _vibrationsEnabled = flag(
+      _vibrationsEnabledKey,
+      orElse: defaultVibrationsEnabled,
+    );
+    _searchMapEnabled = flag(
+      _searchMapEnabledKey,
+      orElse: defaultSearchMapEnabled,
+    );
 
-    _searchMapEnabled =
-        await prefs.getBool(_searchMapEnabledKey) ?? defaultSearchMapEnabled;
-
-    final savedOpening = await prefs.getString(_searchOptionsOpeningKey);
+    final savedOpening = stored[_searchOptionsOpeningKey] as String?;
     _searchOptionsOpening = SearchOptionsOpening.values.firstWhere(
       (opening) => opening.name == savedOpening,
       orElse: () => defaultSearchOptionsOpening,
     );
 
-    _showCalories =
-        await prefs.getBool(_showCaloriesKey) ?? defaultShowCalories;
+    _showCalories = flag(_showCaloriesKey, orElse: defaultShowCalories);
+    _showGtfsFields = flag(_showGtfsFieldsKey, orElse: defaultShowGtfsFields);
+    _showGraphCopyButton = flag(
+      _showGraphCopyButtonKey,
+      orElse: defaultShowGraphCopyButton,
+    );
 
-    _showGtfsFields =
-        await prefs.getBool(_showGtfsFieldsKey) ?? defaultShowGtfsFields;
-
-    _showGraphCopyButton =
-        await prefs.getBool(_showGraphCopyButtonKey) ??
-        defaultShowGraphCopyButton;
-
-    _logMotisRequests =
-        await prefs.getBool(_logMotisRequestsKey) ?? defaultLogMotisRequests;
+    _logMotisRequests = flag(
+      _logMotisRequestsKey,
+      orElse: defaultLogMotisRequests,
+    );
     MotisRequestLog.enabled = _logMotisRequests;
 
-    _showNearbyDepartures =
-        await prefs.getBool(_showNearbyDeparturesKey) ??
-        defaultShowNearbyDepartures;
+    _showNearbyDepartures = flag(
+      _showNearbyDeparturesKey,
+      orElse: defaultShowNearbyDepartures,
+    );
 
-    final savedResultsView = await prefs.getString(_defaultResultsViewKey);
+    final savedResultsView = stored[_defaultResultsViewKey] as String?;
     _defaultResultsView = ResultsView.values.firstWhere(
       (view) => view.name == savedResultsView,
       orElse: () => defaultDefaultResultsView,
