@@ -24,7 +24,7 @@ quarter and a half.
 
 | # | Where | Was | Now | Why |
 |---|---|---|---|---|
-| 1 | Mesh | `route` | open | Search has the same icon; see below. |
+| 1 | Mesh: tab, "View in Mesh", Appearance | `route` | our `mesh` | Search has the same icon, and it promises a map. See below. |
 | 2 | Timetables: tab, "View full timetable", "Departures near you" | `clock`, `map-pin` | `list-clock` | A bare clock means time. |
 | 3 | Time budget to and from the station | `clock` | `timer` | A limit, not a time of day. |
 | 4 | Off schedule (results) | `clock` | `clock-alert` | A delay should not look like a neutral time. |
@@ -102,14 +102,27 @@ quarter and a half.
   changed (39).
 - **The flag for "First to arrive".** Arriving is what the flag stands for.
 
+## The Mesh
+
+Our own drawing: journeys side by side, running down, and one that changes
+from a line to the next between its two stops. That is what the screen shows.
+At a glance it reads as a metro line with stops, and beside "List" as a diagram
+of the journeys. It has a hint of a git graph, and at 14 px the stops are
+small.
+
+Turned down:
+
+- `route` stays with Search. Beside "List" it promises the route on a map.
+- `kanban` shows no ways that part and meet, `git-fork` only parts them, and
+  `diagram-sankey` blurs at 16 px.
+- Our own two ways that meet again looked like a leaf or said nothing to a new
+  rider. With an arrowhead, the lines read as "download" or "sort". Columns
+  beside a dotted clock look most like the screen, but read as an equalizer.
+- Two strengths of one colour, which no Lucide icon has, and an M, which means
+  metro.
+
 ## Open
 
-- **The Mesh** still shares `route` with Search. It has to say "ways to get
-  there" to someone new at least as clearly as `route` does; showing that they
-  fork and merge comes second. Turned down so far: `kanban`, which shows
-  neither, `git-fork`, which only forks, `diagram-sankey`, which blurs at
-  16 px, and our own drawings of two ways that meet again, which left a new
-  rider clueless.
 - **Funicular.** Shares `cable-car` with aerial lifts, though it runs on rails.
 - **App icons on web, macOS and Windows** are still Flutter's defaults.
 

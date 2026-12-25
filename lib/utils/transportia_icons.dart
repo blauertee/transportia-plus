@@ -14,4 +14,8 @@ abstract final class TransportiaIcons {
 
   /// A train seat struck through: no seat to reserve.
   static const IconData seatOff = IconData(0xe001, fontFamily: _family);
+
+  /// The Mesh: journeys side by side, and one that changes from a line to the
+  /// next between its two stops.
+  static const IconData mesh = IconData(0xe002, fontFamily: _family);
 }
