@@ -18,6 +18,14 @@ still open. Read against `master` at 906ded7 and on an Android device.
 4. The Mesh does not get `kanban`. Its icon has to show paths that fork and
    merge, as the Mesh itself does.
 5. Lucide first. Our own drawings, in `assets/icons/`, are the last resort.
+6. The icons under "How it works" stay (38). They break up a wall of text, and
+   on the Calendar page they show which case applies to the chosen calendar.
+7. The info tags on a ride stay as they are (39). They get reworked as a whole
+   in #198.
+8. The clock above the duration stays (40), in the itinerary header and on the
+   journey map: departure and arrival have a label, the duration has only that.
+9. The export formats keep their icons (43). GPX and GeoJSON are fine; KMZ and
+   KML need better ones.
 
 ## Open
 
@@ -150,12 +158,12 @@ and a half.
 
 | # | Where | Now | Suggested | Why |
 |---|---|---|---|---|
-| 38 | "How it works" lines | `lock`, `arrow-left-right`, `eraser`, `route` | remove | All 15 on Calendar, Geo data and Backup; use plain bullets. A closed lock beside "not encrypted" says the opposite. |
-| 39 | Detail chips on a ride | `building`, `route`, `ruler`, `link` | remove | Operator, line name, distance, interlined. Keep the live and cancelled ones. |
-| 40 | Above the duration in the itinerary header | `clock` | remove | It stands between departure and arrival; the text is enough. |
+| 38 | "How it works" lines | `lock` on Backup | `lock-open` | All other icons stay. A closed lock beside "not encrypted" says the opposite. Not decided. |
+| 39 | Detail chips on a ride | `building`, `route`, `ruler`, `link` | keep for now | The tags need a rework, not other icons: #198. |
+| 40 | Above the duration in the itinerary header | `clock` | keep | Without it nothing says that the number is a duration. |
 | 41 | "Using your defaults" / "Changed" | `settings-2`, `pencil-line` | remove | Keep only the check when saved. |
 | 42 | Second check on "Saved" in the Mesh | `check` | remove | The bookmark already has one. |
-| 43 | Export format list | `file-archive`, `file-code`, `navigation`, `braces` | remove | Four made-up icons for KMZ, KML, GPX and GeoJSON. |
+| 43 | Export format list: KMZ, KML | `file-archive`, `file-code` | `package`, `package-open` | KML is KMZ unzipped. GPX and GeoJSON keep theirs. Not decided. |
 | 44 | Credits, "Data collected" | `route`, `map`, `palette`, `database` | remove | Palette is Appearance, route is Search. |
 | 45 | "Show faster routes", log privacy warning | `eye` | remove | The link needs none; the warning should have the normal triangle. |
 | 46 | "Off" versions beside a switch | `map-minus`, `eye-off`, `locate-off`, `vibrate-off` | remove | The switch shows it. Other settings keep one icon. |
