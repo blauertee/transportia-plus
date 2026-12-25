@@ -20,6 +20,24 @@ void main() {
     expect(trip.covers('something-else'), isFalse);
   });
 
+  test('a journey goes by the trip it is, before one it is part of', () {
+    final part = _trip();
+    final whole = SavedTrip.fromItinerary(
+      itinerary: Itinerary.fromJson(
+        planItineraryJson(
+          departure: DateTime.utc(2030, 6, 1, 8),
+          tripId: 'trip-whole',
+        ),
+      ),
+      parts: [part.id],
+    );
+
+    expect(SavedTrip.covering([whole, part], part.id), same(part));
+    expect(SavedTrip.covering([whole], part.id), same(whole));
+    expect(SavedTrip.covering([part], whole.id), isNull);
+    expect(SavedTrip.covering(const [], part.id), isNull);
+  });
+
   test('its parts are stored and read back, through every copy', () {
     final trip = _trip(
       parts: ['a', 'b'],

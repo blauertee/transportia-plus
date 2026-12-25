@@ -6,8 +6,10 @@ import '../models/trip_group.dart';
 import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
 import '../utils/time_utils.dart';
+import '../utils/trip_match.dart';
 import '../utils/trip_plan_edits.dart';
 import 'overlay_dialog.dart';
+import 'replace_trip.dart';
 
 /// What the rider picked in [AddToTripDialog].
 sealed class AddToTripChoice {
@@ -20,14 +22,21 @@ class AddAsPlan extends AddToTripChoice {
   final String group;
 }
 
+/// Save it in the place of [trip], which goes.
+class ReplaceTrip extends AddToTripChoice {
+  const ReplaceTrip(this.trip);
+  final TripGroup trip;
+}
+
 /// Save it as a trip of its own: someone else's, or another journey.
 class AddAsNewTrip extends AddToTripChoice {
   const AddAsNewTrip();
 }
 
 /// Asks where a save that looks like an already saved trip goes: as another
-/// plan of one of [matches], or as a trip of its own. Null when the rider
-/// cancels, and then nothing is saved.
+/// plan of one of [matches], in the place of the only one (see
+/// [replaceableTrip]), or as a trip of its own. Null when the rider cancels,
+/// and then nothing is saved.
 class AddToTripDialog extends StatelessWidget with Dialog<AddToTripChoice> {
   const AddToTripDialog({
     super.key,
@@ -69,6 +78,12 @@ class AddToTripDialog extends StatelessWidget with Dialog<AddToTripChoice> {
                 subtitle: _plansLine(group),
                 outcome: 'Add as Plan ${_nextLetter(group)}',
                 onTap: () => answer(context, AddAsPlan(group.id)),
+              ),
+            if (replaceableTrip(matches) case final trip?)
+              replaceTripRow(
+                context,
+                trip,
+                onTap: () => answer(context, ReplaceTrip(trip)),
               ),
             OverlayRow.answer(
               leading: icon(LucideIcons.bookmarkPlus),

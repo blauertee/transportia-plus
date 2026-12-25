@@ -145,6 +145,22 @@ void main() {
     });
   });
 
+  test('only a single trip of one plan can be replaced', () {
+    final a = _trip('a');
+    final b = _trip('b', after: const Duration(hours: 1));
+    final alone = TripGroup.fromTrips([a]);
+    final apart = TripGroup.fromTrips([a, b]);
+    final plans = TripGroup.fromTrips([
+      a.asPlan(group: a.group, letter: 'A'),
+      b.asPlan(group: a.group, letter: 'B'),
+    ]);
+
+    expect(replaceableTrip(alone), same(alone.single));
+    expect(replaceableTrip(apart), isNull);
+    expect(replaceableTrip(plans), isNull);
+    expect(replaceableTrip(const []), isNull);
+  });
+
   group('shareEnd', () {
     SavedTrip plan(FixturePlace from, FixturePlace to, String id) =>
         savedJourney(

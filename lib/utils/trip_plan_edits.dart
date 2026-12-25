@@ -81,8 +81,9 @@ abstract final class TripPlanEdits {
 
   /// Puts each of [replacements] in the place of the plan whose id is its
   /// key: the same trip, letter and name, another connection. What a plan
-  /// is when a journey is joined on to it. A plan no longer saved is left
-  /// out; a replacement already saved elsewhere moves here.
+  /// is when a journey is joined on to it, or takes its place. A plan no
+  /// longer saved is left out; a replacement already saved elsewhere moves
+  /// here.
   static void replace(
     List<SavedTrip> trips,
     Map<String, SavedTrip> replacements,

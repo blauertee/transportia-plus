@@ -18,6 +18,8 @@ import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/saved_trips_service.dart';
 import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/utils/trip_match.dart' show TripEnd;
+import 'package:transportia/widgets/journey/journey_graph_view.dart';
+import 'package:transportia/widgets/plan_letter_tag.dart';
 import 'package:transportia/widgets/save_trip_button.dart';
 
 import 'support/fake_planner.dart';
@@ -318,6 +320,91 @@ void main() {
         find.text('Added as Plan B, with Plan A up to Alexanderplatz'),
         findsOneWidget,
       );
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('or takes the place of the trip, planned whole, with Undo', (
+      tester,
+    ) async {
+      final trip = await saveTrip();
+      final opened = <SavedTrip>[];
+      await _pump(tester, SaveTripButton(itinerary: on, onJoined: opened.add));
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Replace trip'));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+
+      final stored = (await SavedTripsService.getSavedTrips()).single;
+      expect(stored.group, trip.group);
+      expect(stored.letter, isNull);
+      expect(stored.fromName, trip.fromName);
+      expect(stored.toName, potsdam.name);
+      // The planner's id, which its share link needs.
+      expect(stored.itinerary.id, isNotNull);
+      expect(opened.single.id, stored.id);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect((await SavedTripsService.getSavedTrips()).single.id, trip.id);
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('a trip with plans, or several trips, offer no replacing', (
+      tester,
+    ) async {
+      final trip = await saveTrip();
+      final other = savedJourney(
+        journey(
+          departure: _nine,
+          rides: const [
+            FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's9'),
+            FixtureRide(alexanderplatz, ostkreuz, tripId: 'u5'),
+          ],
+        ),
+      );
+      await SavedTripsService.saveTrip(other, into: trip.group);
+      await _pump(tester, SaveTripButton(itinerary: on));
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Add as Plan C'), findsOneWidget);
+      expect(find.text('Replace trip'), findsNothing);
+      await tester.tap(find.text('Cancel, save nothing'));
+      await tester.pumpAndSettle();
+
+      // The same two as trips of their own: it goes with either.
+      await SavedTripsService.moveTrip(other.id);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Add as Plan B'), findsOneWidget);
+      expect(find.text('Replace trip'), findsNothing);
+      await tester.tap(find.text('Cancel, save nothing'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('in the Mesh, its column gets the plan\'s letter at once', (
+      tester,
+    ) async {
+      await saveTrip();
+      await _pump(tester, ItineraryListScreen.journey(savedJourney(on)));
+      final letter = find.descendant(
+        of: find.byType(JourneyGraphView),
+        matching: find.byType(PlanLetterTag),
+      );
+      expect(letter, findsNothing);
+
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Add as Plan B'));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<PlanLetterTag>(letter).letter, 'B');
       await _letToastExpire(tester);
     });
 

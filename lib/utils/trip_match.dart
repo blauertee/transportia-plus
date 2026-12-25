@@ -41,6 +41,12 @@ List<TripGroup> matchingTrips(
       group,
 ];
 
+/// The trip a save that goes with [matches] may take the place of: the only
+/// one, and only while it has no other plans. Choosing between trips, or
+/// between the plans of one, is left to the rider in Saved trips.
+TripGroup? replaceableTrip(List<TripGroup> matches) =>
+    matches.length == 1 && !matches.single.hasPlans ? matches.single : null;
+
 bool _near(double lat1, double lon1, double lat2, double lon2) =>
     coordinateDistanceInMeters(lat1, lon1, lat2, lon2) <= kSameEndMeters;
 

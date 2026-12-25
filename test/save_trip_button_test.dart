@@ -13,6 +13,7 @@ import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/providers/trip_task.dart';
 import 'package:transportia/services/saved_trips_service.dart';
 import 'package:transportia/utils/trip_match.dart' show TripEnd;
+import 'package:transportia/utils/trip_plan_summary.dart' show planTimes;
 import 'package:transportia/widgets/save_trip_button.dart';
 
 import 'support/opened.dart';
@@ -284,6 +285,81 @@ void main() {
       final stored = await SavedTripsService.getSavedTrips();
       expect(stored, hasLength(2));
       expect(stored.map((t) => t.group).toSet(), hasLength(2));
+    });
+
+    /// A journey like [itinerary] and [other], leaving between them.
+    SavedTrip between() => SavedTrip.fromItinerary(
+      itinerary: _parsedItinerary(
+        departure.add(const Duration(minutes: 30)),
+        tripId: 'trip-b',
+      ),
+    );
+
+    testWidgets('or it takes the place of the trip, with Undo', (tester) async {
+      final a = SavedTrip.fromItinerary(itinerary: itinerary());
+      final c = SavedTrip.fromItinerary(itinerary: other());
+      await SavedTripsService.saveTrip(a);
+      await SavedTripsService.renameTrip(a.id, 'Holiday');
+      final task = PlanTrip();
+
+      await pumpApp(
+        tester,
+        SaveTripButton(itinerary: other(), now: now),
+        task: task,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Add as Plan B'), findsOneWidget);
+      expect(find.text('Instead of ${planTimes(a)}'), findsOneWidget);
+      await tester.tap(find.text('Replace trip'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Replaced your trip to Holiday'), findsOneWidget);
+      final stored = (await SavedTripsService.getSavedTrips()).single;
+      expect(stored.id, c.id);
+      expect(stored.group, a.group);
+      expect(stored.label, 'Holiday');
+      expect(stored.letter, isNull);
+      expect(task.savesInto.value, a.group);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      final undone = (await SavedTripsService.getSavedTrips()).single;
+      expect(undone.id, a.id);
+      expect(undone.label, 'Holiday');
+      // Nothing was decided any more: the next save asks again.
+      expect(task.savesInto.value, isNull);
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('a trip with plans, or several trips, offer no replacing', (
+      tester,
+    ) async {
+      final a = SavedTrip.fromItinerary(itinerary: itinerary());
+      final b = between();
+      await SavedTripsService.saveTrip(a);
+      await SavedTripsService.saveTrip(b, into: a.group);
+
+      await pumpApp(tester, SaveTripButton(itinerary: other(), now: now));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Add as Plan C'), findsOneWidget);
+      expect(find.textContaining('Replace'), findsNothing);
+      await tester.tap(find.text('Cancel, save nothing'));
+      await tester.pumpAndSettle();
+
+      // The same two as trips of their own.
+      await SavedTripsService.moveTrip(b.id);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Add as Plan B'), findsNWidgets(2));
+      expect(find.textContaining('Replace'), findsNothing);
+      await tester.tap(find.text('Cancel, save nothing'));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('cancelling the question saves nothing', (tester) async {

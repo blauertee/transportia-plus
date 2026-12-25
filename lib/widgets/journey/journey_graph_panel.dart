@@ -353,15 +353,15 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
     for (final itinerary in _graph.itineraries) SavedTrip.idOf(itinerary),
   ];
 
-  /// Saved results by column: their letter, or '' for a trip on its own.
+  /// Saved results by column: their letter, or '' for a trip on its own. One
+  /// saved joined on to a plan goes by that plan, as on the save button.
   Map<int, String> _planLetters(List<SavedTrip> saved) {
     if (saved.isEmpty) return const {};
     final ids = _ids;
-    final byId = {for (final trip in saved) trip.id: trip};
     final letters = <int, String>{};
     for (var i = 0; i < ids.length; i++) {
       final id = ids[i];
-      final trip = id == null ? null : byId[id];
+      final trip = id == null ? null : SavedTrip.covering(saved, id);
       if (trip != null) letters[i] = trip.letter ?? '';
     }
     return letters;

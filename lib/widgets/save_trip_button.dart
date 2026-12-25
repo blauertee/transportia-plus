@@ -155,7 +155,7 @@ class _SaveTripButtonState extends State<SaveTripButton> {
     final saved = SavedTripsService.savedTripsListenable.value;
     // A journey joined on to a saved one is saved as a part of it, and goes
     // with it.
-    final stored = saved.where((t) => t.covers(trip.id)).firstOrNull;
+    final stored = SavedTrip.covering(saved, trip.id);
     if (stored == null) return;
     final before = [
       for (final t in saved)
@@ -209,7 +209,7 @@ class _SaveTripButtonState extends State<SaveTripButton> {
       ]),
       builder: (context, _) {
         final savedTrips = SavedTripsService.savedTripsListenable.value;
-        final saved = savedTrips.where((t) => t.covers(trip.id)).firstOrNull;
+        final saved = SavedTrip.covering(savedTrips, trip.id);
         final isSaved = saved != null;
         final accent = AppColors.accentOf(context);
         if (widget.labelled) {
