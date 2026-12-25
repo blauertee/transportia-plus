@@ -183,6 +183,25 @@ void main() {
     });
   });
 
+  group('startsDay', () {
+    test('is the first entry, and the first on another day', () {
+      final late = DateTime(2026, 12, 27, 23, 59);
+      final midnight = DateTime(2026, 12, 28);
+
+      expect(startsDay(late, before: null), isTrue);
+      expect(startsDay(late, before: DateTime(2026, 12, 27)), isFalse);
+      expect(startsDay(midnight, before: late), isTrue);
+      // The other way round too, as a walk listed over earlier trains is.
+      expect(startsDay(late, before: midnight), isTrue);
+    });
+
+    test('goes by the rider’s clock, whatever the times are in', () {
+      final late = DateTime(2026, 12, 27, 23, 59);
+
+      expect(startsDay(late.toUtc(), before: DateTime(2026, 12, 27)), isFalse);
+    });
+  });
+
   group('month grid', () {
     test('pads to Monday before the 1st and to Sunday after the last', () {
       // September 2026 starts on a Tuesday and ends on a Wednesday.

@@ -10,6 +10,7 @@ import '../models/trip_group.dart';
 import '../models/time_selection.dart';
 import '../widgets/custom_card.dart';
 import '../widgets/buttons/retry_link.dart';
+import '../widgets/date_label.dart';
 import '../widgets/empty_state.dart';
 import '../models/itinerary.dart';
 import '../models/itinerary_response.dart';
@@ -729,6 +730,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
                       items: _shown,
                       centerIndex: _shownCenter,
                       itemBuilder: _buildItineraryTile,
+                      headingBuilder: (i) => _dayDivider(_shown, i),
                       hasPrevious: _listed?.previous != null,
                       hasNext: _listed?.next != null,
                       isLoadingPrevious: _isLoadingPrevious,
@@ -831,6 +833,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       items: locked,
       centerIndex: 0,
       itemBuilder: _buildItineraryTile,
+      headingBuilder: (i) => _dayDivider(locked, i),
       hasPrevious: false,
       hasNext: false,
       isLoadingPrevious: false,
@@ -851,6 +854,23 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
           : '${nothingOnDayText(widget.params.time)}.',
     ),
   );
+
+  /// The day of the route at [index] of [routes], where it is the first
+  /// listed on it. The list opens with one too: a search for today or now is
+  /// not named anywhere else on the screen.
+  ///
+  /// By when a route leaves, for a search by arrival as well: that is the
+  /// day the rider has to be there.
+  Widget? _dayDivider(List<Itinerary> routes, int index) {
+    final leaves = routes[index].startTime;
+    final before = index == 0 ? null : routes[index - 1].startTime;
+    if (!startsDay(leaves, before: before)) return null;
+    return Padding(
+      // Level with the text on the cards under it.
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
+      child: DateLabel.divider(leaves),
+    );
+  }
 
   Widget _buildItineraryTile(Itinerary itinerary) {
     final card = GestureDetector(
@@ -955,12 +975,6 @@ class _ItineraryCardState extends State<ItineraryCard>
                     Text(
                       formatDuration(itinerary.duration),
                       style: TextFormats.calloutMedium.copyWith(
-                        color: AppColors.black,
-                      ),
-                    ),
-                    Text(
-                      formatDateRange(itinerary.startTime, itinerary.endTime),
-                      style: TextFormats.footnote.copyWith(
                         color: AppColors.black,
                       ),
                     ),

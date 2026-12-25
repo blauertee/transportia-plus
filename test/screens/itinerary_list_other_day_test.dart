@@ -16,6 +16,8 @@ import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/transitous_geocode_service.dart';
+import 'package:transportia/utils/time_utils.dart';
+import 'package:transportia/widgets/date_label.dart';
 import 'package:transportia/widgets/other_day_notice.dart';
 
 import '../support/plan_fixtures.dart';
@@ -50,16 +52,18 @@ Map<String, dynamic> _walkOnSunday() => {
 };
 
 void main() {
-  /// What the planner answers: rides for the first page and an earlier one,
-  /// and ways without any.
+  /// What the planner answers: rides for the first page, an earlier and a
+  /// later one, and ways without any.
   late List<Map<String, dynamic>> found;
   late List<Map<String, dynamic>> earlier;
+  late List<Map<String, dynamic>> later;
   late List<Map<String, dynamic>> direct;
   late bool fails;
 
   setUp(() {
     found = [];
     earlier = [];
+    later = [];
     direct = [];
     fails = false;
     SharedPreferencesAsyncPlatform.instance =
@@ -69,12 +73,16 @@ void main() {
         if (fails || !request.url.path.endsWith('/plan')) {
           return http.Response('{}', 500);
         }
-        final isEarlier = request.url.queryParameters.containsKey('pageCursor');
+        final cursor = request.url.queryParameters['pageCursor'];
         return http.Response.bytes(
           utf8.encode(
             jsonEncode({
-              'direct': isEarlier ? const [] : direct,
-              'itineraries': isEarlier ? earlier : found,
+              'direct': cursor == null ? direct : const [],
+              'itineraries': switch (cursor) {
+                null => found,
+                'EARLIER|1' => earlier,
+                _ => later,
+              },
               'nextPageCursor': 'LATER|1',
               'previousPageCursor': 'EARLIER|1',
             }),
@@ -145,7 +153,7 @@ void main() {
         ),
         findsOne,
       );
-      // And on the trip itself.
+      // And over the trips themselves, or under the Mesh.
       expect(find.text('Mon 28 Dec'), findsOne);
     });
   }
@@ -203,7 +211,151 @@ void main() {
     await pumpResults(tester, isArriveBy: true);
 
     expect(find.byType(OtherDayNotice), findsNothing);
-    expect(find.text('Sat 26 – Sun 27 Dec'), findsOne);
+    expect(find.text('Sat 26 Dec'), findsOne);
+  });
+
+  group('the day dividers', () {
+    Map<String, dynamic> leaving(DateTime at) =>
+        planItineraryJson(departure: at, tripId: 'trip-$at');
+
+    /// The list from the top: each day's divider, and each trip by the time
+    /// it leaves.
+    List<String> listed(WidgetTester tester) {
+      final rows = <(double, String)>[
+        for (final divider in find.byType(DateLabel).evaluate())
+          (
+            tester.getTopLeft(find.byWidget(divider.widget)).dy,
+            formatDate((divider.widget as DateLabel).start),
+          ),
+        for (final card in find.byType(ItineraryCard).evaluate())
+          (
+            tester.getTopLeft(find.byWidget(card.widget)).dy,
+            formatTime((card.widget as ItineraryCard).itinerary.startTime),
+          ),
+      ]..sort((a, b) => a.$1.compareTo(b.$1));
+      return [for (final (_, text) in rows) text];
+    }
+
+    /// Everything listed, laid out from the top.
+    Future<List<String>> fromTheTop(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(400, 2400);
+      await tester.pump();
+      final position = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      position.jumpTo(position.minScrollExtent);
+      await tester.pump();
+      return listed(tester);
+    }
+
+    testWidgets('open the list, and part it at midnight', (tester) async {
+      found = [
+        leaving(DateTime(2026, 12, 27, 9, 10)),
+        leaving(DateTime(2026, 12, 27, 23, 59)),
+        leaving(DateTime(2026, 12, 28)),
+        leaving(DateTime(2026, 12, 28, 5)),
+      ];
+      await pumpResults(tester);
+
+      expect(await fromTheTop(tester), [
+        'Sun 27 Dec',
+        '09:10',
+        '23:59',
+        'Mon 28 Dec',
+        '00:00',
+        '05:00',
+      ]);
+      // The cards leave the day to them.
+      expect(
+        find.descendant(
+          of: find.byType(ItineraryCard),
+          matching: find.textContaining('Dec'),
+        ),
+        findsNothing,
+      );
+    });
+
+    testWidgets('move up with earlier trips of the same day', (tester) async {
+      found = [leaving(DateTime(2026, 12, 27, 9, 10))];
+      earlier = [
+        leaving(DateTime(2026, 12, 26, 22)),
+        leaving(DateTime(2026, 12, 27, 7)),
+        leaving(DateTime(2026, 12, 27, 8)),
+      ];
+      await pumpResults(tester);
+      final before = tester.getTopLeft(find.byType(ItineraryCard)).dy;
+      await tester.tap(find.text('See previous'));
+      await answer(tester);
+
+      // What was on screen stays where it is, though the divider over it
+      // has gone.
+      final card = find.byWidgetPredicate(
+        (widget) =>
+            widget is ItineraryCard &&
+            formatTime(widget.itinerary.startTime) == '09:10',
+      );
+      expect(tester.getTopLeft(card).dy, before);
+      expect(await fromTheTop(tester), [
+        'Sat 26 Dec',
+        '22:00',
+        'Sun 27 Dec',
+        '07:00',
+        '08:00',
+        '09:10',
+      ]);
+    });
+
+    testWidgets('stay where earlier trips are of the day before', (
+      tester,
+    ) async {
+      found = [leaving(DateTime(2026, 12, 27, 9, 10))];
+      earlier = [leaving(DateTime(2026, 12, 26, 22))];
+      await pumpResults(tester);
+      await tester.tap(find.text('See previous'));
+      await answer(tester);
+
+      expect(await fromTheTop(tester), [
+        'Sat 26 Dec',
+        '22:00',
+        'Sun 27 Dec',
+        '09:10',
+      ]);
+    });
+
+    testWidgets('part later trips only where a day starts', (tester) async {
+      found = [leaving(DateTime(2026, 12, 27, 9, 10))];
+      later = [
+        leaving(DateTime(2026, 12, 27, 10)),
+        leaving(DateTime(2026, 12, 28, 5)),
+      ];
+      await pumpResults(tester);
+      await tester.tap(find.text('Load more'));
+      await answer(tester);
+
+      expect(await fromTheTop(tester), [
+        'Sun 27 Dec',
+        '09:10',
+        '10:00',
+        'Mon 28 Dec',
+        '05:00',
+      ]);
+    });
+
+    testWidgets('give the day to leave in a search by arrival', (tester) async {
+      found = [
+        // Gets in on Sunday, as the one after midnight does.
+        leaving(DateTime(2026, 12, 26, 23, 50)),
+        leaving(DateTime(2026, 12, 27, 0, 10)),
+      ];
+      await pumpResults(tester, isArriveBy: true);
+
+      expect(await fromTheTop(tester), [
+        'Sat 26 Dec',
+        '23:50',
+        'Sun 27 Dec',
+        '00:10',
+      ]);
+    });
   });
 
   testWidgets('no trips at all says for when', (tester) async {

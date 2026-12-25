@@ -17,6 +17,7 @@ class BidirectionalPagedList<T> extends StatelessWidget {
     required this.items,
     required this.centerIndex,
     required this.itemBuilder,
+    this.headingBuilder,
     required this.hasPrevious,
     required this.hasNext,
     required this.isLoadingPrevious,
@@ -37,6 +38,12 @@ class BidirectionalPagedList<T> extends StatelessWidget {
   final int centerIndex;
   final Widget Function(T item) itemBuilder;
 
+  /// What goes over the item at an index of [items], such as the day that
+  /// starts there; null for nothing. Loading a page can change it for items
+  /// already listed: the day over the first one moves up with an earlier
+  /// page of that day.
+  final Widget? Function(int index)? headingBuilder;
+
   final bool hasPrevious;
   final bool hasNext;
   final bool isLoadingPrevious;
@@ -50,13 +57,20 @@ class BidirectionalPagedList<T> extends StatelessWidget {
   /// Empty space kept below the last item, for chrome floating over the list.
   final double trailingExtent;
 
-  List<T> get _beforeItems => items.sublist(0, centerIndex);
-  List<T> get _afterItems => items.sublist(centerIndex);
+  Widget? _headingOf(int index) =>
+      index < items.length ? headingBuilder?.call(index) : null;
+
+  /// Whether the anchor's heading stands above the anchor. An earlier page
+  /// can take it away, and below the anchor that would move every item on
+  /// screen. With nothing above there is no scrolling up to it, so it then
+  /// goes below.
+  bool get _isAnchorHeadingAbove => hasPrevious || centerIndex > 0;
 
   @override
   Widget build(BuildContext context) {
-    final beforeItems = _beforeItems;
-    final afterItems = _afterItems;
+    final anchorHeading = _headingOf(centerIndex);
+    final headingAbove = _isAnchorHeadingAbove ? anchorHeading : null;
+    final headingBelow = _isAnchorHeadingAbove ? null : anchorHeading;
 
     return CustomScrollView(
       controller: controller,
@@ -66,8 +80,14 @@ class BidirectionalPagedList<T> extends StatelessWidget {
           padding: padding,
           sliver: SliverList(
             delegate: SliverChildBuilderDelegate(
-              (context, index) => _buildBefore(beforeItems, index),
-              childCount: beforeItems.length + (hasPrevious ? 1 : 0),
+              (context, index) {
+                if (headingAbove == null) return _buildBefore(index);
+                return index == 0 ? headingAbove : _buildBefore(index - 1);
+              },
+              childCount:
+                  (headingAbove == null ? 0 : 1) +
+                  centerIndex +
+                  (hasPrevious ? 1 : 0),
             ),
           ),
         ),
@@ -76,8 +96,8 @@ class BidirectionalPagedList<T> extends StatelessWidget {
           padding: padding,
           sliver: SliverList(
             delegate: SliverChildBuilderDelegate(
-              (context, index) => _buildAfter(afterItems, index),
-              childCount: afterItems.length + (hasNext ? 1 : 0),
+              (context, index) => _buildAfter(index, headingBelow),
+              childCount: items.length - centerIndex + (hasNext ? 1 : 0),
             ),
           ),
         ),
@@ -86,12 +106,20 @@ class BidirectionalPagedList<T> extends StatelessWidget {
     );
   }
 
-  /// Within a reverse-growth sliver, delegate index 0 is adjacent to the
-  /// center anchor, so items are listed nearest-first with the "See previous"
+  Widget _withHeading(Widget? heading, Widget item) => heading == null
+      ? item
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [heading, item],
+        );
+
+  /// Within a reverse-growth sliver, index 0 is adjacent to the center
+  /// anchor, so items are listed nearest-first with the "See previous"
   /// button last — farthest away, requiring a scroll up to reach it.
-  Widget _buildBefore(List<T> beforeItems, int index) {
-    if (index < beforeItems.length) {
-      return itemBuilder(beforeItems[beforeItems.length - 1 - index]);
+  Widget _buildBefore(int index) {
+    if (index < centerIndex) {
+      final at = centerIndex - 1 - index;
+      return _withHeading(_headingOf(at), itemBuilder(items[at]));
     }
     return LoadMoreButton(
       onTap: onLoadPrevious,
@@ -101,8 +129,14 @@ class BidirectionalPagedList<T> extends StatelessWidget {
     );
   }
 
-  Widget _buildAfter(List<T> afterItems, int index) {
-    if (index < afterItems.length) return itemBuilder(afterItems[index]);
+  Widget _buildAfter(int index, Widget? anchorHeading) {
+    final at = centerIndex + index;
+    if (at < items.length) {
+      return _withHeading(
+        index == 0 ? anchorHeading : _headingOf(at),
+        itemBuilder(items[at]),
+      );
+    }
     return LoadMoreButton(onTap: onLoadNext, isLoading: isLoadingNext);
   }
 }

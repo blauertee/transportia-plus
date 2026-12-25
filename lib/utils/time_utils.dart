@@ -97,6 +97,11 @@ int calendarDaysFrom(DateTime now, DateTime dateTime) {
 /// Whether [a] and [b] fall on the same local calendar day.
 bool isSameDay(DateTime a, DateTime b) => calendarDaysFrom(a, b) == 0;
 
+/// Whether a list that names each day once names it over an entry at [time]:
+/// over the first one, and wherever the entry [before] is on another day.
+bool startsDay(DateTime time, {required DateTime? before}) =>
+    before == null || !isSameDay(before, time);
+
 /// The date with its weekday, e.g. 'Mon 28 Dec': how the app says which day
 /// a trip is on, everywhere.
 String formatDate(DateTime dateTime) {
