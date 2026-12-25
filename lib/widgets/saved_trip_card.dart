@@ -809,7 +809,6 @@ class _Plans extends StatelessWidget {
 bool _sameMinute(DateTime a, DateTime b) => formatTime(a) == formatTime(b);
 
 const double _kLetter = 18;
-const double _kLetterGap = 6;
 
 /// One plan's row, and what it says.
 class _Line {
@@ -993,7 +992,7 @@ class _Grid {
 
   /// Where a row's bars start, and the lines under it.
   double get barsStart =>
-      isStacked ? 0 : _kLetter + _kLetterGap + timeWidth + kJourneyTimeGap;
+      isStacked ? 0 : _kLetter + kPlanLetterGap + timeWidth + kJourneyTimeGap;
 
   /// Row [row] in the [room] every row has for its bars.
   PlacedRow rowIn(double room, int row) {
@@ -1088,7 +1087,7 @@ class _PlanRow extends StatelessWidget {
           Row(
             children: [
               letter,
-              const SizedBox(width: _kLetterGap),
+              const SizedBox(width: kPlanLetterGap),
               departure,
               const Spacer(),
               arrival,
@@ -1102,7 +1101,7 @@ class _PlanRow extends StatelessWidget {
     return Row(
       children: [
         letter,
-        const SizedBox(width: _kLetterGap),
+        const SizedBox(width: kPlanLetterGap),
         departure,
         const SizedBox(width: kJourneyTimeGap),
         Expanded(child: _bars()),

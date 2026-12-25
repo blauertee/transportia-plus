@@ -12,6 +12,7 @@ import '../../utils/journey_bars.dart';
 import '../../utils/journey_colors.dart';
 import '../../utils/leg_helper.dart';
 import '../../utils/time_utils.dart';
+import '../plan_letter_tag.dart';
 import 'place_pin.dart';
 
 /// The Mesh's corners, which a bar shares.
@@ -81,6 +82,9 @@ class JourneyBarSize {
 /// The space between a journey's bars and the times beside them.
 const double kJourneyTimeGap = 8;
 
+/// The space between a plan's letter and the time after it.
+const double kPlanLetterGap = 6;
+
 /// When a journey leaves or gets in, beside its bars: digits all one width,
 /// so that times under each other line up. [isFaint] for one that says
 /// nothing new; [isMissed] for an arrival that won't be made; [isMarked]
@@ -148,6 +152,7 @@ class TimedJourneyBars extends StatelessWidget {
     super.key,
     required this.itinerary,
     this.isFirstToArrive = false,
+    this.planLetter,
   });
 
   final Itinerary itinerary;
@@ -155,8 +160,18 @@ class TimedJourneyBars extends StatelessWidget {
   /// Whether it gets in first among search results, which marks when.
   final bool isFirstToArrive;
 
+  /// Which plan of a saved trip it is, if any: before the times, as in the
+  /// trip's own rows.
+  final String? planLetter;
+
   @override
   Widget build(BuildContext context) {
+    final plan = [
+      if (planLetter case final letter?) ...[
+        PlanLetterTag.outlined(letter: letter),
+        const SizedBox(width: kPlanLetterGap),
+      ],
+    ];
     final departure = JourneyTime(itinerary.startTime);
     final arrival = JourneyTime(itinerary.endTime, isMarked: isFirstToArrive);
     final bars = JourneyBars(itinerary: itinerary);
@@ -164,7 +179,7 @@ class TimedJourneyBars extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(children: [departure, const Spacer(), arrival]),
+          Row(children: [...plan, departure, const Spacer(), arrival]),
           const SizedBox(height: 4),
           bars,
         ],
@@ -175,6 +190,7 @@ class TimedJourneyBars extends StatelessWidget {
     final width = JourneyTime.widthIn(context);
     return Row(
       children: [
+        ...plan,
         SizedBox(width: width, child: departure),
         const SizedBox(width: kJourneyTimeGap),
         Expanded(child: bars),

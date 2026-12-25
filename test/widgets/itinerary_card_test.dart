@@ -5,13 +5,16 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/constants/mode_looks.dart';
 import 'package:transportia/models/itinerary.dart';
+import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
+import 'package:transportia/services/saved_trips_service.dart';
 import 'package:transportia/theme/app_colors.dart';
 import 'package:transportia/utils/duration_formatter.dart';
 import 'package:transportia/utils/result_marks.dart';
 import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/widgets/journey/journey_bars.dart';
+import 'package:transportia/widgets/plan_letter_tag.dart';
 
 import '../support/trip_plans_fixture.dart';
 
@@ -44,6 +47,7 @@ void main() {
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
+    SavedTripsService.savedTripsListenable.value = const [];
   });
 
   testWidgets('a result is its rides as bars, between the times it leaves '
@@ -146,5 +150,65 @@ void main() {
       );
       expect(start.bottom <= bars.top, textScale > 1.35);
     }
+  });
+
+  group('a plan of a saved trip', () {
+    /// Plan A and Plan B of one trip, saved.
+    Future<void> savePlans() async {
+      final main = SavedTrip.fromItinerary(itinerary: tripPlanA());
+      await SavedTripsService.saveTrip(main);
+      await SavedTripsService.saveTrip(
+        SavedTrip.fromItinerary(itinerary: tripPlanB()),
+        into: main.group,
+      );
+    }
+
+    testWidgets('has its letter before the times, as on the trip\'s card', (
+      tester,
+    ) async {
+      await savePlans();
+      final itinerary = tripPlanB();
+      await _pump(tester, itinerary);
+
+      expect(find.bySemanticsLabel('Plan B'), findsOne);
+      final letter = tester.getRect(find.byType(PlanLetterTag));
+      final start = tester.getRect(find.text(formatTime(itinerary.startTime)));
+      expect(letter.right, lessThan(start.left));
+      expect(letter.center.dy, closeTo(start.center.dy, 1));
+    });
+
+    testWidgets('has it as soon as it is one', (tester) async {
+      // Saved on its own: no plan yet, its bookmark says it is saved.
+      await SavedTripsService.saveTrip(
+        SavedTrip.fromItinerary(itinerary: tripPlanA()),
+      );
+      await _pump(tester, tripPlanA());
+      expect(find.byType(PlanLetterTag), findsNothing);
+
+      await savePlans();
+      await tester.pump();
+      expect(find.bySemanticsLabel('Plan A'), findsOne);
+    });
+
+    testWidgets('has none when only others are', (tester) async {
+      await savePlans();
+      await _pump(tester, tripPlanU5());
+      expect(find.byType(PlanLetterTag), findsNothing);
+    });
+
+    testWidgets('changes it with the journey shown', (tester) async {
+      await savePlans();
+      await _pump(tester, tripPlanA());
+      await _pump(tester, tripPlanB());
+      expect(find.bySemanticsLabel('Plan B'), findsOne);
+      expect(find.bySemanticsLabel('Plan A'), findsNothing);
+    });
+
+    testWidgets('fits a narrow phone with large text', (tester) async {
+      await savePlans();
+      await _pump(tester, tripPlanB(), width: 320, textScale: 2);
+      expect(tester.takeException(), isNull);
+      expect(find.bySemanticsLabel('Plan B'), findsOne);
+    });
   });
 }

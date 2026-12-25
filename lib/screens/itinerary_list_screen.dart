@@ -906,6 +906,9 @@ class ItineraryCard extends StatefulWidget {
 
 class _ItineraryCardState extends State<ItineraryCard>
     with SingleTickerProviderStateMixin {
+  /// The id it would be saved under, to tell which plan it is.
+  late String? _savedId = SavedTrip.idOf(widget.itinerary);
+
   late final Timer _departInTimer;
   late final AnimationController _realTimeIconController;
 
@@ -919,6 +922,21 @@ class _ItineraryCardState extends State<ItineraryCard>
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     )..repeat(reverse: true);
+  }
+
+  @override
+  void didUpdateWidget(ItineraryCard old) {
+    super.didUpdateWidget(old);
+    if (identical(old.itinerary, widget.itinerary)) return;
+    _savedId = SavedTrip.idOf(widget.itinerary);
+  }
+
+  /// The letter it has as a plan of a saved trip. Null for a trip saved on
+  /// its own, which its bookmark says.
+  String? _planLetterIn(List<SavedTrip> saved) {
+    final id = _savedId;
+    if (id == null) return null;
+    return saved.where((trip) => trip.covers(id)).firstOrNull?.letter;
   }
 
   @override
@@ -1011,9 +1029,13 @@ class _ItineraryCardState extends State<ItineraryCard>
             ],
           ),
           const SizedBox(height: 10),
-          TimedJourneyBars(
-            itinerary: itinerary,
-            isFirstToArrive: widget.marks.contains(ResultMark.earliest),
+          ValueListenableBuilder<List<SavedTrip>>(
+            valueListenable: SavedTripsService.savedTripsListenable,
+            builder: (context, saved, _) => TimedJourneyBars(
+              itinerary: itinerary,
+              isFirstToArrive: widget.marks.contains(ResultMark.earliest),
+              planLetter: _planLetterIn(saved),
+            ),
           ),
           if (isLarge) ...[
             const SizedBox(height: 6),
