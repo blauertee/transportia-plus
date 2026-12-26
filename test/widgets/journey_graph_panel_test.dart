@@ -25,6 +25,7 @@ import 'package:transportia/widgets/sheet_option.dart';
 import 'package:transportia/widgets/journey/journey_graph_view.dart';
 
 import '../support/app_shell.dart';
+import '../support/plan_fixtures.dart';
 import '../support/trip_plans_fixture.dart';
 
 List<Itinerary> _load(String name) => ItineraryResponse.fromJson(
@@ -430,6 +431,51 @@ void main() {
       await tester.tap(find.textContaining('Open ·'));
 
       expect(opened, same(viaIngolstadt));
+    });
+  });
+
+  group('with only a walk found', () {
+    final walk = Itinerary.fromJson(
+      walkItineraryJson(departure: DateTime.utc(2026, 10, 27, 9)),
+    );
+
+    testWidgets('outlasts being built again and its clock', (tester) async {
+      await pumpPanel(tester, first: [walk]);
+      expect(find.text('No routes found.'), findsOneWidget);
+
+      shown.value = [walk];
+      await tester.pump();
+      await tester.pump(const Duration(minutes: 1));
+
+      expect(find.text('No routes found.'), findsOneWidget);
+    });
+
+    testWidgets('picks the first ride of a page that comes in', (tester) async {
+      await pumpPanel(tester, first: [walk]);
+
+      shown.value = [walk, ...results];
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Open ·'));
+
+      expect(opened, same(JourneyGraph.build(results).itineraries.first));
+    });
+
+    testWidgets('a later result picked is let go with the rides, and rides '
+        'after that open on their first', (tester) async {
+      await pumpPanel(tester);
+      await tester.tap(rideBar('ICE 1009'));
+      await tester.pumpAndSettle();
+
+      shown.value = [walk];
+      await tester.pumpAndSettle();
+      expect(find.text('No routes found.'), findsOneWidget);
+
+      // Fewer than there were: the old place in the row is past the end.
+      shown.value = [walk, results.first];
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Open ·'));
+
+      expect(opened, same(results.first));
     });
   });
 

@@ -28,29 +28,6 @@ final _monday = DateTime(2026, 12, 28, 5, 12);
 
 const _nothingOnSunday = 'No trips on Sun 27 Dec after 09:00';
 
-/// A walk the whole way, which the planner offers for the minute asked.
-Map<String, dynamic> _walkOnSunday() => {
-  'duration': 1800,
-  'startTime': _sunday.toUtc().toIso8601String(),
-  'endTime': _sunday.add(const Duration(minutes: 30)).toUtc().toIso8601String(),
-  'transfers': 0,
-  'legs': [
-    {
-      'mode': 'WALK',
-      'startTime': _sunday.toUtc().toIso8601String(),
-      'endTime': _sunday
-          .add(const Duration(minutes: 30))
-          .toUtc()
-          .toIso8601String(),
-      'duration': 1800,
-      'distance': 2000.0,
-      'legGeometry': {'points': '', 'precision': 6, 'length': 0},
-      'from': {'name': 'START', 'lat': 52.525, 'lon': 13.369},
-      'to': {'name': 'END', 'lat': 52.521, 'lon': 13.413},
-    },
-  ],
-};
-
 void main() {
   /// What the planner answers: rides for the first page, an earlier and a
   /// later one, and ways without any.
@@ -171,7 +148,7 @@ void main() {
   });
 
   testWidgets('a walk the whole way is no trip that day', (tester) async {
-    direct = [_walkOnSunday()];
+    direct = [walkItineraryJson(departure: _sunday)];
     found = [planItineraryJson(departure: _monday)];
     await pumpResults(tester);
 
