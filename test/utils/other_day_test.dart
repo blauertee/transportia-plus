@@ -7,6 +7,8 @@ DateTime _sun(int hour, [int minute = 0, int second = 0]) =>
     DateTime(2026, 12, 27, hour, minute, second);
 DateTime _mon(int hour, [int minute = 0]) =>
     DateTime(2026, 12, 28, hour, minute);
+DateTime _tue(int hour, [int minute = 0]) =>
+    DateTime(2026, 12, 29, hour, minute);
 DateTime _sat(int hour, [int minute = 0]) =>
     DateTime(2026, 12, 26, hour, minute);
 
@@ -89,6 +91,35 @@ void main() {
       final asked = _arriveBy(_mon(0));
       expect(nearestOnOtherDay(asked, [_sun(23, 40)]), isNull);
       expect(nearestOnOtherDay(asked, [_sat(23, 40)]), _sat(23, 40));
+    });
+
+    test('in the night, trains of the evening before count', () {
+      for (final asked in [_mon(0, 30), _mon(3, 59)]) {
+        expect(nearestOnOtherDay(_arriveBy(asked), [_sun(23, 57)]), isNull);
+        expect(
+          nearestOnOtherDay(_arriveBy(asked), [_sat(23, 57)]),
+          _sat(23, 57),
+        );
+      }
+      // Read off the rider's clock, whatever zone the time is given in.
+      expect(
+        nearestOnOtherDay(_arriveBy(_mon(0, 30).toUtc()), [_sun(23, 57)]),
+        isNull,
+      );
+    });
+
+    test('from 04:00 on they are another day', () {
+      expect(
+        nearestOnOtherDay(_arriveBy(_mon(4)), [_sun(23, 57)]),
+        _sun(23, 57),
+      );
+    });
+
+    test('leaving in the night, the evening before has gone', () {
+      expect(
+        nearestOnOtherDay(_leaveAt(_mon(0, 30)), [_sun(23, 57), _tue(6)]),
+        _tue(6),
+      );
     });
   });
 
