@@ -345,6 +345,22 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   )..addListener(_locksChanged);
   static const Key _centerKey = ValueKey('itineraries-center');
 
+  /// The list of the search's own results, and that of what a lock found.
+  /// Told apart, so that one does not take over how far the other was
+  /// scrolled.
+  static const Key _ownListKey = ValueKey('own-results');
+  static const Key _lockedListKey = ValueKey('locked-results');
+
+  /// Which of the two the list shows; null while a lock has no results.
+  Key? get _listKey => !_locks.isLocked
+      ? _ownListKey
+      : _locks.resultsKeepLocks
+      ? _lockedListKey
+      : null;
+
+  /// [_listKey] when the locks last changed.
+  Key? _lastListKey = _ownListKey;
+
   /// Breathing room under the last result.
   static const double _kListBottomSpacing = 16.0;
 
@@ -385,7 +401,14 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     SavedTripsService.savedTripsListenable.value,
   );
 
-  void _locksChanged() => setState(() {});
+  void _locksChanged() {
+    setState(() {});
+    final key = _listKey;
+    if (key == _lastListKey) return;
+    _lastListKey = key;
+    // Another list takes the place of the one shown.
+    if (key != null && _view == ResultsView.list) _seePrevious();
+  }
 
   /// Whether the search's ends are known before anything is looked up:
   /// neither is My Location, or the caller said where that is. A journey
@@ -803,6 +826,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     if (_isLoading) return _buildLoadingSkeleton();
     if (_shown.isEmpty) return _buildEmpty();
     return BidirectionalPagedList<Itinerary>(
+      key: _ownListKey,
       controller: _scrollController,
       centerKey: _centerKey,
       items: _shown,
@@ -910,6 +934,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
           : const SizedBox.shrink();
     }
     return BidirectionalPagedList<Itinerary>(
+      key: _lockedListKey,
       controller: _scrollController,
       centerKey: _centerKey,
       items: locked,
