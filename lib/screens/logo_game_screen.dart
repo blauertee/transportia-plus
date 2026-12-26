@@ -40,12 +40,16 @@ const double _kBoardMargin = 12;
 const double _kWidestLane = 52;
 
 /// How far from someone a tap still means them, in lanes.
-const double _kReach = 0.9;
+///
+/// Not much more than the half that is theirs: the second tap of a double tap
+/// would move whoever sits next to the seat just left.
+const double _kReach = 0.6;
 
-/// How far from a train's middle a tap is still on it, in lanes.
+/// How far from the middle of a train or a bridge a tap is on it, in lanes.
 const double _kOnTrain = 0.5;
 
-/// The game behind the logo: its four trains, and everyone in the wrong one.
+/// The game behind the logo: its lines are trains, and people sit in the wrong
+/// ones.
 class LogoGameScreen extends StatefulWidget with Screen<Never> {
   const LogoGameScreen({super.key});
 
@@ -57,7 +61,7 @@ enum _Phase { arriving, playing, leaving }
 
 class _LogoGameScreenState extends State<LogoGameScreen>
     with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker(_tick);
+  late final Ticker _ticker;
 
   /// Runs only while something moves; the painter follows it.
   final ValueNotifier<Duration> _now = ValueNotifier(Duration.zero);
@@ -76,6 +80,7 @@ class _LogoGameScreenState extends State<LogoGameScreen>
   @override
   void initState() {
     super.initState();
+    _ticker = createTicker(_tick);
     unawaited(_load());
   }
 
@@ -124,9 +129,6 @@ class _LogoGameScreenState extends State<LogoGameScreen>
         _phase = _Phase.playing;
       case _Phase.playing when game.isSolved:
         unawaited(Haptics.mediumTick());
-        unawaited(
-          SharedPreferencesAsync().setInt(PrefsKeys.gameLevel, game.level + 1),
-        );
         _enter(_Phase.leaving, _kLeaving);
       case _Phase.playing:
         break;
@@ -158,7 +160,7 @@ class _LogoGameScreenState extends State<LogoGameScreen>
         setState(() => _asked = null);
         _shaking = (passenger, _now.value);
         _moveFor(_kShake);
-      case [final only]:
+      case [final only] when game.isObvious(passenger, only):
         _change(passenger, only);
       default:
         unawaited(Haptics.lightTick());
@@ -182,6 +184,11 @@ class _LogoGameScreenState extends State<LogoGameScreen>
       _walks[passenger] = walk;
       _moveFor(walk.length);
     });
+    if (game.isSolved) {
+      unawaited(
+        SharedPreferencesAsync().setInt(PrefsKeys.gameLevel, game.level + 1),
+      );
+    }
   }
 
   @override
@@ -194,7 +201,12 @@ class _LogoGameScreenState extends State<LogoGameScreen>
       child: Stack(
         children: [
           if (game != null)
-            Positioned.fill(child: _boardOf(game, _linesOf(theme, colors))),
+            Positioned.fill(
+              child: _boardOf(
+                game,
+                _Paints(_linesOf(theme, colors), colors.stop),
+              ),
+            ),
           SafeArea(
             child: Column(
               children: [
@@ -216,7 +228,10 @@ class _LogoGameScreenState extends State<LogoGameScreen>
     button: true,
     label: 'Start the level again',
     child: PressableHighlight(
-      onPressed: () => _start(game.level),
+      // Solved, the next level is already on its way.
+      onPressed: () {
+        if (!game.isSolved) _start(game.level);
+      },
       borderRadius: BorderRadius.circular(22),
       child: Icon(
         LucideIcons.rotateCcw,
@@ -257,6 +272,7 @@ class _LogoGameScreenState extends State<LogoGameScreen>
           Text(switch (game.changesLeft) {
             _ when game.isSolved => 'All aboard',
             0 => 'No changes left',
+            _ when game.isLost => 'Not enough changes left',
             1 => '1 change left',
             final left => '$left changes left',
           }, style: AppText.heading),
@@ -270,7 +286,8 @@ class _LogoGameScreenState extends State<LogoGameScreen>
             Text('Tap the train to change to', style: AppText.bodyMuted)
           else if (game.level == 1 && !game.isSolved)
             Text(
-              'Some are on the wrong line. Tap them to change trains.',
+              "The dot's colour is the line they want. "
+              'Tap them to change trains.',
               style: AppText.bodyMuted,
               textAlign: TextAlign.center,
             ),
@@ -342,22 +359,37 @@ class _Board {
 
   Offset at(Offset lanes) => _center + (lanes - _middle) * lane;
 
-  double _far(Offset position, Cell cell) =>
-      (at(_lane(cell)) - position).distance / lane;
+  /// How far [position] is from the stroke between two cells, in lanes.
+  double _farFromStroke(Offset position, Cell from, Cell to) {
+    final start = at(_lane(from));
+    final stroke = at(_lane(to)) - start;
+    final tapped = position - start;
+    final along =
+        (tapped.dx * stroke.dx + tapped.dy * stroke.dy) /
+        stroke.distanceSquared;
+    return (tapped - stroke * along.clamp(0, 1)).distance / lane;
+  }
 
   /// The one of [ways] whose bridge or train is tapped.
   GameBridge? wayAt(Offset position, List<GameBridge> ways) {
-    double far(GameBridge way) => [
-      way.toCell,
-      ...game.map.seats[way.to],
-    ].map((cell) => _far(position, cell)).reduce(math.min);
+    double far(GameBridge way) {
+      final train = game.map.trains[way.to];
+      return math.min(
+        _farFromStroke(position, way.fromCell, way.toCell),
+        _farFromStroke(position, train.start, train.end),
+      );
+    }
+
     final nearest = ways.reduce((a, b) => far(b) < far(a) ? b : a);
     return far(nearest) < _kOnTrain ? nearest : null;
   }
 
   Passenger? passengerAt(Offset position) {
-    double far(Passenger passenger) =>
-        _far(position, game.map.seats[passenger.train][passenger.seat]);
+    double far(Passenger passenger) {
+      final seat = game.map.seats[passenger.train][passenger.seat];
+      return (at(_lane(seat)) - position).distance / lane;
+    }
+
     final nearest = game.passengers.reduce((a, b) => far(b) < far(a) ? b : a);
     return far(nearest) < _kReach ? nearest : null;
   }
@@ -372,7 +404,7 @@ class _Paints {
 
 /// The logo's two colours, then the accents that differ most from those
 /// already there.
-_Paints _linesOf(ThemeProvider theme, LogoColors colors) {
+List<Color> _linesOf(ThemeProvider theme, LogoColors colors) {
   final lines = [colors.t, colors.plus];
   final others = [
     for (final accent in kAccentColors)
@@ -382,19 +414,20 @@ _Paints _linesOf(ThemeProvider theme, LogoColors colors) {
         minRatio: LogoColors.minContrast,
       ),
   ];
-  double apart(Color color) => lines
-      .map(
-        (line) =>
-            math.pow(line.r - color.r, 2) +
-            math.pow(line.g - color.g, 2) +
-            math.pow(line.b - color.b, 2),
-      )
-      .reduce(math.min)
-      .toDouble();
+  double apart(Color color) =>
+      lines.map((line) => _apart(line, color)).reduce(math.min);
   while (lines.length < kGameLines) {
     lines.add(others.reduce((a, b) => apart(b) > apart(a) ? b : a));
   }
-  return _Paints(lines, colors.stop);
+  return lines;
+}
+
+/// How far two colours are apart in brightness and in blue, which is what is
+/// left of the difference for someone who cannot tell red from green.
+double _apart(Color a, Color b) {
+  final brightness = a.computeLuminance() - b.computeLuminance();
+  final blue = a.b - b.b;
+  return brightness * brightness + blue * blue;
 }
 
 /// The board in the logo's own proportions, on tracks that run off the
@@ -412,7 +445,7 @@ class _BoardPainter extends CustomPainter {
   static const double _bridgeWidth = 0.41;
   static const double _passenger = 0.27;
   static const double _passengerLine = 0.19;
-  static const double _freeSeat = 0.09;
+  static const double _freeSeat = 0.14;
 
   /// How much larger somebody is drawn who is asked where to, and the free
   /// seats they can have.
@@ -423,7 +456,7 @@ class _BoardPainter extends CustomPainter {
   static const int _shakes = 3;
 
   static const double _trackStrength = 0.16;
-  static const double _freeSeatStrength = 0.45;
+  static const double _freeSeatStrength = 0.6;
 
   LogoGame get _game => board.game;
   GameMap get _map => _game.map;

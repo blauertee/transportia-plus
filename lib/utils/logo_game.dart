@@ -3,9 +3,10 @@ import 'dart:math' as math;
 /// A place on the board, in lanes from its top left.
 typedef Cell = math.Point<int>;
 
-/// How many lines there are to tell apart. More trains than that share them,
-/// as the two strokes of the logo's T do.
-const int kGameLines = 6;
+/// How many lines there are, as many as can be told apart in every accent and
+/// without seeing red and green. More trains than that share them, as the two
+/// strokes of the logo's T do.
+const int kGameLines = 4;
 
 /// A stroke of the logo: it stands on its track, and people ride in it.
 class GameTrain {
@@ -202,6 +203,11 @@ class GameMap {
     return possible[random.nextInt(possible.length)];
   }
 
+  /// The bridges of [train], seen from it.
+  List<GameBridge> bridgesOf(int train) => [
+    for (final bridge in bridges) ?bridge.seenFrom(train),
+  ];
+
   /// How many changes [train] is away from the nearest one of [line].
   int changesTo(int line, int train) => _changesTo[line][train];
 
@@ -235,44 +241,67 @@ class Passenger {
 /// A level of the game behind the logo: everyone has to get to a train of
 /// their own line, one free seat at a time.
 ///
-/// It is made backwards. Everyone starts out in the right train, and each of
-/// [fewestChanges] changes takes someone further away from it. A change
-/// brings one person at most one train closer, so there is no shorter way
-/// back, and there always is that one.
+/// It is made backwards. Everyone starts out in the right train, and every
+/// change takes someone further away from it. A change brings one person at
+/// most one train closer, so there is no shorter way back than
+/// [changesNeeded], and there always is that one.
 class LogoGame {
   /// The same [level] is always the same one.
   factory LogoGame(int level) {
     final random = math.Random(level);
     final map = level == 1 ? GameMap.logo() : _mapOf(level, random);
-    final wanted = level + 1;
+    final wanted = math.min(level + 1, _mostChanges);
     late LogoGame best;
     for (var i = 0; i < _shufflingTries; i++) {
-      final game = LogoGame._(level, map, _seated(level, map, random));
+      final game = LogoGame._(level, map, _seated(map, random));
       game._shuffle(wanted, random);
-      if (i == 0 || game.fewestChanges > best.fewestChanges) best = game;
-      if (best.fewestChanges == wanted) break;
+      if (i == 0 || game.changesNeeded > best.changesNeeded) best = game;
+      if (best.changesNeeded == wanted) break;
     }
-    return best..changesLeft = best.fewestChanges + best._spareChanges;
+    final needed = best.changesNeeded;
+    return best..changesLeft = needed + 1 + (needed / _changesPerSpare).ceil();
   }
 
   LogoGame._(this.level, this.map, this.passengers);
 
+  /// About as many as the fullest board holds. Asking for more would only
+  /// take longer to make, and vary more from level to level.
+  static const int _mostChanges = 40;
+
+  /// One change to spare for this many. Going the wrong way and back takes
+  /// two.
+  static const int _changesPerSpare = 4;
+
+  static const int _fewestTrains = 3;
   static const int _mostTrains = 12;
+  static const int _levelsPerTrain = 3;
+
+  /// The board gets a lane wider for every few trains.
+  static const int _fewestColumns = 5;
   static const int _mostColumns = 9;
+  static const int _trainsPerColumn = 3;
+  static const int _moreRowsThanColumns = 3;
+
   static const int _drawingTries = 20;
   static const int _shufflingTries = 30;
 
   /// More trains every few levels, on a board that has to fit a phone.
   static GameMap _mapOf(int level, math.Random random) {
-    final count = math.min(3 + (level - 2) ~/ 3, _mostTrains);
-    final columns = math.min(5 + count ~/ 3, _mostColumns);
+    final count = math.min(
+      _fewestTrains + (level - 2) ~/ _levelsPerTrain,
+      _mostTrains,
+    );
+    final columns = math.min(
+      _fewestColumns + count ~/ _trainsPerColumn,
+      _mostColumns,
+    );
     late GameMap fullest;
     for (var i = 0; i < _drawingTries; i++) {
       final map = GameMap.random(
         random,
         count: count,
         columns: columns,
-        rows: columns + 3,
+        rows: columns + _moreRowsThanColumns,
       );
       if (i == 0 || map.trains.length > fullest.trains.length) fullest = map;
       if (fullest.trains.length == count) break;
@@ -280,33 +309,33 @@ class LogoGame {
     return fullest;
   }
 
-  /// Everyone in a train of their own line, with ever fewer seats left free.
-  static List<Passenger> _seated(int level, GameMap map, math.Random random) {
+  /// Everyone in a train of their own line, with one more seat free than
+  /// there are trains: any fewer, and full boards cannot be played any more.
+  static List<Passenger> _seated(GameMap map, math.Random random) {
     final everyone = [
       for (final (train, seats) in map.seats.indexed)
         for (var seat = 0; seat < seats.length; seat++)
           Passenger(map.trains[train].line, train, seat),
     ]..shuffle(random);
-    final free = (everyone.length * 0.5 * math.pow(0.93, level)).round();
-    return everyone.sublist(math.max(free, 1));
+    return everyone.sublist(map.trains.length + 1);
   }
 
   final int level;
   final GameMap map;
   final List<Passenger> passengers;
-
-  /// How many changes it takes at least.
-  int fewestChanges = 0;
   int changesLeft = 0;
 
-  int get _spareChanges =>
-      1 + (fewestChanges * 0.5 * math.pow(0.95, level)).ceil();
+  /// The fewest changes that bring everyone home.
+  int get changesNeeded => passengers.fold(
+    0,
+    (sum, passenger) => sum + map.changesTo(passenger.line, passenger.train),
+  );
 
   bool isHome(Passenger passenger) =>
       map.trains[passenger.train].line == passenger.line;
 
   bool get isSolved => passengers.every(isHome);
-  bool get isLost => changesLeft == 0 && !isSolved;
+  bool get isLost => changesNeeded > changesLeft;
 
   Passenger? inSeat(int train, int seat) => passengers
       .where((other) => other.train == train && other.seat == seat)
@@ -314,39 +343,46 @@ class LogoGame {
 
   /// The bridges [passenger] can take, to a train with a free seat.
   List<GameBridge> waysFor(Passenger passenger) => [
-    for (final bridge in map.bridges)
-      if (bridge.seenFrom(passenger.train) case final way?)
-        if (_freeSeats(way.to).isNotEmpty) way,
+    for (final way in map.bridgesOf(passenger.train))
+      if (_riding(way.to) < map.seats[way.to].length) way,
   ];
+
+  /// Whether [way] is what [passenger] surely wants: it brings them closer to
+  /// their line, or there is no other bridge.
+  bool isObvious(Passenger passenger, GameBridge way) =>
+      _further(passenger, way) < 0 || map.bridgesOf(way.from).length == 1;
+
+  /// How many changes further from their line [way] takes [passenger].
+  int _further(Passenger passenger, GameBridge way) =>
+      map.changesTo(passenger.line, way.to) -
+      map.changesTo(passenger.line, way.from);
 
   /// Takes [passenger] over [bridge] to the free seat nearest to it.
   void change(Passenger passenger, GameBridge bridge) {
     final seats = map.seats[bridge.to];
     int walk(int seat) => seats[seat].squaredDistanceTo(bridge.toCell);
     passenger
-      ..seat = _freeSeats(bridge.to).reduce((a, b) => walk(b) < walk(a) ? b : a)
+      ..seat = [
+        for (var seat = 0; seat < seats.length; seat++)
+          if (inSeat(bridge.to, seat) == null) seat,
+      ].reduce((a, b) => walk(b) < walk(a) ? b : a)
       ..train = bridge.to;
     changesLeft--;
   }
 
-  List<int> _freeSeats(int train) => [
-    for (var seat = 0; seat < map.seats[train].length; seat++)
-      if (inSeat(train, seat) == null) seat,
-  ];
+  int _riding(int train) =>
+      passengers.where((passenger) => passenger.train == train).length;
 
   void _shuffle(int changes, math.Random random) {
-    while (fewestChanges < changes) {
+    for (var i = 0; i < changes; i++) {
       final ways = [
         for (final passenger in passengers)
           for (final way in waysFor(passenger))
-            if (map.changesTo(passenger.line, way.to) >
-                map.changesTo(passenger.line, way.from))
-              (passenger, way),
+            if (_further(passenger, way) > 0) (passenger, way),
       ];
       if (ways.isEmpty) return;
       final (passenger, way) = ways[random.nextInt(ways.length)];
       change(passenger, way);
-      fewestChanges++;
     }
   }
 }

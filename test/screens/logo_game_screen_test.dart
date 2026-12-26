@@ -12,10 +12,10 @@ import 'package:transportia/widgets/app_logo.dart';
 const Size _kPhone = Size(400, 860);
 
 /// The first level on [_kPhone]: 52 wide lanes around the board's middle.
-/// Whoever is in the T's stem and in the plus's are each in the wrong one.
-const Offset _kInTheT = Offset(148, 388);
-const Offset _kInThePlus = Offset(200, 388);
-const Offset _kAtHome = Offset(148, 544);
+/// These two are in the plus and want to be in the T; the third is at home.
+const Offset _kInTheWrongOne = Offset(200, 232);
+const Offset _kAlsoWrong = Offset(200, 492);
+const Offset _kAtHome = Offset(200, 388);
 
 Future<void> _pump(WidgetTester tester, Widget screen) async {
   tester.view
@@ -76,32 +76,68 @@ void main() {
     await _pump(tester, const LogoGameScreen());
     expect(find.text('4 changes left'), findsOne);
 
-    await _tapAll(tester, [_kInTheT]);
+    await _tapAll(tester, [_kInTheWrongOne]);
     expect(find.text('3 changes left'), findsOne);
 
-    await _tapAll(tester, [_kInThePlus]);
+    await _tapAll(tester, [_kAlsoWrong]);
     expect(find.text('Level 2'), findsOne);
     expect(await SharedPreferencesAsync().getInt('game_level'), 2);
   });
 
-  testWidgets('without changes left, the level can be tried again', (
+  testWidgets('a level is won with the last tap, whatever comes after', (
+    tester,
+  ) async {
+    await _pump(tester, const LogoGameScreen());
+    await _tapAll(tester, [_kInTheWrongOne]);
+    await tester.tapAt(_kAlsoWrong);
+    await tester.pump();
+    expect(find.text('All aboard'), findsOne);
+    expect(await SharedPreferencesAsync().getInt('game_level'), 2);
+
+    await tester.tap(find.bySemanticsLabel('Start the level again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Level 2'), findsOne);
+  });
+
+  testWidgets('without enough changes left, the level can be tried again', (
     tester,
   ) async {
     await _pump(tester, const LogoGameScreen());
 
-    // Someone at home in the T, over to the plus and back, twice.
-    await _tapAll(tester, const [
-      _kAtHome,
-      Offset(200, 492),
-      Offset(148, 492),
-      Offset(200, 492),
-    ]);
-    expect(find.text('No changes left'), findsOne);
+    // Someone at home in the plus, over to the T, back and over again.
+    const inTheT = Offset(148, 388);
+    await _tapAll(tester, const [_kAtHome, inTheT, _kAtHome]);
+    expect(find.text('Not enough changes left'), findsOne);
 
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Level 1'), findsOne);
     expect(find.text('4 changes left'), findsOne);
+  });
+
+  testWidgets('a double tap moves one, not their neighbour too', (
+    tester,
+  ) async {
+    await _pump(tester, const LogoGameScreen());
+    // On the first in the T's bar, towards the second.
+    const offCentre = Offset(60, 284);
+    await _tapAll(tester, const [offCentre, offCentre]);
+    expect(find.text('3 changes left'), findsOne);
+  });
+
+  testWidgets('with two trains to change to, it asks which', (tester) async {
+    await SharedPreferencesAsync().setInt('game_level', 6);
+    await _pump(tester, const LogoGameScreen());
+    expect(find.text('10 changes left'), findsOne);
+
+    await _tapAll(tester, const [Offset(200, 492)]);
+    expect(find.text('Tap the train to change to'), findsOne);
+    expect(find.text('10 changes left'), findsOne);
+
+    // Between two seats of the train on the right.
+    await _tapAll(tester, const [Offset(252, 518)]);
+    expect(find.text('Tap the train to change to'), findsNothing);
+    expect(find.text('9 changes left'), findsOne);
   });
 
   testWidgets('goes on where it was left', (tester) async {

@@ -4,6 +4,29 @@ import 'package:transportia/utils/logo_game.dart';
 /// Enough levels to see every number of trains and the fullest boards.
 const int _kLevels = 80;
 
+/// Brings everyone home with changes that each take someone closer, going
+/// back on any that lead nowhere; [game] is left solved.
+bool _solve(LogoGame game) {
+  if (game.isSolved) return true;
+  for (final passenger in game.passengers) {
+    for (final way in game.waysFor(passenger)) {
+      final line = passenger.line;
+      if (game.map.changesTo(line, way.to) >=
+          game.map.changesTo(line, way.from)) {
+        continue;
+      }
+      final Passenger(:train, :seat) = passenger;
+      game.change(passenger, way);
+      if (_solve(game)) return true;
+      passenger
+        ..train = train
+        ..seat = seat;
+      game.changesLeft++;
+    }
+  }
+  return false;
+}
+
 void main() {
   final games = [for (var i = 1; i <= _kLevels; i++) LogoGame(i)];
 
@@ -20,31 +43,30 @@ void main() {
   test('every level has someone in the wrong train and changes to spare', () {
     for (final game in games) {
       expect(game.isSolved, isFalse, reason: 'level ${game.level}');
-      expect(game.changesLeft, greaterThan(game.fewestChanges));
-    }
-  });
-
-  test('the fewest changes are what everyone is apart from their line', () {
-    for (final game in games) {
-      final apart = [
-        for (final passenger in game.passengers)
-          game.map.changesTo(passenger.line, passenger.train),
-      ].reduce((a, b) => a + b);
-      expect(apart, game.fewestChanges, reason: 'level ${game.level}');
+      expect(game.changesLeft, greaterThan(game.changesNeeded));
     }
   });
 
   test('levels get harder', () {
     LogoGame level(int number) => games[number - 1];
-    int free(LogoGame game) =>
-        game.map.seats.expand((seats) => seats).length - game.passengers.length;
-
-    for (final (easier, harder) in [(1, 5), (5, 15), (15, 30), (30, 60)]) {
+    for (final (easier, harder) in [(1, 5), (5, 15), (15, 30), (30, 39)]) {
       expect(
-        level(harder).fewestChanges,
-        greaterThan(level(easier).fewestChanges),
+        level(harder).changesNeeded,
+        greaterThan(level(easier).changesNeeded),
       );
-      expect(free(level(harder)), lessThanOrEqualTo(free(level(easier))));
+    }
+    // From there on the board is as full as it gets.
+    for (final game in games.skip(39)) {
+      expect(game.changesNeeded, closeTo(40, 5), reason: '${game.level}');
+    }
+  });
+
+  test('a level can be won in the fewest changes', () {
+    for (final game in games.take(6)) {
+      final needed = game.changesNeeded;
+      final left = game.changesLeft;
+      expect(_solve(game), isTrue, reason: 'level ${game.level}');
+      expect(game.changesLeft, left - needed);
     }
   });
 
@@ -96,12 +118,31 @@ void main() {
     }
   });
 
-  test('without changes left, a level is lost unless it is solved', () {
+  test('a level is lost once the changes left cannot be enough', () {
     final game = LogoGame(1);
     final passenger = game.passengers.firstWhere(game.isHome);
-    while (game.changesLeft > 0) {
+    while (game.changesLeft >= game.changesNeeded) {
+      expect(game.isLost, isFalse);
       game.change(passenger, game.waysFor(passenger).single);
     }
     expect(game.isLost, isTrue);
+    expect(game.changesLeft, greaterThan(0));
+  });
+
+  test('only a way closer, or the only bridge, is obvious', () {
+    for (final game in games) {
+      for (final passenger in game.passengers) {
+        for (final way in game.waysFor(passenger)) {
+          final line = passenger.line;
+          final isCloser =
+              game.map.changesTo(line, way.to) <
+              game.map.changesTo(line, way.from);
+          final bridges = game.map.bridges
+              .where((b) => b.from == way.from || b.to == way.from)
+              .length;
+          expect(game.isObvious(passenger, way), isCloser || bridges == 1);
+        }
+      }
+    }
   });
 }
