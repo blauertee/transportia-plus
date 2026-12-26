@@ -50,8 +50,7 @@ List<Itinerary> toMuenchen(DateTime day) => [
 
 /// The trip to Leipzig with each of [toMuenchen] saved into it, as the app
 /// joins them: Plan A goes on with the first, B and C leave it at Leipzig
-/// with the second and third. Joined from the plan they leave, B and C name
-/// the first as a part too.
+/// with the second and third.
 Future<List<SavedTrip>> joinedPlans(DateTime day) async {
   final start = savedJourney(toLeipzig(day));
   final onward = toMuenchen(day);
@@ -74,3 +73,14 @@ Future<List<SavedTrip>> joinedPlans(DateTime day) async {
       plan.asPlan(group: a.id, letter: letter),
   ];
 }
+
+/// [plans] with every part of Plan A named by the others too, as 1.0.6 and
+/// before stored the plans branching off it.
+List<SavedTrip> asBranchedIn106(List<SavedTrip> plans) => [
+  plans.first,
+  for (final plan in plans.skip(1))
+    SavedTrip.fromJson({
+      ...plan.toJson(),
+      'parts': [...plans.first.parts, ...plan.parts],
+    }),
+];

@@ -41,10 +41,24 @@ void main() {
     expect(c.itinerary.legs[2].tripId, onward[2].legs.first.tripId);
   });
 
-  test('a part two plans name goes by the one that rides it', () {
+  test('a plan branching off another names only the parts it rides', () {
+    final [first, second, third] = [
+      for (final journey in onward) SavedTrip.idOf(journey),
+    ];
+    // Each takes the trip to Leipzig, and goes on from there its own way.
+    final start = SavedTrip.idOf(toLeipzig(_day));
+    expect(a.parts, [start, first]);
+    expect(b.parts, [start, second]);
+    expect(c.parts, [start, third]);
+  });
+
+  test('a part two plans name, stored before 1.0.7, goes by the one that '
+      'rides it', () {
+    [a, b, c] = asBranchedIn106(plans);
     final id = SavedTrip.idOf(onward[0])!;
-    // Joined from Plan A, B and C took over the parts it names.
-    expect([for (final plan in plans) plan.covers(id)], everyElement(isTrue));
+    expect([
+      for (final plan in [a, b, c]) plan.covers(id),
+    ], everyElement(isTrue));
 
     for (final order in [
       [a, b, c],
@@ -58,6 +72,7 @@ void main() {
 
   test('with the plan that rides it removed, it still goes by a plan naming '
       'it, at no leg of it', () {
+    [a, b, c] = asBranchedIn106(plans);
     final journey = _find([b, c], onward[0])!;
     expect(journey.plan, same(b));
     expect(journey.isWhole, isFalse);
@@ -113,6 +128,73 @@ void main() {
     final part = _find([renumbered], onward[2])!;
     expect(part.isWhole, isFalse);
     expect(part.firstLeg, 2);
+  });
+
+  test('a plan whose id ends elsewhere than its journey is found by that '
+      'journey, as the whole plan', () {
+    final plan = SavedTrip.fromItinerary(
+      itinerary: a.itinerary,
+      // The tram stop outside, as 1.0.6 took it from another plan's way.
+      toLat: muenchen.lat + 0.0006,
+      toLon: muenchen.lon,
+      parts: [...a.parts, SavedTrip.idOf(a.itinerary)!],
+    );
+    expect(plan.id, isNot(SavedTrip.idOf(plan.itinerary)));
+    final whole = _find([plan], a.itinerary)!;
+    expect(whole.isWhole, isTrue);
+    expect(whole.startsPlan, isTrue);
+    expect(whole.endsPlan, isTrue);
+    expect(_find([plan], onward[0])!.isWhole, isFalse);
+  });
+
+  test('the plan as it was before it went further is a part of it, however '
+      'little was added', () {
+    final before = toLeipzig(_day);
+    final id = SavedTrip.idOf(before)!;
+    SavedTrip further(Itinerary itinerary) =>
+        SavedTrip.fromItinerary(itinerary: itinerary, parts: [id]);
+    Itinerary leavingAtNine(List<FixtureRide> rides, {FixturePlace? end}) =>
+        journey(
+          departure: _day.add(const Duration(hours: 9)),
+          rides: rides,
+          end: end,
+        );
+    // By another train, by staying on the same one, and on foot.
+    final changes = further(a.itinerary);
+    final staysOn = further(
+      leavingAtNine(const [
+        FixtureRide(
+          berlin,
+          nuernberg,
+          tripId: 'ice500',
+          length: Duration(hours: 3),
+        ),
+      ]),
+    );
+    final walks = further(
+      leavingAtNine(const [
+        FixtureRide(
+          berlin,
+          leipzig,
+          tripId: 'ice500',
+          length: Duration(minutes: 75),
+        ),
+      ], end: leipzig.north(400, 'Café')),
+    );
+    for (final plan in [changes, staysOn, walks]) {
+      final part = _find([plan], before)!;
+      expect(part.isWhole, isFalse);
+      expect(part.firstLeg, 0);
+      expect(part.startsPlan, isTrue);
+    }
+    expect(_find([changes], before)!.endsPlan, isFalse);
+    expect(_find([staysOn], before)!.endsPlan, isFalse);
+  });
+
+  test('a journey joined on ends its plan, and does not start it', () {
+    final part = _find(plans, onward[2])!;
+    expect(part.startsPlan, isFalse);
+    expect(part.endsPlan, isTrue);
   });
 
   test('a journey without rides is a part, at no leg', () {

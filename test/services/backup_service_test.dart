@@ -5,8 +5,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/models/backup.dart';
+import 'package:transportia/models/itinerary.dart';
+import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/services/backup_service.dart';
 import 'package:transportia/utils/app_version.dart';
+
+import '../support/plan_fixtures.dart';
 
 final _now = DateTime.utc(2026, 12, 21, 9);
 
@@ -154,6 +158,31 @@ void main() {
       final trips = jsonDecode(stored['saved_trips']! as String) as List;
       expect(trips.single['group'], 't1');
       expect(stored['storage_version'], '1.0.6');
+    });
+
+    test('of 1.0.6 gives its plans the ids they are known by', () async {
+      AppVersion.setForTesting('1.0.7');
+      final trip = SavedTrip.fromItinerary(
+        itinerary: Itinerary.fromJson(
+          planItineraryJson(departure: DateTime.utc(2030, 6, 1, 9)),
+        ),
+      );
+      final stored = {...trip.toJson(), 'id': 'elsewhere', 'group': 'g'};
+
+      await BackupService.restore(
+        _backup('1.0.6', {
+          'saved_trips': jsonEncode([stored]),
+        }),
+      );
+
+      final raw = (await _stored())['saved_trips']! as String;
+      expect(jsonDecode(raw), [
+        {
+          ...jsonDecode(jsonEncode(stored)) as Map<String, dynamic>,
+          'parts': [trip.id],
+        },
+      ]);
+      expect((await _stored())['storage_version'], '1.0.7');
     });
 
     test('refuses a backup from a newer version, changing nothing', () async {
