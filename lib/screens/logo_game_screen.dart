@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,6 +13,7 @@ import '../theme/accent_colors.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
 import '../theme/dark_accent.dart';
+import '../theme/ui_icons.dart';
 import '../utils/color_utils.dart';
 import '../utils/haptics.dart';
 import '../utils/logo_game.dart';
@@ -233,11 +233,7 @@ class _LogoGameScreenState extends State<LogoGameScreen>
         if (!game.isSolved) _start(game.level);
       },
       borderRadius: BorderRadius.circular(22),
-      child: Icon(
-        LucideIcons.rotateCcw,
-        size: 20,
-        color: AppColors.accentOf(context),
-      ),
+      child: Icon(UiIcons.reset, size: 20, color: AppColors.accentOf(context)),
     ),
   );
 
