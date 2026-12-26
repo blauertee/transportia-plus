@@ -308,6 +308,14 @@ class SavedTripsService {
     return expired.length;
   }
 
+  /// Clears up calendar events that are not a trip's one event. Run once
+  /// each time the app starts; does nothing while the calendar setting is
+  /// off, and never throws.
+  static Future<void> tidyCalendar({DateTime? now}) => CalendarSyncService.tidy(
+    readTrips: _store.readWhole,
+    keepEndedBefore: (now ?? DateTime.now()).subtract(_keepPastTripsFor),
+  );
+
   static Future<List<SavedTrip>> _readTrips() async {
     final trips = await _store.read();
     _sort(trips);
