@@ -13,6 +13,7 @@ import '../models/saved_trip.dart';
 import '../models/time_selection.dart';
 import '../providers/theme_provider.dart';
 import '../providers/trip_task.dart';
+import '../models/routing_options.dart';
 import '../models/routing_params.dart';
 import '../navigation/tabs.dart';
 import '../services/journey_graph_service.dart';
@@ -421,6 +422,11 @@ class ItineraryDetailScreen extends StatefulWidget with Screen<Never> {
   /// where it starts, so there is nowhere to plan getting there from.
   final bool fromMyLocation;
 
+  /// What this was searched with, for a backup or its Mesh to search with
+  /// too, through the same via stops. Null where nothing kept them, as for a
+  /// saved trip: those then go by the rider's defaults.
+  final RoutingOptions? options;
+
   /// The time the screen works out what still works and where the rider
   /// is by; the real clock when null. For tests and renders.
   final DateTime? now;
@@ -434,6 +440,7 @@ class ItineraryDetailScreen extends StatefulWidget with Screen<Never> {
     this.fromLabel,
     this.toLabel,
     this.fromMyLocation = false,
+    this.options,
     this.now,
   });
 
@@ -639,6 +646,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
             dateTime: _itinerary.startTime,
             isArriveBy: false,
           ),
+          options: widget.options,
         ),
         initialView: ResultsView.graph,
         lockedUpTo: RideLock(_itinerary, ride),
@@ -657,14 +665,14 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       ).firstWhere((g) => g.id == stored.group);
       return (
         task: AddPlan.to(group.id),
-        screen: ItineraryListScreen.plansOf(group),
+        screen: ItineraryListScreen.plansOf(group, options: widget.options),
       );
     }
     final journey = _asTrip();
     if (journey == null) return null;
     return (
       task: AddPlan.asBackupFor(journey),
-      screen: ItineraryListScreen.journey(journey),
+      screen: ItineraryListScreen.journey(journey, options: widget.options),
     );
   }
 

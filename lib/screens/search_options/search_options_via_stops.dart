@@ -109,7 +109,12 @@ class _SearchOptionsViaStopsCardState extends State<SearchOptionsViaStopsCard> {
       widget.options.copyWith(
         via: [
           ...widget.options.via,
-          ViaStopOption(stopId: stopId, name: suggestion.name),
+          ViaStopOption(
+            stopId: stopId,
+            name: suggestion.name,
+            lat: suggestion.lat,
+            lon: suggestion.lon,
+          ),
         ],
       ),
     );

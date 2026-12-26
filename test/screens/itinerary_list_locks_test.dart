@@ -14,11 +14,13 @@ import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/itinerary_response.dart';
 import 'package:transportia/models/results_view.dart';
+import 'package:transportia/models/routing_options.dart';
 import 'package:transportia/models/routing_params.dart';
 import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/models/transitous/itinerary_id.dart';
 import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/providers/theme_provider.dart';
+import 'package:transportia/screens/itinerary_detail_screen.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/transitous_geocode_service.dart';
 import 'package:transportia/utils/journey_graph.dart';
@@ -58,6 +60,9 @@ void main() {
   /// The `fromPlace` of every search the screen sent.
   late List<String> from;
 
+  /// The `via` of every search sent, null for one with none.
+  late List<String?> vias;
+
   /// The `pageCursor` of every search for another page.
   late List<String> cursors;
 
@@ -70,6 +75,7 @@ void main() {
 
   setUp(() {
     from = [];
+    vias = [];
     cursors = [];
     own = plan;
     held = null;
@@ -93,6 +99,7 @@ void main() {
         }
         final place = request.url.queryParameters['fromPlace']!;
         from.add(place);
+        vias.add(request.url.queryParameters['via']);
         if (request.url.queryParameters['pageCursor'] case final cursor?) {
           cursors.add(cursor);
         }
@@ -131,6 +138,7 @@ void main() {
     RideLock? lock,
     RideLock? catching,
     ResultsView? view,
+    RoutingOptions? options,
   }) async {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
@@ -171,6 +179,7 @@ void main() {
                   dateTime: viaIngolstadt.startTime,
                   isArriveBy: false,
                 ),
+                options: options,
               ),
               lockedUpTo: lock,
               catching: catching,
@@ -266,6 +275,63 @@ void main() {
 
     expect(find.textContaining('Backups from'), findsNothing);
     expect(find.textContaining('1507'), findsWidgets);
+  });
+
+  /// A search through [stops], by their ids here.
+  RoutingOptions through(List<TransitPlace> stops) => RoutingOptions(
+    via: [
+      for (final stop in stops)
+        ViaStopOption(stopId: GraphStation.ofPlace(stop).id, name: stop.name),
+    ],
+  );
+
+  testWidgets('a backup keeps the via stop searched with', (tester) async {
+    final last = viaIngolstadt.legs.lastWhere((leg) => leg.isRide).to;
+    final own = through([last]);
+    await pumpResults(tester, view: ResultsView.graph, options: own);
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(rideBar('ICE 1009'));
+      await answer(tester);
+    }
+    await tester.tap(find.textContaining('Backup from'));
+    await answer(tester);
+    await answer(tester);
+
+    expect(from.last, isNot(contains(',')));
+    expect(vias.toSet(), {own.via.single.stopId});
+
+    // A result of it carries the search on to its own backups.
+    await tester.tap(find.textContaining('Open ·'));
+    await answer(tester);
+    expect(
+      tester
+          .widget<ItineraryDetailScreen>(find.byType(ItineraryDetailScreen))
+          .options,
+      own,
+    );
+  });
+
+  testWidgets('a station past two via stops is not locked', (tester) async {
+    final last = viaIngolstadt.legs.lastWhere((leg) => leg.isRide);
+    await pumpResults(
+      tester,
+      view: ResultsView.graph,
+      options: through([last.from, last.to]),
+    );
+    final searched = vias.length;
+
+    await tester.tap(find.text('München Hbf').first);
+    await answer(tester);
+    await tester.tap(find.text('Go via München Hbf'));
+    await answer(tester);
+
+    expect(
+      find.text('Only 2 via stops are possible. Remove one first.'),
+      findsOne,
+    );
+    expect(vias, hasLength(searched));
+    expect(find.text('Via München Hbf'), findsNothing);
+    expect(rideBar('ICE 1507'), findsOne);
   });
 
   Future<void> back(WidgetTester tester) async {

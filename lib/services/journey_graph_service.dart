@@ -8,6 +8,7 @@ import '../models/routing_options.dart';
 import '../models/time_selection.dart';
 import '../models/transitous/itinerary_id.dart';
 import '../utils/journey_graph.dart';
+import '../utils/via_stops.dart';
 import 'rental_providers_service.dart';
 import 'routing_options_service.dart';
 import 'routing_service.dart';
@@ -39,12 +40,14 @@ class JourneyQuery {
       JourneyQuery(from: from, to: to, time: time, options: options);
 }
 
-/// One search for the graph: [query] again, through [via], and from where
-/// [lock] gets off when the journey is fixed up to a ride.
+/// One search for the graph: [query] again, through its own via stops and
+/// [via], and from where [lock] gets off when the journey is fixed up to a
+/// ride.
 class JourneyGraphSearch {
   const JourneyGraphSearch({
     required this.query,
     this.via = const [],
+    this.along,
     this.lock,
     this.pageCursor,
     this.catchRide,
@@ -56,13 +59,39 @@ class JourneyGraphSearch {
   /// searches. Wins over [lock].
   final RideLock? catchRide;
 
-  /// At most [JourneyGraphService.maxVia]; none the fixed part already
-  /// passes.
+  /// The locked stations. Which of them, and of the via stops of [query],
+  /// are left to go through is for [viaStopsLeft] to say.
   final List<GraphStation> via;
+
+  /// The journey the latest of [via] was locked on, for their order.
+  final Itinerary? along;
   final RideLock? lock;
 
   /// The page before or after an earlier answer to the same search.
   final String? pageCursor;
+
+  /// What this search has to go through, with [own] the via stops of
+  /// [query]. Of a ride stayed on to [stayingTo], what the search on from
+  /// there has to.
+  OpenVias openVias(List<ViaStopOption> own, {TransitPlace? stayingTo}) {
+    final target = catchRide;
+    return viaStopsLeft(
+      own: own,
+      locked: via,
+      along: along,
+      kept: target?.ridesFrom ?? lock?.rides ?? const [],
+      seam: target?.upTo.from ?? stayingTo ?? lock?.upTo.to,
+    );
+  }
+}
+
+/// A search through more via stops than the planner takes
+/// ([JourneyGraphService.maxVia]), which it would refuse.
+class TooManyViaStops implements Exception {
+  const TooManyViaStops();
+
+  @override
+  String toString() => 'TooManyViaStops';
 }
 
 /// What one search found, with the cursors to the pages around it.
@@ -112,10 +141,11 @@ typedef PlannedJourneys = ({
 
 /// The searches behind the journey graph's locks.
 ///
-/// A locked station is a via stop. A locked ride fixes the journey up to
-/// where it gets off: the planner cannot pin a ride inside a search, so the
-/// graph searches on from that station at that time and joins the results
-/// to the fixed part.
+/// A locked station is a via stop, beside those the rider searched with. A
+/// locked ride fixes the journey up to where it gets off: the planner cannot
+/// pin a ride inside a search, so the graph searches on from that station at
+/// that time, through the via stops still ahead, and joins the results to
+/// the fixed part.
 class JourneyGraphService {
   const JourneyGraphService._();
 
@@ -129,15 +159,12 @@ class JourneyGraphService {
   static Future<JourneyGraphPage> search(JourneyGraphSearch search) async {
     final query = search.query;
     final base = query.options ?? await RoutingOptionsService.load();
-    final options = base.copyWith(
-      via: [
-        for (final station in search.via)
-          ViaStopOption(stopId: station.id, name: station.name),
-      ],
-    );
+    final open = search.openVias(base.via);
+    if (open.stops.length > maxVia) throw const TooManyViaStops();
+    final options = base.copyWith(via: open.stops);
 
     if (search.catchRide case final target?) {
-      return _catch(query, target, options);
+      return _catch(query, target, options, stay: open.stay);
     }
 
     final lock = search.lock;
@@ -161,7 +188,9 @@ class JourneyGraphService {
       from: PlannerPlace.ofTransit(getOff),
       to: query.to,
       timeSelection: TimeSelection(
-        dateTime: (getOff.arrival ?? lock.upTo.endTime).add(changeMargin),
+        dateTime: (getOff.arrival ?? lock.upTo.endTime).add(
+          _atLeastMargin(open.stay),
+        ),
         isArriveBy: false,
       ),
       options: options,
@@ -183,12 +212,19 @@ class JourneyGraphService {
             tripId: tripId,
             detailedLegs: false,
           )).legs.firstWhere((leg) => leg.isRide),
-          plan: (from, at) async => (await RoutingService.findRoutesPaginated(
-            from: PlannerPlace.ofTransit(from),
-            to: query.to,
-            timeSelection: TimeSelection(dateTime: at, isArriveBy: false),
-            options: options,
-          )).itineraries,
+          plan: (from, at) async {
+            final onward = search.openVias(base.via, stayingTo: from);
+            if (onward.stops.length > maxVia) return const [];
+            return (await RoutingService.findRoutesPaginated(
+              from: PlannerPlace.ofTransit(from),
+              to: query.to,
+              timeSelection: TimeSelection(
+                dateTime: at.add(onward.stay),
+                isArriveBy: false,
+              ),
+              options: base.copyWith(via: onward.stops),
+            )).itineraries;
+          },
           fetch: fetch,
         )
       else
@@ -201,6 +237,11 @@ class JourneyGraphService {
       turnedDown: changing.turnedDown + staying.turnedDown,
     );
   }
+
+  /// The time to leave between the rides kept and those searched for, where
+  /// the rider wants to stay for [stay].
+  static Duration _atLeastMargin(Duration stay) =>
+      stay > changeMargin ? stay : changeMargin;
 
   static const PlannedJourneys _noJourneys = (
     journeys: [],
@@ -231,20 +272,24 @@ class JourneyGraphService {
 
   /// Ways to [target]'s ride, joined with it and the rest of its journey
   /// by [catchRide]: one search arriving at its boarding stop by the time
-  /// it leaves less the change margin. No pages: earlier ways to it would
-  /// only wait longer, and later ones miss it.
+  /// it leaves less the change margin, or [stay] where that is longer. No
+  /// pages: earlier ways to it would only wait longer, and later ones miss
+  /// it.
   static Future<JourneyGraphPage> _catch(
     JourneyQuery query,
     RideLock target,
-    RoutingOptions options,
-  ) async {
+    RoutingOptions options, {
+    required Duration stay,
+  }) async {
     final ride = target.upTo;
     final board = ride.from;
     final waysTo = await RoutingService.findRoutesPaginated(
       from: query.from,
       to: PlannerPlace.ofTransit(board),
       timeSelection: TimeSelection(
-        dateTime: (board.departure ?? ride.startTime).subtract(changeMargin),
+        dateTime: (board.departure ?? ride.startTime).subtract(
+          _atLeastMargin(stay),
+        ),
         isArriveBy: true,
       ),
       options: options,

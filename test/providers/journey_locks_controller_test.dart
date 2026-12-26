@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/models/planner_place.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/itinerary_response.dart';
+import 'package:transportia/models/routing_options.dart';
 import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/providers/journey_locks_controller.dart';
 import 'package:transportia/services/journey_graph_service.dart';
@@ -82,7 +83,10 @@ void main() {
 
     expect(searches, isEmpty);
     expect(controller.stations.map((s) => s.name), ['Ulm', 'Augsburg']);
-    expect(controller.problem, contains('At most 2'));
+    expect(
+      controller.problem,
+      'Only 2 via stops are possible. Remove one first.',
+    );
   });
 
   test('does not send a station the fixed part already passes', () async {
@@ -91,7 +95,7 @@ void main() {
     await pumpEventQueue();
 
     expect(searches.last.lock?.key, GraphRide.keyOf(ice1009));
-    expect(searches.last.via, isEmpty);
+    expect(searches.last.openVias(const []).stops, isEmpty);
   });
 
   test('a ride lock shows what goes on from where it gets off', () async {
@@ -457,6 +461,151 @@ void main() {
 
     expect(opened.searching, isFalse);
     expect(opened.results, hasLength(onward.length));
+  });
+
+  group('with via stops of the rider\'s own', () {
+    /// A controller of a search through [own], asking the planner nothing
+    /// it would refuse. It finds [found], a search's own results by default.
+    JourneyLocksController through(
+      List<String> own, {
+      List<Itinerary>? found,
+      RideLock? lock,
+    }) {
+      final options = RoutingOptions(
+        via: [
+          for (final name in own)
+            ViaStopOption(stopId: 'feed_$name', name: name),
+        ],
+      );
+      final controller = JourneyLocksController(
+        query: () => JourneyQuery(
+          from: _query.from,
+          to: _query.to,
+          time: _query.time,
+          options: options,
+        ),
+        initialLock: lock,
+        search: (search) async {
+          if (search.openVias(options.via).stops.length >
+              JourneyGraphService.maxVia) {
+            throw const TooManyViaStops();
+          }
+          searches.add(search);
+          return JourneyGraphPage(found ?? results);
+        },
+      );
+      addTearDown(controller.dispose);
+      return controller;
+    }
+
+    List<String> sent(List<String> own) => [
+      for (final via in searches.last.openVias([
+        for (final name in own) ViaStopOption(stopId: 'feed_$name', name: name),
+      ]).stops)
+        via.name,
+    ];
+
+    test('refuses a station past them, changing nothing', () async {
+      final controller = through(['Ulm', 'Augsburg']);
+
+      controller.toggleStation(_station('Kempten'));
+      await pumpEventQueue();
+
+      expect(searches, isEmpty);
+      expect(controller.stations, isEmpty);
+      expect(controller.isLocked, isFalse);
+      expect(controller.canLetGo, isFalse);
+      expect(controller.results, isNull);
+      expect(controller.canRetry, isFalse);
+      expect(
+        controller.problem,
+        'Only 2 via stops are possible. Remove one first.',
+      );
+    });
+
+    test('keeps what a lock found when it refuses the next', () async {
+      final controller = through(['Ulm'])..toggleStation(_station('Augsburg'));
+      await pumpEventQueue();
+      expect(sent(['Ulm']), ['Ulm', 'Augsburg']);
+
+      controller.toggleStation(_station('Kempten'));
+      await pumpEventQueue();
+
+      expect(searches, hasLength(1));
+      expect(controller.results, results);
+      expect(controller.resultsKeepLocks, isTrue);
+      expect(controller.stations.single.name, 'Augsburg');
+    });
+
+    test('locks one of them without counting it twice', () async {
+      final controller = through(['Ulm', 'Augsburg'])
+        ..toggleStation(_station('Ulm'));
+      await pumpEventQueue();
+
+      expect(controller.problem, isNull);
+      expect(sent(['Ulm', 'Augsburg']), ['Ulm', 'Augsburg']);
+
+      // Let go of, it is still the rider's own.
+      controller
+        ..lockRide(viaIngolstadt, ice1009)
+        ..toggleStation(_station('Ulm'));
+      await pumpEventQueue();
+      expect(controller.stations, isEmpty);
+      expect(sent(['Ulm', 'Augsburg']), ['Ulm', 'Augsburg']);
+    });
+
+    test('counts none the locked ride has passed', () async {
+      final passed = ice1009.intermediateStops.first.name;
+      final own = ['Ulm', passed];
+      final controller = through(own)
+        ..lockRide(viaIngolstadt, ice1009)
+        ..toggleStation(_station('Kempten'));
+      await pumpEventQueue();
+      expect(controller.problem, isNull);
+      expect(sent(own), ['Ulm', 'Kempten']);
+      final searched = searches.length;
+
+      // Without the ride it is ahead again, and one too many.
+      controller.unlockRide();
+      await pumpEventQueue();
+      expect(searches, hasLength(searched));
+      expect(controller.searching, isFalse);
+      expect(controller.resultsKeepLocks, isFalse);
+      expect(controller.canRetry, isFalse);
+      expect(controller.problem, startsWith('Only 2 via stops'));
+
+      controller.toggleStation(_station('Kempten'));
+      await pumpEventQueue();
+      expect(controller.isLocked, isFalse);
+      expect(controller.problem, isNull);
+    });
+
+    test('names them where nothing is found', () async {
+      Future<String?> problemWith(List<String> own) async {
+        final controller = through(
+          own,
+          found: const [],
+          lock: RideLock(viaIngolstadt, ice1009),
+        );
+        await pumpEventQueue();
+        return controller.problem;
+      }
+
+      expect(await problemWith([]), 'Nothing found that keeps these locks.');
+      expect(
+        await problemWith(['Ulm']),
+        'Nothing found that keeps these locks and your via stop.',
+      );
+      expect(
+        await problemWith(['Ulm', 'Augsburg']),
+        'Nothing found that keeps these locks and your via stops.',
+      );
+      // Passed already, it is no reason.
+      expect(
+        await problemWith([ice1009.from.name]),
+        'Nothing found that keeps these locks.',
+      );
+    });
   });
 
   group('pages', () {
