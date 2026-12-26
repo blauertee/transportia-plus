@@ -142,8 +142,11 @@ class TransitousMapService {
     }
   }
 
+  /// The stops in [bounds]: every platform of a station by itself, as the map
+  /// draws them, or with [isGrouped] each station once.
   static Future<List<MapStop>> fetchStops({
     required LatLngBounds bounds,
+    bool isGrouped = false,
   }) async {
     final box = _Box.of(bounds);
     try {
@@ -152,6 +155,7 @@ class TransitousMapService {
         minLon: box.west,
         maxLat: box.north,
         maxLon: box.east,
+        grouped: isGrouped ? true : null,
       );
       return [
         for (final place in places)
