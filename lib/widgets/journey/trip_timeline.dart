@@ -28,6 +28,10 @@ const double _kIntermediateDotSize = 12;
 /// it sits in, so the two must agree.
 const double _kVehicleMarkerSize = kTimelineIndicatorSize;
 
+/// The least height of a stop's row, so one with nothing under its name is
+/// still easy to hit.
+const double _kMinStopRowHeight = 44;
+
 /// How far the accented line is dimmed once the vehicle has gone past.
 const double _kPassedLineOpacity = 0.6;
 
@@ -75,6 +79,14 @@ class TripTimeline extends StatelessWidget {
   Color get _passedRouteColor =>
       routeColor.withValues(alpha: _kPassedLineOpacity);
 
+  VoidCallback? _tapOn(JourneyStop stop) => stop.stopId == null
+      ? null
+      : () => onStopTap(
+          stopId: stop.stopId,
+          stopName: stop.name,
+          referenceTime: stop.timeAtStop ?? DateTime.now().toUtc(),
+        );
+
   @override
   Widget build(BuildContext context) {
     final entries = _entries;
@@ -89,7 +101,17 @@ class TripTimeline extends StatelessWidget {
         itemCount: entries.length,
         connectionDirection: ConnectionDirection.before,
         contentsBuilder: (context, index) => _buildContents(entries[index]),
-        indicatorBuilder: (context, index) => _buildIndicator(entries[index]),
+        // The row answers from its dot to its far edge. A screen reader has
+        // it once, from the contents.
+        indicatorBuilder: (context, index) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: switch (entries[index].stop) {
+            null => null,
+            final stop => _tapOn(stop),
+          },
+          child: _buildIndicator(entries[index]),
+        ),
         connectorBuilder: (context, index, connectorType) =>
             _buildConnector(entries, index),
       ),
@@ -106,7 +128,7 @@ class TripTimeline extends StatelessWidget {
       isUpcoming: entry.stopIndex == _upcomingStopIndex,
       routeColor: routeColor,
       isLive: isLive,
-      onStopTap: onStopTap,
+      onTap: _tapOn(entry.stop!),
     );
   }
 
@@ -191,7 +213,7 @@ class _StopContents extends StatelessWidget {
     required this.isUpcoming,
     required this.routeColor,
     required this.isLive,
-    required this.onStopTap,
+    required this.onTap,
   });
 
   final JourneyStop stop;
@@ -201,7 +223,7 @@ class _StopContents extends StatelessWidget {
   final bool isUpcoming;
   final Color routeColor;
   final bool isLive;
-  final StopTapCallback onStopTap;
+  final VoidCallback? onTap;
 
   /// A stop the vehicle has left fades with the rest of its text; its times
   /// keep their colours underneath.
@@ -240,52 +262,53 @@ class _StopContents extends StatelessWidget {
             ),
           );
 
-    return GestureDetector(
-      onTap: stop.stopId == null ? null : _openStop,
-      child: Padding(
-        padding: const EdgeInsets.only(left: 12, bottom: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildNameRow(),
-            if (arrivalRow != null || departureRow != null) ...[
-              const SizedBox(height: 2),
-              if (arrivalRow != null) arrivalRow,
-              if (departureRow != null) ...[
-                if (arrivalRow != null) const SizedBox(height: 2),
-                departureRow,
+    return Semantics(
+      button: onTap != null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: _kMinStopRowHeight),
+          padding: const EdgeInsets.only(left: 12, bottom: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildNameRow(),
+              if (arrivalRow != null || departureRow != null) ...[
+                const SizedBox(height: 2),
+                if (arrivalRow != null) arrivalRow,
+                if (departureRow != null) ...[
+                  if (arrivalRow != null) const SizedBox(height: 2),
+                  departureRow,
+                ],
               ],
-            ],
-            if (stop.track != null) ...[
-              const SizedBox(height: 2),
-              Text(
-                'Track ${stop.track}',
-                style: TextFormats.caption.copyWith(
-                  color: AppColors.black.withValues(
-                    alpha: isPassed ? 0.4 : 0.55,
+              if (stop.track != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  'Track ${stop.track}',
+                  style: TextFormats.caption.copyWith(
+                    color: AppColors.black.withValues(
+                      alpha: isPassed ? 0.4 : 0.55,
+                    ),
                   ),
                 ),
-              ),
+              ],
+              if (stop.cancelled) ...[
+                const SizedBox(height: 2),
+                Text(
+                  'CANCELLED',
+                  style: TextFormats.caption.copyWith(
+                    color: AppColors.cancelled,
+                  ),
+                ),
+              ],
+              GtfsFieldsRow(fields: {'stop': stop.stopId}),
             ],
-            if (stop.cancelled) ...[
-              const SizedBox(height: 2),
-              Text(
-                'CANCELLED',
-                style: TextFormats.caption.copyWith(color: AppColors.cancelled),
-              ),
-            ],
-            GtfsFieldsRow(fields: {'stop': stop.stopId}),
-          ],
+          ),
         ),
       ),
     );
   }
-
-  void _openStop() => onStopTap(
-    stopId: stop.stopId,
-    stopName: stop.name,
-    referenceTime: stop.timeAtStop ?? DateTime.now().toUtc(),
-  );
 
   Widget _buildNameRow() => Row(
     children: [
