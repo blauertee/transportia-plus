@@ -11,6 +11,9 @@ import 'package:transportia/screens/shared_trip_screen.dart';
 /// test needs no server.
 const _link = 'motis://trip?itineraryId=abc&host=motis.example.org';
 
+/// More than the app takes to draw its first screen and open the link.
+const int _kFrames = 6;
+
 void main() {
   testWidgets('a link that opens the app opens its trip once', (tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -32,8 +35,11 @@ void main() {
     });
 
     await tester.pumpWidget(Transportia(backend: BackendProvider()));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 1));
+    // The link waits for the app's first frames, and its screen for one more.
+    // Those after that would show it opened twice.
+    for (var i = 0; i < _kFrames; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
 
     expect(find.byType(SharedTripScreen, skipOffstage: false), findsOneWidget);
   });
