@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../services/place_bias_service.dart';
 import '../utils/place_bias.dart';
 import 'toggle_card.dart';
@@ -45,7 +45,7 @@ class _PlaceSearchLocationToggleState extends State<PlaceSearchLocationToggle> {
       builder: (context, bias, _) {
         final on = !PlaceBias.isOff(bias);
         return ToggleCard(
-          icon: on ? LucideIcons.locateFixed : LucideIcons.locateOff,
+          icon: UiIcons.myLocation,
           title: 'Use my location for search',
           subtitle: on
               ? 'Places near you rank higher, which sends your '

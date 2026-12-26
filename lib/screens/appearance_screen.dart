@@ -1,8 +1,8 @@
 import 'package:transportia/widgets/pressable_highlight.dart';
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/results_view.dart';
 import '../navigation/routes.dart';
 import '../providers/theme_provider.dart';
@@ -83,7 +83,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     final defaultResultsView = themeProvider.defaultResultsView;
 
     return AppScreen.page(
-      icon: LucideIcons.palette,
+      icon: UiIcons.appearance,
       title: 'Appearance',
       subtitle: 'Personalise the look and feel of the app',
       body: Column(
@@ -130,26 +130,26 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           const SectionTitle(text: 'Theme and map'),
           const SizedBox(height: 16),
           ChoiceCard(
-            icon: LucideIcons.sunMoon,
+            icon: UiIcons.appTheme,
             title: 'App theme',
             choices: const [
               ChoiceOption(
                 value: AppThemeMode.light,
                 label: 'Light',
-                icon: LucideIcons.sun,
+                icon: UiIcons.light,
                 subtitle: 'Dark text on white, whatever the phone is set to',
               ),
               ChoiceOption(
                 value: AppThemeMode.dark,
                 label: 'Dark',
-                icon: LucideIcons.moon,
+                icon: UiIcons.dark,
                 subtitle:
                     'Light text on charcoal, whatever the phone is set to',
               ),
               ChoiceOption(
                 value: AppThemeMode.system,
                 label: 'System',
-                icon: LucideIcons.smartphone,
+                icon: UiIcons.thisPhone,
                 subtitle: 'Light or dark as the phone is, switching with it',
               ),
             ],
@@ -158,25 +158,25 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           ),
           const SizedBox(height: 12),
           ChoiceCard(
-            icon: LucideIcons.map,
+            icon: UiIcons.map,
             title: 'Map style',
             choices: const [
               ChoiceOption(
                 value: 'default',
                 label: 'Default',
-                icon: LucideIcons.map,
+                icon: UiIcons.map,
                 subtitle: 'A light map in colour, with parks and water',
               ),
               ChoiceOption(
                 value: 'light',
                 label: 'Light',
-                icon: LucideIcons.sun,
+                icon: UiIcons.light,
                 subtitle: 'A pale grey map',
               ),
               ChoiceOption(
                 value: 'dark',
                 label: 'Dark',
-                icon: LucideIcons.moon,
+                icon: UiIcons.dark,
                 subtitle: 'A near-black map',
               ),
             ],
@@ -185,7 +185,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           ),
           const SizedBox(height: 12),
           ToggleCard(
-            icon: searchMapEnabled ? LucideIcons.map : LucideIcons.mapMinus,
+            icon: UiIcons.map,
             title: 'Map on the search screen',
             subtitle: searchMapEnabled
                 ? 'Shown above the search, with live vehicles'
@@ -198,13 +198,13 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           const SectionTitle(text: 'Search'),
           const SizedBox(height: 16),
           ChoiceCard(
-            icon: LucideIcons.slidersHorizontal,
+            icon: UiIcons.options,
             title: 'Search options open',
             choices: const [
               ChoiceOption(
                 value: SearchOptionsOpening.closed,
                 label: 'Summaries',
-                icon: LucideIcons.chevronsDownUp,
+                icon: UiIcons.optionsFolded,
                 subtitle:
                     'Each part of the trip is one line. Tap it to see its '
                     'options.',
@@ -212,13 +212,13 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
               ChoiceOption(
                 value: SearchOptionsOpening.stagesOpen,
                 label: 'Quick icons',
-                icon: LucideIcons.layoutGrid,
+                icon: UiIcons.quickIcons,
                 subtitle: 'Each part of the trip shows its row of icons.',
               ),
               ChoiceOption(
                 value: SearchOptionsOpening.everything,
                 label: 'All options',
-                icon: LucideIcons.slidersHorizontal,
+                icon: UiIcons.optionsUnfolded,
                 subtitle:
                     'Each part of the trip shows every option, sliders '
                     'included.',
@@ -229,13 +229,13 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           ),
           const SizedBox(height: 12),
           ChoiceCard(
-            icon: LucideIcons.listTree,
+            icon: UiIcons.resultsView,
             title: 'Results open on',
             choices: const [
               ChoiceOption(
                 value: ResultsView.list,
                 label: 'List',
-                icon: LucideIcons.list,
+                icon: UiIcons.list,
                 subtitle:
                     'One journey under the other. The Mesh is one tap '
                     'away.',
@@ -243,7 +243,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
               ChoiceOption(
                 value: ResultsView.graph,
                 label: 'Mesh',
-                icon: LucideIcons.route,
+                icon: UiIcons.mesh,
                 subtitle:
                     'Every journey drawn together. The list is one tap '
                     'away.',
@@ -261,7 +261,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           ),
           const SizedBox(height: 16),
           ToggleCard(
-            icon: LucideIcons.flame,
+            icon: UiIcons.calories,
             title: 'Show calories',
             subtitle: showCalories
                 ? 'An estimate for the walking on each trip'
@@ -278,9 +278,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           ),
           const SizedBox(height: 16),
           ToggleCard(
-            icon: vibrationsEnabled
-                ? LucideIcons.vibrate
-                : LucideIcons.vibrateOff,
+            icon: UiIcons.vibration,
             title: 'App vibrations',
             subtitle: vibrationsEnabled
                 ? 'Haptic feedback is enabled throughout the app'
@@ -323,7 +321,7 @@ class _AccentSwatch extends StatelessWidget {
           height: 34,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           child: isPicked
-              ? Icon(LucideIcons.check, color: AppColors.onFill, size: 18)
+              ? Icon(UiIcons.check, color: AppColors.onFill, size: 18)
               : null,
         ),
       ),

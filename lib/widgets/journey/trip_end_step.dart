@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/journey_metrics.dart';
 import 'spine_row.dart';
@@ -69,7 +69,7 @@ class TripEndStep extends StatelessWidget {
             border: Border.all(color: faded, width: JourneyMetrics.stroke),
           ),
           alignment: Alignment.center,
-          child: Icon(LucideIcons.plus, size: 12, color: faded),
+          child: Icon(UiIcons.add, size: 12, color: faded),
         ),
         nodeCenter: _ring / 2,
         firstLineHeight: _labelHeight,
@@ -102,7 +102,7 @@ class TripEndStep extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 2),
-                  Icon(LucideIcons.chevronRight, size: 14, color: accent),
+                  Icon(UiIcons.next, size: 14, color: accent),
                 ],
               ),
               const SizedBox(height: 2),

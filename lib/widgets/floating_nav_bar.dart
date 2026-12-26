@@ -1,7 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import '../theme/ui_icons.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_colors.dart';
 
@@ -69,22 +69,22 @@ class FloatingNavBar extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
                       _NavBarItem(
-                        icon: LucideIcons.route,
+                        icon: UiIcons.searchTab,
                         isSelected: currentIndex == 0,
                         onTap: () => onIndexChanged(0),
                       ),
                       _NavBarItem(
-                        icon: LucideIcons.clock,
+                        icon: UiIcons.timetables,
                         isSelected: currentIndex == 1,
                         onTap: () => onIndexChanged(1),
                       ),
                       _NavBarItem(
-                        icon: LucideIcons.bookmark,
+                        icon: UiIcons.savedTrips,
                         isSelected: currentIndex == 2,
                         onTap: () => onIndexChanged(2),
                       ),
                       _NavBarItem(
-                        icon: LucideIcons.settings,
+                        icon: UiIcons.settings,
                         isSelected: currentIndex == 3,
                         onTap: () => onIndexChanged(3),
                       ),

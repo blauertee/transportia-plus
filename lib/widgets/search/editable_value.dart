@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/text_formats.dart';
 
@@ -104,7 +104,7 @@ class _EditableValueState extends State<EditableValue> {
                 // other control; the search glyph belongs to the placeholder
                 // it follows, so it takes the placeholder's colour.
                 Icon(
-                  isEmpty ? LucideIcons.search : LucideIcons.chevronDown,
+                  isEmpty ? UiIcons.search : UiIcons.expand,
                   size: widget._format.fontSize,
                   color: isEmpty ? colour : accent,
                 ),

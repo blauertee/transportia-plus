@@ -1,5 +1,5 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../theme/ui_icons.dart';
 import '../models/time_selection.dart';
 import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
@@ -515,7 +515,7 @@ class _CalendarTile extends StatelessWidget {
         isHighlighted: isOpen || otherDay != null,
         onTap: onTap,
         top: (foreground) => Icon(
-          isOpen ? LucideIcons.clock : LucideIcons.calendarDays,
+          isOpen ? UiIcons.timeOfDay : UiIcons.pickDate,
           size: 20,
           color: foreground,
         ),
@@ -577,7 +577,7 @@ class _MonthCalendarState extends State<_MonthCalendar> {
         Row(
           children: [
             _MonthArrow(
-              icon: LucideIcons.chevronLeft,
+              icon: UiIcons.back,
               label: 'Previous month',
               onTap: _hasPreviousMonth ? () => _turnMonth(-1) : null,
             ),
@@ -589,7 +589,7 @@ class _MonthCalendarState extends State<_MonthCalendar> {
               ),
             ),
             _MonthArrow(
-              icon: LucideIcons.chevronRight,
+              icon: UiIcons.next,
               label: 'Next month',
               onTap: _hasNextMonth ? () => _turnMonth(1) : null,
             ),

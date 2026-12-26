@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:transportia/widgets/share_trip_sheet.dart';
 import 'package:flutter/cupertino.dart' show CupertinoSliverRefreshControl;
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/results_view.dart';
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
@@ -937,7 +937,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     // still travelling after this one gets in.
     if (group?.isPastAt(_now) ?? trip.isPastAt(_now)) {
       return _JourneyNotice(
-        icon: LucideIcons.history,
+        icon: UiIcons.history,
         message: 'This trip has already happened.',
         actionLabel: 'Search again',
         onAction: () => _findAlternatives(
@@ -953,7 +953,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     if (isCancelled && breakIsSaid) return null;
     if (isCancelled) {
       return _JourneyNotice(
-        icon: LucideIcons.triangleAlert,
+        icon: UiIcons.warning,
         message: 'This connection has changed.',
         actionLabel: 'Find alternatives',
         tint: AppColors.disrupted,
@@ -963,7 +963,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
 
     if (_showsPlannedTimes) {
       return _JourneyNotice(
-        icon: LucideIcons.calendarClock,
+        icon: UiIcons.scheduledOnly,
         message: "Scheduled times — live data isn't available yet.",
       );
     }
@@ -1401,7 +1401,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Center(
           child: TextAction(
-            icon: LucideIcons.share2,
+            icon: UiIcons.share,
             label: ShareTripSheet.title,
             onTap: _shareItinerary,
           ),
@@ -1594,7 +1594,7 @@ class _JourneyNotice extends StatelessWidget {
                     style: TextFormats.footnote.copyWith(color: color),
                   ),
                   const SizedBox(width: 2),
-                  Icon(LucideIcons.chevronRight, size: 15, color: color),
+                  Icon(UiIcons.next, size: 15, color: color),
                 ],
               ),
             ),
@@ -1781,7 +1781,7 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
               Expanded(
                 child: Column(
                   children: [
-                    const Icon(LucideIcons.clock, size: 20),
+                    const Icon(UiIcons.duration, size: 20),
                     const SizedBox(height: 4),
                     ..._duration(),
                   ],
@@ -1823,13 +1823,13 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
                   runSpacing: 8,
                   children: [
                     _buildStatChip(
-                      LucideIcons.repeat,
+                      UiIcons.changes,
                       '${itinerary.transfers}',
                       itinerary.transfers == 1 ? 'transfer' : 'transfers',
                     ),
                     if (showCalories && itinerary.walkingDistance > 0)
                       _buildStatChip(
-                        LucideIcons.flame,
+                        UiIcons.calories,
                         '${itinerary.calories}',
                         'cal',
                       ),
@@ -1838,7 +1838,7 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
                     else if (itinerary.fare != null &&
                         itinerary.fare!.amount > 0)
                       _buildStatChip(
-                        LucideIcons.banknote,
+                        UiIcons.fare,
                         '${itinerary.fare!.amount.toStringAsFixed(2)}',
                         itinerary.fare!.currency,
                       ),
@@ -1847,7 +1847,7 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
                     if (journeyNotices(itinerary.legs).length case final count
                         when count > 0)
                       _buildStatChip(
-                        LucideIcons.triangleAlert,
+                        UiIcons.warning,
                         '$count',
                         count == 1 ? 'alert' : 'alerts',
                       ),
@@ -1863,7 +1863,7 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
                   button: true,
                   label: 'Show the whole journey on the map',
                   child: Icon(
-                    LucideIcons.map,
+                    UiIcons.map,
                     // The same size the legs use, on the same edge.
                     size: 16,
                     color: AppColors.accentOf(context),
@@ -1888,7 +1888,7 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
               case final missed when missed.isNotEmpty) ...[
             const SizedBox(height: 14),
             _JourneyNotice(
-              icon: LucideIcons.triangleAlert,
+              icon: UiIcons.problem,
               message: JourneyOverviewWidget.missedChangeMessage(missed),
               tint: kMissedChangeColor,
               margin: EdgeInsets.zero,
@@ -1927,7 +1927,7 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(LucideIcons.banknote, size: 16, color: accent),
+            Icon(UiIcons.fare, size: 16, color: accent),
             const SizedBox(width: 4),
             Text(price, style: TextFormats.body.copyWith(color: accent)),
           ],
@@ -2158,7 +2158,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
           // The ring is the node: it says what you board here, and the line
           // grows out of its underside in that service's colour.
           node: SpineNode(
-            icon: isCancelled ? LucideIcons.x : getLegIcon(widget.leg.mode),
+            icon: isCancelled ? UiIcons.cancelled : legIcon(widget.leg),
             color: isCancelled
                 ? AppColors.destructive
                 : boarded
@@ -2245,11 +2245,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
       return Semantics(
         button: true,
         label: 'Show this leg on the map',
-        child: Icon(
-          LucideIcons.map,
-          size: 16,
-          color: AppColors.accentOf(context),
-        ),
+        child: Icon(UiIcons.map, size: 16, color: AppColors.accentOf(context)),
       );
     }
     return SpineTracks(
@@ -2351,7 +2347,7 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
               ),
               const SizedBox(width: 2),
               Icon(
-                _isExpanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                _isExpanded ? UiIcons.collapse : UiIcons.expand,
                 size: 14,
                 color: AppColors.accentOf(context),
               ),
@@ -2519,13 +2515,13 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
     // be the third copy of one number.
 
     if (widget.leg.realTime) {
-      metadata.add(const InfoChip(icon: LucideIcons.radio, label: 'Real-time'));
+      metadata.add(const InfoChip(icon: UiIcons.live, label: 'Real-time'));
     }
 
     if (widget.leg.distance != null && widget.leg.distance! > 0) {
       metadata.add(
         InfoChip(
-          icon: LucideIcons.ruler,
+          icon: UiIcons.distance,
           label: formatDistanceKm(widget.leg.distance!),
         ),
       );
@@ -2533,19 +2529,21 @@ class _LegDetailsWidgetState extends State<LegDetailsWidget> {
 
     if (widget.leg.agencyName != null) {
       metadata.add(
-        InfoChip(icon: LucideIcons.building, label: widget.leg.agencyName!),
+        InfoChip(icon: UiIcons.operator, label: widget.leg.agencyName!),
       );
     }
 
     if (widget.leg.routeLongName != null &&
         widget.leg.routeLongName!.isNotEmpty) {
       metadata.add(
-        InfoChip(icon: LucideIcons.route, label: widget.leg.routeLongName!),
+        InfoChip(icon: UiIcons.lineName, label: widget.leg.routeLongName!),
       );
     }
 
     if (widget.leg.interlineWithPreviousLeg) {
-      metadata.add(const InfoChip(icon: LucideIcons.link, label: 'Interlined'));
+      metadata.add(
+        const InfoChip(icon: UiIcons.staysSeated, label: 'Interlined'),
+      );
     }
 
     final gtfsFields = GtfsFieldsRow(
@@ -2689,7 +2687,7 @@ class TransferLegCard extends StatelessWidget {
 
     return SpineRow(
       node: SpineNode(
-        icon: LucideIcons.arrowLeftRight,
+        icon: UiIcons.changes,
         color: arrived
             ? kStreetLegColor.withValues(
                 alpha: kStreetLegColor.a * kTravelledOpacity,
@@ -2781,11 +2779,7 @@ class TransferLegCard extends StatelessWidget {
     return Semantics(
       button: true,
       label: 'Show this change on the map',
-      child: Icon(
-        LucideIcons.map,
-        size: 16,
-        color: AppColors.accentOf(context),
-      ),
+      child: Icon(UiIcons.map, size: 16, color: AppColors.accentOf(context)),
     );
   }
 
@@ -2844,7 +2838,7 @@ class TripMeshButton extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(6),
           child: Icon(
-            LucideIcons.route,
+            UiIcons.mesh,
             size: 20,
             color: AppColors.accentOf(context),
           ),
@@ -2903,7 +2897,7 @@ class SpineLink extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 2),
-              Icon(LucideIcons.chevronRight, size: 14, color: accent),
+              Icon(UiIcons.next, size: 14, color: accent),
             ],
           ),
         ),
@@ -2946,7 +2940,7 @@ class FinishLegCard extends StatelessWidget {
 
     return SpineRow(
       node: SpineNode(
-        icon: LucideIcons.flag,
+        icon: UiIcons.destination,
         color: arrived
             ? color.withValues(alpha: color.a * kTravelledOpacity)
             : color,

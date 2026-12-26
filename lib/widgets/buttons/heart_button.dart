@@ -1,6 +1,6 @@
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/haptics.dart';
 
@@ -51,7 +51,7 @@ class HeartButton extends StatelessWidget {
               shape: BoxShape.circle,
             ),
             child: Icon(
-              LucideIcons.heart,
+              UiIcons.favourite,
               size: 18,
               color: kept ? accent : AppColors.black.withValues(alpha: 0.3),
             ),

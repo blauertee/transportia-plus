@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../navigation/routes.dart';
@@ -52,21 +52,16 @@ class PlanActionsSheet extends StatelessWidget with Sheet<PlanActionKind> {
       subtitle: role == null ? times : '$times · $role',
       leading: PlanLetterTag(letter: plan.letter ?? '', size: 22),
       options: [
-        if (!isOnScreen)
-          option(LucideIcons.arrowRight, 'Open', PlanActionKind.open),
+        if (!isOnScreen) option(UiIcons.open, 'Open', PlanActionKind.open),
         if (!plan.isMainPlan)
           option(
-            LucideIcons.arrowUpToLine,
+            UiIcons.makeFirstPlan,
             'Make it Plan A',
             PlanActionKind.makeMain,
           ),
-        option(
-          LucideIcons.circleCheck,
-          'Keep only this plan',
-          PlanActionKind.keepOnly,
-        ),
+        option(UiIcons.picked, 'Keep only this plan', PlanActionKind.keepOnly),
         SheetOption.destructive(
-          icon: LucideIcons.trash2,
+          icon: UiIcons.remove,
           title: 'Remove',
           onTap: () => answer(context, PlanActionKind.remove),
         ),

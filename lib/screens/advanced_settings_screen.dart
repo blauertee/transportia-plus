@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/map_render_profile.dart';
 import '../models/motis_request_record.dart';
 import '../providers/theme_provider.dart';
@@ -32,7 +32,7 @@ class AdvancedSettingsScreen extends StatelessWidget with Screen<Never> {
     final theme = context.watch<ThemeProvider>();
 
     return AppScreen.page(
-      icon: LucideIcons.terminal,
+      icon: UiIcons.advanced,
       title: 'Advanced',
       subtitle: 'Technical details for debugging and development',
       body: Column(
@@ -46,7 +46,7 @@ class AdvancedSettingsScreen extends StatelessWidget with Screen<Never> {
           ),
           const SizedBox(height: 16),
           ToggleCard(
-            icon: LucideIcons.codeXml,
+            icon: UiIcons.gtfsFields,
             title: 'Show GTFS fields',
             subtitle: theme.showGtfsFields
                 ? 'Trip and stop ids are shown on trips and departures'
@@ -56,7 +56,7 @@ class AdvancedSettingsScreen extends StatelessWidget with Screen<Never> {
           ),
           const SizedBox(height: 12),
           ToggleCard(
-            icon: LucideIcons.clipboardCopy,
+            icon: UiIcons.copy,
             title: 'Show copy canvas data button',
             subtitle: theme.showGraphCopyButton
                 ? 'The Mesh has a button that copies what it draws'
@@ -73,7 +73,7 @@ class AdvancedSettingsScreen extends StatelessWidget with Screen<Never> {
           ),
           const SizedBox(height: 16),
           ToggleCard(
-            icon: LucideIcons.fileClock,
+            icon: UiIcons.logs,
             title: 'Log MOTIS requests',
             subtitle: theme.logMotisRequests
                 ? 'The last 100 requests to the server are kept until the app '
@@ -109,7 +109,7 @@ class _RequestLogCard extends StatelessWidget {
       child: ValueListenableBuilder<List<MotisRequestRecord>>(
         valueListenable: MotisRequestLog.records,
         builder: (context, records, _) => SettingsTile(
-          icon: LucideIcons.scrollText,
+          icon: UiIcons.logs,
           title: 'Request log',
           subtitle: switch (records.length) {
             0 => 'No requests logged yet',
@@ -135,10 +135,10 @@ class _LogsSection extends StatelessWidget {
   };
 
   static IconData _icon(LogLevel level) => switch (level) {
-    LogLevel.error => LucideIcons.circleX,
-    LogLevel.warning => LucideIcons.triangleAlert,
-    LogLevel.info => LucideIcons.info,
-    LogLevel.debug => LucideIcons.bug,
+    LogLevel.error => UiIcons.error,
+    LogLevel.warning => UiIcons.warning,
+    LogLevel.info => UiIcons.info,
+    LogLevel.debug => UiIcons.bug,
   };
 
   static String _explain(LogLevel level) => switch (level) {
@@ -167,7 +167,7 @@ class _LogsSection extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             ChoiceCard(
-              icon: LucideIcons.scrollText,
+              icon: UiIcons.logs,
               title: 'Log level',
               choices: [
                 for (final option in LogLevel.values)
@@ -202,7 +202,7 @@ class _LogsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return SettingsCard(
       child: SettingsTile(
-        icon: LucideIcons.clipboardList,
+        icon: UiIcons.logs,
         title: 'Copy logs',
         subtitle: 'Read and share what the phone still holds of the app’s logs',
         onPressed: () => context.open(const AppLogsScreen()),
@@ -235,7 +235,7 @@ class _MapRenderingSection extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             ToggleCard(
-              icon: LucideIcons.map,
+              icon: UiIcons.map,
               title: 'Show maps',
               subtitle: state.mapsOff
                   ? 'Maps stay blank and load nothing, for phones where they '
@@ -260,7 +260,7 @@ class _MapRenderingSection extends StatelessWidget {
     return [
       const SizedBox(height: 12),
       ToggleCard(
-        icon: LucideIcons.wandSparkles,
+        icon: UiIcons.automatic,
         title: 'Choose automatically',
         subtitle: state.isAutomatic
             ? _detectedSummary(state)
@@ -297,7 +297,7 @@ class _MapRenderingSection extends StatelessWidget {
     return [
       const SizedBox(height: 12),
       ToggleCard(
-        icon: LucideIcons.cpu,
+        icon: UiIcons.impeller,
         title: 'Impeller',
         subtitle: profile.renderer == FlutterRenderer.impeller
             ? 'The app draws with Impeller, its newer renderer'
@@ -311,7 +311,7 @@ class _MapRenderingSection extends StatelessWidget {
       ),
       const SizedBox(height: 12),
       ToggleCard(
-        icon: LucideIcons.layers,
+        icon: UiIcons.hybridComposition,
         title: 'Hybrid composition',
         subtitle: profile.composition == MapComposition.hybridComposition
             ? 'Android draws the map as a view of its own'
@@ -327,7 +327,7 @@ class _MapRenderingSection extends StatelessWidget {
       ),
       const SizedBox(height: 12),
       ToggleCard(
-        icon: LucideIcons.frame,
+        icon: UiIcons.surfaceView,
         title: 'SurfaceView',
         subtitle: profile.surface == MapSurface.surfaceView
             ? 'MapLibre draws into a SurfaceView'

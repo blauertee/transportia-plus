@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../models/routing_options.dart';
 import '../../models/transitous/enums.dart';
 import '../../models/transitous/server_config.dart';
@@ -36,7 +36,7 @@ class SearchOptionsTransfersGroup extends StatelessWidget {
         // offering the switch would be misleading.
         if (capabilities.hasRoutedTransfers)
           OptionsRow(
-            icon: LucideIcons.footprints,
+            icon: UiIcons.walking,
             label: 'Walk real paths',
             description:
                 'Route transfers on foot instead of using the '
@@ -51,7 +51,7 @@ class SearchOptionsTransfersGroup extends StatelessWidget {
             ),
           ),
         OptionsRow(
-          icon: LucideIcons.clock4,
+          icon: UiIcons.extraTime,
           label: 'Extra time per transfer',
           value: minutes == 0 ? 'None' : '$minutes min',
           muted: minutes == 0,
@@ -94,19 +94,19 @@ class SearchOptionsInclineGroup extends StatelessWidget {
     ChoiceOption(
       value: ElevationCosts.none,
       label: 'No detours',
-      icon: LucideIcons.moveRight,
+      icon: UiIcons.noDetour,
       subtitle: 'The shortest way, hills and all',
     ),
     ChoiceOption(
       value: ElevationCosts.low,
       label: 'Small detours',
-      icon: LucideIcons.cornerRightUp,
+      icon: UiIcons.smallDetour,
       subtitle: 'A little further, to skip the steepest climbs',
     ),
     ChoiceOption(
       value: ElevationCosts.high,
       label: 'Large detours',
-      icon: LucideIcons.route,
+      icon: UiIcons.largeDetour,
       subtitle: 'Much further if need be, to avoid climbs',
     ),
   ];
@@ -118,7 +118,7 @@ class SearchOptionsInclineGroup extends StatelessWidget {
       description: 'Trades a longer route for a flatter one.',
       children: [
         ChoiceCard(
-          icon: LucideIcons.mountain,
+          icon: UiIcons.inclines,
           title: 'Avoid steep inclines',
           choices: _choices,
           selected: options.elevationCosts,
@@ -147,7 +147,7 @@ class SearchOptionsBikeGroup extends StatelessWidget {
       title: 'Bike',
       children: [
         OptionsRow(
-          icon: LucideIcons.bike,
+          icon: UiIcons.bikeOnBoard,
           label: 'Take the bike on board automatically',
           description:
               'With a bike at both ends of the journey, only offer services '
@@ -185,7 +185,7 @@ class SearchOptionsStationReachGroup extends StatelessWidget {
       title: 'To and from the station',
       children: [
         OptionsRow(
-          icon: LucideIcons.zap,
+          icon: UiIcons.faster,
           label: 'Look further for faster routes',
           description:
               'Each search also tries up to 1 h to and from the station, '

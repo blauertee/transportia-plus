@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../constants/mode_looks.dart';
 import '../../models/quick_access_layout.dart';
 import '../../models/routing_options.dart';
@@ -171,7 +171,7 @@ class _JourneySpineState extends State<JourneySpine> {
     if (widget.rentalProviderNames.isEmpty) {
       _announce(
         'No providers set. Add yours in Search and routing options',
-        icon: LucideIcons.circleAlert,
+        icon: UiIcons.info,
       );
       return;
     }
@@ -179,7 +179,7 @@ class _JourneySpineState extends State<JourneySpine> {
     widget.onLimitToMyProvidersChanged(next);
     _announce(
       next ? 'Only your providers' : 'Any provider',
-      icon: LucideIcons.scooter,
+      icon: UiIcons.sharedVehicle,
     );
   }
 
@@ -227,7 +227,7 @@ class _JourneySpineState extends State<JourneySpine> {
                       next.wheelchairAccessibleOnly
                           ? 'Step-free only'
                           : 'Step-free off',
-                      icon: LucideIcons.accessibility,
+                      icon: UiIcons.stepFree,
                     );
                   }
                 },
@@ -264,7 +264,7 @@ class _JourneySpineState extends State<JourneySpine> {
     final carriage = _autoCarriageNote(options, next);
     _announce(
       carriage == null ? change : '$change. $carriage',
-      icon: LucideIcons.link2,
+      icon: linking ? UiIcons.linked : UiIcons.unlinked,
     );
   }
 
@@ -444,7 +444,7 @@ class _JourneySpineState extends State<JourneySpine> {
       );
       return;
     }
-    if (carriage != null) _announce(carriage, icon: LucideIcons.bike);
+    if (carriage != null) _announce(carriage, icon: UiIcons.bikeOnBoard);
   }
 
   /// Names whichever transport-section control changed, so an icon-only tap
@@ -455,14 +455,14 @@ class _JourneySpineState extends State<JourneySpine> {
         after.requireBikeTransport
             ? 'Bike carried on board'
             : 'Bike not carried',
-        icon: LucideIcons.bike,
+        icon: UiIcons.bikeOnBoard,
       );
       return;
     }
     if (after.requireCarTransport != before.requireCarTransport) {
       _announce(
         after.requireCarTransport ? 'Car carried on board' : 'Car not carried',
-        icon: LucideIcons.car,
+        icon: UiIcons.carOnBoard,
       );
       return;
     }
@@ -471,7 +471,7 @@ class _JourneySpineState extends State<JourneySpine> {
         after.noCompulsoryReservation
             ? 'Reservation-free only'
             : 'Reservations allowed',
-        icon: LucideIcons.ticketX,
+        icon: UiIcons.noReservation,
       );
       return;
     }
@@ -489,9 +489,7 @@ class _JourneySpineState extends State<JourneySpine> {
         _changesText(
           after.maxTransfers,
         ).replaceRange(0, 1, _changesText(after.maxTransfers)[0].toUpperCase()),
-        icon: after.maxTransfers == null
-            ? LucideIcons.infinity
-            : LucideIcons.waypoints,
+        icon: after.maxTransfers == null ? UiIcons.unlimited : UiIcons.changes,
       );
       return;
     }

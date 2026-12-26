@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../constants/mode_looks.dart';
 import '../../models/routing_options.dart';
 import '../../models/transitous/enums.dart';
@@ -173,7 +173,7 @@ class _SearchOptionsViaStopsCardState extends State<SearchOptionsViaStopsCard> {
                   _buildSearchField(accent)
                 else
                   TextAction.flush(
-                    icon: LucideIcons.plus,
+                    icon: UiIcons.add,
                     label: 'Add via stop',
                     onTap: () {
                       setState(() => _isAdding = true);
@@ -196,7 +196,7 @@ class _SearchOptionsViaStopsCardState extends State<SearchOptionsViaStopsCard> {
       children: [
         Row(
           children: [
-            Icon(LucideIcons.search, size: 16, color: accent),
+            Icon(UiIcons.search, size: 16, color: accent),
             const SizedBox(width: 10),
             Expanded(
               child: CupertinoTextField.borderless(
@@ -217,7 +217,7 @@ class _SearchOptionsViaStopsCardState extends State<SearchOptionsViaStopsCard> {
               child: Padding(
                 padding: const EdgeInsets.only(left: 8),
                 child: Icon(
-                  LucideIcons.x,
+                  UiIcons.close,
                   size: 16,
                   color: AppColors.black.withValues(alpha: 0.35),
                 ),
@@ -306,7 +306,7 @@ class _ViaStopRow extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(LucideIcons.mapPin, size: 16, color: accent),
+            Icon(UiIcons.viaStop, size: 16, color: accent),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -322,7 +322,7 @@ class _ViaStopRow extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                 child: Icon(
-                  LucideIcons.trash2,
+                  UiIcons.remove,
                   size: 16,
                   color: AppColors.black.withValues(alpha: 0.35),
                 ),

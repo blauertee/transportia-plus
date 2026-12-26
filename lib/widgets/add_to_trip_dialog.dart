@@ -1,6 +1,6 @@
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../navigation/routes.dart';
@@ -60,7 +60,7 @@ class AddToTripDialog extends StatelessWidget with Dialog<AddToTripChoice> {
     Widget icon(IconData data) => Icon(data, size: 20, color: accent);
     return OverlayDialogCard(
       header: OverlayDialogHeader(
-        icon: LucideIcons.layers,
+        icon: UiIcons.plans,
         title: 'Add to a saved trip?',
         subtitle: when,
       ),
@@ -73,7 +73,7 @@ class AddToTripDialog extends StatelessWidget with Dialog<AddToTripChoice> {
           rows: [
             for (final group in matches)
               OverlayRow.answer(
-                leading: icon(LucideIcons.layers),
+                leading: icon(UiIcons.plans),
                 title: group.label ?? group.main.toName,
                 subtitle: _plansLine(group),
                 outcome: 'Add as Plan ${_nextLetter(group)}',
@@ -86,7 +86,7 @@ class AddToTripDialog extends StatelessWidget with Dialog<AddToTripChoice> {
                 onTap: () => answer(context, ReplaceTrip(trip)),
               ),
             OverlayRow.answer(
-              leading: icon(LucideIcons.bookmarkPlus),
+              leading: icon(UiIcons.newTrip),
               title: 'A new trip',
               subtitle: 'For someone else, or another journey',
               onTap: () => answer(context, const AddAsNewTrip()),

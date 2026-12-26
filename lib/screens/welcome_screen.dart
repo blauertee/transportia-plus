@@ -2,9 +2,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'dart:ui' as ui;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../theme/ui_icons.dart';
 import '../environment.dart';
 import '../constants/prefs_keys.dart';
 import '../widgets/pressable_highlight.dart';
@@ -178,7 +178,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                                                   ),
                                                   const SizedBox(width: 8),
                                                   Icon(
-                                                    LucideIcons.chevronRight,
+                                                    UiIcons.next,
                                                     size: 20,
                                                     color: AppColors.accentOf(
                                                       context,

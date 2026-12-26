@@ -1,14 +1,14 @@
 import 'package:flutter/cupertino.dart' show CupertinoSliverRefreshControl;
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../models/itinerary.dart';
 import '../../models/journey_stop.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/color_utils.dart';
 import '../../utils/duration_formatter.dart';
 import '../../utils/journey_utils.dart';
-import '../../utils/leg_helper.dart' show getLegIcon, getTransitModeName;
+import '../../utils/leg_helper.dart' show legIcon, getTransitModeName;
 import '../../utils/time_utils.dart';
 import '../../utils/vehicle_position.dart';
 import '../alert_notice.dart';
@@ -104,7 +104,7 @@ class TripDetailsView extends StatelessWidget {
                   isLive: leg.realTime,
                   routeColor: routeColor,
                   routeTextColor: routeTextColor,
-                  modeIcon: getLegIcon(leg.mode),
+                  modeIcon: legIcon(leg),
                   onStopTap: onStopTap,
                 ),
               ],
@@ -152,7 +152,7 @@ class _TripHeaderCard extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            getLegIcon(leg.mode),
+            legIcon(leg),
             size: 24,
             color: AppColors.black.withValues(alpha: 0.5),
           ),
@@ -248,30 +248,29 @@ class _TripInfoCard extends StatelessWidget {
     final fare = this.fare;
     return [
       InfoChip(
-        icon: LucideIcons.calendar,
+        icon: UiIcons.date,
         label: formatDateRange(leg.startTime, leg.endTime),
       ),
-      if (leg.realTime)
-        const InfoChip(icon: LucideIcons.radio, label: 'Real-time'),
+      if (leg.realTime) const InfoChip(icon: UiIcons.live, label: 'Real-time'),
       if (leg.cancelled)
         InfoChip(
-          icon: LucideIcons.x,
+          icon: UiIcons.cancelled,
           label: 'CANCELLED',
           tint: AppColors.cancelled,
         ),
-      InfoChip(icon: LucideIcons.clock, label: formatDuration(leg.duration)),
+      InfoChip(icon: UiIcons.duration, label: formatDuration(leg.duration)),
       if (distance != null)
         InfoChip(
-          icon: LucideIcons.ruler,
+          icon: UiIcons.distance,
           label: formatDistanceKm(distance, decimals: 1),
         ),
       if (agencyName != null)
-        InfoChip(icon: LucideIcons.building, label: agencyName),
+        InfoChip(icon: UiIcons.operator, label: agencyName),
       if (routeLongName != null && routeLongName.isNotEmpty)
-        InfoChip(icon: LucideIcons.route, label: routeLongName),
+        InfoChip(icon: UiIcons.lineName, label: routeLongName),
       if (fare != null)
         InfoChip(
-          icon: LucideIcons.coins,
+          icon: UiIcons.priceTag,
           label: '${fare.amount.toStringAsFixed(2)} ${fare.currency}',
         ),
     ];

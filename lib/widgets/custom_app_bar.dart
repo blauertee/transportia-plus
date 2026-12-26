@@ -1,7 +1,7 @@
 import 'package:transportia/widgets/pressable_highlight.dart';
 import 'package:flutter/widgets.dart';
 
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../theme/ui_icons.dart';
 import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
 import '../theme/text_formats.dart';
@@ -53,7 +53,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          LucideIcons.chevronLeft,
+                          UiIcons.back,
                           size: 20,
                           color: AppColors.accentOf(context),
                         ),

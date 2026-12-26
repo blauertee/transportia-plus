@@ -962,7 +962,17 @@ void main() {
   });
 
   group('from the station can follow the way there', () {
-    Finder link() => find.byIcon(LucideIcons.link2).hitTestable();
+    // Its icon says whether the two are linked.
+    Finder link() => find
+        .byWidgetPredicate(
+          (widget) =>
+              widget is Icon &&
+              const [
+                LucideIcons.link2,
+                LucideIcons.unlink2,
+              ].contains(widget.icon),
+        )
+        .hitTestable();
     Finder visible(String text) => find.text(text).hitTestable();
 
     Future<void> tapLink(WidgetTester tester) async {

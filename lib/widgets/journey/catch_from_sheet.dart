@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../models/itinerary.dart';
 import '../../navigation/routes.dart';
 import '../../utils/journey_starts.dart';
@@ -45,7 +45,7 @@ class CatchFromSheet extends StatelessWidget with Sheet<CatchFrom> {
       options: [
         for (final from in starts)
           SheetOption(
-            icon: LucideIcons.mapPin,
+            icon: UiIcons.place,
             title: from.name,
             subtitle: from.note,
             onTap: () => answer(context, from),

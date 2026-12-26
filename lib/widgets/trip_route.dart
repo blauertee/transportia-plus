@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../theme/app_colors.dart';
 
 /// Where a trip goes, "Berlin Hbf → Leipzig Hbf", as the heading of a trip
@@ -57,7 +57,7 @@ class TripRoute extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.only(right: _gap),
                   child: Icon(
-                    LucideIcons.arrowRight,
+                    UiIcons.towards,
                     size: size,
                     applyTextScaling: true,
                     color: AppColors.faint,

@@ -1,6 +1,6 @@
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/haptics.dart';
 import '../../theme/text_formats.dart';
@@ -490,7 +490,7 @@ class ModeChip extends StatelessWidget {
             children: [
               Text(label, style: TextFormats.tiny.copyWith(color: accent)),
               const SizedBox(width: 5),
-              Icon(LucideIcons.x, size: 11, color: accent),
+              Icon(UiIcons.close, size: 11, color: accent),
             ],
           ),
         ),

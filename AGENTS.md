@@ -154,6 +154,8 @@
 - Adding a key whose absence means its default needs no migration and no version bump; renaming, removing or reshaping stored data does.
 
 ## UI Changes & Screenshots
+- Before adding, changing or removing an icon, read the rules on `UiIcons`
+  (`lib/theme/ui_icons.dart`); icons come from there, never from `LucideIcons`.
 - Any change the user can see gets screenshots of your work sent to the user: render them
   with `linux/drafting/`
 - For bigger redesignd, send drafts before writing tests or wiring it up; the design usually moves once the user sees it.

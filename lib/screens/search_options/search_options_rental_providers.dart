@@ -1,6 +1,6 @@
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../models/rental_provider_prefs.dart';
 import '../../models/street_leg_choice.dart';
 import '../../models/transitous/rentals_response.dart';
@@ -146,7 +146,7 @@ class _SearchOptionsRentalProvidersCardState
       ),
       child: Row(
         children: [
-          Icon(LucideIcons.search, size: 15, color: hint),
+          Icon(UiIcons.search, size: 15, color: hint),
           const SizedBox(width: 8),
           Expanded(
             child: CupertinoTextField.borderless(
@@ -221,7 +221,7 @@ class _SuggestionRow extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(LucideIcons.plus, size: 16, color: accent),
+            Icon(UiIcons.add, size: 16, color: accent),
           ],
         ),
       ),

@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/journey_colors.dart';
 import '../../utils/leg_notices.dart';
@@ -109,9 +109,9 @@ class _NoticeBlock extends StatelessWidget {
       };
 
   static IconData _iconOf(NoticeSeverity severity) => switch (severity) {
-    NoticeSeverity.problem => LucideIcons.octagonAlert,
-    NoticeSeverity.caution => LucideIcons.triangleAlert,
-    NoticeSeverity.info => LucideIcons.info,
+    NoticeSeverity.problem => UiIcons.problem,
+    NoticeSeverity.caution => UiIcons.warning,
+    NoticeSeverity.info => UiIcons.info,
   };
 
   @override

@@ -3,10 +3,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:provider/provider.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../api/nominatim_client.dart';
 import '../../models/place_details.dart';
 import '../../models/stop_time.dart';
@@ -434,7 +434,7 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
     try {
       await controller.addImage(
         _kPointImageId,
-        await buildBubbleMarkerImage(accent, LucideIcons.mapPin),
+        await buildBubbleMarkerImage(accent, UiIcons.place),
       );
       await controller.addGeoJsonSource(_kPointSourceId, _pointFeatures());
       await controller.addSymbolLayer(
@@ -958,7 +958,7 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(LucideIcons.search, size: 18, color: accent),
+                Icon(UiIcons.search, size: 18, color: accent),
                 const SizedBox(width: 8),
                 Text(
                   _isSearchingArea ? 'Searching…' : 'Search in this area',

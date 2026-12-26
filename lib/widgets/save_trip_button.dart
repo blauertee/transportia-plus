@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import '../navigation/routes.dart';
@@ -233,7 +233,7 @@ class _SaveTripButtonState extends State<SaveTripButton> {
             child: Padding(
               padding: widget.padding,
               child: Icon(
-                isSaved ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
+                isSaved ? UiIcons.saved : UiIcons.savedTrips,
                 size: widget.size,
                 color: isSaved
                     ? accent
@@ -295,9 +295,7 @@ class _SaveLabel extends StatelessWidget {
             PlanLetterTag(letter: letter, size: 20)
           else
             Icon(
-              saved == null
-                  ? LucideIcons.bookmarkPlus
-                  : LucideIcons.bookmarkCheck,
+              saved == null ? UiIcons.savedTrips : UiIcons.saved,
               size: 18,
               color: accent,
             ),
@@ -310,9 +308,10 @@ class _SaveLabel extends StatelessWidget {
               style: TextFormats.subheadlineMedium.copyWith(color: accent),
             ),
           ),
-          if (saved != null) ...[
+          // The bookmark of a trip on its own has one already.
+          if (letter != null) ...[
             const SizedBox(width: 3),
-            Icon(LucideIcons.check, size: 16, color: accent),
+            Icon(UiIcons.check, size: 16, color: accent),
           ],
         ],
       ),

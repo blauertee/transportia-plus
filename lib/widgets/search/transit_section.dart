@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../models/quick_access_layout.dart';
 import '../../models/routing_options.dart';
 import '../../models/transit_mode_group.dart';
@@ -77,7 +77,7 @@ class TransitSection extends StatelessWidget {
       onToggle: () => _select(_selection.toggleRegionalOnly()),
     ),
     LegOption.value(
-      icon: LucideIcons.waypoints,
+      icon: UiIcons.changes,
       title: 'Maximum changes',
       value: options.maxTransfers?.toString(),
       slider: (onChangeEnd) => _ChangesSlider(
@@ -92,7 +92,7 @@ class TransitSection extends StatelessWidget {
     // not a gate: turning it off there, or on elsewhere, is a real request.
     // Car on board never derives; see [RoutingOptions.carCarriageOverride].
     LegOption.toggle(
-      mark: const Icon(LucideIcons.bike),
+      mark: const Icon(UiIcons.bikeOnBoard),
       title: 'Bike on board',
       on: options.requireBikeTransport,
       onToggle: () => onChanged(
@@ -100,7 +100,7 @@ class TransitSection extends StatelessWidget {
       ),
     ),
     LegOption.toggle(
-      mark: const Icon(LucideIcons.car),
+      mark: const Icon(UiIcons.carOnBoard),
       title: 'Car on board',
       on: options.requireCarTransport,
       onToggle: () => onChanged(
@@ -108,7 +108,7 @@ class TransitSection extends StatelessWidget {
       ),
     ),
     LegOption.toggle(
-      mark: const Icon(LucideIcons.ticketX),
+      mark: const Icon(UiIcons.noReservation),
       title: 'No reservation needed',
       on: options.noCompulsoryReservation,
       onToggle: () => onChanged(
@@ -120,7 +120,7 @@ class TransitSection extends StatelessWidget {
     // An action — it opens the stop picker — so not on the compact row of
     // switches.
     LegOption.toggle(
-      mark: const Icon(LucideIcons.mapPin),
+      mark: const Icon(UiIcons.viaStop),
       title: options.via.isEmpty
           ? 'Travel through a stop'
           : 'Travelling through ${options.via.length} '

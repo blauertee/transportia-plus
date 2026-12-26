@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../theme/ui_icons.dart';
 import '../navigation/routes.dart';
 import '../environment.dart';
 import '../providers/theme_provider.dart';
@@ -38,7 +38,7 @@ class LegalScreen extends StatelessWidget with Screen<Never> {
     int year = now.year;
 
     return AppScreen.page(
-      icon: LucideIcons.scale,
+      icon: UiIcons.legal,
       title: 'Legal',
       subtitle: 'Om nom nom nom 🍪',
       body: Column(
@@ -46,7 +46,7 @@ class LegalScreen extends StatelessWidget with Screen<Never> {
         children: [
           _buildLegalCard(
             context: context,
-            icon: LucideIcons.fileText,
+            icon: UiIcons.terms,
             title: 'Terms of Service',
             description:
                 'The terms and conditions for using ${Environment.appName}',
@@ -55,7 +55,7 @@ class LegalScreen extends StatelessWidget with Screen<Never> {
           const SizedBox(height: 12),
           _buildLegalCard(
             context: context,
-            icon: LucideIcons.shieldCheck,
+            icon: UiIcons.privacy,
             title: 'Privacy Policy',
             description: 'What the app does and does not do with your data',
             onTap: () => _openUrl(context, Environment.privacyUrl),
@@ -67,17 +67,7 @@ class LegalScreen extends StatelessWidget with Screen<Never> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Icon(
-                        LucideIcons.database,
-                        size: 20,
-                        color: AppColors.accentOf(context),
-                      ),
-                      const SizedBox(width: 8),
-                      Text('Data collected', style: AppText.heading),
-                    ],
-                  ),
+                  Text('Data collected', style: AppText.heading),
                   const SizedBox(height: 12),
                   _buildDataItem(
                     'None at all, that\'s the best part!',
@@ -141,7 +131,7 @@ class LegalScreen extends StatelessWidget with Screen<Never> {
       icon: icon,
       title: title,
       subtitle: description,
-      trailingIcon: LucideIcons.externalLink,
+      trailingIcon: UiIcons.openExternally,
       onPressed: onTap,
     ),
   );

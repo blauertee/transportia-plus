@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../theme/app_colors.dart';
 import '../utils/app_log.dart';
 import '../theme/text_formats.dart';
@@ -161,7 +161,7 @@ class _OfflineBanner extends StatelessWidget {
               child: const Padding(
                 padding: EdgeInsets.all(4),
                 child: Icon(
-                  LucideIcons.x,
+                  UiIcons.close,
                   color: AppColors.solidWhite,
                   size: 18,
                 ),

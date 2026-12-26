@@ -1,7 +1,7 @@
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../api/nominatim_client.dart';
 import '../../api/transitous_endpoint.dart';
 import '../../providers/backend_provider.dart';
@@ -198,9 +198,7 @@ class _SearchOptionsBackendGroupsState
                   ),
                 ),
                 Icon(
-                  _endpointVersionsExpanded
-                      ? LucideIcons.chevronUp
-                      : LucideIcons.chevronDown,
+                  _endpointVersionsExpanded ? UiIcons.collapse : UiIcons.expand,
                   size: 16,
                   color: AppColors.black.withValues(alpha: 0.35),
                 ),

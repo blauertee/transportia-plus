@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../theme/app_colors.dart';
 import '../pressable_highlight.dart';
 import 'sheet_scroll_controller.dart';
@@ -127,7 +127,7 @@ class BottomSheetBackButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(LucideIcons.chevronLeft, size: 18, color: accent),
+              Icon(UiIcons.back, size: 18, color: accent),
               const SizedBox(width: 6),
               Text('Back', style: TextFormats.body.copyWith(color: accent)),
             ],

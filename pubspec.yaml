@@ -59,6 +59,7 @@ flutter:
 
   assets:
     - assets/images/welcome-image.webp
+    - assets/images/credits/
     - assets/styles/default.json
     - assets/styles/dark.json
     - assets/styles/light.json

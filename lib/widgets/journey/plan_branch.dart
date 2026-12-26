@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../models/itinerary.dart';
 import '../../models/saved_trip.dart';
 import '../../theme/app_colors.dart';
@@ -443,7 +443,7 @@ class PlanBranchCard extends StatelessWidget {
                 // plan's letter at the far end.
                 children: rejoins
                     ? [
-                        chevron(LucideIcons.chevronLeft),
+                        chevron(UiIcons.back),
                         const SizedBox(width: 6),
                         Expanded(child: _text(context)),
                         const SizedBox(width: 10),
@@ -453,7 +453,7 @@ class PlanBranchCard extends StatelessWidget {
                         tag,
                         const SizedBox(width: 10),
                         Expanded(child: _text(context)),
-                        chevron(LucideIcons.chevronRight),
+                        chevron(UiIcons.next),
                       ],
               ),
             ),

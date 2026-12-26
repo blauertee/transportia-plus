@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../models/stop_time.dart';
 import '../../services/transitous_map_service.dart';
 import '../../theme/app_colors.dart';
@@ -74,7 +74,7 @@ class StopSelectionModal extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             MapModalHeader(
-              icon: LucideIcons.mapPin,
+              icon: UiIcons.stop,
               title: stop.name,
               subtitle: 'Transit stop',
               clipText: true,
@@ -92,7 +92,7 @@ class StopSelectionModal extends StatelessWidget {
             const SizedBox(height: 16),
             Center(
               child: TextAction(
-                icon: LucideIcons.clock,
+                icon: UiIcons.timetables,
                 label: 'View full timetable',
                 onTap: onViewTimetable,
               ),
@@ -107,7 +107,7 @@ class StopSelectionModal extends StatelessWidget {
             const SizedBox(height: 18),
             Center(
               child: TextAction(
-                icon: LucideIcons.x,
+                icon: UiIcons.close,
                 label: 'Dismiss',
                 onTap: onDismissRequested,
               ),

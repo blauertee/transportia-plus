@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../theme/ui_icons.dart';
 import '../environment.dart';
 import '../models/backup.dart';
 import '../models/backup_summary.dart';
@@ -158,7 +158,7 @@ class _BackupScreenState extends State<BackupScreen> {
     final summary = _summary;
     if (summary == null) {
       return const AppScreen.page(
-        icon: LucideIcons.databaseBackup,
+        icon: UiIcons.backupFile,
         title: BackupScreen.title,
         body: SizedBox.shrink(),
       );
@@ -194,7 +194,7 @@ class BackupView extends StatelessWidget {
   Widget build(BuildContext context) {
     context.watch<ThemeProvider>();
     return AppScreen.page(
-      icon: LucideIcons.databaseBackup,
+      icon: UiIcons.backupFile,
       title: BackupScreen.title,
       subtitle: 'Everything the app keeps, in one file',
       body: Column(
@@ -213,10 +213,10 @@ class BackupView extends StatelessWidget {
           const SizedBox(height: 16),
           SettingsCard(
             child: SettingsTile(
-              icon: LucideIcons.databaseBackup,
+              icon: UiIcons.backupFile,
               title: 'Export backup',
               subtitle: fileName,
-              trailingIcon: LucideIcons.share2,
+              trailingIcon: UiIcons.share,
               onPressed: onExport,
             ),
           ),
@@ -230,10 +230,10 @@ class BackupView extends StatelessWidget {
           const SizedBox(height: 16),
           SettingsCard(
             child: SettingsTile(
-              icon: LucideIcons.archiveRestore,
+              icon: UiIcons.restoreFile,
               title: 'Restore backup',
               subtitle: 'From a ${Environment.appName} backup file',
-              trailingIcon: LucideIcons.folderOpen,
+              trailingIcon: UiIcons.pickFile,
               onPressed: onRestore,
             ),
           ),
@@ -241,31 +241,31 @@ class BackupView extends StatelessWidget {
           const SectionTitle(text: 'How it works'),
           const SizedBox(height: 16),
           const RuleLine(
-            icon: LucideIcons.lock,
+            icon: UiIcons.notEncrypted,
             text:
                 'The file is not encrypted: anyone who has it can read your '
                 'places and trips.',
           ),
           const RuleLine(
-            icon: LucideIcons.arrowLeftRight,
+            icon: UiIcons.replace,
             text:
                 'Restoring replaces, it does not merge. To add places to the '
                 'ones you have, use Geo data.',
           ),
           const RuleLine(
-            icon: LucideIcons.history,
+            icon: UiIcons.history,
             text:
                 'Backups from older versions are brought up to date. One from '
                 'a newer version needs the app updated first.',
           ),
           const RuleLine(
-            icon: LucideIcons.calendarSync,
+            icon: UiIcons.calendarSync,
             text:
                 'Calendar sync belongs to this phone: switch it on again '
                 'after restoring.',
           ),
           const RuleLine(
-            icon: LucideIcons.eraser,
+            icon: UiIcons.leftOut,
             text: 'Caches and your last known position are left out.',
           ),
         ],
@@ -283,14 +283,10 @@ class BackupContentsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rows = [
-      (LucideIcons.mapPin, 'Saved places', '${summary.savedPlaces}'),
-      (LucideIcons.bookmark, 'Saved trips', '${summary.savedTrips}'),
-      (
-        LucideIcons.history,
-        'Recent trips and searches',
-        '${summary.recentTrips}',
-      ),
-      (LucideIcons.settings2, 'Settings and servers', 'All'),
+      (UiIcons.favourite, 'Saved places', '${summary.savedPlaces}'),
+      (UiIcons.savedTrips, 'Saved trips', '${summary.savedTrips}'),
+      (UiIcons.history, 'Recent trips and searches', '${summary.recentTrips}'),
+      (UiIcons.settings, 'Settings and servers', 'All'),
     ];
     return SettingsCard(
       child: Padding(

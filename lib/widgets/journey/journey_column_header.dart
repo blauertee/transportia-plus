@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../models/itinerary.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/text_formats.dart';
@@ -126,7 +126,7 @@ class JourneyColumnHeader extends StatelessWidget {
   Widget? _plan(BuildContext context) => switch (planLetter) {
     null => null,
     '' => Icon(
-      LucideIcons.bookmarkCheck,
+      UiIcons.saved,
       size: _kPlanSize,
       color: AppColors.accentOf(context),
     ),
@@ -151,7 +151,7 @@ class JourneyColumnHeader extends StatelessWidget {
         label: changesLabel(itinerary.transfers, marks),
         excludeSemantics: true,
         child: _row([
-          Icon(LucideIcons.repeat, size: _kChangesIcon, color: color),
+          Icon(UiIcons.changes, size: _kChangesIcon, color: color),
           _text('${itinerary.transfers}', color),
         ]),
       ),

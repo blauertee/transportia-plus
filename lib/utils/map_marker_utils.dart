@@ -2,8 +2,8 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../theme/app_colors.dart';
 import '../theme/glyph_styles.dart';
 
@@ -27,7 +27,7 @@ Future<Uint8List> buildStopMarkerImage(
   canvas.drawCircle(center, innerRadius, innerPaint);
 
   if (isTransfer) {
-    final icon = LucideIcons.arrowLeftRight;
+    final icon = UiIcons.changes;
     final textPainter = TextPainter(
       text: TextSpan(
         text: String.fromCharCode(icon.codePoint),

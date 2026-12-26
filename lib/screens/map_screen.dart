@@ -7,11 +7,11 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:geolocator/geolocator.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../theme/ui_icons.dart';
 import '../widgets/group_heading.dart';
 import '../animations/curves.dart';
 import '../constants/prefs_keys.dart';
@@ -1106,7 +1106,7 @@ class _MapScreenState extends State<MapScreen>
       const _QuickButtonOption(
         action: _QuickButtonAction.toggleStops,
         label: 'Toggle stops',
-        icon: LucideIcons.mapPin,
+        icon: UiIcons.stop,
         subtitle: 'Show or hide stops',
         enabled: true,
       ),
@@ -1120,21 +1120,21 @@ class _MapScreenState extends State<MapScreen>
       const _QuickButtonOption(
         action: _QuickButtonAction.toggleRealtimeOnly,
         label: 'Toggle Only RT',
-        icon: LucideIcons.radio,
+        icon: UiIcons.live,
         subtitle: 'Show only real-time data',
         enabled: true,
       ),
       const _QuickButtonOption(
         action: _QuickButtonAction.toggleAutoCenter,
         label: 'Auto-center',
-        icon: LucideIcons.compass,
+        icon: UiIcons.autoCenter,
         subtitle: 'Enable or disable auto-centering',
         enabled: true,
       ),
       const _QuickButtonOption(
         action: _QuickButtonAction.changeMapStyle,
         label: 'Change map',
-        icon: LucideIcons.map,
+        icon: UiIcons.map,
         subtitle: 'Cycle map style',
         enabled: true,
       ),
@@ -1149,7 +1149,7 @@ class _MapScreenState extends State<MapScreen>
             : AppColors.black;
         return _QuickButtonConfig(
           label: _showStops ? 'Hide Stops' : 'Show Stops',
-          icon: _showStops ? LucideIcons.mapPinOff : LucideIcons.mapPin,
+          icon: UiIcons.stop,
           color: color,
           onTap: _toggleStops,
         );
@@ -1169,7 +1169,7 @@ class _MapScreenState extends State<MapScreen>
             : AppColors.black;
         return _QuickButtonConfig(
           label: _hideNonRealtimeVehicles ? 'RT Only' : 'All Data',
-          icon: LucideIcons.radio,
+          icon: UiIcons.live,
           color: color,
           onTap: _toggleRealtimeOnly,
         );
@@ -1179,14 +1179,14 @@ class _MapScreenState extends State<MapScreen>
             : AppColors.black;
         return _QuickButtonConfig(
           label: _autoCenterEnabled ? 'Auto-center' : 'No centering',
-          icon: LucideIcons.compass,
+          icon: UiIcons.autoCenter,
           color: color,
           onTap: _toggleAutoCenter,
         );
       case _QuickButtonAction.changeMapStyle:
         return _QuickButtonConfig(
           label: 'Switch Map',
-          icon: LucideIcons.map,
+          icon: UiIcons.map,
           color: AppColors.black,
           onTap: _changeMapStyle,
         );
@@ -2879,12 +2879,12 @@ class _MapScreenState extends State<MapScreen>
     }
 
     try {
+      await addMarker(_kFromMarkerId, const Color(0xFF0B8F96), UiIcons.origin);
       await addMarker(
-        _kFromMarkerId,
-        const Color(0xFF0B8F96),
-        LucideIcons.mapPin,
+        _kToMarkerId,
+        const Color(0xFFD04E37),
+        UiIcons.destination,
       );
-      await addMarker(_kToMarkerId, const Color(0xFFD04E37), LucideIcons.flag);
       _didAddMarkerImages = true;
     } catch (e) {
       _mapCallFailed('_ensureMarkerImages', e);

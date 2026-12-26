@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../providers/theme_provider.dart';
@@ -201,7 +201,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     context.watch<ThemeProvider>();
 
     return AppScreen.tab(
-      icon: LucideIcons.bookmark,
+      icon: UiIcons.savedTrips,
       title: 'Saved trips',
       subtitle: 'Rechecked for delays when you open them',
       scrollable: false,
@@ -253,7 +253,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     child: Center(
       child: TextAction(
         label: _showsPast ? 'Hide past trips' : 'Show past trips',
-        chevron: _showsPast ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+        chevron: _showsPast ? UiIcons.collapse : UiIcons.expand,
         onTap: () => setState(() => _showsPast = !_showsPast),
       ),
     ),
@@ -270,7 +270,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
             child: Icon(
-              LucideIcons.ellipsis,
+              UiIcons.more,
               size: 16,
               color: AppText.subtitle.color,
               semanticLabel: 'the more button',

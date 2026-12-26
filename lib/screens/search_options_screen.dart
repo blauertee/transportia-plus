@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../environment.dart';
 import '../models/routing_options.dart';
 import '../models/transitous/server_config.dart';
@@ -105,7 +105,7 @@ class _SearchOptionsScreenState extends State<SearchOptionsScreen> {
   @override
   Widget build(BuildContext context) {
     return AppScreen.page(
-      icon: LucideIcons.settings2,
+      icon: UiIcons.options,
       title: 'Search and routing options',
       subtitle:
           'These apply to every search. Options for a single trip are on '
@@ -152,10 +152,10 @@ class _SearchOptionsScreenState extends State<SearchOptionsScreen> {
         title: 'Routing card',
         children: [
           OptionsRow(
-            icon: LucideIcons.layoutGrid,
+            icon: UiIcons.quickIcons,
             label: 'Quick access icons',
             trailing: Icon(
-              LucideIcons.chevronRight,
+              UiIcons.next,
               size: 16,
               color: AppColors.black.withValues(alpha: 0.3),
             ),

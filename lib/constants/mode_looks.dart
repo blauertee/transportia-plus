@@ -73,7 +73,11 @@ const Map<TransitMode, ModeLook> kModeLooks = {
     LucideIcons.carTaxiFront,
     'lucide:car-taxi-front',
   ),
-  TransitMode.flex: ModeLook('Flexible', LucideIcons.route, 'lucide:route'),
+  TransitMode.flex: ModeLook(
+    'Flexible',
+    LucideIcons.carTaxiFront,
+    'lucide:car-taxi-front',
+  ),
   TransitMode.rideSharing: ModeLook(
     'Ride share',
     LucideIcons.carFront,
@@ -99,31 +103,25 @@ const Map<TransitMode, ModeLook> kModeLooks = {
     'lucide:footprints',
   ),
   TransitMode.bike: ModeLook('Bike', LucideIcons.bike, 'lucide:bike'),
-  TransitMode.rental: ModeLook(
-    'Rental',
-    LucideIcons.carTaxiFront,
-    'lucide:car-taxi-front',
-  ),
-  TransitMode.car: ModeLook('Drive', LucideIcons.carFront, 'lucide:car-front'),
+  // For a rental whose kind is not known; `rentalIcon` has the others.
+  TransitMode.rental: ModeLook('Rental', LucideIcons.scooter, 'lucide:scooter'),
+  // From the side, so that a car from the front is someone else's.
+  TransitMode.car: ModeLook('Drive', LucideIcons.car, 'lucide:car'),
   TransitMode.hgv: ModeLook('Lorry', LucideIcons.truck, 'lucide:truck'),
   TransitMode.carParking: ModeLook(
     'Park & ride',
-    LucideIcons.parkingMeter,
-    'lucide:parking-meter',
+    LucideIcons.squareLetterP,
+    'lucide:square-letter-p',
   ),
-  TransitMode.carDropoff: ModeLook(
-    'Drop-off',
-    LucideIcons.parkingMeter,
-    'lucide:parking-meter',
-  ),
+  TransitMode.carDropoff: ModeLook('Drop-off', LucideIcons.car, 'lucide:car'),
 
   // Vague on purpose.
   TransitMode.transit: ModeLook(
     'Transit',
-    LucideIcons.network,
-    'lucide:network',
+    LucideIcons.trainFront,
+    'lucide:train-front',
   ),
-  TransitMode.other: ModeLook('Other', LucideIcons.circle, 'lucide:circle'),
+  TransitMode.other: ModeLook('Other', LucideIcons.shapes, 'lucide:shapes'),
 };
 
 const _regionalRail = ModeLook(
@@ -145,3 +143,16 @@ const _cableCar = ModeLook(
 /// The look of [mode]; a mode without one looks like [TransitMode.other].
 ModeLook lookOf(TransitMode mode) =>
     kModeLooks[mode] ?? kModeLooks[TransitMode.other]!;
+
+/// What a rented vehicle of [factor] is drawn as in a journey: the vehicle
+/// itself. One of no known kind looks like any [TransitMode.rental].
+IconData rentalIcon(RentalFormFactor? factor) => switch (factor) {
+  RentalFormFactor.bicycle ||
+  RentalFormFactor.cargoBicycle => lookOf(TransitMode.bike).icon,
+  RentalFormFactor.car => lookOf(TransitMode.car).icon,
+  RentalFormFactor.scooterStanding ||
+  RentalFormFactor.scooterSeated ||
+  RentalFormFactor.moped ||
+  RentalFormFactor.other ||
+  null => lookOf(TransitMode.rental).icon,
+};

@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import 'load_more_button.dart';
 
 /// A list that can grow at both ends, anchored so that loading earlier items
@@ -125,7 +125,7 @@ class BidirectionalPagedList<T> extends StatelessWidget {
       onTap: onLoadPrevious,
       isLoading: isLoadingPrevious,
       label: 'See previous',
-      icon: LucideIcons.chevronUp,
+      icon: UiIcons.collapse,
     );
   }
 

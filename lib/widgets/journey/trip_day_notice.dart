@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/journey_colors.dart';
 import '../../utils/still_works.dart';
@@ -76,7 +76,7 @@ class TripDayNotice extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(
-                atRisk ? LucideIcons.triangleAlert : LucideIcons.octagonAlert,
+                atRisk ? UiIcons.warning : UiIcons.problem,
                 size: 18,
                 color: tint,
               ),

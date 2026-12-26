@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../models/place_details.dart';
 import '../../models/tapped_place.dart';
 import 'map_selection_modal.dart';
@@ -73,7 +73,7 @@ class PlaceSelectionModal extends StatelessWidget {
           const SizedBox(height: 18),
           Center(
             child: TextAction(
-              icon: LucideIcons.x,
+              icon: UiIcons.close,
               label: 'Dismiss',
               onTap: onDismissRequested,
             ),

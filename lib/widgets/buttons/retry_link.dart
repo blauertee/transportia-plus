@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/haptics.dart';
 import '../../theme/text_formats.dart';
@@ -30,7 +30,7 @@ class RetryLink extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(LucideIcons.refreshCw, size: 12, color: accent),
+              Icon(UiIcons.refresh, size: 12, color: accent),
               const SizedBox(width: 4),
               Text('Retry', style: TextFormats.caption.copyWith(color: accent)),
             ],

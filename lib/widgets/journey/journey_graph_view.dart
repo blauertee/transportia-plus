@@ -7,8 +7,8 @@ import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../models/itinerary.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/color_utils.dart';
@@ -558,9 +558,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            left
-                                ? LucideIcons.chevronsLeft
-                                : LucideIcons.chevronsRight,
+                            left ? UiIcons.earlier : UiIcons.later,
                             size: 18,
                             color: muted,
                           ),
@@ -599,7 +597,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                _copied ? LucideIcons.check : LucideIcons.copy,
+                _copied ? UiIcons.check : UiIcons.copy,
                 size: 14,
                 color: muted,
               ),
@@ -1278,7 +1276,14 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
             shape: BoxShape.circle,
             border: Border.all(color: color, width: 2),
           ),
-          child: Icon(getLegIcon(end.streetMode), size: 12, color: color),
+          child: Icon(
+            switch (end.riddenLeg) {
+              final leg? => legIcon(leg),
+              null => UiIcons.walking,
+            },
+            size: 12,
+            color: color,
+          ),
         ),
       ),
     );
@@ -1394,7 +1399,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         children: [
           // Where the result ends in a node, the node marks the place.
           if (!arrival.hasStreetLeg)
-            Icon(LucideIcons.chevronDown, size: 14, color: AppColors.black),
+            Icon(UiIcons.expand, size: 14, color: AppColors.black),
           _arrivalTime(arrival),
         ],
       ),
@@ -1725,7 +1730,7 @@ class _StationMarker extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (locked) ...[
-            Icon(LucideIcons.lock, size: 9, color: ink),
+            Icon(UiIcons.heldRide, size: 9, color: ink),
             const SizedBox(width: 2),
           ],
           Flexible(

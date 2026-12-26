@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:transportia/services/transitous_geocode_service.dart';
 import 'package:transportia/navigation/routes.dart';
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 import 'package:provider/provider.dart';
+import '../theme/ui_icons.dart';
 import '../models/trip_group.dart';
 import '../models/time_selection.dart';
 import '../widgets/custom_card.dart';
@@ -1147,7 +1147,7 @@ class _ItineraryCardState extends State<ItineraryCard>
                         end: 0.4,
                       ).animate(_realTimeIconController),
                       child: Icon(
-                        LucideIcons.radio,
+                        UiIcons.live,
                         size: 14,
                         color: AppColors.accentOf(context),
                       ),
@@ -1216,31 +1216,31 @@ class _ItineraryCardState extends State<ItineraryCard>
       if (icons.isNotEmpty)
         Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: icons),
       _Fact(
-        icon: LucideIcons.repeat,
+        icon: UiIcons.changes,
         count: itinerary.transfers,
         label: changesLabel(itinerary.transfers, marks),
         isMarked: marks.contains(ResultMark.fewestChanges),
       ),
       if (showCalories && itinerary.walkingDistance > 0)
         _Fact(
-          icon: LucideIcons.flame,
+          icon: UiIcons.calories,
           count: itinerary.calories,
           label: counted(itinerary.calories, 'calorie', 'calories'),
         ),
       if (offSchedule > 0)
         _Fact(
-          icon: LucideIcons.clock,
+          icon: UiIcons.offSchedule,
           count: offSchedule,
           label: '$offSchedule off schedule',
         ),
       if (notices > 0)
         _Fact(
-          icon: LucideIcons.triangleAlert,
+          icon: UiIcons.warning,
           count: notices,
           label: counted(notices, 'notice', 'notices'),
         ),
       if (itinerary.hasTicketInfo)
-        const _Fact(icon: LucideIcons.ticket, label: 'Ticket information'),
+        const _Fact(icon: UiIcons.fare, label: 'Ticket information'),
     ];
   }
 
@@ -1363,7 +1363,7 @@ class _LockedJourneyHint extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(LucideIcons.rotateCcw, size: 14, color: accent),
+                  Icon(UiIcons.reset, size: 14, color: accent),
                   const SizedBox(width: 6),
                   Text(
                     originName == null
@@ -1433,7 +1433,7 @@ class _SearchLine extends StatelessWidget {
                 'Change',
                 style: TextFormats.footnote.copyWith(color: accent),
               ),
-              Icon(LucideIcons.chevronRight, size: 14, color: accent),
+              Icon(UiIcons.next, size: 14, color: accent),
             ],
           ),
         ),
@@ -1471,13 +1471,8 @@ class ResultsViewTabs extends StatelessWidget {
             ...ResultsView.values.where((v) => v != first),
           ])
             switch (view) {
-              ResultsView.list => _tab(context, view, 'List', LucideIcons.list),
-              ResultsView.graph => _tab(
-                context,
-                view,
-                'Mesh',
-                LucideIcons.route,
-              ),
+              ResultsView.list => _tab(context, view, 'List', UiIcons.list),
+              ResultsView.graph => _tab(context, view, 'Mesh', UiIcons.mesh),
             },
         ],
       ),

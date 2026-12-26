@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../theme/ui_icons.dart';
 import 'skeletons/skeleton_shimmer.dart';
 import 'buttons/text_action.dart';
 
@@ -8,7 +8,7 @@ class LoadMoreButton extends StatelessWidget {
     required this.onTap,
     required this.isLoading,
     this.label = 'Load more',
-    this.icon = LucideIcons.chevronDown,
+    this.icon = UiIcons.expand,
     super.key,
   });
 

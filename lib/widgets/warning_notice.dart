@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../theme/app_colors.dart';
 import '../theme/text_formats.dart';
 
@@ -11,7 +11,7 @@ class WarningNotice extends StatelessWidget {
     super.key,
     this.title,
     this.body,
-    this.icon = LucideIcons.triangleAlert,
+    this.icon = UiIcons.warning,
     this.action,
   }) : padding = const EdgeInsets.all(12),
        borderRadius = 8,
@@ -25,7 +25,7 @@ class WarningNotice extends StatelessWidget {
     super.key,
     this.title,
     this.body,
-    this.icon = LucideIcons.triangleAlert,
+    this.icon = UiIcons.warning,
     this.action,
     required VoidCallback this.onDismiss,
   }) : padding = const EdgeInsets.all(12),
@@ -39,7 +39,7 @@ class WarningNotice extends StatelessWidget {
     super.key,
     this.title,
     this.body,
-    this.icon = LucideIcons.triangleAlert,
+    this.icon = UiIcons.warning,
     this.action,
   }) : padding = const EdgeInsets.all(8),
        borderRadius = 4,
@@ -86,7 +86,7 @@ class WarningNotice extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(6),
                 child: Icon(
-                  LucideIcons.x,
+                  UiIcons.close,
                   size: 16,
                   color: AppColors.black.withValues(alpha: 0.5),
                 ),

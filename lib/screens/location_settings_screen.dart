@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
+import '../theme/ui_icons.dart';
 import '../navigation/routes.dart';
 import '../providers/backend_provider.dart';
 import '../providers/theme_provider.dart';
@@ -74,7 +74,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
   Widget build(BuildContext context) {
     context.watch<ThemeProvider>();
     return AppScreen.page(
-      icon: LucideIcons.mapPin,
+      icon: UiIcons.myLocation,
       title: 'Location',
       subtitle: _statusLine,
       body: _isLoading ? const SizedBox.shrink() : _buildContent(),
@@ -93,7 +93,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
         _buildStatusCard(
           'Location services',
           _isLocationServiceEnabled ? 'Enabled' : 'Disabled',
-          _isLocationServiceEnabled ? LucideIcons.check : LucideIcons.x,
+          _isLocationServiceEnabled ? UiIcons.check : UiIcons.denied,
           _isLocationServiceEnabled ? accent : AppColors.destructive,
         ),
         const SizedBox(height: 12),
@@ -109,7 +109,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
           children: [
             Flexible(
               child: TextAction(
-                icon: LucideIcons.settings,
+                icon: UiIcons.settings,
                 label: 'Open settings',
                 onTap: _openAppSettings,
               ),
@@ -117,7 +117,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
             Container(height: 20, width: 1, color: AppColors.hairline),
             Flexible(
               child: TextAction(
-                icon: LucideIcons.refreshCw,
+                icon: UiIcons.refresh,
                 label: 'Refresh status',
                 onTap: _isLoading ? () {} : _checkLocationStatus,
               ),
@@ -138,7 +138,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
         const SectionTitle(text: 'Timetables'),
         const SizedBox(height: 16),
         ToggleCard(
-          icon: LucideIcons.mapPin,
+          icon: UiIcons.timetables,
           title: 'Departures near you',
           subtitle: themeProvider.showNearbyDepartures
               ? 'Lists the next departures from stops around you, which '
@@ -157,9 +157,7 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
         ),
         const SizedBox(height: 16),
         ToggleCard(
-          icon: backend.placeDetailsEnabled
-              ? LucideIcons.store
-              : LucideIcons.eyeOff,
+          icon: UiIcons.placeDetails,
           title: 'Details from OpenStreetMap',
           subtitle: backend.placeDetailsEnabled
               ? 'Address, opening hours and contact for a result you '
@@ -220,9 +218,9 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
     switch (_permissionStatus) {
       case PermissionStatus.granted:
       case PermissionStatus.limited:
-        return LucideIcons.check;
+        return UiIcons.check;
       default:
-        return LucideIcons.x;
+        return UiIcons.denied;
     }
   }
 

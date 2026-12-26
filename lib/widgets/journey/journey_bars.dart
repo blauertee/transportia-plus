@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../theme/ui_icons.dart';
 import '../../models/itinerary.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/readable_text_scaler.dart';
@@ -411,7 +411,7 @@ class ChangeMark extends StatelessWidget {
         shape: BoxShape.circle,
       ),
       child: isMissed
-          ? Icon(LucideIcons.x, size: _kMarkIcon, color: AppColors.onFill)
+          ? Icon(UiIcons.cancelled, size: _kMarkIcon, color: AppColors.onFill)
           : Text(
               '!',
               // Part of the mark, which is no bigger with larger text.
@@ -472,11 +472,7 @@ class _Bar extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           // Smaller only where more bars than squares fit.
-          Icon(
-            getLegIcon(leg.mode),
-            size: math.min(_kIcon, placed.width),
-            color: ink,
-          ),
+          Icon(legIcon(leg), size: math.min(_kIcon, placed.width), color: ink),
           if (placed.name case final name?) ...[
             const SizedBox(width: _kIconGap),
             Text(

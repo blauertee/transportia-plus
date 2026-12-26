@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:transportia/constants/mode_looks.dart';
+import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/transit_mode_group.dart';
-import 'package:transportia/models/transitous/enums.dart';
 import 'package:transportia/utils/app_icons.dart';
 import 'package:transportia/utils/leg_helper.dart';
 
@@ -67,6 +67,26 @@ void main() {
     expect(getLegIcon('HOVERCRAFT'), LucideIcons.circleQuestionMark);
     expect(getTransitModeName('HOVERCRAFT'), 'HOVERCRAFT');
     expect(getLegIcon(''), LucideIcons.circleQuestionMark);
+  });
+
+  test('a rental is drawn as the vehicle it is', () {
+    Leg rental([String? formFactor]) => Leg.fromJson({
+      'mode': 'RENTAL',
+      'startTime': '2030-06-01T09:00:00Z',
+      'endTime': '2030-06-01T09:10:00Z',
+      'duration': 600,
+      'from': {'name': 'Hauptbahnhof', 'lat': 52.525, 'lon': 13.369},
+      'to': {'name': 'Alexanderplatz', 'lat': 52.521, 'lon': 13.411},
+      if (formFactor != null) 'rental': {'formFactor': formFactor},
+    });
+
+    expect(legIcon(rental('BICYCLE')), LucideIcons.bike);
+    expect(legIcon(rental('CARGO_BICYCLE')), LucideIcons.bike);
+    expect(legIcon(rental('CAR')), LucideIcons.car);
+    expect(legIcon(rental('SCOOTER_STANDING')), LucideIcons.scooter);
+    // A kind this build does not know, and none given.
+    expect(legIcon(rental('HOVERBOARD')), LucideIcons.scooter);
+    expect(legIcon(rental()), LucideIcons.scooter);
   });
 
   test('modes get their icon nowhere else', () {

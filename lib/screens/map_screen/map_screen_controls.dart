@@ -43,7 +43,7 @@ class _MapControlPills extends StatelessWidget {
               onTap: onLocate,
               width: 92,
               leading: Icon(
-                LucideIcons.locate,
+                UiIcons.myLocation,
                 size: 16,
                 color: AppColors.black,
               ),
@@ -56,7 +56,7 @@ class _MapControlPills extends StatelessWidget {
             const SizedBox(width: 8),
             _MapControlIconChip(
               onTap: onSettings,
-              icon: LucideIcons.settings2,
+              icon: UiIcons.options,
               size: 40,
             ),
           ],

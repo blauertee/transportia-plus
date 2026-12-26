@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../theme/ui_icons.dart';
 import '../api/endpoints/trip_endpoint.dart';
 import '../api/transitous_api_exception.dart';
 import '../environment.dart';
@@ -135,7 +135,7 @@ class _SharedTripScreenState extends State<SharedTripScreen> {
   Widget _buildServerQuestion() {
     final foreign = widget.link.host!;
     return _Prompt(
-      icon: LucideIcons.server,
+      icon: UiIcons.server,
       title: 'This trip is from $foreign',
       subtitle:
           'Your app uses $_ownHost. Open the trip using $foreign? '
@@ -152,7 +152,7 @@ class _SharedTripScreenState extends State<SharedTripScreen> {
     final foreign = widget.link.host;
     final canTryOther = _isForeign && _host == _ownHost;
     return _Prompt(
-      icon: LucideIcons.circleAlert,
+      icon: UiIcons.warning,
       title: _error ?? "Couldn't load the trip.",
       subtitle: canTryOther
           ? 'It was planned on $foreign, which may know it.'

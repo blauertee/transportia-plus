@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/semantics.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../constants/mode_looks.dart';
 import '../models/quick_access_layout.dart';
 import '../models/street_leg_choice.dart';
@@ -432,11 +432,7 @@ class _EditButton extends StatelessWidget {
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.all(8),
-        child: Icon(
-          LucideIcons.pencil,
-          size: 16,
-          color: AppColors.accentOf(context),
-        ),
+        child: Icon(UiIcons.edit, size: 16, color: AppColors.accentOf(context)),
       ),
     ),
   );
@@ -482,7 +478,7 @@ class _Bubble extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            LucideIcons.gripVertical,
+            UiIcons.drag,
             size: 13,
             color: AppColors.black.withValues(alpha: 0.35),
           ),

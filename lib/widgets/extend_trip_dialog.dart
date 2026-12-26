@@ -1,6 +1,6 @@
 import 'package:flutter/cupertino.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../theme/ui_icons.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../navigation/routes.dart';
@@ -95,7 +95,7 @@ class ExtendTripDialog extends StatelessWidget with Dialog<ExtendTripChoice> {
     }
     return OverlayDialogCard(
       header: OverlayDialogHeader(
-        icon: _onward ? LucideIcons.mapPinPlus : LucideIcons.flag,
+        icon: UiIcons.extendTrip,
         title: title,
         subtitle:
             '${formatRelativeDay(departure)} ${formatTime(departure)}'
@@ -107,7 +107,7 @@ class ExtendTripDialog extends StatelessWidget with Dialog<ExtendTripChoice> {
           rows: [
             if (several)
               OverlayRow.answer(
-                leading: Icon(LucideIcons.layers, size: 20, color: accent),
+                leading: Icon(UiIcons.plans, size: 20, color: accent),
                 title: group.plans.length == 2
                     ? 'Both plans'
                     : 'All ${group.plans.length} plans',
@@ -118,7 +118,7 @@ class ExtendTripDialog extends StatelessWidget with Dialog<ExtendTripChoice> {
               OverlayRow.answer(
                 leading: several
                     ? PlanLetterTag(letter: stitch.plan.letter ?? '', size: 20)
-                    : Icon(LucideIcons.circlePlus, size: 20, color: accent),
+                    : Icon(UiIcons.addToPlan, size: 20, color: accent),
                 title: several
                     ? 'Only Plan ${stitch.plan.letter ?? ''}'
                     : 'Add to your trip to $trip',
@@ -126,7 +126,7 @@ class ExtendTripDialog extends StatelessWidget with Dialog<ExtendTripChoice> {
                 onTap: () => answer(context, ExtendOnePlan(stitch)),
               ),
             OverlayRow.answer(
-              leading: Icon(LucideIcons.bookmarkPlus, size: 20, color: accent),
+              leading: Icon(UiIcons.newTrip, size: 20, color: accent),
               title: 'A new trip',
               subtitle: 'Keep your trip as it is',
               onTap: () => answer(context, const ExtendAsNewTrip()),
@@ -226,7 +226,7 @@ class WhichPlansDialog extends StatelessWidget with Dialog<bool> {
     final count = group.plans.length;
     return OverlayDialogCard(
       header: OverlayDialogHeader(
-        icon: _onward ? LucideIcons.mapPinPlus : LucideIcons.flag,
+        icon: UiIcons.extendTrip,
         title: _onward
             ? 'Which plans go further?'
             : 'Which plans start earlier?',
@@ -242,7 +242,7 @@ class WhichPlansDialog extends StatelessWidget with Dialog<bool> {
         OverlayRowGroup(
           rows: [
             OverlayRow.answer(
-              leading: Icon(LucideIcons.layers, size: 20, color: accent),
+              leading: Icon(UiIcons.plans, size: 20, color: accent),
               title: count == 2 ? 'Both plans' : 'All $count plans',
               subtitle: _onward
                   ? 'Each finds its own way on from where it ends'
@@ -329,7 +329,8 @@ class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
               'takes $plan on from there.';
     return OverlayDialogCard(
       header: OverlayDialogHeader(
-        icon: LucideIcons.gitBranch,
+        icon: UiIcons.backup,
+        turnIcon: true,
         title: 'Add as Plan $letter?',
         subtitle:
             '${formatRelativeDay(departure)} ${formatTime(departure)}'
@@ -354,7 +355,7 @@ class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
                 onTap: () => answer(context, BranchTripChoice.replaceTrip),
               ),
             OverlayRow.answer(
-              leading: Icon(LucideIcons.bookmarkPlus, size: 20, color: accent),
+              leading: Icon(UiIcons.newTrip, size: 20, color: accent),
               title: 'A new trip',
               subtitle: 'Keep your trip as it is',
               onTap: () => answer(context, BranchTripChoice.newTrip),
