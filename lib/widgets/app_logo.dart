@@ -37,7 +37,7 @@ class LogoColors {
   factory LogoColors.of(ThemeProvider theme) {
     final accent = theme.accentColor;
     final ground = _over(accent, theme.backgroundColor, _groundWash);
-    final line = ensureContrast(accent, ground, minRatio: _minContrast);
+    final line = ensureContrast(accent, ground, minRatio: minContrast);
     return LogoColors(
       ground: ground,
       t: line,
@@ -54,7 +54,7 @@ class LogoColors {
   static const double _plusOnDark = 0.5;
 
   /// How far the T stands out from the ground, whatever the accent.
-  static const double _minContrast = 2.3;
+  static const double minContrast = 2.3;
 
   static Color _over(Color color, Color ground, double alpha) =>
       Color.alphaBlend(color.withValues(alpha: alpha), ground);

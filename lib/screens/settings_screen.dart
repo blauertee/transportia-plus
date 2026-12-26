@@ -9,6 +9,7 @@ import 'package:transportia/screens/developer_info_screen.dart';
 import 'package:transportia/screens/geo_data_screen.dart';
 import 'package:transportia/screens/info_screen.dart';
 import 'package:transportia/screens/legal_screen.dart';
+import 'package:transportia/screens/logo_game_screen.dart';
 import 'package:transportia/screens/location_settings_screen.dart';
 import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/screens/search_options_screen.dart';
@@ -29,6 +30,11 @@ import '../theme/app_text.dart';
 /// Long enough that nobody reaches it by resting a thumb there.
 const Duration _kDebugUnlockHold = Duration(seconds: 5);
 
+/// How many taps on the logo in a row open the game behind it, and how long
+/// the next one may take.
+const int _kGameTaps = 5;
+const Duration _kGameTapGap = Duration(seconds: 1);
+
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -39,10 +45,13 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   Timer? _debugHoldTimer;
   bool _debugOpened = false;
+  Timer? _gameTapTimer;
+  int _gameTaps = 0;
 
   @override
   void dispose() {
     _debugHoldTimer?.cancel();
+    _gameTapTimer?.cancel();
     super.dispose();
   }
 
@@ -61,6 +70,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!mounted || _debugOpened) return;
     _debugOpened = true;
     context.open(const DeveloperInfoScreen());
+  }
+
+  void _countGameTap() {
+    _cancelDebugHold();
+    _gameTapTimer?.cancel();
+    if (_debugOpened) return;
+    _gameTaps++;
+    if (_gameTaps == _kGameTaps) {
+      _gameTaps = 0;
+      context.open(const LogoGameScreen());
+      return;
+    }
+    _gameTapTimer = Timer(_kGameTapGap, () => _gameTaps = 0);
   }
 
   @override
@@ -177,7 +199,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 GestureDetector(
                   onTapDown: (_) => _startDebugHold(),
-                  onTapUp: (_) => _cancelDebugHold(),
+                  onTapUp: (_) => _countGameTap(),
                   onTapCancel: _cancelDebugHold,
                   child: const AppLogo(size: 56),
                 ),
