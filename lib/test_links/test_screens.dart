@@ -10,6 +10,7 @@ import '../screens/geo_data_screen.dart';
 import '../screens/info_screen.dart';
 import '../screens/legal_screen.dart';
 import '../screens/location_settings_screen.dart';
+import '../screens/logo_game_screen.dart';
 import '../screens/quick_access_screen.dart';
 import '../screens/request_log_screen.dart';
 import '../screens/search_options_screen.dart';
@@ -66,5 +67,9 @@ kTestScreens = {
   'settings/developer': (
     tab: ShowTab(AppTab.settings),
     screens: [DeveloperInfoScreen()],
+  ),
+  'settings/logo-game': (
+    tab: ShowTab(AppTab.settings),
+    screens: [LogoGameScreen()],
   ),
 };
