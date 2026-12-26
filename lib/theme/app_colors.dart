@@ -50,6 +50,12 @@ class AppColors {
   /// either theme, which [disrupted] is not on white.
   static Color get destructive => _isDark ? disrupted : cancelled;
 
+  /// Getting in after the time asked to be there by. The red of what does
+  /// not work out, a missed change or a cancelled ride, and not the amber of
+  /// a caution: no connection it marks does what was asked. It is written
+  /// in, so it has to read as text in either theme.
+  static Color get tooLate => _isDark ? disrupted : cancelled;
+
   /// A label on a filled accent or [destructive] button. On the dark
   /// theme those fills are light, and white on them cannot be read.
   static Color get onFill =>
