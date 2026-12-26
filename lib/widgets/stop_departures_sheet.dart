@@ -170,7 +170,9 @@ class _StopDeparturesSheetState extends State<StopDeparturesSheet> {
     return Column(
       children: [
         for (final (i, stopTime) in departures.indexed) ...[
-          if (dayStartedBy(departures, i) case final day?)
+          // The heading says the day it is from, and leaves out only today.
+          if (dayStartedBy(departures, i, headedBy: _from ?? _now)
+              case final day?)
             Padding(
               padding: EdgeInsets.only(top: i == 0 ? 0 : 8, bottom: 4),
               child: DateLabel(day),
