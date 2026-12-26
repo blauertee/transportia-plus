@@ -17,6 +17,7 @@ import '../buttons/app_button.dart';
 import '../empty_state.dart';
 import 'catch_from_sheet.dart';
 import 'journey_graph_view.dart';
+import '../../models/saved_journey.dart';
 import '../../models/saved_trip.dart';
 import '../../services/saved_trips_service.dart';
 import '../../utils/time_utils.dart';
@@ -278,8 +279,6 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
     final journeys = _graph.itineraries;
     final starts = journeyStarts(journeys, first: _selected);
     final saved = SavedTripsService.savedTripsListenable.value;
-    final ids = _ids;
-    final byId = {for (final trip in saved) trip.id: trip};
     final letters = _planLetters(saved);
     return [
       for (final start in starts)
@@ -289,7 +288,11 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             name: startName(
               start,
               journeys,
-              savedName: (i) => byId[ids[i]]?.fromName,
+              savedName: (i) => switch (_savedAs(saved, i)) {
+                // A part of a plan starts somewhere along it.
+                final journey? when journey.isWhole => journey.plan.fromName,
+                _ => null,
+              },
             ),
             note: startNote(start, selected: _selected, letters: letters),
           ),
@@ -361,18 +364,19 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
     for (final itinerary in _graph.itineraries) SavedTrip.idOf(itinerary),
   ];
 
+  /// How the journey in column [i] is among [saved].
+  SavedJourney? _savedAs(List<SavedTrip> saved, int i) =>
+      SavedJourney.find(saved, _ids[i], _graph.itineraries[i]);
+
   /// Saved results by column: their letter, or '' for a trip on its own. One
   /// saved joined on to a plan goes by that plan, as on the save button.
   Map<int, String> _planLetters(List<SavedTrip> saved) {
     if (saved.isEmpty) return const {};
-    final ids = _ids;
-    final letters = <int, String>{};
-    for (var i = 0; i < ids.length; i++) {
-      final id = ids[i];
-      final trip = id == null ? null : SavedTrip.covering(saved, id);
-      if (trip != null) letters[i] = trip.letter ?? '';
-    }
-    return letters;
+    return {
+      for (var i = 0; i < _graph.itineraries.length; i++)
+        if (_savedAs(saved, i) case final journey?)
+          i: journey.plan.letter ?? '',
+    };
   }
 
   @override

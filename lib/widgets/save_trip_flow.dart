@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../models/saved_journey.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../navigation/routes.dart';
@@ -53,7 +54,12 @@ Future<SavedTrip?> saveTrip(
   if (into == null &&
       backupFor != null &&
       backupFor.id != trip.id &&
-      !groups.any((g) => g.plans.any((p) => p.id == backupFor.id))) {
+      SavedJourney.find(
+            SavedTripsService.savedTripsListenable.value,
+            backupFor.id,
+            backupFor.itinerary,
+          ) ==
+          null) {
     // A backup for a journey not saved yet: keep that journey too, as
     // Plan A, so the backup has something to be a backup of.
     AppLog.info(_kLog, 'Saving the journey this is a backup for as well');
