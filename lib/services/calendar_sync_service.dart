@@ -52,8 +52,20 @@ class _Written {
   /// had plans, which show the connection the group is named after.
   final String? plan;
 
+  /// The id of the connection the event shows, [key] being what it is
+  /// stored under.
+  String planUnder(String key) => plan ?? key;
+
+  /// This event, showing [plan].
+  _Written showing(String plan) => _Written(
+    eventId: eventId,
+    calendarId: calendarId,
+    fingerprint: fingerprint,
+    plan: plan,
+  );
+
   /// Whether this event shows [trip].
-  bool shows(SavedTrip trip, String group) => (plan ?? group) == trip.id;
+  bool shows(SavedTrip trip, String group) => planUnder(group) == trip.id;
 
   Map<String, Object> toJson() => {
     'event': eventId,
@@ -155,10 +167,9 @@ class CalendarSyncService {
       final written = await _readWritten();
       var added = 0;
       try {
-        for (final trip in savedTrips) {
-          if (!trip.arrivalTime.isAfter(at)) continue;
-          if (written.containsKey(trip.id)) continue;
-          written[trip.id] = await _write(trip);
+        for (final main in _upcomingMains(savedTrips, at)) {
+          if (written.containsKey(main.group)) continue;
+          written[main.group] = await _write(main);
           added++;
         }
       } finally {
@@ -168,6 +179,14 @@ class CalendarSyncService {
       return _current();
     });
   }
+
+  /// The Plan A's among [savedTrips] that are not over [at].
+  static Iterable<SavedTrip> _upcomingMains(
+    List<SavedTrip> savedTrips,
+    DateTime at,
+  ) => savedTrips.where(
+    (trip) => trip.isMainPlan && trip.arrivalTime.isAfter(at),
+  );
 
   /// Switches the setting off. With [remove], the events added to the
   /// current calendar go too: the app's own calendar is deleted whole, since
@@ -247,20 +266,18 @@ class CalendarSyncService {
     final written = await _readWritten();
     var riderKeptOne = false;
     try {
-      for (final trip in savedTrips) {
-        if (!trip.isMainPlan) continue;
-        if (!trip.arrivalTime.isAfter(at)) continue;
-        final entry = written[trip.group];
+      for (final main in _upcomingMains(savedTrips, at)) {
+        final entry = written[main.group];
         if (entry != null) {
           if (entry.calendarId == targetId) continue;
-          written.remove(trip.group);
+          written.remove(main.group);
           if (!await _isUntouched(entry)) {
             if (entry.calendarId == ownId) riderKeptOne = true;
             continue;
           }
           await bridge.deleteEvent(entry.eventId);
         }
-        written[trip.group] = await _write(trip);
+        written[main.group] = await _write(main);
       }
     } finally {
       await _writeWritten(written);
@@ -351,6 +368,92 @@ class CalendarSyncService {
     final before = written.length;
     written.removeWhere((group, _) => groups.contains(group));
     if (written.length != before) await _writeWritten(written);
+  });
+
+  /// Brings the events the app looks after back to one per trip, for its
+  /// Plan A, under the trip's group.
+  ///
+  /// Anything else is a leftover: an event for each plan of a trip, or one
+  /// whose trip or Plan A changed while Android withheld the permission. A
+  /// leftover showing a Plan A whose trip has no event becomes that trip's.
+  /// Any other is deleted if untouched and forgotten if not, as
+  /// [onMainChanged] and [onRemoved] do, and a trip left without its event
+  /// that way gets one for its Plan A.
+  ///
+  /// A leftover that ended before [keepEndedBefore] is history: it stays and
+  /// is forgotten, as in [forget]. Pruning only names a trip's group, so
+  /// this is what tells the events of a pruned trip's other plans from
+  /// those of a trip the rider removed.
+  ///
+  /// [readTrips] gives every saved trip, or null when some cannot be read:
+  /// then nothing is done, since a trip that is only unreadable would pass
+  /// for a removed one. It is asked only when there are events to check.
+  static Future<void> tidy({
+    required Future<List<SavedTrip>?> Function() readTrips,
+    required DateTime keepEndedBefore,
+  }) => _quietly(() async {
+    // Before the trips: a trip is stored before its event is written, so
+    // every event read here has its trip among those read next.
+    final written = await _readWritten();
+    if (written.isEmpty) return;
+    final trips = await readTrips();
+    if (trips == null) return;
+
+    final mains = {
+      for (final trip in trips)
+        if (trip.isMainPlan) trip.group: trip,
+    };
+    final leftovers = <String, _Written>{
+      for (final MapEntry(:key, :value) in written.entries)
+        if (value.planUnder(key) != mains[key]?.id) key: value,
+    };
+    if (leftovers.isEmpty) return;
+
+    // Each leftover that shows the Plan A of a trip without an event.
+    final groupOfMain = {
+      for (final MapEntry(key: group, value: main) in mains.entries)
+        if (!written.containsKey(group) || leftovers.containsKey(group))
+          main.id: group,
+    };
+    final kept = <String, _Written>{};
+    for (final key in leftovers.keys.toList()) {
+      final plan = leftovers[key]!.planUnder(key);
+      final group = groupOfMain.remove(plan);
+      if (group == null) continue;
+      kept[group] = leftovers.remove(key)!.showing(plan);
+    }
+
+    var deleted = 0, forgotten = 0, rewritten = 0;
+    try {
+      for (final MapEntry(:key, value: entry) in leftovers.entries) {
+        final event = await _untouchedEvent(entry);
+        if (event == null ||
+            event.endMillis < keepEndedBefore.millisecondsSinceEpoch) {
+          written.remove(key);
+          forgotten++;
+          continue;
+        }
+        await bridge.deleteEvent(entry.eventId);
+        written.remove(key);
+        deleted++;
+        final main = mains[key];
+        if (main == null || kept.containsKey(key)) continue;
+        written[key] = await _write(main);
+        rewritten++;
+      }
+      // Last, once no leftover is under a key one of these moves to.
+      final eventIds = {for (final entry in kept.values) entry.eventId};
+      written
+        ..removeWhere((_, entry) => eventIds.contains(entry.eventId))
+        ..addAll(kept);
+    } finally {
+      await _writeWritten(written);
+      AppLog.info(
+        _kLog,
+        'Tidied up leftover events: $deleted deleted, $forgotten forgotten, '
+        '${kept.length} put under their trip, $rewritten written for Plan A',
+      );
+    }
   });
 
   /// Runs [task] in turn, only while the setting is on and permitted, and

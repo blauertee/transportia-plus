@@ -22,6 +22,7 @@ import 'screens/main_navigation_screen.dart';
 import 'screens/shared_trip_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'services/backend_reload_service.dart';
+import 'services/saved_trips_service.dart';
 import 'services/start_screen_service.dart';
 import 'services/transitous_geocode_service.dart';
 import 'theme/readable_text_scaler.dart';
@@ -214,7 +215,13 @@ class _RootGateState extends State<_RootGate> {
       await binding.endOfFrame;
       binding.allowFirstFrame();
       await binding.endOfFrame;
-      unawaited(StartScreenService.appIsUp());
+      unawaited(
+        // Can wait, so it waits: the start screen only goes while the app is
+        // idle.
+        StartScreenService.appIsUp().then(
+          (_) => SavedTripsService.tidyCalendar(),
+        ),
+      );
     }
   }
 
