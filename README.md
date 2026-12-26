@@ -42,11 +42,16 @@
 ## Install
 A release on GooglePlay is not planned.
 
-### Nightly
 Add the F-Droid repo: **https://blauertee.github.io/fdroid/**
 
 ### Stable
-*TBD*
+What F-Droid installs by default. Until the first stable release is out, that
+is the newest nightly.
+
+### Nightly
+Open Transportia+ in F-Droid and turn on *Allow beta updates* in its menu.
+Turning it off again keeps the installed nightly until a newer stable release
+comes out.
 
 
 
@@ -119,7 +124,7 @@ settings.
 **The practical bits:**
 - Open PRs against `master`. `master` is merged into `nightly` from time to
   time, and every change on `nightly` publishes a nightly release on the
-  F-Droid repo. There is no stable release channel yet.
+  F-Droid repo. A nightly that holds up becomes the next stable release.
 - Run `flutter analyze`, `flutter test` and `dart format .` before pushing.
 - Add screenshots for anything the user can see.
 - If you code with an agent, point it at [AGENTS.md](AGENTS.md); it has the
