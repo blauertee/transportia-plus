@@ -7,6 +7,7 @@ import '../models/results_view.dart';
 import '../navigation/routes.dart';
 import '../providers/theme_provider.dart';
 import '../theme/dark_accent.dart';
+import '../theme/accent_colors.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_screen.dart';
 import '../widgets/choice_sheet.dart';
@@ -25,17 +26,6 @@ class AppearanceScreen extends StatefulWidget with Screen<Never> {
 }
 
 class _AppearanceScreenState extends State<AppearanceScreen> {
-  final List<Color> _accentColors = [
-    const Color.fromARGB(255, 0, 113, 133),
-    const Color(0xFF007AFF),
-    const Color(0xFF34C759),
-    const Color(0xFFFF9500),
-    const Color(0xFFFF3B30),
-    const Color(0xFFAF52DE),
-    const Color(0xFFFF2D55),
-    const Color(0xFF5856D6),
-  ];
-
   Future<void> _saveAccentColor(Color color) async {
     final themeProvider = context.read<ThemeProvider>();
     await themeProvider.setAccentColor(color);
@@ -124,7 +114,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  for (final color in _accentColors)
+                  for (final color in kAccentColors)
                     _AccentSwatch(
                       color: themeProvider.isDark
                           ? darkThemeAccent(color)

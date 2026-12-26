@@ -90,6 +90,7 @@ import '../widgets/map/place_selection_modal.dart';
 import '../widgets/map/stop_selection_modal.dart';
 import '../theme/app_text.dart';
 import '../services/map_rendering_service.dart';
+import '../services/start_screen_service.dart';
 import '../utils/log_caught.dart';
 import '../utils/app_log.dart';
 import '../theme/text_formats.dart';
@@ -1874,7 +1875,17 @@ class _MapScreenState extends State<MapScreen>
         final sheet = _layoutSheet(constraints.maxHeight);
         return Stack(
           children: [
-            Positioned.fill(child: RepaintBoundary(child: _buildMap())),
+            Positioned.fill(
+              child: RepaintBoundary(
+                // Setting up the map holds up everything else, taking away
+                // the start screen included: the search comes first.
+                child: ValueListenableBuilder(
+                  valueListenable: StartScreenService.isGone,
+                  builder: (context, isGone, _) =>
+                      isGone ? _buildMap() : const SizedBox.expand(),
+                ),
+              ),
+            ),
             _buildRaisedScrim(sheet.rise),
             if (!_isTripFocus && !_isQuickSettings)
               _buildControlPills(sheet.progress),

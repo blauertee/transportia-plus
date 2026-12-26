@@ -18,5 +18,6 @@ class MainActivity : FlutterActivity() {
         MapRendering.register(flutterEngine, this)
         LogcatReader.register(flutterEngine)
         AppRestart.register(flutterEngine, this)
+        StartScreen.register(flutterEngine, this)
     }
 }

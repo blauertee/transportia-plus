@@ -1,22 +1,24 @@
-"""Builds the app icon in every accent, light and dark, and the logo images.
+"""Builds the app icon and the start screen in every accent, light and dark.
 
 The icon is a T and a plus drawn as four transit lines, joined by two change
 stops. Its colours follow the Appearance screen, so each accent has a light and
 a dark icon; teal light is the default. Inside the app the logo is drawn by
 lib/widgets/app_logo.dart, from the same shape and colour rules: change both.
 
+The start screen is what Android shows while the app loads. The strokes of the
+logo are trains there, standing on their tracks; passengers fill them, change
+over the bridges, and off they go. It is all resources, drawn by Android itself,
+so it moves while the app is still busy starting.
+lib/services/start_screen_service.dart picks the accent and theme.
+
     python3 tool/build_app_icons.py
     dart run flutter_launcher_icons
     dart run flutter_native_splash:create
 
 Needs nothing but Python. Run all three after changing the shape or a colour,
-and commit the result; the app and CI never run it. The first writes the
-Android launcher icons, assets/branding/ and the store icon, the other two make
-the iOS icons and the splash screens from assets/branding/.
-
-The splash tool also adds android:windowFullscreen to the styles.xml files and
-reformats AndroidManifest.xml. Drop both changes: the first hides the status
-bar while the app starts.
+and commit the result; the app and CI never run it. The first writes everything
+for Android, assets/branding/ and the store icon, the other two make the iOS
+icons and the start screens of iOS and the web from assets/branding/.
 """
 
 import colorsys
@@ -24,13 +26,14 @@ import math
 import struct
 import zlib
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parent.parent
 RES = ROOT / "android" / "app" / "src" / "main" / "res"
 BRANDING = ROOT / "assets" / "branding"
 STORE = ROOT / "fastlane" / "metadata" / "android" / "en-US" / "images"
 
-# _accentColors in lib/screens/appearance_screen.dart.
+# kAccentColors in lib/theme/accent_colors.dart.
 ACCENTS = {
     "teal": "#007185",
     "blue": "#007AFF",
@@ -80,6 +83,110 @@ T_RADIUS = 22.1
 PLUS_RADIUS = 11
 BAR_STOP = (42.09, 20.75, 30.75)  # x, from y, to y
 STEM_STOP = (43.29, 23.55, 33.55)  # y, from x, to x
+
+# The start screen. Android draws it 288 dp wide and cuts it to the phone's icon
+# shape. That is a circle of 192 dp, which the ends of the tracks just fit; the
+# letters stay well inside the 176 dp that every other shape shows too.
+START_DP = 288
+START_VIEW = 138
+START_MIDDLE = (25.3, 36.7)
+TRACK_PAST = 12  # how far a track runs on past its train, at both ends
+TRACK_STRENGTH = {"t": 0.18, "plus": 0.1}
+
+
+class Train(NamedTuple):
+    """A stroke of the logo, on a track that runs on past it at both ends."""
+
+    part: str
+    axis: int  # 0 along the bars, 1 along the stems
+    line: float  # where the track is on the other axis
+    start: float
+    end: float
+    way: int  # the direction it leaves in, and the next one comes in
+    leaves: int  # in milliseconds, as every time below
+    past_start: float = TRACK_PAST
+
+    @property
+    def track(self):
+        return self.start - self.past_start, self.end + TRACK_PAST
+
+    @property
+    def out(self):
+        """How far it goes until it is off its track."""
+        first, last = self.track
+        return (last - self.start if self.way > 0 else self.end - first) + LINE
+
+    @property
+    def into(self):
+        """How far the next one comes from, just off the other end."""
+        first, last = self.track
+        return (self.end - first if self.way > 0 else last - self.start) + LINE
+
+    def at(self, along):
+        return (along, self.line) if self.axis == 0 else (self.line, along)
+
+
+PLUS_ARM = PLUS_STEM_X - PLUS_BAR_START
+# In the logo's paint order, so a train dives under the lines above its own.
+TRAINS = [
+    # Its track shows above the bar, like the others past the end of a line.
+    Train(
+        *("t", 1, T_STEM_X, T_STEM_TOP, 65.7, -1, 1040),
+        past_start=T_STEM_TOP - T_BAR_Y + TRACK_PAST,
+    ),
+    Train("plus", 1, PLUS_STEM_X, PLUS_STEM_TOP, PLUS_BAR_Y + PLUS_ARM, 1, 1080),
+    Train("t", 0, T_BAR_Y, 2 * T_STEM_X - T_BAR_END, T_BAR_END, -1, 960),
+    Train("plus", 0, PLUS_BAR_Y, PLUS_BAR_START, PLUS_STEM_X + PLUS_ARM, 1, 1000),
+]
+T_STEM, PLUS_STEM, T_BAR, PLUS_BAR = range(4)
+BRIDGES = [  # the change stops, as their two ends
+    ((BAR_STOP[0], BAR_STOP[1]), (BAR_STOP[0], BAR_STOP[2])),
+    ((STEM_STOP[1], STEM_STOP[0]), (STEM_STOP[2], STEM_STOP[0])),
+]
+OUT = 620  # how long a train takes to leave
+NEXT = 980  # after it set off, when the next one comes in on the empty track
+INTO = 620
+LOOP = 2900
+
+# Passengers, as (train, seat along it, when they turn up).
+STAYING = [
+    (T_BAR, 3, 0),
+    (T_STEM, 58.8, 20),
+    (T_BAR, 11, 60),
+    (PLUS_STEM, 13.6, 90),
+    (T_BAR, 19, 120),
+    (T_STEM, 65.2, 140),
+    (PLUS_BAR, 17, 160),
+    (T_BAR, 27, 180),
+]
+
+
+class Change(NamedTuple):
+    """A passenger who changes over a bridge, and when."""
+
+    bridge: int
+    turns_up: int
+    sets_off: int
+    train: int
+    seat: float
+    to: int
+    new_seat: float
+
+
+CHANGES = [
+    Change(0, 50, 230, T_BAR, 35, PLUS_BAR, 50),
+    Change(1, 80, 310, T_STEM, 52, PLUS_STEM, 50.4),
+    Change(0, 110, 450, PLUS_BAR, 25.5, T_BAR, 35),
+    Change(1, 150, 530, PLUS_STEM, 39, T_STEM, 52),
+]
+TO_THE_BRIDGE = 120
+OVER_IT = 160
+POP = 170  # how long a passenger takes to turn up
+PASSENGER = 4.2
+PASSENGER_POP = 5
+PASSENGER_ON_BRIDGE = 3.3
+# Not 0: Android draws a stroke of no width one pixel wide.
+NOBODY = 0.01
 
 LEFT = TOP = -OUTSIDE
 RIGHT = BOTTOM = VISIBLE + OUTSIDE
@@ -146,6 +253,10 @@ def palette(accent, mode):
         "t": line,
         "plus": over(line, ground, PLUS_STRENGTH[mode]),
         "stop": STOP[mode],
+        **{
+            f"{part}_track": over(line, ground, strength)
+            for part, strength in TRACK_STRENGTH.items()
+        },
     }
 
 
@@ -199,11 +310,16 @@ def centre_line(points, radius):
     return path(*steps)
 
 
+XML = (
+    '<?xml version="1.0" encoding="utf-8"?>\n'
+    "<!-- Generated by tool/build_app_icons.py. -->\n"
+)
+NAMESPACE = 'xmlns:android="http://schemas.android.com/apk/res/android"'
+
+
 def vector(paths):
     return (
-        '<?xml version="1.0" encoding="utf-8"?>\n'
-        "<!-- Generated by tool/build_app_icons.py. -->\n"
-        '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+        f"{XML}<vector {NAMESPACE}\n"
         f'    android:width="{VIEWPORT}dp"\n'
         f'    android:height="{VIEWPORT}dp"\n'
         f'    android:viewportWidth="{VIEWPORT}"\n'
@@ -326,9 +442,7 @@ def monochrome():
 
 def adaptive(variant):
     return (
-        '<?xml version="1.0" encoding="utf-8"?>\n'
-        "<!-- Generated by tool/build_app_icons.py. -->\n"
-        '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        f"{XML}<adaptive-icon {NAMESPACE}>\n"
         f'    <background android:drawable="@color/launcher_ground_{variant}" />\n'
         f'    <foreground android:drawable="@drawable/launcher_foreground_{variant}" />\n'
         '    <monochrome android:drawable="@drawable/launcher_monochrome" />\n'
@@ -338,14 +452,317 @@ def adaptive(variant):
 
 def ground_colours(variants):
     return (
-        '<?xml version="1.0" encoding="utf-8"?>\n'
-        "<!-- Generated by tool/build_app_icons.py. -->\n"
-        "<resources>\n"
+        f"{XML}<resources>\n"
         + "".join(
             f'    <color name="launcher_ground_{name}">{colours["ground"]}</color>\n'
             for name, colours in variants.items()
         )
         + "</resources>\n"
+    )
+
+
+# Start screen
+
+
+class Node:
+    """An XML element, and how its attributes move."""
+
+    def __init__(self, tag, *children, moves=None, **attributes):
+        self.tag, self.children, self.attributes = tag, children, attributes
+        self.moves = moves or {}
+        self.name = None
+
+    def write(self, depth=1):
+        pad = "    " * depth
+        named = {"name": self.name} if self.name else {}
+        lines = [
+            f'\n{pad}    android:{key}="{value}"'
+            for key, value in {**named, **self.attributes}.items()
+        ]
+        inside = "".join(child.write(depth + 1) for child in self.children)
+        end = f">\n{inside}{pad}</{self.tag}>\n" if inside else " />\n"
+        return f"{pad}<{self.tag}{''.join(lines)}{end}"
+
+    def walk(self):
+        yield self
+        for child in self.children:
+            yield from child.walk()
+
+
+def start_stroke(start, end, colour, width, **more):
+    dx, dy = (START_VIEW / 2 - middle for middle in START_MIDDLE)
+    (ax, ay), (bx, by) = start, end
+    return Node(
+        "path",
+        pathData=f"M{number(ax + dx)},{number(ay + dy)}"
+        f" L{number(bx + dx)},{number(by + dy)}",
+        strokeColor=f"?attr/{start_attribute(colour)}",
+        strokeWidth=number(width),
+        strokeLineCap="round",
+        **more,
+    )
+
+
+def dot(at, colour, widths):
+    """A passenger, whose width over time is [widths]."""
+    x, y = at
+    return start_stroke(
+        at, (x + 0.01, y), colour, widths[0][1], moves={"strokeWidth": widths}
+    )
+
+
+def turning_up(at):
+    return [
+        (0, NOBODY),
+        (at, NOBODY),
+        (at + POP * 0.65, PASSENGER_POP, "linear_out_slow_in"),
+        (at + POP, PASSENGER, "fast_out_slow_in"),
+    ]
+
+
+def moving(axis, keys, *children):
+    """A group that slides along [axis] over time."""
+    return Node("group", *children, moves={f"translate{'XY'[axis]}": keys})
+
+
+def bridge_door(change, train):
+    """Where along [train] the bridge of [change] is."""
+    return BRIDGES[change.bridge][0][TRAINS[train].axis]
+
+
+def passengers(index):
+    """Everyone who is on the train at [index] at some time."""
+    train = TRAINS[index]
+    for on, seat, at in STAYING:
+        if on == index:
+            yield dot(train.at(seat), "stop", turning_up(at))
+    for change in CHANGES:
+        at_bridge = change.sets_off + TO_THE_BRIDGE
+        over = at_bridge + OVER_IT
+        if change.train == index:
+            walk = bridge_door(change, index) - change.seat
+            yield moving(
+                train.axis,
+                [(0, 0), (change.sets_off, 0), (at_bridge, walk, "fast_out_slow_in")],
+                dot(
+                    train.at(change.seat),
+                    "stop",
+                    # The bridge covers them by the time they are gone.
+                    turning_up(change.turns_up)
+                    + [(at_bridge, PASSENGER), (at_bridge + 40, NOBODY)],
+                ),
+            )
+        if change.to == index:
+            walk = bridge_door(change, index) - change.new_seat
+            yield moving(
+                train.axis,
+                [(0, walk), (over, walk), (over + TO_THE_BRIDGE, 0, "fast_out_slow_in")],
+                dot(
+                    train.at(change.new_seat),
+                    "stop",
+                    [(0, NOBODY), (over - 40, NOBODY), (over, PASSENGER)],
+                ),
+            )
+
+
+def on_the_bridge(change):
+    """The same passenger on the white bridge, so in the T's colour there."""
+    ends = BRIDGES[change.bridge]
+    axis = 1 - TRAINS[change.train].axis
+    here = change.train in (T_BAR, T_STEM)
+    start, end = ends if here else ends[::-1]
+    steps_on = change.sets_off + TO_THE_BRIDGE
+    steps_off = steps_on + OVER_IT
+    return moving(
+        axis,
+        [(0, 0), (steps_on, 0), (steps_off, end[axis] - start[axis], "fast_out_slow_in")],
+        dot(
+            start,
+            "t",
+            [
+                (0, NOBODY),
+                (steps_on - 30, NOBODY),
+                (steps_on + 20, PASSENGER_ON_BRIDGE),
+                (steps_off - 20, PASSENGER_ON_BRIDGE),
+                (steps_off + 30, NOBODY),
+            ],
+        ),
+    )
+
+
+def start_scene():
+    """The whole start screen, from back to front."""
+    nodes = [
+        start_stroke(
+            *(train.at(end) for end in train.track), f"{train.part}_track", LINE
+        )
+        for train in TRAINS
+    ]
+    for index, train in enumerate(TRAINS):
+        first, last = train.track
+        out, into = train.way * train.out, train.way * train.into
+        nodes.append(
+            Node(
+                "group",
+                Node("clip-path", pathData=capsule(train.at(first), train.at(last))),
+                moving(
+                    train.axis,
+                    [
+                        (0, 0),
+                        (train.leaves, 0),
+                        (train.leaves + OUT, out, "fast_out_linear_in"),
+                        (train.leaves + NEXT, out),
+                        (train.leaves + NEXT + INTO, out + into, "linear_out_slow_in"),
+                    ],
+                    *(
+                        start_stroke(
+                            train.at(train.start - ahead),
+                            train.at(train.end - ahead),
+                            train.part,
+                            LINE,
+                        )
+                        for ahead in (0, out + into)
+                    ),
+                    *passengers(index),
+                ),
+            )
+        )
+    nodes += [start_stroke(*ends, "stop", STOP_WIDTH) for ends in BRIDGES]
+    nodes += [on_the_bridge(change) for change in CHANGES]
+    moved = [node for top in nodes for node in top.walk() if node.moves]
+    for index, node in enumerate(moved):
+        node.name = f"part_{index}"
+    return nodes, moved
+
+
+def capsule(start, end):
+    """The outline of a line with round ends, a little wider than a train: this
+    is a cut without smooth edges, which must only show at the ends."""
+    wider = 0.4
+    r = LINE / 2 + wider
+    axis = 0 if start[1] == end[1] else 1
+    ((first, line), (last, _)) = (
+        [end[side] + START_VIEW / 2 - START_MIDDLE[side] for side in (axis, 1 - axis)]
+        for end in (start, end)
+    )
+
+    def at(along, across):
+        point = (along, line + across) if axis == 0 else (line - across, along)
+        return ",".join(map(number, point))
+
+    first, last = first + wider, last - wider
+    turn = f"A{number(r)},{number(r)} 0 0 1"
+    return (
+        f"M{at(first, -r)} L{at(last, -r)} {turn} {at(last, r)}"
+        f" L{at(first, r)} {turn} {at(first, -r)} Z"
+    )
+
+
+def start_logo():
+    """The start screen standing still, which is how it begins: the bare logo on
+    its tracks."""
+    nodes, _ = start_scene()
+    return (
+        f"{XML}<vector {NAMESPACE}\n"
+        f'    android:width="{START_DP}dp"\n'
+        f'    android:height="{START_DP}dp"\n'
+        f'    android:viewportWidth="{START_VIEW}"\n'
+        f'    android:viewportHeight="{START_VIEW}">\n'
+        + "".join(node.write() for node in nodes)
+        + "</vector>\n"
+    )
+
+
+def start_logo_running():
+    """How the parts of [start_logo] move, over and over. It has to repeat for
+    ever: Android keeps an animation that ends on screen for at least 400 ms,
+    even when the app is ready sooner."""
+
+    def keyframe(ms, value, way=None):
+        way = f' android:interpolator="@android:interpolator/{way}"' if way else ""
+        return (
+            f'                    <keyframe android:fraction="{number4(ms / LOOP)}"'
+            f' android:value="{number(value)}"{way} />\n'
+        )
+
+    def move(name, keys):
+        if keys[-1][0] < LOOP:
+            keys = [*keys, (LOOP, keys[-1][1])]
+        return (
+            "                <propertyValuesHolder"
+            f' android:propertyName="{name}" android:valueType="floatType">\n'
+            + "".join(keyframe(*key) for key in dict.fromkeys(keys))
+            + "                </propertyValuesHolder>\n"
+        )
+
+    _, moved = start_scene()
+    return (
+        f"{XML}<animated-vector {NAMESPACE}\n"
+        '    xmlns:aapt="http://schemas.android.com/aapt"\n'
+        '    android:drawable="@drawable/start_logo">\n'
+        + "".join(
+            f'    <target android:name="{node.name}">\n'
+            '        <aapt:attr name="android:animation">\n'
+            "            <objectAnimator\n"
+            f'                android:duration="{LOOP}"\n'
+            '                android:interpolator="@android:interpolator/linear"\n'
+            '                android:repeatCount="infinite">\n'
+            + "".join(move(*each) for each in node.moves.items())
+            + "            </objectAnimator>\n"
+            "        </aapt:attr>\n"
+            "    </target>\n"
+            for node in moved
+        )
+        + "</animated-vector>\n"
+    )
+
+
+def number4(value):
+    return f"{value:.4f}".rstrip("0").rstrip(".")
+
+
+START_COLOURS = ["ground", "t", "plus", "stop", "t_track", "plus_track"]
+
+
+def start_attribute(part):
+    return "start" + "".join(word.title() for word in part.split("_"))
+
+
+def start_style(accent, mode, look):
+    """The start screen of an accent. [look] is what the rider picked: light,
+    dark, or system, which follows the phone."""
+    colours = palette(ACCENTS[accent], mode)
+    return (
+        f'    <style name="StartScreen_{ACCENTS[accent][1:]}_{look}"'
+        f' parent="StartScreen.{mode.title()}">\n'
+        + "".join(
+            f'        <item name="{start_attribute(part)}">{colours[part]}</item>\n'
+            for part in START_COLOURS
+        )
+        + "    </style>\n"
+    )
+
+
+def start_styles():
+    """All start screens by day, and by night the ones that follow the phone."""
+    attributes = "".join(
+        f'    <attr name="{start_attribute(part)}" format="color" />\n'
+        for part in START_COLOURS
+    )
+    day = "".join(
+        f"    <!-- {accent} -->\n"
+        + start_style(accent, "light", "light")
+        + start_style(accent, "dark", "dark")
+        + start_style(accent, "light", "system")
+        for accent in ACCENTS
+    )
+    night = "".join(
+        f"    <!-- {accent} -->\n" + start_style(accent, "dark", "system")
+        for accent in ACCENTS
+    )
+    return (
+        f"{XML}<resources>\n{attributes}\n{day}</resources>\n",
+        f"{XML}<resources>\n{night}</resources>\n",
     )
 
 
@@ -395,8 +812,39 @@ def rounded(x, y):
     return outside + min(max(dx, dy), 0) - corner
 
 
-def disc(x, y):
-    return math.hypot(x - VISIBLE / 2, y - VISIBLE / 2) - VISIBLE / 2
+def start_png(colours, size):
+    """[start_logo] as a [size] pixel image with nothing behind it."""
+    unit = START_VIEW / size
+    left, top = (middle - START_VIEW / 2 for middle in START_MIDDLE)
+    strokes = [
+        (f"{train.part}_track", *map(train.at, train.track), LINE) for train in TRAINS
+    ]
+    strokes += [
+        (train.part, train.at(train.start), train.at(train.end), LINE)
+        for train in TRAINS
+    ]
+    strokes += [("stop", *ends, STOP_WIDTH) for ends in BRIDGES]
+    lines = [
+        (rgb(colours[part]), distance((start, end), None), width / 2)
+        for part, start, end, width in strokes
+    ]
+    rows = bytearray()
+    for row in range(size):
+        y = top + (row + 0.5) * unit
+        rows.append(0)
+        for column in range(size):
+            x = left + (column + 0.5) * unit
+            pixel, alpha = [0, 0, 0], 0  # premultiplied
+            for colour, measure, half in lines:
+                cover = min(max(0.5 - (measure(x, y) - half) / unit, 0), 1)
+                if cover:
+                    pixel = [
+                        c * cover + p * (1 - cover) for c, p in zip(colour, pixel)
+                    ]
+                    alpha = cover + alpha * (1 - cover)
+            rows += bytes(int(p / alpha + 0.5) if alpha else 0 for p in pixel)
+            rows.append(int(alpha * 255 + 0.5))
+    return encoded(size, rows, opaque=False)
 
 
 def png(colours, size, mask, side=VISIBLE):
@@ -428,6 +876,11 @@ def png(colours, size, mask, side=VISIBLE):
             rows += bytes(int(c + 0.5) for c in pixel)
             if not opaque:
                 rows.append(int(alpha * 255 + 0.5))
+    return encoded(size, rows, opaque)
+
+
+def encoded(size, rows, opaque):
+    """A square PNG of [rows], each a filter byte and its pixels."""
 
     def chunk(kind, data):
         body = kind + data
@@ -478,10 +931,15 @@ def main():
     write(BRANDING / "logo_rounded.png", logo)
     write(STORE / "icon.png", logo)
     write(BRANDING / "logo_rounded_dark.png", png(dark, 512, rounded))
-    # Android 12 and up show the middle two thirds of the splash image, in a
-    # circle: the same share as an adaptive icon's.
-    write(BRANDING / "splash_android12.png", png(light, 1152, disc, VIEWPORT))
-    write(BRANDING / "splash_android12_dark.png", png(dark, 1152, disc, VIEWPORT))
+
+    write(RES / "drawable" / "start_logo.xml", start_logo())
+    write(RES / "drawable" / "start_logo_running.xml", start_logo_running())
+    day, night = start_styles()
+    write(RES / "values" / "start_screens.xml", day)
+    write(RES / "values-night" / "start_screens.xml", night)
+    # For iOS and the web, at four pixels to the point.
+    write(BRANDING / "start_logo.png", start_png(light, 4 * START_DP))
+    write(BRANDING / "start_logo_dark.png", start_png(dark, 4 * START_DP))
 
 
 if __name__ == "__main__":

@@ -40,6 +40,9 @@ class PrefsKeys {
   /// name. Absent means the list.
   static const String defaultResultsView = 'default_results_view';
 
+  /// The level the game behind the logo is at. Absent means the first.
+  static const String gameLevel = 'game_level';
+
   static const String mapShowStops = 'map_show_stops';
   static const String mapQuickButton = 'map_quick_button';
   static const String mapShowVehicles = 'map_show_vehicles';

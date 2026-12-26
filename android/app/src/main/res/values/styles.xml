@@ -1,14 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Theme applied to the Android Window while the process is starting when the OS's Dark Mode setting is off -->
-    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
-        <!-- Show a splash screen on the activity. Automatically removed when
-             the Flutter engine draws its first frame -->
+    <!-- What Android shows while the app loads. The colours are those of one of
+         the styles in start_screens.xml, for the rider's accent and theme.
+         Android 12 and up draw it themselves, from the windowSplashScreen
+         items; before that it is the window's background. -->
+    <style name="StartScreen" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowSplashScreenBackground">?attr/startGround</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/start_logo_running</item>
+        <!-- Read by Android 12 only, which stops the trains after this long. -->
+        <item name="android:windowSplashScreenAnimationDuration">22000</item>
+        <!-- The logo also when a link opens the app, not a bare colour. -->
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
         <item name="android:windowBackground">@drawable/launch_background</item>
         <item name="android:forceDarkAllowed">false</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+    <style name="StartScreen.Light">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="StartScreen.Dark" />
+    <!-- Until the app has said which accent and theme the rider picked. -->
+    <style name="LaunchTheme" parent="StartScreen_007185_system" />
     <!-- Theme applied to the Android Window as soon as the process has started.
          This theme determines the color of the Android Window while your
          Flutter UI initializes, as well as behind your Flutter UI while its

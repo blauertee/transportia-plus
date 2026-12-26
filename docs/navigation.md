@@ -197,7 +197,8 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
     - Restore dialog — *opened once a picked file is read; a restore restarts the app*
   - About
   - Legal
-  - Developer info
+  - Developer info (hold the logo)
+  - Logo game (tap the logo five times)
 
 ## From outside the app
 

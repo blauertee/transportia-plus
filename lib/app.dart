@@ -22,6 +22,7 @@ import 'screens/main_navigation_screen.dart';
 import 'screens/shared_trip_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'services/backend_reload_service.dart';
+import 'services/start_screen_service.dart';
 import 'services/transitous_geocode_service.dart';
 import 'theme/readable_text_scaler.dart';
 import 'test_links/test_link.dart';
@@ -50,7 +51,13 @@ class Transportia extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(
+          create: (_) {
+            final theme = ThemeProvider();
+            StartScreenService.begin(theme);
+            return theme;
+          },
+        ),
         ChangeNotifierProvider(
           create: (_) {
             BackendReloadService.watch(backend);
@@ -187,16 +194,28 @@ class _RootGateState extends State<_RootGate> {
   }
 
   Future<void> _init() async {
-    final prefs = SharedPreferencesAsync();
-    final seen = await prefs.getBool(_kWelcomeSeenKey) ?? false;
-    if (!mounted) return;
-    AppLog.info(
-      'Lifecycle',
-      seen ? 'Opening the main screen' : 'Opening the welcome flow',
-    );
-    setState(() {
-      _seen = seen;
-    });
+    final theme = context.read<ThemeProvider>();
+    // Whatever is painted first takes the start screen away, so that has to be
+    // the app.
+    final binding = WidgetsBinding.instance..deferFirstFrame();
+    try {
+      final prefs = SharedPreferencesAsync();
+      final seen = await prefs.getBool(_kWelcomeSeenKey) ?? false;
+      // Read alongside, so the first screen is in the rider's theme at once.
+      await theme.loaded;
+      if (!mounted) return;
+      AppLog.info(
+        'Lifecycle',
+        seen ? 'Opening the main screen' : 'Opening the welcome flow',
+      );
+      setState(() => _seen = seen);
+    } finally {
+      // Laid out once unseen: the search only knows its place after that.
+      await binding.endOfFrame;
+      binding.allowFirstFrame();
+      await binding.endOfFrame;
+      unawaited(StartScreenService.appIsUp());
+    }
   }
 
   void _handleWelcomeFinished() {
