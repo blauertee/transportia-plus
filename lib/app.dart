@@ -24,6 +24,9 @@ import 'screens/welcome_screen.dart';
 import 'services/backend_reload_service.dart';
 import 'services/transitous_geocode_service.dart';
 import 'theme/readable_text_scaler.dart';
+import 'test_links/test_link.dart';
+import 'test_links/test_link_runner.dart';
+import 'test_links/test_status.dart';
 import 'theme/system_bars.dart';
 import 'utils/trip_link.dart';
 import 'widgets/offline_banner_shell.dart';
@@ -32,7 +35,10 @@ import 'theme/text_formats.dart';
 
 /// One list for the life of the app: the theme rebuilds [WidgetsApp], and
 /// a new observer each time would be detached and attached again.
-final List<NavigatorObserver> _navigatorObservers = [NavigationLog()];
+final List<NavigatorObserver> _navigatorObservers = [
+  NavigationLog(),
+  if (kTestLinksEnabled) TestStatus.appRoutes,
+];
 
 class Transportia extends StatelessWidget {
   const Transportia({super.key, required this.backend});
@@ -157,16 +163,10 @@ class _RootGateState extends State<_RootGate> {
     try {
       final appLinks = AppLinks();
 
-      final initialLink = await appLinks.getInitialLink();
-      if (initialLink != null) {
-        AppLog.info(_kLog, 'App opened by a link');
-        _handleIncomingDeepLink(initialLink);
-      }
-
+      // Hands over the link that opened the app as well; asking for that one
+      // apart would open it twice.
       _appLinkSubscription = appLinks.uriLinkStream.listen(
-        (uri) {
-          _handleIncomingDeepLink(uri);
-        },
+        _handleIncomingDeepLink,
         onError: (Object error, StackTrace stackTrace) {
           AppLog.error(
             _kLog,
@@ -206,6 +206,10 @@ class _RootGateState extends State<_RootGate> {
   }
 
   void _handleIncomingDeepLink(Uri uri) {
+    if (kTestLinksEnabled && uri.scheme == kTestLinkScheme) {
+      unawaited(TestLinkRunner.run(context, uri, hasTabs: _seen ?? false));
+      return;
+    }
     if (uri.scheme == 'geo') {
       _handleGeoLink(uri);
       return;

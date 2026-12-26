@@ -46,6 +46,16 @@ class OpenSettings extends TabRequest {
   const OpenSettings();
 }
 
+/// The tabs, in nav bar order.
+enum AppTab { routing, timetables, trips, settings }
+
+/// [tab] as it was left, with nothing asked of it.
+class ShowTab extends TabRequest {
+  const ShowTab(this.tab);
+
+  final AppTab tab;
+}
+
 /// Who hears [TabRequest]s: the one [TabHost] over each navigator's tabs.
 final Expando<ValueChanged<TabRequest>> _hosts = Expando('tab hosts');
 

@@ -15,6 +15,8 @@
   - `lib/services/`: platform/data services (e.g., `location_service.dart`).
   - `lib/navigation/`: how screens, sheets and dialogs open and answer, what
     the rider is doing across them, and how back is caught; see Navigation.
+  - `lib/test_links/`: links that open any screen and change storage, and the
+    status file a test reads; debug builds only. See `docs/test-links.md`.
   - `lib/migrations/`: storage migration steps, run as a chain; see Storage & Migrations.
   - `lib/utils/`: pure helpers — no widgets, no `BuildContext`. Shared logic
     belongs here.
@@ -25,7 +27,8 @@
     app state, colours, preference keys, shared curves.
 - `docs/`: audit trackers (`doc-contradictions.md`, `unused-code.md`),
   the measurements behind tuned constants (`geocode-place-bias.md`) and the
-  screen tree with its back routes (`navigation.md`).
+  screen tree with its back routes (`navigation.md`) and the links debug
+  builds take for tests (`test-links.md`).
 - `linux/drafting/`: renders app screens to PNGs for design review; see its
   README. Unrelated to the Linux desktop runner beside it.
 - `assets/`: images and static assets (declared in `pubspec.yaml`).
@@ -110,7 +113,8 @@
 - Catch back only with `BackStep`.
 - `test/navigation_guard_test.dart` fails on any other way to open, close or
   catch back.
-- Add each new path to `docs/navigation.md`.
+- Add each new path to `docs/navigation.md`, and each new screen to
+  `kTestScreens` (`lib/test_links/test_screens.dart`).
 
 ## Testing Guidelines
 - Place tests in `test/` with `_test.dart` suffix (e.g., `route_field_box_test.dart`).

@@ -5,6 +5,7 @@ import '../migrations/storage_migrations.dart';
 import '../models/backup.dart';
 import '../utils/app_log.dart';
 import '../utils/app_version.dart';
+import '../utils/stored_value.dart';
 import 'calendar_sync_service.dart';
 
 const String _kLog = 'BackupService';
@@ -94,7 +95,7 @@ class BackupService {
     // leaves the backup's values rather than none.
     for (final MapEntry(:key, :value) in backup.values.entries) {
       if (_staysOnPhone.contains(key)) continue;
-      await _write(prefs, key, value);
+      await prefs.setValue(key, value);
     }
     for (final key in await prefs.getKeys()) {
       if (_staysOnPhone.contains(key) || backup.values.containsKey(key)) {
@@ -105,17 +106,4 @@ class BackupService {
     await prefs.setString(PrefsKeys.storageVersion, backup.storageVersion);
     await StorageMigrations.run();
   }
-
-  static Future<void> _write(
-    SharedPreferencesAsync prefs,
-    String key,
-    Object value,
-  ) => switch (value) {
-    String() => prefs.setString(key, value),
-    bool() => prefs.setBool(key, value),
-    int() => prefs.setInt(key, value),
-    double() => prefs.setDouble(key, value),
-    List<String>() => prefs.setStringList(key, value),
-    _ => Future<void>.value(),
-  };
 }
