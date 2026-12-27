@@ -150,8 +150,11 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
     if (identical(shown, _shown) && shown.length == _graph.itineraries.length) {
       return;
     }
-    // A page more keeps the same result selected.
-    final chosen = _shown == null ? null : _graph.itineraries[_selected];
+    // A page more keeps the same result selected. There is none in an empty
+    // graph, which leaves out journeys without a ride.
+    final chosen = _shown == null
+        ? null
+        : _graph.itineraries.elementAtOrNull(_selected);
     _shown = shown;
     _graph = JourneyGraph.build(shown);
     _savedIds = null;
