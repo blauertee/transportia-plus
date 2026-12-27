@@ -8,6 +8,7 @@ import '../models/routing_options.dart';
 import '../models/time_selection.dart';
 import '../models/transitous/itinerary_id.dart';
 import '../utils/journey_graph.dart';
+import '../utils/trip_ways.dart';
 import '../utils/via_stops.dart';
 import 'rental_providers_service.dart';
 import 'routing_options_service.dart';
@@ -438,6 +439,30 @@ class JourneyGraphService {
       AppLog.info(_kLog, 'Joined journey left out: ${problem.name}');
     }
     return whole;
+  }
+
+  /// [way] of a trip as it is to be saved or shared: the plan it is, or one
+  /// nobody saved as the planner plans it whole ([planWhole]), with an id.
+  /// Asked for when the rider wants to keep it, not for every way shown.
+  ///
+  /// With the planner out of reach, the way as put together, with
+  /// [NotPlanned.unreachable] beside it: unlike other journeys joined in the
+  /// app it can be kept, since both halves were planned with the train they
+  /// share and every walk is known. It gets its id from its next refresh, or
+  /// when it is shared ([shareableId]). A way the planner turns down is not
+  /// to be kept: no other app could open it.
+  static Future<WholeJourney> wayToKeep(
+    TripWay way, {
+    JoinedJourneyFetcher? fetch,
+  }) async {
+    final journey = way.itinerary;
+    if (way.isSaved) return (journey: journey, problem: null);
+    final whole = await planWhole(journey, fetch: fetch);
+    final planned = whole.journey?.plannedToLeave(journey.plannedStartTime);
+    if (planned != null) return (journey: planned, problem: null);
+    final keeps =
+        whole.problem == NotPlanned.unreachable && !journey.hasBareChange;
+    return keeps ? (journey: journey, problem: whole.problem) : whole;
   }
 
   /// Each of [journeys] as [planWhole] plans it, in order, leaving out

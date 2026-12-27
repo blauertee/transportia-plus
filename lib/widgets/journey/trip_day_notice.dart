@@ -22,6 +22,7 @@ class TripDayNotice extends StatelessWidget {
     required this.message,
     required List<WorkingPlan> this.working,
     required this.recovery,
+    this.stillMade,
   }) : atRisk = false,
        ifMissed = null;
 
@@ -32,6 +33,7 @@ class TripDayNotice extends StatelessWidget {
     required this.ifMissed,
   }) : atRisk = true,
        working = null,
+       stillMade = null,
        recovery = null;
 
   final String message;
@@ -39,11 +41,23 @@ class TripDayNotice extends StatelessWidget {
   final List<WorkingPlan>? working;
   final WorkingPlan? ifMissed;
 
+  /// The sooner arrival several plans together still make than any of them
+  /// alone, in a sentence ([stillMadeMessage]).
+  final String? stillMade;
+
   /// The link under a broken plan's notice: its words and what it does.
   final ({String label, VoidCallback onTap})? recovery;
 
-  /// What the other plans do about it, after [message].
   String get _sentence {
+    final stillMade = this.stillMade;
+    if (stillMade == null) return _whatPlansDo;
+    // No other plan works alone, but not all is lost.
+    if (working?.isEmpty ?? true) return '$message $stillMade';
+    return '$_whatPlansDo $stillMade';
+  }
+
+  /// What the other plans do about it, after [message].
+  String get _whatPlansDo {
     final working = this.working;
     final ifMissed = this.ifMissed;
     if (ifMissed != null) {

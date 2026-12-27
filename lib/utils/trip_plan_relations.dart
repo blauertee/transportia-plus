@@ -53,6 +53,25 @@ class JoiningPoint {
   final int rideIndex;
 }
 
+/// The start a plan shares with another, whose first ride is [openRide] among
+/// its legs: where the plan's own first [ride], its leg [rideIndex], is
+/// boarded instead.
+JoiningPoint startPoint({
+  required int openRide,
+  required Leg ride,
+  required int rideIndex,
+}) {
+  final station = GraphStation.of(ride, arriving: false);
+  return JoiningPoint(
+    stationKey: station.key,
+    stationName: shortStationName(station.name),
+    legIndex: openRide,
+    onArrival: false,
+    ride: ride,
+    rideIndex: rideIndex,
+  );
+}
+
 /// What a plan is for, worked out from the timetable alone.
 enum PlanRole {
   /// Rides with the base plan to a change, then leaves it later.
@@ -323,7 +342,7 @@ List<JoiningPoint> _joiningPoints(
         boardingName: boarding.key == station.key
             ? null
             : shortStationName(boarding.name),
-        walk: _walkBetween(otherLegs, before.index, ride.index),
+        walk: walkBetween(otherLegs, before.index, ride.index),
       ),
     );
   }
@@ -355,7 +374,7 @@ List<JoiningPoint> _joiningPoints(
 
 /// The walk itself between the rides at [from] and [to] in [legs], judged as
 /// a change's is. Zero when the rides follow straight on.
-Duration _walkBetween(List<Leg> legs, int from, int to) => legs
+Duration walkBetween(List<Leg> legs, int from, int to) => legs
     .sublist(from + 1, to)
     .map((leg) => Changeover(transfer: leg).walk)
     .fold(Duration.zero, (sum, walk) => sum + walk);
