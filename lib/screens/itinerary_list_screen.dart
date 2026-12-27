@@ -22,6 +22,7 @@ import '../providers/journey_locks_controller.dart';
 import '../providers/trip_task.dart';
 import '../models/route_field_kind.dart';
 import '../models/routing_params.dart';
+import '../models/saved_journey.dart';
 import '../models/saved_trip.dart';
 import '../navigation/back_step.dart';
 import '../navigation/tabs.dart';
@@ -868,6 +869,8 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     );
   }
 
+  /// Opens a result: the whole of its saved plan where it is saved, else
+  /// the journey found.
   void _openItinerary(Itinerary itinerary) {
     // Named as the save button names it, so the recent entry and a saved
     // copy of the same connection share an id.
@@ -879,8 +882,8 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       ),
     );
     context.open(
-      ItineraryDetailScreen(
-        itinerary: itinerary,
+      ItineraryDetailScreen.ofResult(
+        itinerary,
         fromName: widget.params.fromName,
         toName: widget.params.toName,
         fromLabel: widget.params.from?.name,
@@ -1068,11 +1071,8 @@ class _ItineraryCardState extends State<ItineraryCard>
 
   /// The letter it has as a plan of a saved trip. Null for a trip saved on
   /// its own, which its bookmark says.
-  String? _planLetterIn(List<SavedTrip> saved) {
-    final id = _savedId;
-    if (id == null) return null;
-    return SavedTrip.covering(saved, id)?.letter;
-  }
+  String? _planLetterIn(List<SavedTrip> saved) =>
+      SavedJourney.find(saved, _savedId, widget.itinerary)?.plan.letter;
 
   @override
   void dispose() {

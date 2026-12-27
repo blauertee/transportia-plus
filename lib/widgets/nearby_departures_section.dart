@@ -32,8 +32,10 @@ typedef NearbyStopsFetcher =
 typedef NearbyDeparturesFetcher =
     Future<List<StopTime>> Function(String stopId, DateTime now);
 
+/// Each station once: with every platform by itself, those of the nearest
+/// station are all the stops the list has room for.
 Future<List<MapStop>> _fetchStops(LatLngBounds bounds) =>
-    TransitousMapService.fetchStops(bounds: bounds);
+    TransitousMapService.fetchStops(bounds: bounds, isGrouped: true);
 
 Future<List<StopTime>> _fetchDepartures(String stopId, DateTime now) async {
   final response = await StopTimesService.fetchStopTimes(

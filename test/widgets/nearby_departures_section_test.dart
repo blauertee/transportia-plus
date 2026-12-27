@@ -3,10 +3,13 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/models/stop_time.dart';
 import 'package:transportia/models/transitous/enums.dart';
 import 'package:transportia/models/transitous/place.dart';
@@ -197,5 +200,37 @@ void main() {
     );
 
     expect(modesByStop.values.single, [TransitMode.subway]);
+  });
+
+  testWidgets('asks for each station once, not for every platform', (
+    tester,
+  ) async {
+    final asked = <Uri>[];
+    TransitousClient.instance = TransitousClient(
+      httpClient: MockClient((request) async {
+        asked.add(request.url);
+        return http.Response('[]', 200);
+      }),
+    );
+    addTearDown(() => TransitousClient.instance = TransitousClient());
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: NearbyDeparturesSection(
+          center: _centre,
+          buildRow: _row,
+          buildMessage: Text.new,
+          clock: () => _now,
+        ),
+      ),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+
+    final stops = asked.singleWhere((url) => url.path.endsWith('/map/stops'));
+    expect(stops.queryParameters['grouped'], 'true');
   });
 }

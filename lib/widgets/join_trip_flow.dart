@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../models/saved_journey.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../navigation/routes.dart';
@@ -152,13 +153,26 @@ Future<JoinOutcome> joinOnSave(
 ///
 /// The plan takes [candidate] where it makes the connection, and otherwise
 /// finds its own way to where [candidate] goes (or from where it starts).
+///
+/// A journey that is only a part of a plan which goes on past it (or starts
+/// before it) becomes a trip of its own with [candidate]: that plan would go
+/// on from its own end, not from where the rider asked.
 Future<SavedTrip?> extendOnSave(
   BuildContext context,
   SavedTrip candidate,
   ExtendTrip task,
 ) async {
   final saved = SavedTripsService.savedTripsListenable.value;
-  final plan = saved.where((t) => t.covers(task.journey.id)).firstOrNull;
+  final journey = SavedJourney.find(
+    saved,
+    task.journey.id,
+    task.journey.itinerary,
+  );
+  final reachesEnd = switch (task.end) {
+    TripEnd.destination => journey?.endsPlan ?? false,
+    TripEnd.start => journey?.startsPlan ?? false,
+  };
+  final plan = reachesEnd ? journey?.plan : null;
   if (plan == null) {
     return _extendUnsaved(context, candidate, task.journey, task.end);
   }

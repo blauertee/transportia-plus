@@ -152,6 +152,29 @@ void main() {
       );
     });
 
+    test('leaves out the day the list is headed by, and no other', () {
+      final departures = [
+        at(null),
+        at(DateTime(2026, 12, 27, 23, 59)),
+        at(DateTime(2026, 12, 28)),
+      ];
+      List<DateTime?> days(DateTime headedBy) => [
+        for (var i = 0; i < departures.length; i++)
+          dayStartedBy(departures, i, headedBy: headedBy)?.toLocal(),
+      ];
+
+      expect(days(DateTime(2026, 12, 27, 9)), [
+        null,
+        null,
+        DateTime(2026, 12, 28),
+      ]);
+      expect(days(DateTime(2026, 12, 26, 9)), [
+        null,
+        DateTime(2026, 12, 27, 23, 59),
+        DateTime(2026, 12, 28),
+      ]);
+    });
+
     test('is nothing for a departure without a time', () {
       expect(dayStartedBy([at(null)], 0), isNull);
     });

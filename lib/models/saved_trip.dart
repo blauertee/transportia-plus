@@ -3,6 +3,7 @@ import 'planner_place.dart';
 import 'time_selection.dart';
 import '../utils/geo_utils.dart';
 import '../utils/itinerary_leg_utils.dart';
+import '../utils/ride_match.dart';
 import '../utils/time_utils.dart';
 
 /// Last resort when a journey has no named place anywhere in it — a walk
@@ -74,20 +75,62 @@ class SavedTrip {
   /// "Plan C" keeps meaning the same connection; see `TripPlanEdits`.
   final String? letter;
 
-  /// The ids of journeys saved into this one by joining them on to it: a
-  /// journey on from where it ended, or to where it started. Each is saved
-  /// as far as the rider can tell, as a part of this one.
+  /// The other ids this connection is known by, of two kinds:
+  ///
+  /// * of journeys it takes as a part of it: those joined on to it, on from
+  ///   where it ended or to where it started, and the plan it was before.
+  ///   Each is saved as far as the rider can tell;
+  /// * its own, where its snapshot gives another than its [id] (see
+  ///   [withRenumberedRides]).
   final List<String> parts;
 
   /// Whether the journey [id] is saved as this connection, or as a part of
   /// it.
   bool covers(String id) => id == this.id || parts.contains(id);
 
-  /// The one of [saved] the journey [id] is saved as, or else as a part of;
-  /// null when it is not saved.
-  static SavedTrip? covering(Iterable<SavedTrip> saved, String id) =>
-      saved.where((t) => t.id == id).firstOrNull ??
-      saved.where((t) => t.covers(id)).firstOrNull;
+  /// Whether [journey], which would be saved under [id], is this whole
+  /// connection rather than a part of it: the same departure between the
+  /// same two places, or the same rides from end to end. The ids alone don't
+  /// say: they name a station by its platform, or by the tram stop outside.
+  bool isWholly(String id, Itinerary journey) =>
+      covers(id) && (_hasOwnEnds(id) || isSameRun(itinerary, journey));
+
+  /// Whether [id] names this connection's departure between its two places.
+  /// Its rides may go by other trip ids there.
+  bool _hasOwnEnds(String id) =>
+      id.split('#').first == this.id.split('#').first;
+
+  /// The rides of this connection that [id] names, where it takes them one
+  /// after the other. Null where it doesn't, or can't be told by their ids:
+  /// [id] may name them as they were before they were renumbered.
+  List<Leg>? ridesNamed(String id) {
+    final named = _ridesIn(id);
+    final rides = ridesOf(itinerary);
+    if (named.isEmpty) return null;
+    final names = [
+      [for (final ride in rides) ride.tripId!],
+      // The same rides by the ids they had when saved.
+      for (final own in [this.id, ...parts])
+        if (_hasOwnEnds(own)) _ridesIn(own),
+    ];
+    for (final own in names) {
+      if (own.length != rides.length) continue;
+      for (var at = 0; at + named.length <= own.length; at++) {
+        if (named.indexed.every((ride) => own[at + ride.$1] == ride.$2)) {
+          return rides.sublist(at, at + named.length);
+        }
+      }
+    }
+    return null;
+  }
+
+  /// The trip ids [id] names; none for a walk.
+  static List<String> _ridesIn(String id) {
+    final hash = id.indexOf('#');
+    if (hash < 0) return const [];
+    final rides = id.substring(hash + 1);
+    return rides == _walk ? const [] : rides.split('#');
+  }
 
   /// Plan A, or a trip with no other plans: the one the card shows first
   /// and the calendar holds.
@@ -201,13 +244,16 @@ class SavedTrip {
     return '$from>$to@$departure#${_rides(itinerary.legs.map((leg) => leg.tripId))}';
   }
 
-  /// The trips ridden, in order, as the end of an id; "walk" for none.
+  /// The end of the id of a journey without rides.
+  static const String _walk = 'walk';
+
+  /// The trips ridden, in order, as the end of an id; [_walk] for none.
   static String _rides(Iterable<String?> tripIds) {
     final rides = [
       for (final tripId in tripIds)
         if (tripId != null && tripId.isNotEmpty) tripId,
     ];
-    return rides.isEmpty ? 'walk' : rides.join('#');
+    return rides.isEmpty ? _walk : rides.join('#');
   }
 
   /// [stored] as [buildId] makes it now, from the snapshot's legs.
@@ -461,8 +507,8 @@ class SavedTrip {
     }
 
     final json = {...itineraryJson, 'legs': legs.map(repair).toList()};
-    final asNow = _withRides(id, _tripIdsOf(json) ?? const []);
-    final covered = covers(asNow) ? parts : [...parts, asNow];
+    final asNow = idOf(Itinerary.fromJson(json, isDirect: isDirect));
+    final covered = asNow == null || covers(asNow) ? parts : [...parts, asNow];
     if (!repaired && identical(covered, parts)) return this;
 
     return SavedTrip(
