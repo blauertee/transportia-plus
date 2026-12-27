@@ -335,6 +335,7 @@ class PlaceStep extends StatelessWidget {
     required this.name,
     this.isEnd = false,
     this.isLost = false,
+    this.isReached = false,
     this.time,
     this.track,
     this.change,
@@ -355,6 +356,10 @@ class PlaceStep extends StatelessWidget {
 
   /// Out of reach since a ride before it is cancelled.
   final bool isLost;
+
+  /// Another plan still gets here, though this one is [isLost]: a place to go
+  /// to like any other, at another time.
+  final bool isReached;
   final StepTime? time;
   final StepTrack? track;
   final ChangeLine? change;
@@ -376,10 +381,11 @@ class PlaceStep extends StatelessWidget {
     // Large text leaves a name no room beside the platform.
     final stacked = isTextLarge(context);
     final track = this.track;
+    final faint = isLost && !isReached;
     return SpineRow(
       node: SpineNode(
         icon: icon,
-        color: _ring(ringColor ?? kStreetLegColor, passed, isLost),
+        color: _ring(ringColor ?? kStreetLegColor, passed, faint),
         filled: isEnd && !isLost,
         semanticLabel: iconMeaning,
       ),
@@ -395,7 +401,7 @@ class PlaceStep extends StatelessWidget {
         name,
         style: TextFormats.calloutMedium
             .onLine(_kNameLine)
-            .copyWith(color: isLost ? AppColors.faint : AppColors.black),
+            .copyWith(color: faint ? AppColors.faint : AppColors.black),
       ),
       footer: Padding(
         padding: EdgeInsets.only(bottom: links.isEmpty || stacked ? 14 : 0),
@@ -670,7 +676,15 @@ class PlanCard extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Semantics(button: true, child: _card(context)),
+        child: Semantics(
+          button: true,
+          child: _PlanFace(
+            title: title,
+            detail: detail,
+            ride: ride,
+            isLost: isLost,
+          ),
+        ),
       ),
     );
     if (!_branches) {
@@ -696,8 +710,24 @@ class PlanCard extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _card(BuildContext context) {
+/// The face of a plan's card: what it is for, and the ride to take with it.
+class _PlanFace extends StatelessWidget {
+  const _PlanFace({
+    required this.title,
+    required this.detail,
+    this.ride,
+    this.isLost = false,
+  });
+
+  final String title;
+  final String detail;
+  final Leg? ride;
+  final bool isLost;
+
+  @override
+  Widget build(BuildContext context) {
     final ride = this.ride;
     final accent = AppColors.accentOf(context);
     return Container(
@@ -752,6 +782,144 @@ class PlanCard extends StatelessWidget {
   }
 }
 
+/// Another plan whose way comes in at the station below: "Plan B gets here
+/// 12:33, 1h 5m later". It took another way there, so its line comes from the
+/// side and curves down into that station, while a plan that leaves here
+/// stands under the ride it replaces.
+///
+/// Before the station and not in it, so that nothing comes between the change
+/// and the next ride.
+class JoiningPlan extends StatelessWidget {
+  /// One line, while this plan works.
+  const JoiningPlan({
+    super.key,
+    required this.text,
+    required this.meaning,
+    required this.rail,
+    this.stationTop = _ringTop,
+    required this.onTap,
+  }) : detail = null,
+       ride = null;
+
+  /// Once this plan breaks before that station: the way it is still reached,
+  /// with the [ride] the other plan goes on with from there.
+  const JoiningPlan.card({
+    super.key,
+    required this.text,
+    required String this.detail,
+    this.ride,
+    required this.rail,
+    this.stationTop = _ringTop,
+    required this.onTap,
+  }) : meaning = text;
+
+  final String text;
+  final String meaning;
+  final String? detail;
+  final Leg? ride;
+
+  /// This plan's own ride, running past on the left.
+  final StepRail rail;
+
+  /// Where the station's mark begins, below this row's end.
+  final double stationTop;
+  final VoidCallback onTap;
+
+  /// A ring starts at its row's top.
+  static const double _ringTop = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = this.detail;
+    return CustomPaint(
+      foregroundPainter: _JoiningPainter(
+        spineCentreOf(context),
+        stationTop: stationTop,
+        below: detail == null ? 0 : PlanCard._below,
+      ),
+      child: SpineRow(
+        node: const SizedBox.shrink(),
+        nodeCenter: 0,
+        firstLineHeight: 0,
+        railColor: rail.color,
+        railDashed: rail.dashed,
+        railTravelled: rail.travelled,
+        body: detail == null
+            ? StepLink(label: text, meaning: meaning, onTap: onTap)
+            : Padding(
+                padding: const EdgeInsets.only(bottom: PlanCard._below),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onTap,
+                  child: Semantics(
+                    button: true,
+                    child: _PlanFace(title: text, detail: detail, ride: ride),
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+/// The other plan's way: from the words, down into the station's mark.
+class _JoiningPainter extends CustomPainter {
+  const _JoiningPainter(
+    this.spine, {
+    required this.stationTop,
+    required this.below,
+  });
+
+  final double spine;
+  final double stationTop;
+  final double below;
+
+  /// From the line to where the words begin, and the air before them.
+  static const double _reach =
+      JourneyMetrics.gutter / 2 + JourneyMetrics.gap - 5;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final middle = (size.height - below) / 2;
+    final end = size.height + stationTop;
+    // Laid from the station back, so the dash that meets it touches it.
+    _drawDashed(
+      canvas,
+      Path()
+        ..moveTo(spine + _reach, middle)
+        ..cubicTo(
+          spine + _reach * 0.45,
+          middle,
+          spine + _reach * 0.35,
+          middle + (end - middle) * 0.35,
+          spine,
+          end,
+        ),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_JoiningPainter old) =>
+      old.spine != spine || old.stationTop != stationTop || old.below != below;
+}
+
+/// Grey and dashed like any stretch walked: another plan's way is one the
+/// rider could go, not a ride. Laid from the end back.
+void _drawDashed(Canvas canvas, Path path) {
+  final pen = Paint()
+    ..color = kStreetLegColor
+    ..strokeWidth = JourneyMetrics.stroke
+    ..strokeCap = StrokeCap.round
+    ..style = PaintingStyle.stroke;
+  const step = JourneyMetrics.dash + JourneyMetrics.dashGap;
+  for (final metric in path.computeMetrics()) {
+    for (var end = metric.length; end > 0; end -= step) {
+      final start = end - JourneyMetrics.dash;
+      canvas.drawPath(metric.extractPath(start < 0 ? 0 : start, end), pen);
+    }
+  }
+}
+
 /// The walked line carried on, and a branch leaving it into the card.
 class _BranchPainter extends CustomPainter {
   const _BranchPainter(this.spine);
@@ -760,11 +928,6 @@ class _BranchPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final pen = Paint()
-      ..color = kStreetLegColor
-      ..strokeWidth = JourneyMetrics.stroke
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
     final middle = (size.height - PlanCard._below) / 2;
     final line = Path()
       ..moveTo(spine, 0)
@@ -779,15 +942,8 @@ class _BranchPainter extends CustomPainter {
         spine + PlanCard._reach,
         middle,
       );
-    const step = JourneyMetrics.dash + JourneyMetrics.dashGap;
-    for (final path in [line, branch]) {
-      for (final metric in path.computeMetrics()) {
-        for (var end = metric.length; end > 0; end -= step) {
-          final start = end - JourneyMetrics.dash;
-          canvas.drawPath(metric.extractPath(start < 0 ? 0 : start, end), pen);
-        }
-      }
-    }
+    _drawDashed(canvas, line);
+    _drawDashed(canvas, branch);
   }
 
   @override
