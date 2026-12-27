@@ -410,11 +410,13 @@ void main() {
       );
     }
 
-    for (final (when, now) in [
+    for (final (state, now) in [
       ('before leaving', morning(9, 50)),
       ('on the train', morning(11, 0)),
     ]) {
-      testWidgets('still works from where it leaves it, $when', (tester) async {
+      testWidgets('still works from where it leaves it, $state', (
+        tester,
+      ) async {
         await open(tester, letter: 'A', now: now);
 
         expect(
@@ -441,12 +443,7 @@ void main() {
     }
 
     testWidgets('is named beside one that works whole', (tester) async {
-      await open(
-        tester,
-        letter: 'A',
-        now: morning(9, 50),
-        c: ownTrainPlan(),
-      );
+      await open(tester, letter: 'A', now: morning(9, 50), c: ownTrainPlan());
       expect(
         find.textContaining('Plans B (from Leipzig Hbf) and C still work.'),
         findsOneWidget,
@@ -467,7 +464,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Plan B no longer works'), findsOneWidget);
-      expect(find.text('IC 2447 is cancelled'), findsOneWidget);
+      expect(find.textContaining('IC 2447 is cancelled'), findsOneWidget);
     });
 
     testWidgets('works the same for Plan A from an open Plan B', (

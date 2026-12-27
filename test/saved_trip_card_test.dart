@@ -504,7 +504,7 @@ void main() {
     final group = _plans([
       sharedTrainPlanA(cancelled: {re50}),
       sharedTrainPlanB(cancelled: {re1}),
-      sharedTrainPlanB(cancelled: {ic2447}),
+      ownTrainPlan(cancelled: {ic2447}),
     ]);
     await _pump(tester, SavedTripCard.plans(group: group, now: morning(11, 0)));
 

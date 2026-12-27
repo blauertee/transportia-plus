@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/models/itinerary.dart';
-import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/utils/still_works.dart';
 
 import 'support/journey_fixtures.dart';
@@ -192,7 +191,7 @@ void main() {
   });
 
   test('the soonest arrival counts a plan working from there on only', () {
-    final SavedTrip a = savedJourney(noRe50);
+    final a = savedJourney(noRe50);
     final b = savedJourney(sharedTrainPlanB(cancelled: {re1}));
     final working = plansThatStillWork(noRe50, [b], now: onTheIce);
     expect(soonestArriving(working, base: a)?.plan.id, b.id);
