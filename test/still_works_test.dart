@@ -3,7 +3,6 @@ import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/utils/still_works.dart';
 import 'package:transportia/utils/time_utils.dart';
-import 'package:transportia/utils/trip_ways.dart';
 
 import 'support/evening_plans_fixture.dart';
 import 'support/journey_fixtures.dart';
@@ -13,13 +12,6 @@ SavedTrip _plan(Itinerary itinerary) =>
     SavedTrip.fromItinerary(itinerary: itinerary);
 
 String _ride(Leg leg) => leg.displayName ?? '';
-
-/// The plan that still gets in first for a rider on [open], among [others].
-SavedTrip? _soonest(SavedTrip open, List<SavedTrip> others, DateTime now) =>
-    soonestArrival(
-      TripWays([open, ...others], open: open.itinerary, openAs: open),
-      now: now,
-    )?.way.plan;
 
 void main() {
   final broken = _plan(tripPlanALate(6));
@@ -42,9 +34,13 @@ void main() {
   });
 
   test('the arrival still made is the working plan that gets in first', () {
-    expect(_soonest(broken, [b, c], now)?.id, c.id);
-    expect(_soonest(broken, [c, b], now)?.id, c.id);
-    expect(_soonest(broken, const [], now), isNull);
+    final working = plansThatStillWork(broken.itinerary, [b, c], now: now);
+
+    expect(
+      soonestArriving(working.reversed.toList(), base: broken)?.plan.id,
+      c.id,
+    );
+    expect(soonestArriving(const [], base: broken), isNull);
   });
 
   test('a plan ending somewhere else makes no arrival instead', () {
@@ -61,7 +57,7 @@ void main() {
     ], now: now);
 
     expect(working.map((w) => w.plan.id), contains(toPotsdam.id));
-    expect(_soonest(broken, [b, toPotsdam], now)?.id, b.id);
+    expect(soonestArriving(working, base: broken)?.plan.id, b.id);
   });
 
   test('each with every place it can still be boarded, latest first', () {
@@ -191,7 +187,7 @@ void main() {
       final working = plansThatStillWork(a.itinerary, [e, c], now: now);
 
       expect(working.map((w) => w.plan.id), [c.id, e.id]);
-      expect(_soonest(a, [e, c], now)?.id, c.id);
+      expect(soonestArriving(working, base: a)?.plan.id, c.id);
       // Boarded at its own start, on its first ride.
       final place = working.first.places.single;
       expect(_ride(place.ride), 'S7');

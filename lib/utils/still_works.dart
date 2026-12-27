@@ -92,6 +92,7 @@ class WorkingPlan {
 ///
 /// Until [base] leaves, the rider is still at its start, and a plan yet to
 /// leave from there counts too, whether it leaves before [base] or after.
+/// Where [base]'s first ride is cancelled it never leaves.
 List<WorkingPlan> plansThatStillWork(
   Itinerary base,
   Iterable<SavedTrip> others, {
@@ -133,6 +134,24 @@ List<WorkingPlan> plansThatStillWork(
         a.places.first.ride.startTime.compareTo(b.places.first.ride.startTime),
   );
   return working;
+}
+
+/// Of [working], the plan that gets in first where [base] does, taken whole:
+/// what the itinerary's head shows. [soonestArrival] goes by every way the
+/// plans make together, and never gets in later. A plan ending somewhere
+/// else makes no arrival there. Null when nothing still works.
+WorkingPlan? soonestArriving(
+  List<WorkingPlan> working, {
+  required SavedTrip base,
+}) {
+  final arriving = [
+    for (final option in working)
+      if (!endsElsewhere(base, option.plan)) option,
+  ];
+  if (arriving.isEmpty) return null;
+  return arriving.reduce(
+    (a, b) => b.plan.arrivalTime.isBefore(a.plan.arrivalTime) ? b : a,
+  );
 }
 
 /// A way through the trip that still works for the rider on the open one.
@@ -317,13 +336,13 @@ String whyNoLongerWorks(
 /// live times (a plan starting with a walk leaves when the walk does), or
 /// when [other] starts somewhere else.
 JoiningPoint? _atTheStart(Itinerary base, Itinerary other, DateTime now) {
-  if (!base.startTime.isAfter(now) || !other.startTime.isAfter(now)) {
-    return null;
-  }
-  if (!_startSamePlace(base, other)) return null;
   final baseRide = base.legs.indexWhere((leg) => leg.isRide);
   final rideIndex = other.legs.indexWhere((leg) => leg.isRide);
   if (baseRide < 0 || rideIndex < 0) return null;
+  final hasLeft =
+      !base.startTime.isAfter(now) && !base.legs[baseRide].cancelled;
+  if (hasLeft || !other.startTime.isAfter(now)) return null;
+  if (!_startSamePlace(base, other)) return null;
   return startPoint(
     openRide: baseRide,
     ride: other.legs[rideIndex],

@@ -13,10 +13,10 @@ import 'time_utils.dart';
 /// renames a plan. A plan added or taken away can, since it may take the
 /// same ride; the letter is what stays.
 
-/// A ride taking less of its trip than this says little about it: one minute
-/// of a 16-hour trip on the metro, or a two-minute hop on a tram at the end
-/// of an hour's. The S-Bahn to the long-distance train, 7 to 10 minutes of
-/// two or three hours, still tells two plans apart.
+/// A ride taking less of its trip than this says little about it: a minute
+/// on the metro of a 16-hour trip, or two on a tram of a 90-minute one. The
+/// S-Bahn to the long-distance train, 7 to 10 minutes of two or three hours,
+/// still tells two plans apart.
 const double kTellingShareOfTrip = 1 / 30;
 
 /// A plan's name.
@@ -143,9 +143,11 @@ PlanName _anyLeft(_Named plan, Set<String> taken) {
   final legs = plan.plan.legs;
   final candidates = [
     for (final ride in plan.longestFirst) _named([ride], timed: true),
-    for (final leg in [...legs]..sort((a, b) => b.duration - a.duration))
-      if (!leg.isRide)
-        PlanName._('${getTransitModeName(leg.mode)} ${_leaves(leg)}', [leg]),
+    if (plan.rides.isEmpty)
+      PlanName._(
+        '${getTransitModeName(legs.first.mode)} ${_leaves(legs.first)}',
+        [legs.first],
+      ),
     PlanName._('to ${shortStationName(legs.last.to.name)}', const []),
     PlanName._('from ${shortStationName(legs.first.from.name)}', const []),
   ];

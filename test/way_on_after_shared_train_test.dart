@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/utils/still_works.dart';
-import 'package:transportia/utils/trip_ways.dart';
 
 import 'support/journey_fixtures.dart';
 import 'support/shared_train_plans_fixture.dart';
@@ -194,8 +193,8 @@ void main() {
   test('the soonest arrival counts a plan working from there on only', () {
     final a = savedJourney(noRe50);
     final b = savedJourney(sharedTrainPlanB(cancelled: {re1}));
-    final trip = TripWays([a, b], open: noRe50, openAs: a);
-    expect(soonestArrival(trip, now: onTheIce)?.way.plan?.id, b.id);
+    final working = plansThatStillWork(noRe50, [b], now: onTheIce);
+    expect(soonestArriving(working, base: a)?.plan.id, b.id);
   });
 
   test('a plan broken after the change does not take over if it is missed', () {

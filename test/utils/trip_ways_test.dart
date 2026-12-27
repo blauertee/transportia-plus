@@ -93,7 +93,6 @@ void main() {
         for (final on in ['RB3', 'RE7']) '$to ICE 12 $on',
     });
     expect(_rides(trip), hasLength(6));
-    // From three plans: A and C never meet before the ICE 12.
     expect(
       wayInWords(_way(trip, 'RE1 RE2 ICE 12 RE7')),
       'Plan C to ICE 12, then Plan B',

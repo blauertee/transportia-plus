@@ -27,7 +27,6 @@ import '../widgets/plan_actions_sheet.dart';
 import '../widgets/plan_letter_tag.dart';
 import '../utils/still_works.dart';
 import '../utils/trip_plan_summary.dart';
-import '../utils/trip_ways.dart';
 import '../utils/trip_plan_relations.dart';
 import '../utils/haptics.dart';
 import '../services/routing_options_service.dart';
@@ -1087,9 +1086,8 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// which plan takes over at a change at risk. Null when neither.
   Widget? _dayNotice(
     ({SavedTrip plan, TripGroup group}) trip,
-    List<Changeover> changeovers, {
-    required WorkingWay? stillMade,
-  }) {
+    List<Changeover> changeovers,
+  ) {
     final others = [
       for (final plan in trip.group.plans)
         if (plan.id != trip.plan.id) plan,
@@ -1107,7 +1105,6 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       return TripDayNotice.broken(
         message: breakMessage(broken, now: _now),
         working: working,
-        stillMade: stillMadeMessage(stillMade),
         recovery: _recovery(trip.group, now),
       );
     }
@@ -1133,13 +1130,32 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     );
   }
 
-  /// Once this plan broke on the day, the way that still gets in first, over
-  /// all the trip's plans make together. Null when nothing still works.
-  WorkingWay? _stillMade(({SavedTrip plan, TripGroup group}) trip) =>
-      soonestArrival(
-        TripWays(trip.group.plans, open: _itinerary, openAs: trip.plan),
-        now: _now,
-      );
+  /// The arrival still made once this plan broke on the day: the working
+  /// plan that gets in first, and when the rider sets off for it, which is
+  /// sooner than on this plan when that one leaves the start first. Null
+  /// when nothing still works.
+  ({String letter, DateTime leaves, DateTime time})? _arrivalInstead(
+    ({SavedTrip plan, TripGroup group}) trip,
+  ) {
+    final others = [
+      for (final plan in trip.group.plans)
+        if (plan.id != trip.plan.id) plan,
+    ];
+    final soonest = soonestArriving(
+      plansThatStillWork(_itinerary, others, now: _now),
+      base: trip.plan,
+    );
+    if (soonest == null) return null;
+    final own = soonest.plan.departureTime;
+    final here = _itinerary.startTime;
+    // Boarded on the way only, it is this plan the rider sets off on.
+    final leavesSooner = soonest.isTakenFromItsStart && own.isBefore(here);
+    return (
+      letter: soonest.plan.letter ?? '',
+      leaves: leavesSooner ? own : here,
+      time: soonest.plan.arrivalTime,
+    );
+  }
 
   ({String label, VoidCallback onTap}) _recovery(
     TripGroup group,
@@ -1338,21 +1354,15 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     final role = trip == null || trip.plan.isMainPlan
         ? null
         : summarizePlan(trip.group.main, trip.plan).relation;
-    final broken = trip != null && PlanBreak.of(_itinerary) != null;
-    final stillMade = broken ? _stillMade(trip) : null;
-    final dayNotice = trip == null
+    final dayNotice = trip == null ? null : _dayNotice(trip, changeovers);
+    final arrivalLost = trip != null && PlanBreak.of(_itinerary) != null;
+    final savedTripNotice = _savedTripNotice(
+      trip?.group,
+      breakIsSaid: arrivalLost,
+    );
+    final arrivalInstead = trip == null || !arrivalLost
         ? null
-        : _dayNotice(trip, changeovers, stillMade: stillMade);
-    final arrivalLost =
-        broken && !(stillMade?.keepsArrivalOf(_itinerary) ?? false);
-    final savedTripNotice = _savedTripNotice(trip?.group, breakIsSaid: broken);
-    final arrivalInstead = stillMade == null || !arrivalLost
-        ? null
-        : (
-            letter: stillMade.way.plan?.letter,
-            leaves: stillMade.leavesFrom(_itinerary),
-            time: stillMade.arrives,
-          );
+        : _arrivalInstead(trip);
 
     return Container(
       color: AppColors.white,
@@ -1706,9 +1716,8 @@ class JourneyOverviewWidget extends StatefulWidget {
   /// Its time is then struck through.
   final bool arrivalLost;
 
-  /// When the way that still works gets in, shown beside a lost arrival; its
-  /// letter where it is one of the trip's plans.
-  final ({String? letter, DateTime leaves, DateTime time})? arrivalInstead;
+  /// When the plan that still works gets in, shown beside a lost arrival.
+  final ({String letter, DateTime leaves, DateTime time})? arrivalInstead;
 
   const JourneyOverviewWidget({
     super.key,
@@ -1751,8 +1760,8 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
     return Semantics(
       label: instead == null
           ? 'Arrival $time, likely missed'
-          : 'Arrival $time, likely missed. '
-                '${_insteadName(instead.letter)} arrives $insteadTime',
+          : 'Arrival $time, likely missed. Plan ${instead.letter} '
+                'arrives $insteadTime',
       excludeSemantics: true,
       // The arrival still made is the figure to read; the lost one stays
       // above it, small and struck, so the change is plain.
@@ -1771,10 +1780,8 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (instead.letter case final letter?) ...[
-                  PlanLetterTag(letter: letter, size: 20),
-                  const SizedBox(width: 6),
-                ],
+                PlanLetterTag(letter: instead.letter, size: 20),
+                const SizedBox(width: 6),
                 // Shrinks rather than overflow in the arrival's third of
                 // the row at large text sizes.
                 Flexible(
@@ -1789,10 +1796,6 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
       ),
     );
   }
-
-  /// The notice says which plans a way without a letter takes.
-  static String _insteadName(String? letter) =>
-      letter == null ? 'The way that still works' : 'Plan $letter';
 
   /// How long the journey takes; when its arrival is lost to a plan that
   /// still works, struck like the arrival, with how long that one takes.
@@ -1818,7 +1821,7 @@ class _JourneyOverviewWidgetState extends State<JourneyOverviewWidget> {
       ),
       Text(
         takes,
-        semanticsLabel: '${_insteadName(instead.letter)} takes $takes',
+        semanticsLabel: 'Plan ${instead.letter} takes $takes',
         style: AppText.body,
       ),
     ];

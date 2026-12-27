@@ -38,6 +38,7 @@ import 'package:transportia/services/trip_details_service.dart';
 import 'package:transportia/services/trip_repair_service.dart';
 import 'package:transportia/services/trip_stitch_service.dart';
 import 'package:transportia/utils/trip_match.dart';
+import 'package:transportia/utils/trip_ways.dart';
 
 const alexanderplatz = 'de-DELFI_de:11000:900100003';
 
@@ -412,6 +413,95 @@ void main() {
         expect(extended['from earlier']!.covers(on.id), isTrue);
       },
     );
+
+    for (final (name, from, to) in [
+      (
+        'Alexanderplatz to Augustusplatz, Leipzig',
+        const PlannerPlace.at(52.5219, 13.4132),
+        const PlannerPlace.at(51.3397, 12.3810),
+      ),
+      (
+        'Hamburg Rathaus to Theaterplatz, Dresden',
+        const PlannerPlace.at(53.5503, 9.9927),
+        const PlannerPlace.at(51.0540, 13.7352),
+      ),
+      (
+        'Marienplatz, München to Kölner Dom',
+        const PlannerPlace.at(48.1374, 11.5755),
+        const PlannerPlace.at(50.9413, 6.9583),
+      ),
+    ]) {
+      test('ways its plans make at a shared train: $name', () async {
+        final now = DateTime.now();
+        final query = JourneyQuery(
+          from: from,
+          to: to,
+          time: TimeSelection(
+            dateTime: DateTime(now.year, now.month, now.day + 1, 9),
+            isArriveBy: false,
+          ),
+          options: RoutingOptions.defaults,
+        );
+        final found = await JourneyGraphService.search(
+          JourneyGraphSearch(query: query),
+        );
+        Duration length(Leg ride) => ride.endTime.difference(ride.startTime);
+        final (base, train) = [
+          for (final journey in found.itineraries)
+            if (journey.legs.where((leg) => leg.isRide).toList()
+                case final rides when rides.length >= 3)
+              (
+                journey,
+                rides
+                    .sublist(1, rides.length - 1)
+                    .reduce((a, b) => length(b) > length(a) ? b : a),
+              ),
+        ].first;
+        final lock = RideLock(base, train);
+        final there = await JourneyGraphService.search(
+          JourneyGraphSearch(query: query, catchRide: lock),
+        );
+        final on = await JourneyGraphService.search(
+          JourneyGraphSearch(query: query, lock: lock),
+        );
+        // Plans as a rider would save them: ways there, and ways on.
+        final plans = {
+          for (final journey in [
+            base,
+            ...there.itineraries.take(3),
+            ...on.itineraries.take(3),
+          ])
+            if (SavedTrip.fromItinerary(itinerary: journey) case final trip)
+              trip.id: trip,
+        }.values.toList();
+
+        final trip = TripWays(plans);
+        final unsaved = [
+          for (final way in trip.all)
+            if (!way.isSaved) way,
+        ];
+        String said(Itinerary journey) => journey.legs
+            .where((leg) => leg.isRide)
+            .map((leg) => leg.displayName)
+            .join(' + ');
+        // ignore: avoid_print
+        print('$name: ${plans.length} plans, ${unsaved.length} more ways');
+        expect(unsaved, isNotEmpty);
+        for (final way in unsaved.take(8)) {
+          final (:journey, :problem) = await JourneyGraphService.wayToKeep(way);
+          // ignore: avoid_print
+          print('  ${said(way.itinerary)}: ${problem?.name ?? 'accepted'}');
+          expect(problem, isNull, reason: said(way.itinerary));
+          expect(isSameJoinedJourney(way.itinerary, journey!), isTrue);
+          expectWalkedChanges(journey);
+          // Its share link opens in another app.
+          final reopened = await TripEndpoint.refreshItinerary(
+            itineraryId: journey.id!,
+          );
+          expect(said(reopened), said(journey));
+        }
+      });
+    }
 
     test('a stored change with no walk is repaired, not changed', () async {
       final (_, base) = await withAChange();
