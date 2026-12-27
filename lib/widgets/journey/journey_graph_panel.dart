@@ -355,7 +355,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
               title: 'Go via $name',
               subtitle: 'Only journeys through this station',
               onTap: () {
-                _controller.toggleStation(station);
+                _controller.toggleStation(station, on: itinerary);
               },
             ),
             if (backup != null)

@@ -124,25 +124,37 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
   /// The plans of the saved trip [group] side by side in the Mesh, as they
   /// are saved, rather than a search: the whole trip at a glance, and how a
   /// trip whose every plan was just joined on to a further destination or
-  /// an earlier start is shown.
-  ItineraryListScreen.plansOf(TripGroup group, {Key? key})
-    : this._saved(group.main, [
-        for (final plan in group.plans) plan.itinerary,
-      ], key: key);
+  /// an earlier start is shown. What is locked there is searched with
+  /// [options], null for the stored defaults.
+  ItineraryListScreen.plansOf(
+    TripGroup group, {
+    RoutingOptions? options,
+    Key? key,
+  }) : this._saved(
+         group.main,
+         [for (final plan in group.plans) plan.itinerary],
+         options: options,
+         key: key,
+       );
 
   /// [journey] on its own in the Mesh, saved or not: to look round it for
-  /// other ways.
-  ItineraryListScreen.journey(SavedTrip journey, {Key? key})
-    : this._saved(journey, [journey.itinerary], key: key);
+  /// other ways, searched with [options] as in [ItineraryListScreen.plansOf].
+  ItineraryListScreen.journey(
+    SavedTrip journey, {
+    RoutingOptions? options,
+    Key? key,
+  }) : this._saved(journey, [journey.itinerary], options: options, key: key);
 
   ItineraryListScreen._saved(
     SavedTrip main,
     List<Itinerary> this.plans, {
+    RoutingOptions? options,
     super.key,
   }) : params = RoutingParams(
          from: _startOf(main),
          to: _endOf(main),
          time: main.timeSelection,
+         options: options,
        ),
        here = null,
        initialView = ResultsView.graph,
@@ -932,6 +944,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
         fromLabel: widget.params.from?.name,
         toLabel: widget.params.to?.name,
         fromMyLocation: widget.params.from.isMyLocation,
+        options: _options ?? widget.params.options,
       ),
     );
   }

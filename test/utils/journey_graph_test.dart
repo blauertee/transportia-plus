@@ -834,18 +834,79 @@ void main() {
   group('RideLock', () {
     final lock = RideLock(viaIngolstadt, ice1009);
 
-    test('passes the stations up to where the ride gets off', () {
-      final ingolstadt = GraphStation.of(ice1009, arriving: true);
-      final boarding = GraphStation.of(ice1009, arriving: false);
+    test('has the rides up to it, or from it on when it is to be caught', () {
+      final rides = viaIngolstadt.legs.where((leg) => leg.isRide).toList();
+      final at = rides.indexOf(ice1009);
 
-      expect(lock.passes(ingolstadt.key), isTrue);
-      expect(lock.passes(boarding.key), isTrue);
+      expect(lock.rides, rides.sublist(0, at + 1));
+      expect(lock.ridesFrom, rides.sublist(at));
+    });
+  });
+
+  group('GraphStation.isAt', () {
+    test('goes by the number, whatever the feed and the platform', () {
+      const station = GraphStation(
+        id: 'de-DELFI_de:08111:6115',
+        name: 'Hauptbahnhof',
+      );
+      expect(
+        station.isAt(
+          const GraphStation(
+            id: 'at-Rail_de:08111:6115:1:1',
+            name: 'Stuttgart Hauptbahnhof',
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        station.isAt(
+          const GraphStation(id: 'de-DELFI_de:08222:2417', name: 'Mannheim'),
+        ),
+        isFalse,
+      );
     });
 
-    test('does not pass stations after it', () {
-      final later = viaIngolstadt.legs.lastWhere((leg) => leg.isRide);
+    test('goes by where it is when the numbers have nothing in common', () {
+      const found = GraphStation(
+        id: 'at-Rail_ch:23026:688:91:3',
+        name: 'Zürich HB',
+        lat: 47.3781,
+        lon: 8.5375,
+      );
+      expect(
+        found.isAt(
+          const GraphStation(
+            id: 'ch_Parentch:1:sloid:3000',
+            name: 'Zürich HB',
+            lat: 47.3786,
+            lon: 8.5364,
+          ),
+        ),
+        isTrue,
+      );
+      // Another station, even by the same name.
+      expect(
+        found.isAt(
+          const GraphStation(
+            id: 'x_1',
+            name: 'Zürich HB',
+            lat: 47.39,
+            lon: 8.5364,
+          ),
+        ),
+        isFalse,
+      );
+    });
 
-      expect(lock.passes(GraphStation.of(later, arriving: true).key), isFalse);
+    test('goes by the name where one of them is nowhere', () {
+      const zurich = GraphStation(id: 'a_1', name: 'Zürich HB');
+      expect(
+        zurich.isAt(
+          const GraphStation(id: 'b_2', name: 'Zürich HB', lat: 47, lon: 8),
+        ),
+        isTrue,
+      );
+      expect(zurich.isAt(const GraphStation(id: 'b_3', name: 'Bern')), isFalse);
     });
   });
 
