@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart' show RenderSliver;
 import 'package:flutter/widgets.dart';
 
 import '../theme/ui_icons.dart';
@@ -9,7 +12,7 @@ import 'load_more_button.dart';
 /// [items] is one list; [centerIndex] says where the anchor sits inside it.
 /// Items before the anchor are laid out in a reverse-growth sliver above it,
 /// items from the anchor onwards in a normal sliver below.
-class BidirectionalPagedList<T> extends StatelessWidget {
+class BidirectionalPagedList<T> extends StatefulWidget {
   const BidirectionalPagedList({
     super.key,
     required this.controller,
@@ -26,6 +29,7 @@ class BidirectionalPagedList<T> extends StatelessWidget {
     required this.onLoadNext,
     this.padding = EdgeInsets.zero,
     this.trailingExtent = 0,
+    this.roomFromAnchor,
   });
 
   final ScrollController controller;
@@ -57,26 +61,89 @@ class BidirectionalPagedList<T> extends StatelessWidget {
   /// Empty space kept below the last item, for chrome floating over the list.
   final double trailingExtent;
 
+  /// For a list that opens on a place within it, [centerIndex]: how much from
+  /// there on is in view as it opens, at the bottom, with what comes before
+  /// filling the rest. Null opens with the anchor at the top edge.
+  ///
+  /// The heading there then belongs to the place, and stands below the
+  /// anchor: it comes with the first item from there on, and what is above
+  /// must not move for it.
+  final double? roomFromAnchor;
+
+  @override
+  State<BidirectionalPagedList<T>> createState() =>
+      _BidirectionalPagedListState<T>();
+}
+
+class _BidirectionalPagedListState<T> extends State<BidirectionalPagedList<T>> {
+  final GlobalKey _aboveKey = GlobalKey();
+
+  /// How tall what comes before the anchor was as the list opened. The anchor
+  /// is never further down than that, which would leave a gap at the top.
+  /// Kept from then on: an earlier page must not move the anchor.
+  double _aboveAtOpen = double.infinity;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.roomFromAnchor == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _measureAbove();
+    });
+  }
+
+  /// Exact where it matters: when it does not fill the room above the anchor,
+  /// all of it has been laid out.
+  void _measureAbove() {
+    final above = _aboveKey.currentContext?.findRenderObject();
+    if (above is! RenderSliver) return;
+    setState(() => _aboveAtOpen = above.geometry!.scrollExtent);
+  }
+
   Widget? _headingOf(int index) =>
-      index < items.length ? headingBuilder?.call(index) : null;
+      index < widget.items.length ? widget.headingBuilder?.call(index) : null;
 
   /// Whether the anchor's heading stands above the anchor. An earlier page
   /// can take it away, and below the anchor that would move every item on
   /// screen. With nothing above there is no scrolling up to it, so it then
   /// goes below.
-  bool get _isAnchorHeadingAbove => hasPrevious || centerIndex > 0;
+  bool get _isAnchorHeadingAbove =>
+      widget.roomFromAnchor == null &&
+      (widget.hasPrevious || widget.centerIndex > 0);
 
   @override
   Widget build(BuildContext context) {
+    final room = widget.roomFromAnchor;
+    if (room == null) return _buildList(anchor: 0);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        final above = math.min(_aboveAtOpen, math.max(0, height - room));
+        return _buildList(anchor: above / height);
+      },
+    );
+  }
+
+  /// The list, its anchor at [anchor] of its height.
+  Widget _buildList({required double anchor}) {
+    final BidirectionalPagedList(
+      :centerIndex,
+      :hasPrevious,
+      :hasNext,
+      :items,
+      :padding,
+    ) = widget;
     final anchorHeading = _headingOf(centerIndex);
     final headingAbove = _isAnchorHeadingAbove ? anchorHeading : null;
     final headingBelow = _isAnchorHeadingAbove ? null : anchorHeading;
 
     return CustomScrollView(
-      controller: controller,
-      center: centerKey,
+      controller: widget.controller,
+      center: widget.centerKey,
+      anchor: anchor,
       slivers: [
         SliverPadding(
+          key: _aboveKey,
           padding: padding,
           sliver: SliverList(
             delegate: SliverChildBuilderDelegate(
@@ -92,7 +159,7 @@ class BidirectionalPagedList<T> extends StatelessWidget {
           ),
         ),
         SliverPadding(
-          key: centerKey,
+          key: widget.centerKey,
           padding: padding,
           sliver: SliverList(
             delegate: SliverChildBuilderDelegate(
@@ -101,7 +168,7 @@ class BidirectionalPagedList<T> extends StatelessWidget {
             ),
           ),
         ),
-        SliverToBoxAdapter(child: SizedBox(height: trailingExtent)),
+        SliverToBoxAdapter(child: SizedBox(height: widget.trailingExtent)),
       ],
     );
   }
@@ -117,27 +184,30 @@ class BidirectionalPagedList<T> extends StatelessWidget {
   /// anchor, so items are listed nearest-first with the "See previous"
   /// button last — farthest away, requiring a scroll up to reach it.
   Widget _buildBefore(int index) {
-    if (index < centerIndex) {
-      final at = centerIndex - 1 - index;
-      return _withHeading(_headingOf(at), itemBuilder(items[at]));
+    if (index < widget.centerIndex) {
+      final at = widget.centerIndex - 1 - index;
+      return _withHeading(_headingOf(at), widget.itemBuilder(widget.items[at]));
     }
     return LoadMoreButton(
-      onTap: onLoadPrevious,
-      isLoading: isLoadingPrevious,
+      onTap: widget.onLoadPrevious,
+      isLoading: widget.isLoadingPrevious,
       label: 'See previous',
       icon: UiIcons.collapse,
     );
   }
 
   Widget _buildAfter(int index, Widget? anchorHeading) {
-    final at = centerIndex + index;
-    if (at < items.length) {
+    final at = widget.centerIndex + index;
+    if (at < widget.items.length) {
       return _withHeading(
         index == 0 ? anchorHeading : _headingOf(at),
-        itemBuilder(items[at]),
+        widget.itemBuilder(widget.items[at]),
       );
     }
-    return LoadMoreButton(onTap: onLoadNext, isLoading: isLoadingNext);
+    return LoadMoreButton(
+      onTap: widget.onLoadNext,
+      isLoading: widget.isLoadingNext,
+    );
   }
 }
 
