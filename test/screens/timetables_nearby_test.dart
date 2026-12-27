@@ -161,15 +161,9 @@ void main() {
     await tester.tap(find.text(_stops().first.name));
     await tester.pump();
 
-    // The departure board's field now holds the stop; the list is gone.
+    // The departure board now names the stop; the list is gone.
     expect(find.text('NEAR YOU'), findsNothing);
-    expect(
-      find.byWidgetPredicate(
-        (w) =>
-            w is CupertinoTextField &&
-            w.controller?.text == _stops().first.name,
-      ),
-      findsOne,
-    );
+    expect(find.bySemanticsLabel('Clear stop'), findsOne);
+    expect(find.text(_stops().first.name), findsOne);
   });
 }

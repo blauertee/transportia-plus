@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/models/device_calendar.dart';
@@ -26,6 +29,9 @@ SavedTrip _trip({
     label: label,
   );
 }
+
+/// Literal, as a released build has written it.
+const String _eventsKey = 'calendar_sync_events';
 
 const _nextcloud = DeviceCalendar(
   id: 7,
@@ -124,6 +130,59 @@ void main() {
       await CalendarSyncService.enable([trip], now: DateTime(2030));
 
       expect(bridge.events, hasLength(1));
+    });
+  });
+
+  group('switching on with a trip of three plans', () {
+    // Plan A's group is named after the plan the trip was founded with.
+    final a = _trip(tripId: 'a', label: 'To the airport');
+    final b = _trip(
+      tripId: 'b',
+      departure: _departure.add(const Duration(minutes: 30)),
+    );
+    final c = _trip(
+      tripId: 'c',
+      departure: _departure.add(const Duration(hours: 1)),
+    );
+
+    Map<String, dynamic> storedEvents(String raw) =>
+        jsonDecode(raw) as Map<String, dynamic>;
+
+    test('adds one event, for Plan A, under the trip', () async {
+      await CalendarSyncService.enable([
+        a.asPlan(group: a.id, letter: 'A'),
+        b.asPlan(group: a.id, letter: 'B'),
+        c.asPlan(group: a.id, letter: 'C'),
+      ], now: DateTime(2030));
+
+      expect(bridge.events.values.single.title, 'To the airport');
+      final raw = await SharedPreferencesAsync().getString(_eventsKey);
+      expect(storedEvents(raw!).keys, [a.id]);
+    });
+
+    test('adds the plan made Plan A since, under the trip', () async {
+      await CalendarSyncService.enable([
+        a.asPlan(group: a.id, letter: 'B'),
+        b.asPlan(group: a.id, letter: 'A'),
+        c.asPlan(group: a.id, letter: 'C'),
+      ], now: DateTime(2030));
+
+      final event = bridge.events.values.single;
+      expect(event.start.isAtSameMomentAs(b.departureTime), isTrue);
+      final raw = await SharedPreferencesAsync().getString(_eventsKey);
+      expect(storedEvents(raw!).keys, [a.id]);
+    });
+
+    test('removing the trip leaves none', () async {
+      await CalendarSyncService.enable([
+        a.asPlan(group: a.id, letter: 'B'),
+        b.asPlan(group: a.id, letter: 'A'),
+        c.asPlan(group: a.id, letter: 'C'),
+      ], now: DateTime(2030));
+
+      await CalendarSyncService.onRemoved(a.id);
+
+      expect(bridge.events, isEmpty);
     });
   });
 

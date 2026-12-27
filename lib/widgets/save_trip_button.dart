@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/ui_icons.dart';
 import '../models/itinerary.dart';
+import '../models/saved_journey.dart';
 import '../models/saved_trip.dart';
 import '../navigation/routes.dart';
 import '../providers/trip_task.dart';
@@ -155,8 +156,9 @@ class _SaveTripButtonState extends State<SaveTripButton> {
     final saved = SavedTripsService.savedTripsListenable.value;
     // A journey joined on to a saved one is saved as a part of it, and goes
     // with it.
-    final stored = SavedTrip.covering(saved, trip.id);
-    if (stored == null) return;
+    final journey = SavedJourney.find(saved, trip.id, trip.itinerary);
+    if (journey == null) return;
+    final stored = journey.plan;
     final before = [
       for (final t in saved)
         if (t.group == stored.group) t,
@@ -165,7 +167,7 @@ class _SaveTripButtonState extends State<SaveTripButton> {
     if (!mounted) return;
     // Joined on, this journey is only a part of what goes: the toast says
     // the whole of it, so nobody thinks just this stretch was dropped.
-    final part = stored.id != trip.id;
+    final part = !journey.isWhole;
     final what = switch (stored.letter) {
       null when part => 'Whole trip to ${stored.toName}',
       null => 'Trip',
@@ -209,7 +211,11 @@ class _SaveTripButtonState extends State<SaveTripButton> {
       ]),
       builder: (context, _) {
         final savedTrips = SavedTripsService.savedTripsListenable.value;
-        final saved = SavedTrip.covering(savedTrips, trip.id);
+        final saved = SavedJourney.find(
+          savedTrips,
+          trip.id,
+          trip.itinerary,
+        )?.plan;
         final isSaved = saved != null;
         final accent = AppColors.accentOf(context);
         if (widget.labelled) {

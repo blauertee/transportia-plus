@@ -7,6 +7,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/navigation/back_step.dart';
 import 'package:transportia/providers/theme_provider.dart';
+import 'package:transportia/screens/location_search_screen.dart';
 import 'package:transportia/screens/timetables_screen.dart';
 import 'package:transportia/services/favorites_service.dart';
 import 'package:transportia/services/transitous_geocode_service.dart';
@@ -120,28 +121,23 @@ void main() {
     expect(_backToRouting(tester), 1);
   });
 
-  testWidgets('back puts the keyboard away before it clears the stop', (
-    tester,
-  ) async {
+  testWidgets('back closes the search over the stop before it clears the '
+      'stop', (tester) async {
     await _pump(tester, stop: _stop());
-    // The stop's own field, above its departures. Read-only, so focused
-    // directly rather than by a tap.
-    final focus = tester
-        .widget<CupertinoTextField>(
-          find.byWidgetPredicate(
-            (widget) => widget is CupertinoTextField && widget.readOnly,
-          ),
-        )
-        .focusNode!;
-    focus.requestFocus();
+    await tester.tap(find.text(_kStopName));
     await tester.pump();
-    expect(focus.hasFocus, isTrue);
+    expect(find.byType(LocationSearchBody), findsOne);
 
     await _back(tester);
 
-    expect(focus.hasFocus, isFalse);
-    expect(find.text(_kStopName), findsWidgets, reason: 'stop kept');
+    expect(find.byType(LocationSearchBody), findsNothing);
+    expect(find.text(_kStopName), findsOne, reason: 'stop kept');
     expect(_backToRouting(tester), 0);
+
+    await _back(tester);
+
+    expect(find.text(_kStopName), findsNothing);
+    expect(_backToRouting(tester), 0, reason: 'still on Timetables');
   });
 
   testWidgets('while another tab is showing, its back does not touch the '

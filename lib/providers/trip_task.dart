@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/itinerary.dart';
+import '../models/saved_journey.dart';
 import '../models/saved_trip.dart';
 import '../navigation/routes.dart';
 import '../utils/trip_match.dart' show TripEnd;
@@ -24,14 +25,18 @@ sealed class TripTask extends Task<SavedTrip> {
   /// Takes the trip whose plans [results] show, when they show plans of
   /// exactly one trip and nothing is chosen yet: a rider looking at Plan A
   /// among the results is adding to that trip.
+  ///
+  /// Whole plans only: a journey saved as a part of a plan runs along some
+  /// of it, and so do the results beside it. Saved into the trip as they
+  /// are, they would be plans that lack the rest of the way; left open, the
+  /// save joins them on to it.
   void adoptFromResults(Iterable<Itinerary> results, List<SavedTrip> saved) {
     if (savesInto.value != null || saved.isEmpty) return;
-    final groupById = {for (final trip in saved) trip.id: trip.group};
     final shown = <String>{};
     for (final itinerary in results) {
       final id = SavedTrip.idOf(itinerary);
-      final group = id == null ? null : groupById[id];
-      if (group != null) shown.add(group);
+      final journey = SavedJourney.find(saved, id, itinerary);
+      if (journey != null && journey.isWhole) shown.add(journey.plan.group);
     }
     if (shown.length == 1) savesInto.value = shown.single;
   }

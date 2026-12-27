@@ -132,3 +132,30 @@ Map<String, dynamic> planItineraryJson({
       )
       as Map<String, dynamic>;
 }
+
+/// A walk the whole way, as the planner answers under `direct`.
+Map<String, dynamic> walkItineraryJson({
+  required DateTime departure,
+  Duration length = const Duration(minutes: 30),
+}) {
+  final start = departure.toUtc().toIso8601String();
+  final end = departure.add(length).toUtc().toIso8601String();
+  return {
+    'duration': length.inSeconds,
+    'startTime': start,
+    'endTime': end,
+    'transfers': 0,
+    'legs': [
+      {
+        'mode': 'WALK',
+        'startTime': start,
+        'endTime': end,
+        'duration': length.inSeconds,
+        'distance': 2000.0,
+        'legGeometry': {'points': '', 'precision': 6, 'length': 0},
+        'from': {'name': 'START', 'lat': 52.525, 'lon': 13.369},
+        'to': {'name': 'END', 'lat': 52.521, 'lon': 13.413},
+      },
+    ],
+  };
+}

@@ -27,16 +27,21 @@ class PlanBreak {
   final Leg? cancelled;
 
   /// [itinerary]'s break, or null while it still works.
-  static PlanBreak? of(Itinerary itinerary) {
+  ///
+  /// With [boardedAt], only what a rider boarding the ride at that leg has
+  /// ahead of them: neither the rides before it nor the change to it.
+  static PlanBreak? of(Itinerary itinerary, {int boardedAt = 0}) {
     final legs = itinerary.legs;
+    int arrivingAt(Changeover change) =>
+        change.arriving == null ? -1 : legs.indexOf(change.arriving!);
     final missed = changeoversOf(
       buildDisplayLegs(legs),
-    ).where((c) => c.isMissed).firstOrNull;
-    final missedAlong = switch (missed?.arriving) {
-      final ride? when legs.contains(ride) => legs.indexOf(ride) * 2 + 1,
-      _ => null,
-    };
-    final cancelledAt = legs.indexWhere((leg) => leg.isRide && leg.cancelled);
+    ).where((c) => c.isMissed && arrivingAt(c) >= boardedAt).firstOrNull;
+    final missedAlong = missed == null ? null : arrivingAt(missed) * 2 + 1;
+    final cancelledAt = legs.indexWhere(
+      (leg) => leg.isRide && leg.cancelled,
+      boardedAt,
+    );
     final cancelledAlong = cancelledAt < 0 ? null : cancelledAt * 2;
     if (missedAlong == null && cancelledAlong == null) return null;
     if (cancelledAlong != null &&
@@ -55,15 +60,28 @@ class WorkingPlan {
 
   final SavedTrip plan;
   final List<JoiningPoint> places;
+
+  /// Where the plan works from, when it breaks before that: it can't be
+  /// taken whole any more, only from there on. Null when it can.
+  JoiningPoint? get onlyFrom =>
+      PlanBreak.of(plan.itinerary) == null ? null : places.first;
+
+  /// Whether the plan can be taken from its own first ride.
+  bool get isTakenFromItsStart {
+    final first = plan.itinerary.legs.indexWhere((leg) => leg.isRide);
+    return places.any((place) => place.rideIndex == first);
+  }
 }
 
 /// The plans among [others] a rider on [base] can still switch to, by when
 /// their latest boarding leaves. [others] leaves out [base]'s own plan.
 ///
-/// A plan counts when it does not break itself and one of its joining
-/// points with [base] is still reachable: at or before the break (past it
-/// the rider never gets there on [base]), and its ride leaving after the
-/// rider gets there, with any walk to it, and after [now], by live times.
+/// A plan counts when one of its joining points with [base] is still
+/// reachable: at or before the break (past it the rider never gets there on
+/// [base]), and its ride leaving after the rider gets there, with any walk
+/// to it, and after [now], by live times. From there on the plan must not
+/// break itself; what is wrong before is no matter to a rider who comes on
+/// [base].
 ///
 /// Until [base] leaves, the rider is still at its start, and a plan yet to
 /// leave from there counts too, whether it leaves before [base] or after.
@@ -75,14 +93,16 @@ List<WorkingPlan> plansThatStillWork(
   final limit = PlanBreak.of(base)?.along;
   final working = <WorkingPlan>[];
   for (final other in others) {
-    if (PlanBreak.of(other.itinerary) != null) continue;
     final places = [
       for (final point in relatePlans(base, other.itinerary).joiningPoints)
         if ((limit == null || point.along <= limit) &&
-            _reachable(base, point, now))
+            _reachable(base, point, now) &&
+            _breakAfter(other.itinerary, point) == null)
           point,
     ];
-    final start = _atTheStart(base, other.itinerary, now);
+    final start = PlanBreak.of(other.itinerary) == null
+        ? _atTheStart(base, other.itinerary, now)
+        : null;
     if (places.isEmpty && start == null) continue;
     // One place per ride: where both plans walk to the stop it leaves from,
     // it is met on getting off the ride before and again at that stop.
@@ -125,27 +145,35 @@ WorkingPlan? soonestArriving(
 }
 
 /// Why [other] is not among [plansThatStillWork] for a rider on [base]:
-/// "ICE 91 left at 09:55", "ICE 91 is cancelled". Its own break first,
-/// then the ride where it would have been boarded: from [base], or failing
-/// that from the start both share.
+/// "ICE 91 left at 09:55", "ICE 91 is cancelled". Its own break first, as
+/// met from the latest place the rider can board it, then the ride where it
+/// would have been boarded: from [base], or failing that from the start both
+/// share.
 String whyNoLongerWorks(
   Itinerary base,
   SavedTrip other, {
   required DateTime now,
 }) {
-  if (PlanBreak.of(other.itinerary) case final broken?) {
-    if (broken.cancelled case final ride?) {
-      return '${_rideName(ride)} is cancelled';
-    }
-    final station = shortStationName(broken.change!.placeName);
-    return 'Its change at $station will likely be missed';
-  }
   final points = relatePlans(base, other.itinerary).joiningPoints;
   final limit = PlanBreak.of(base)?.along;
   final before = [
     for (final point in points)
       if (limit == null || point.along <= limit) point,
   ];
+  final boarded =
+      before.where((point) => _reachable(base, point, now)).lastOrNull ??
+      _atTheStart(base, other.itinerary, now) ??
+      before.lastOrNull;
+  final broken = boarded == null
+      ? PlanBreak.of(other.itinerary)
+      : _breakAfter(other.itinerary, boarded);
+  if (broken != null) {
+    if (broken.cancelled case final ride?) {
+      return '${_rideName(ride)} is cancelled';
+    }
+    final station = shortStationName(broken.change!.placeName);
+    return 'Its change at $station will likely be missed';
+  }
   final fromTheStart = before.isEmpty
       ? _whyNotFromTheStart(base, other.itinerary, now)
       : null;
@@ -213,6 +241,11 @@ bool _startSamePlace(Itinerary base, Itinerary other) {
       ) <=
       kSameStartMeters;
 }
+
+/// What breaks [other] for a rider boarding it at [point], or null when the
+/// rest of it still works.
+PlanBreak? _breakAfter(Itinerary other, JoiningPoint point) =>
+    PlanBreak.of(other, boardedAt: point.rideIndex);
 
 /// Whether [plan] takes [ride] too.
 bool _takes(Itinerary plan, Leg ride) => plan.legs.any(
@@ -332,8 +365,8 @@ String boardingTime(JoiningPoint place) {
 
 /// The plan of [others] that parts from [base] at the change [base]'s leg
 /// [arrivingLegIndex] arrives at, for when that change is missed, with
-/// where it is boarded there; null when none does, or when the rider gets
-/// in too late to walk to its ride.
+/// where it is boarded there; null when none does, when the rider gets in
+/// too late to walk to its ride, or when it breaks itself from there on.
 WorkingPlan? planIfMissed(
   Itinerary base,
   Iterable<SavedTrip> others,
@@ -345,6 +378,7 @@ WorkingPlan? planIfMissed(
     final point = relation.branchPoint;
     if (point == null || point.legIndex != arrivingLegIndex) continue;
     if (!point.onArrival || !_getsThereInTime(base, point)) continue;
+    if (_breakAfter(other.itinerary, point) != null) continue;
     return WorkingPlan(other, [point]);
   }
   return null;

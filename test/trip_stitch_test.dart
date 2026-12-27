@@ -662,6 +662,119 @@ void main() {
     });
   });
 
+  group('a plan taken further more than once', () {
+    /// Zoo → Hauptbahnhof 08:20, Hauptbahnhof → Alexanderplatz 09:00,
+    /// Alexanderplatz → Potsdam 10:00.
+    final to = savedJourney(
+      journey(
+        departure: _nine.subtract(const Duration(minutes: 40)),
+        rides: const [FixtureRide(zoo, hauptbahnhof, tripId: 's0')],
+      ),
+    );
+    final middle = _toAlex();
+    final on = _alexToPotsdam(_nine.add(const Duration(hours: 1)));
+
+    /// Each journey the planner plans whole gets an id of its own.
+    var asked = 0;
+    Future<SavedTrip> extend(SavedTrip plan, SavedTrip by, TripEnd end) async {
+      final extended = await TripStitchService.extend(
+        plan,
+        by,
+        end,
+        search: (_) => throw StateError('no search'),
+        fetch: plannerOf([
+          plan.itinerary,
+          by.itinerary,
+        ], id: 'planned${asked++}'),
+      );
+      return extended!;
+    }
+
+    test('knows every journey it took, and is known by its own', () async {
+      for (final ends in [
+        [TripEnd.destination, TripEnd.start],
+        [TripEnd.start, TripEnd.destination],
+      ]) {
+        SavedTrip by(TripEnd end) => end == TripEnd.start ? to : on;
+        final once = await extend(middle, by(ends.first), ends.first);
+        final twice = await extend(once, by(ends.last), ends.last);
+
+        expect(_rides(twice.itinerary), ['s0', 's1', 's7']);
+        for (final plan in [once, twice]) {
+          expect(plan.id, SavedTrip.idOf(plan.itinerary));
+          // It gets an id to share: the planner planned it whole.
+          expect(plan.itinerary.id, startsWith('planned'));
+        }
+        for (final part in [middle, on, to, once]) {
+          expect(twice.covers(part.id), isTrue);
+          expect(twice.isWholly(part.id, part.itinerary), isFalse);
+        }
+        expect(twice.isWholly(twice.id, twice.itinerary), isTrue);
+      }
+    });
+
+    test('by a way of its own that arrives beside where the journey picked '
+        'does, it is still known by its own', () async {
+      final tram = hauptbahnhof.north(60, 'Hauptbahnhof (Tram)');
+      final from = savedJourney(
+        journey(
+          departure: _nine.add(const Duration(minutes: 50)),
+          rides: [
+            FixtureRide(
+              FixturePlace(tram.name, tram.lat, tram.lon, stopId: 'hbf-tram'),
+              alexanderplatz,
+              tripId: 'm5',
+            ),
+          ],
+        ),
+      );
+      final way = appendJourney(middle.itinerary, on.itinerary).journey;
+
+      final extended = await TripStitchService.extend(
+        on,
+        from,
+        TripEnd.start,
+        search: (_) async => JourneyGraphPage([way]),
+        fetch: plannerOf([middle.itinerary, on.itinerary]),
+      );
+
+      expect(_rides(extended!.itinerary), ['s1', 's7']);
+      expect(extended.id, SavedTrip.idOf(extended.itinerary));
+      expect(extended.itinerary.id, 'planned');
+      expect(extended.covers(on.id), isTrue);
+      expect(extended.covers(from.id), isFalse);
+    });
+
+    test('has a plan branching off it that names only what it rides, by the '
+        'ids it had before a renumbering too', () async {
+      final once = await extend(middle, to, TripEnd.start);
+      final twice = await extend(once, on, TripEnd.destination);
+      final other = savedJourney(
+        journey(
+          departure: _nine.add(const Duration(minutes: 30)),
+          rides: const [FixtureRide(alexanderplatz, ostkreuz, tripId: 'u5')],
+        ),
+      );
+      final renumbered = twice.withRenumberedRides(const {'s0': 'new0'});
+      for (final plan in [twice, renumbered]) {
+        final stitch = stitchWith(other, plan)!;
+        expect(stitch.fit, PlanFit.branchesOff);
+        final (trip: branch, problem: _) = await TripStitchService.join(
+          other,
+          stitch,
+          fetch: plannerOf([plan.itinerary, other.itinerary]),
+        );
+
+        expect(branch!.itinerary.id, 'planned');
+        expect(branch.id, SavedTrip.idOf(branch.itinerary));
+        expect(
+          branch.parts,
+          unorderedEquals([once.id, to.id, middle.id, other.id]),
+        );
+      }
+    });
+  });
+
   group('a journey found in the Mesh with the plan locked', () {
     /// The plan's ride, Hauptbahnhof → Alexanderplatz on s1, then [then].
     Itinerary onFrom(List<FixtureRide> then) => journey(
@@ -754,6 +867,8 @@ void main() {
         expect(_rides(extended!.itinerary), ['s1', 's7']);
         expect(extended.fromName, plan.fromName);
         expect(extended.toName, whole.toName);
+        expect(extended.id, SavedTrip.idOf(whole.itinerary));
+        expect(extended.parts, [plan.id]);
       },
     );
 
