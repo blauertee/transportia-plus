@@ -1,3 +1,4 @@
+import '../utils/ride_match.dart';
 import 'itinerary.dart';
 import 'saved_trip.dart';
 import 'trip_group.dart';
@@ -10,15 +11,16 @@ import 'trip_group.dart';
 /// `test/saved_journey_guard_test.dart` fails on comparing ids by hand.
 class SavedJourney {
   SavedJourney._(this._saved, this.plan, String id, Itinerary journey)
-    : isWhole = plan.isWholly(id),
-      firstLeg = _firstLegIn(plan.itinerary, journey);
+    : isWhole = plan.isWholly(id, journey),
+      firstLeg = _firstLegIn(plan.itinerary, journey),
+      _journey = journey;
 
   /// How [journey], which would be saved under [id], is among [saved]; null
   /// when it is not, or cannot be (an [id] of null).
   ///
-  /// A plan it is wholly saved as goes before one it is a part of. A plan
-  /// branching off another names that one's parts as its own too, so among
-  /// those, one that really rides the journey goes first.
+  /// A plan it is wholly saved as goes before one it is a part of, and among
+  /// those, one that really rides the journey goes first: plans stored
+  /// before 1.0.7 may name parts of the plan they branch off.
   static SavedJourney? find(
     Iterable<SavedTrip> saved,
     String? id,
@@ -32,7 +34,7 @@ class SavedJourney {
     if (covering.isEmpty) return null;
     final plan =
         covering.where((plan) => plan.id == id).firstOrNull ??
-        covering.where((plan) => plan.isWholly(id)).firstOrNull ??
+        covering.where((plan) => plan.isWholly(id, journey)).firstOrNull ??
         covering
             .where((plan) => _firstLegIn(plan.itinerary, journey) != null)
             .firstOrNull ??
@@ -41,6 +43,7 @@ class SavedJourney {
   }
 
   final Iterable<SavedTrip> _saved;
+  final Itinerary _journey;
 
   final SavedTrip plan;
 
@@ -50,6 +53,26 @@ class SavedJourney {
   /// The leg of [plan] the journey starts with; null when [plan] does not
   /// take its rides.
   final int? firstLeg;
+
+  /// Whether the journey starts where [plan] does, so that somewhere to
+  /// come from is the same question for both.
+  bool get startsPlan {
+    if (isWhole) return true;
+    final own = ridesOf(plan.itinerary);
+    final rides = ridesOf(_journey);
+    return whereTaken(own, rides) == 0 && sameDeparture(own.first, rides.first);
+  }
+
+  /// Whether it ends where [plan] does, as [startsPlan].
+  bool get endsPlan {
+    if (isWhole) return true;
+    final own = ridesOf(plan.itinerary);
+    final rides = ridesOf(_journey);
+    final at = whereTaken(own, rides);
+    return at != null &&
+        at + rides.length == own.length &&
+        sameArrival(own.last, rides.last);
+  }
 
   /// The trip [plan] is one of, with all its plans.
   late final TripGroup group = TripGroup.fromTrips(
@@ -61,36 +84,11 @@ class SavedJourney {
 /// rides one after the other. A walk to its first ride is, in the plan, the
 /// change to it.
 int? _firstLegIn(Itinerary plan, Itinerary journey) {
-  final own = [
-    for (final (i, leg) in plan.legs.indexed)
-      if (leg.isRide) (i, leg),
-  ];
-  final rides = [
-    for (final leg in journey.legs)
-      if (leg.isRide) leg,
-  ];
-  if (rides.isEmpty) return null;
-  for (var at = 0; at + rides.length <= own.length; at++) {
-    final takesThem = rides.indexed.every(
-      (ride) => _carries(own[at + ride.$1].$2, ride.$2),
-    );
-    if (!takesThem) continue;
-    final (first, _) = own[at];
-    final walksToIt =
-        first > 0 && !journey.legs.first.isRide && !plan.legs[first - 1].isRide;
-    return walksToIt ? first - 1 : first;
-  }
-  return null;
+  final own = ridesOf(plan);
+  final at = whereTaken(own, ridesOf(journey));
+  if (at == null) return null;
+  final first = plan.legs.indexOf(own[at]);
+  final walksToIt =
+      first > 0 && !journey.legs.first.isRide && !plan.legs[first - 1].isRide;
+  return walksToIt ? first - 1 : first;
 }
-
-/// Whether a rider on [own] takes [ride]: the same train for all of it, or
-/// one timetabled to the same minutes, as a ride the server renumbered is.
-bool _carries(Leg own, Leg ride) {
-  final leaves = _plannedStart(own).compareTo(_plannedStart(ride));
-  final arrives = _plannedEnd(own).compareTo(_plannedEnd(ride));
-  if (leaves == 0 && arrives == 0) return true;
-  return own.tripId == ride.tripId && leaves <= 0 && arrives >= 0;
-}
-
-DateTime _plannedStart(Leg leg) => leg.scheduledStartTime ?? leg.startTime;
-DateTime _plannedEnd(Leg leg) => leg.scheduledEndTime ?? leg.endTime;

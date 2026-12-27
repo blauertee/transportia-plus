@@ -56,7 +56,7 @@ abstract final class TripPlanEdits {
   /// it stays where it was; saved into another trip, it moves there. A
   /// connection is only ever in one trip.
   static void add(List<SavedTrip> trips, SavedTrip trip, {String? into}) {
-    final index = trips.indexWhere((t) => t.id == trip.id);
+    final index = trips.indexWhere((t) => _isSame(t, trip));
     final existing = index == -1 ? null : trips.removeAt(index);
     final target = into != null && _groupExists(trips, into) ? into : null;
 
@@ -96,9 +96,13 @@ abstract final class TripPlanEdits {
           .withLabel(old.label)
           .asPlan(group: old.group, letter: old.letter);
       trips[index] = placed;
-      trips.removeWhere((t) => t.id == trip.id && !identical(t, placed));
+      trips.removeWhere((t) => _isSame(t, trip) && !identical(t, placed));
     }
   }
+
+  /// Whether [stored] is the connection [trip], under whichever of its ids.
+  static bool _isSame(SavedTrip stored, SavedTrip trip) =>
+      stored.isWholly(trip.id, trip.itinerary);
 
   /// Removes the connection [id]. Removing Plan A makes the next plan
   /// Plan A; the last plan left becomes a plain trip.

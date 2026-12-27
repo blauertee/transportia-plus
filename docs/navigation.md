@@ -53,7 +53,7 @@ save button leaves it to `saveTrip` (`lib/widgets/save_trip_flow.dart`).
 |---|---|---|
 | `PlanTrip` | a search on the routing tab, a geo link | a trip of its own, or asks where it goes together with a saved one |
 | `AddPlan` | Backup from here, a trip's Mesh, searching a trip again | another plan of that trip |
-| `ExtendTrip` | Plan to get further / here, on an itinerary | joins on to that trip, asking nothing; finishes with the plan as it now is, which the itinerary then shows |
+| `ExtendTrip` | Plan to get further / here, on an itinerary | joins on to that trip, asking nothing; finishes with the plan as it now is, which the itinerary then shows. For a journey that is only a part of a plan going on past it, a trip of its own |
 
 Screens outside of any task, such as a saved trip's detail, save as
 `PlanTrip` does.

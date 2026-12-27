@@ -114,9 +114,8 @@ Future<SavedTrip?> saveTrip(
   }
 
   await SavedTripsService.saveTrip(trip, into: into);
-  final stored = SavedTripsService.savedTripsListenable.value
-      .where((t) => t.id == trip.id)
-      .firstOrNull;
+  final saved = SavedTripsService.savedTripsListenable.value;
+  final stored = saved.where((t) => t.id == trip.id).firstOrNull;
   task?.savesInto.value = stored?.group;
   if (!context.mounted) return null;
   final letter = stored?.letter;
@@ -136,9 +135,12 @@ Future<SavedTrip?> saveTrip(
     );
     return null;
   }
+  final group = TripGroup.fromTrips(
+    saved,
+  ).firstWhere((g) => g.id == stored.group);
   showConfirmationToast(
     context,
-    'Added to your trip to ${stored.toName} as Plan $letter',
+    'Added to your trip to ${group.label ?? group.main.toName} as Plan $letter',
     actionLabel: 'Not this trip',
     onAction: () {
       AppLog.info(_kLog, 'Not this trip: moved to a trip of its own');
