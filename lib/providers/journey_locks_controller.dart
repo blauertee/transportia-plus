@@ -4,9 +4,12 @@ import 'package:flutter/foundation.dart';
 
 import '../models/itinerary.dart';
 import '../models/planner_place.dart';
+import '../models/routing_options.dart';
 import '../services/journey_graph_service.dart';
+import '../services/routing_options_service.dart';
 import '../utils/journey_graph.dart';
 import '../utils/app_log.dart';
+import '../utils/via_stops.dart';
 
 const String _kLog = 'JourneyLocks';
 
@@ -14,10 +17,11 @@ const String _kLog = 'JourneyLocks';
 /// started found. Shared by the screen's list and graph, so both show the
 /// same journeys and a lock set in one holds in the other.
 ///
-/// A locked station is a via stop. A locked ride fixes the journey up to
-/// where it gets off, and the results become what goes on from there. Each
-/// change of locks searches again and replaces what the last search found;
-/// with nothing locked the screen's own results stand.
+/// A locked station is a via stop, beside those the rider searched with,
+/// which stay in every search a lock starts. A locked ride fixes the journey
+/// up to where it gets off, and the results become what goes on from there.
+/// Each change of locks searches again and replaces what the last search
+/// found; with nothing locked the screen's own results stand.
 class JourneyLocksController extends ChangeNotifier {
   JourneyLocksController({
     required this.query,
@@ -74,6 +78,10 @@ class JourneyLocksController extends ChangeNotifier {
   /// The locked stations, by [GraphStation.key], for their ids and names.
   final Map<String, GraphStation> _stations = {};
   Iterable<GraphStation> get stations => _stations.values;
+
+  /// The journey the latest station was locked on, which says in which
+  /// order the stations come.
+  Itinerary? _along;
 
   RideLock? _lock;
   RideLock? get lock => _lock;
@@ -220,18 +228,20 @@ class JourneyLocksController extends ChangeNotifier {
     unawaited(_search());
   }
 
-  void toggleStation(GraphStation station) {
+  /// Locks [station], as passed by the journey [on] where it was picked on
+  /// one, or lets it go.
+  void toggleStation(GraphStation station, {Itinerary? on}) {
     if (_stations.remove(station.key) == null) {
-      final passed = _lock?.passes(station.key) ?? false;
-      if (!passed && _via.length >= JourneyGraphService.maxVia) {
-        AppLog.info(_kLog, 'Station not kept: ${_via.length} already');
-        _problem =
-            'At most ${JourneyGraphService.maxVia} stations can be locked.';
+      _stations[station.key] = station;
+      if (_viasOf(_searchNow()).stops.length > JourneyGraphService.maxVia) {
+        _stations.remove(station.key);
+        AppLog.info(_kLog, 'Station not kept: too many via stops');
+        _problem = _kTooManyViaStops;
         _canRetry = false;
         notifyListeners();
         return;
       }
-      _stations[station.key] = station;
+      _along = on;
       _lockedHere.add(station.key);
       AppLog.info(_kLog, 'Station kept (${_stations.length} kept)');
     } else {
@@ -256,6 +266,7 @@ class JourneyLocksController extends ChangeNotifier {
     _catching = null;
     _catchFrom = _catchFromName = null;
     _stations.clear();
+    _along = null;
     _opening = null;
     _lockedHere.clear();
     _locks = const JourneyLocks();
@@ -271,11 +282,42 @@ class JourneyLocksController extends ChangeNotifier {
     return 'ride ${rides.indexOf(ride) + 1} of ${rides.length} (${ride.mode})';
   }
 
-  /// Locked stations the fixed part does not already pass, as via stops.
-  List<GraphStation> get _via => [
-    for (final station in _stations.values)
-      if (!(_lock?.passes(station.key) ?? false)) station,
-  ];
+  static const String _kTooManyViaStops =
+      'Only ${JourneyGraphService.maxVia} via stops are possible. '
+      'Remove one first.';
+
+  /// The search for the locks as they are, or the page of it at [cursor].
+  JourneyGraphSearch _searchNow({String? cursor}) {
+    final from = _catching == null ? null : _catchFrom;
+    return JourneyGraphSearch(
+      query: from == null ? query() : query().startingAt(from),
+      via: [..._stations.values],
+      along: _along,
+      lock: _lock,
+      catchRide: _catching,
+      pageCursor: cursor,
+    );
+  }
+
+  /// The via stops [search] was given to go through by the rider's options.
+  static List<ViaStopOption> _ownViasOf(JourneyGraphSearch search) =>
+      (search.query.options ?? RoutingOptionsService.optionsListenable.value)
+          .via;
+
+  static OpenVias _viasOf(JourneyGraphSearch search) =>
+      search.openVias(_ownViasOf(search));
+
+  /// Why [search] may have found nothing: what is locked, and the via stops
+  /// the rider searched with, which nothing on the screen names.
+  static String _nothingFor(JourneyGraphSearch search) {
+    final sent = _viasOf(search).stops;
+    final own = _ownViasOf(search).where(sent.contains).length;
+    return switch (own) {
+      0 => 'Nothing found that keeps these locks.',
+      1 => 'Nothing found that keeps these locks and your via stop.',
+      _ => 'Nothing found that keeps these locks and your via stops.',
+    };
+  }
 
   /// [isRetry] with the locks as they were: what the last search found
   /// keeps them.
@@ -294,17 +336,13 @@ class JourneyLocksController extends ChangeNotifier {
     }
     _searching = true;
     notifyListeners();
-    AppLog.info(_kLog, 'Searching again with ${_via.length} station(s) kept');
+    AppLog.info(
+      _kLog,
+      'Searching again with ${_stations.length} station(s) kept',
+    );
     try {
-      final from = _catching == null ? null : _catchFrom;
-      final found = await search(
-        JourneyGraphSearch(
-          query: from == null ? query() : query().startingAt(from),
-          via: _via,
-          lock: _lock,
-          catchRide: _catching,
-        ),
-      );
+      final asked = _searchNow();
+      final found = await search(asked);
       if (_disposed || generation != _generation) return;
       _searching = false;
       AppLog.info(
@@ -320,9 +358,15 @@ class JourneyLocksController extends ChangeNotifier {
         _later = found.later;
       }
       if (found.itineraries.isEmpty) {
-        _problem = 'Nothing found that keeps these locks.';
+        _problem = _nothingFor(asked);
       }
       _setLeftOut(found, shown: found.itineraries.length);
+    } on TooManyViaStops {
+      // A ride let go of may have passed one of them.
+      AppLog.info(_kLog, 'Not searched: too many via stops');
+      if (_disposed || generation != _generation) return;
+      _searching = false;
+      _problem = _kTooManyViaStops;
     } catch (e, stackTrace) {
       AppLog.error(
         _kLog,
@@ -361,14 +405,7 @@ class JourneyLocksController extends ChangeNotifier {
     loading(true);
     notifyListeners();
     try {
-      final page = await search(
-        JourneyGraphSearch(
-          query: query(),
-          via: _via,
-          lock: _lock,
-          pageCursor: cursor,
-        ),
-      );
+      final page = await search(_searchNow(cursor: cursor));
       // Locks changed meanwhile: this page belongs to a search now gone.
       if (_disposed || generation != _generation) return;
       if (earlier) {

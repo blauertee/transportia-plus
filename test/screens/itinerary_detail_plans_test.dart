@@ -11,6 +11,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/models/itinerary.dart';
+import 'package:transportia/models/routing_options.dart';
 import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/providers/theme_provider.dart';
@@ -47,6 +48,7 @@ Future<void> _open(
   SavedTrip plan, {
   DateTime? now,
   bool saved = true,
+  RoutingOptions? options,
 }) async {
   tester.view.physicalSize = const Size(400, 2400);
   tester.view.devicePixelRatio = 1;
@@ -69,6 +71,7 @@ Future<void> _open(
           ItineraryDetailScreen(
             itinerary: plan.itinerary,
             savedTrip: saved ? plan : null,
+            options: options,
             now: now,
           ),
         ),
@@ -126,6 +129,68 @@ void main() {
     );
   });
   tearDown(() => TransitousClient.instance = TransitousClient());
+
+  testWidgets('a backup is searched as the journey was', (tester) async {
+    const options = RoutingOptions(
+      via: [ViaStopOption(stopId: 'de:1', name: 'Halle Hbf')],
+    );
+    await _open(
+      tester,
+      SavedTrip.fromItinerary(itinerary: tripPlanA()),
+      saved: false,
+      options: options,
+    );
+
+    await tester.tap(find.bySemanticsLabel(_backupLink).first);
+    await _settle(tester);
+
+    final results = tester.widget<ItineraryListScreen>(
+      find.byType(ItineraryListScreen),
+    );
+    expect(results.lockedUpTo, isNotNull);
+    expect(results.params.options, options);
+  });
+
+  test('a result keeps what it was searched with, saved or not', () async {
+    const options = RoutingOptions(
+      via: [ViaStopOption(stopId: 'de:1', name: 'Halle Hbf')],
+    );
+    final unsaved = ItineraryDetailScreen.ofResult(
+      tripPlanA(),
+      options: options,
+    );
+    expect(unsaved.savedTrip, isNull);
+    expect(unsaved.options, options);
+
+    await _saveTrip();
+    final saved = ItineraryDetailScreen.ofResult(tripPlanA(), options: options);
+    expect(saved.savedTrip?.letter, 'A');
+    expect(saved.options, options);
+  });
+
+  testWidgets('switching to another plan keeps the search options', (
+    tester,
+  ) async {
+    const options = RoutingOptions(
+      via: [ViaStopOption(stopId: 'de:1', name: 'Halle Hbf')],
+    );
+    final plans = await _saveTrip();
+    await _open(
+      tester,
+      plans.firstWhere((p) => p.letter == 'A'),
+      options: options,
+    );
+    await tester.tap(_tab('B'));
+    await _settle(tester);
+
+    expect(_onScreen(tester)?.letter, 'B');
+    expect(
+      tester
+          .widget<ItineraryDetailScreen>(find.byType(ItineraryDetailScreen))
+          .options,
+      options,
+    );
+  });
 
   testWidgets('Plan A shows its other plans where they part', (tester) async {
     final plans = await _saveTrip();
