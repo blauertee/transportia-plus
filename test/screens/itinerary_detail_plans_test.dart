@@ -24,6 +24,7 @@ import 'package:transportia/widgets/plan_actions_sheet.dart';
 import 'package:transportia/widgets/share_trip_sheet.dart';
 
 import '../support/evening_plans_fixture.dart';
+import '../support/shared_train_plans_fixture.dart';
 import '../support/trip_plans_fixture.dart';
 
 const _backupLink = 'Backup from here: other ways on from this change';
@@ -380,6 +381,113 @@ void main() {
       find.bySemanticsLabel('Plan B takes ${formatDuration(87 * 60)}'),
       findsOneWidget,
     );
+  });
+
+  group('a plan whose way to a shared train is cancelled', () {
+    Future<void> open(
+      WidgetTester tester, {
+      required String letter,
+      required DateTime now,
+      Set<String> cancelledOfA = const {re50},
+      Set<String> cancelledOfB = const {re1},
+      Itinerary? c,
+    }) async {
+      final a = SavedTrip.fromItinerary(
+        itinerary: sharedTrainPlanA(cancelled: cancelledOfA),
+      );
+      await SavedTripsService.saveTrip(a);
+      for (final plan in [sharedTrainPlanB(cancelled: cancelledOfB), ?c]) {
+        await SavedTripsService.saveTrip(
+          SavedTrip.fromItinerary(itinerary: plan),
+          into: a.group,
+        );
+      }
+      final plans = await SavedTripsService.getSavedTrips();
+      await _open(
+        tester,
+        plans.firstWhere((p) => p.letter == letter),
+        now: now,
+      );
+    }
+
+    for (final (when, now) in [
+      ('before leaving', morning(9, 50)),
+      ('on the train', morning(11, 0)),
+    ]) {
+      testWidgets('still works from where it leaves it, $when', (tester) async {
+        await open(tester, letter: 'A', now: now);
+
+        expect(
+          find.textContaining(
+            'RE50 is cancelled. Plan B still works from Leipzig Hbf.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('no longer works'), findsNothing);
+        // At Leipzig Hbf with its IC, not at the start with its RE1.
+        expect(find.text('Plan B goes on from here'), findsOneWidget);
+        expect(find.textContaining('12:16 · arr 13:26'), findsOneWidget);
+        expect(find.textContaining('rejoins here'), findsNothing);
+        expect(
+          find.bySemanticsLabel(RegExp('Plan B arrives 13:26')),
+          findsOneWidget,
+        );
+        // From when Plan A leaves, 10:20: Plan B's 10:15 doesn't run.
+        expect(
+          find.bySemanticsLabel('Plan B takes ${formatDuration(186 * 60)}'),
+          findsOneWidget,
+        );
+      });
+    }
+
+    testWidgets('is named beside one that works whole', (tester) async {
+      await open(
+        tester,
+        letter: 'A',
+        now: morning(9, 50),
+        c: ownTrainPlan(),
+      );
+      expect(
+        find.textContaining('Plans B (from Leipzig Hbf) and C still work.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('no longer works with its way on cancelled too', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        letter: 'A',
+        now: morning(11, 0),
+        cancelledOfB: const {re1, ic2447},
+      );
+      expect(
+        find.textContaining('None of the other plans still works.'),
+        findsOneWidget,
+      );
+      expect(find.text('Plan B no longer works'), findsOneWidget);
+      expect(find.text('IC 2447 is cancelled'), findsOneWidget);
+    });
+
+    testWidgets('works the same for Plan A from an open Plan B', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        letter: 'B',
+        now: morning(11, 0),
+        cancelledOfA: const {s5},
+        cancelledOfB: const {ic2447},
+      );
+      expect(
+        find.textContaining(
+          'IC 2447 is cancelled. Plan A still works from Leipzig Hbf.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Plan A goes on from here'), findsOneWidget);
+    });
   });
 
   testWidgets('a trip is not over while a later plan still travels', (

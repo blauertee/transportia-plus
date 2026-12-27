@@ -24,6 +24,7 @@ import 'package:transportia/widgets/trip_route.dart';
 import 'support/app_shell.dart';
 import 'support/evening_plans_fixture.dart';
 import 'support/plan_fixtures.dart';
+import 'support/shared_train_plans_fixture.dart';
 import 'support/trip_plans_fixture.dart';
 
 SavedTrip _trip({
@@ -494,6 +495,34 @@ void main() {
     expect(
       contrastRatio(name.style!.color!, AppColors.white),
       greaterThanOrEqualTo(4.5),
+    );
+  });
+
+  testWidgets('a plan broken before a shared train works from after it', (
+    tester,
+  ) async {
+    final group = _plans([
+      sharedTrainPlanA(cancelled: {re50}),
+      sharedTrainPlanB(cancelled: {re1}),
+      sharedTrainPlanB(cancelled: {ic2447}),
+    ]);
+    await _pump(tester, SavedTripCard.plans(group: group, now: morning(11, 0)));
+
+    expect(find.text('STILL WORKS'), findsOneWidget);
+    expect(find.text('NO OTHER PLAN STILL WORKS'), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp('^Plan B, From Leipzig Hbf 12:16, leaves')),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(RegExp('likely missed, Plan B arrives 13:26')),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(
+        RegExp('^Plan C, No longer works · IC 2447 is cancelled'),
+      ),
+      findsOneWidget,
     );
   });
 

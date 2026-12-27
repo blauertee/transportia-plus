@@ -1068,9 +1068,11 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     if (soonest == null) return null;
     final own = soonest.plan.departureTime;
     final here = _itinerary.startTime;
+    // Boarded on the way only, it is this plan the rider sets off on.
+    final leavesSooner = soonest.isTakenFromItsStart && own.isBefore(here);
     return (
       letter: soonest.plan.letter ?? '',
-      leaves: own.isBefore(here) ? own : here,
+      leaves: leavesSooner ? own : here,
       time: soonest.plan.arrivalTime,
     );
   }
@@ -1156,7 +1158,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
               for (final plan in trip.group.plans)
                 if (plan.id != trip.plan.id) plan,
             ], now: now))
-              option.plan.id,
+              option.plan.id: option,
           };
     // Within one place, the backup for a missed change first, then by when
     // each leaves: the order a rider standing there would want them.
@@ -1174,7 +1176,14 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     final firstRide = _itinerary.legs.indexWhere((l) => l.isRide);
     for (final (plan: other, :relation) in others) {
       final letter = other.letter ?? '';
-      var point = relation.branchPoint ?? relation.joiningPoints.firstOrNull;
+      final option = working?[other.id];
+      // One that works only from a place on the way is shown there, and not
+      // where it would have been boarded before what broke it.
+      final onlyFrom = option?.onlyFrom;
+      var point =
+          onlyFrom ??
+          relation.branchPoint ??
+          relation.joiningPoints.firstOrNull;
       // A plan leaving from the start another time, or another way, is
       // no branch there: it is shown where it comes back on to this plan's
       // way, on a branch joining the rail. Meeting only at the destination,
@@ -1185,7 +1194,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
           relation.role == PlanRole.missedChange ||
           relation.role == PlanRole.earlierFromChange;
       JoiningPoint? rejoin;
-      if (atStart && !changes) {
+      if (atStart && !changes && onlyFrom == null) {
         rejoin = rejoinPoint(_itinerary, other.itinerary);
         point = rejoin;
       }
@@ -1194,9 +1203,11 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         final station? => ', via $station',
         null => '',
       };
-      final lost = working != null && !working.contains(other.id);
+      final lost = working != null && option == null;
       final title = lost
           ? 'Plan $letter no longer works'
+          : onlyFrom != null
+          ? 'Plan $letter goes on from here'
           : switch (relation.role) {
               // Nothing to miss: the ride on from here doesn't run.
               PlanRole.missedChange when broken?.cancelled != null =>
