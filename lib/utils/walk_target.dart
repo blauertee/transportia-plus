@@ -18,6 +18,10 @@ sealed class WalkTarget {
   /// Where the walk from [from] to [to] leads. [fromName] is what the page has
   /// called the place so far, where that is not the feed's own name for it.
   ///
+  /// An address, a square or the rider's own position has no stop id, and is
+  /// another place than a stop even where the two share a name:
+  /// "Alexanderplatz" is where the walk to "S+U Alexanderplatz Bhf" starts.
+  ///
   /// The ids decide where both feeds know the station, then the names. In
   /// doubt it is another station: a name said twice costs a line, one left out
   /// sends the rider to the wrong platforms.
@@ -26,8 +30,12 @@ sealed class WalkTarget {
     TransitPlace to, {
     String? fromName,
   }) {
+    if (to.name.isEmpty) return const SameStation();
+    if (_isStop(from) != _isStop(to)) {
+      return AnotherStation(stopInWords(to.name));
+    }
     final here = fromName ?? from.name;
-    if (here.isEmpty || to.name.isEmpty) return const SameStation();
+    if (here.isEmpty) return const SameStation();
     final isOneStation = _keyOf(from) == _keyOf(to);
     if (isOneStation || shortStationName(here) == shortStationName(to.name)) {
       final part = _part(to.name);
@@ -69,6 +77,8 @@ String stopInWords(String name) {
   final bare = name.replaceFirst(_brackets, '').trim();
   return bare.contains(' ') ? bare : name;
 }
+
+bool _isStop(TransitPlace place) => place.stopId?.isNotEmpty ?? false;
 
 String _keyOf(TransitPlace place) => GraphStation(
   id: place.parentId ?? place.stopId ?? place.name,

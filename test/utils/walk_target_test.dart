@@ -165,11 +165,80 @@ void main() {
   test('the name on the page stands in for the feed’s', () {
     expect(
       WalkTarget.between(
-        _place('END'),
-        _place('Alexanderplatz', north: 250),
-        fromName: 'Alexanderplatz',
+        _place('U Alexanderplatz (Berlin)', stopId: 'a'),
+        _place('Berlin Hbf', north: 250, stopId: 'b'),
+        fromName: 'Hauptbahnhof',
       ),
       isA<SameStation>(),
     );
+  });
+
+  group('a place that is no stop', () {
+    final stop = _place(
+      'S+U Alexanderplatz Bhf (Berlin)',
+      north: 100,
+      stopId: 'de-VBB_de:11000:900100003:2:53',
+    );
+
+    test('is another one than the station of its name', () {
+      expect(
+        _another(
+          WalkTarget.between(
+            _place('START'),
+            stop,
+            fromName: 'S+U Alexanderplatz Bhf (Berlin)',
+          ),
+        ),
+        'S+U Alexanderplatz Bhf',
+      );
+    });
+
+    test('is left for a station though it has no name', () {
+      expect(
+        _another(WalkTarget.between(_place(''), stop)),
+        'S+U Alexanderplatz Bhf',
+      );
+    });
+
+    test('is walked to from a station', () {
+      expect(
+        _another(WalkTarget.between(stop, _place('Alexanderplatz'))),
+        'Alexanderplatz',
+      );
+    });
+  });
+
+  test('a trip that starts at a stop has its name once', () {
+    expect(
+      WalkTarget.between(
+        _place(
+          'S+U Alexanderplatz Bhf (Berlin)',
+          stopId: 'de-VBB_de:11000:900100003::1',
+        ),
+        _place(
+          'S+U Alexanderplatz Bhf (Berlin)',
+          north: 306,
+          stopId: 'de-VBB_de:11000:900100003:2:53',
+        ),
+      ),
+      isA<SameStation>(),
+    );
+  });
+
+  test('every first walk from a point in the captures leads to a station', () {
+    final first = [
+      for (final itinerary in _captured())
+        if (itinerary.legs.length > 1 &&
+            itinerary.legs.first.mode == 'WALK' &&
+            itinerary.legs.first.fromName == 'START' &&
+            itinerary.legs[1].isRide)
+          WalkTarget.between(
+            itinerary.legs.first.from,
+            itinerary.legs[1].from,
+            fromName: itinerary.legs[1].fromName,
+          ),
+    ];
+    expect(first, isNotEmpty);
+    expect(first, everyElement(isA<AnotherStation>()));
   });
 }
