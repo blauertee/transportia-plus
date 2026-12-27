@@ -66,6 +66,31 @@ class StoredListStore<T> {
     }
   }
 
+  /// The list as stored, or null when any of it cannot be read: for work
+  /// that takes what is not in the list to be gone.
+  Future<List<T>?> readWhole() async {
+    var isWhole = true;
+    T? parse(Map<String, dynamic> json) {
+      T? entry;
+      try {
+        return entry = fromJson(json);
+      } finally {
+        if (entry == null) isWhole = false;
+      }
+    }
+
+    try {
+      final raw = await SharedPreferencesAsync().getString(key);
+      final entries = decodeStoredList(raw, parse);
+      if (entries != null && isWhole) return entries;
+      AppLog.warning(_kLog, '$key: not all of it can be read');
+      return null;
+    } catch (e, stack) {
+      logCaught(e, stack, name: _kLog, context: 'reading $key');
+      return null;
+    }
+  }
+
   /// Reads the list, lets [change] edit it in place, and writes it back,
   /// after every change queued before it on this key has landed.
   ///

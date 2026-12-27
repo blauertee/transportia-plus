@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../models/saved_journey.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../navigation/routes.dart';
@@ -158,7 +159,11 @@ Future<SavedTrip?> extendOnSave(
   ExtendTrip task,
 ) async {
   final saved = SavedTripsService.savedTripsListenable.value;
-  final plan = saved.where((t) => t.covers(task.journey.id)).firstOrNull;
+  final plan = SavedJourney.find(
+    saved,
+    task.journey.id,
+    task.journey.itinerary,
+  )?.plan;
   if (plan == null) {
     return _extendUnsaved(context, candidate, task.journey, task.end);
   }
