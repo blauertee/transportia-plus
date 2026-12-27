@@ -1,21 +1,65 @@
+import '../models/itinerary.dart';
+import 'geo_utils.dart';
+import 'journey_graph.dart' show GraphStation;
 import 'station_names.dart';
 
-/// PROTOTYPE, not used by any screen yet: what a walk from the stop [from]
-/// to the stop [to] is said to lead to, on a line that has just named [from].
+/// The most two platforms of one station are apart, in a straight line. The
+/// furthest in the captures are 257 m, at Freiburg; Paris-Nord and Paris Est
+/// are 520.
+const double kSameStationMetres = 300;
+
+/// Where a walk between two rides leads, as someone getting off sees it.
 ///
-/// Null where a rider calls both the same station ("S+U Berlin
-/// Hauptbahnhof" to itself, "Offenburg" to "Offenburg Bahnhof"): naming it
-/// again says nothing, the platforms do. Where the feed names another part of
-/// the station, that is what matters: "Tram/Bus" from "Leipzig Hbf" to
-/// "Leipzig, Hauptbahnhof (Tram/Bus)". Any other stop goes by its name.
-String? walkTarget(String from, String to) {
-  if (shortStationName(from) != shortStationName(to)) return stopInWords(to);
-  final part = _part(to);
-  if (part != null && part != _part(from)) return part;
-  // One town's two coach stops: "Paris (Bercy Seine)", "Paris (Gallieni)".
-  final here = _bracketed(from);
-  final there = _bracketed(to);
-  return here != null && there != null && here != there ? to : null;
+/// PROTOTYPE, not used by any screen yet: the redesigned itinerary names a place
+/// again only where the rider has to go to another one.
+sealed class WalkTarget {
+  const WalkTarget();
+
+  /// Where the walk from [from] to [to] leads. [fromName] is what the page has
+  /// called the place so far, where that is not the feed's own name for it.
+  ///
+  /// The ids decide where both feeds know the station, then the names. In
+  /// doubt it is another station: a name said twice costs a line, one left out
+  /// sends the rider to the wrong platforms.
+  factory WalkTarget.between(
+    TransitPlace from,
+    TransitPlace to, {
+    String? fromName,
+  }) {
+    final here = fromName ?? from.name;
+    if (here.isEmpty || to.name.isEmpty) return const SameStation();
+    final isOneStation = _keyOf(from) == _keyOf(to);
+    if (isOneStation || shortStationName(here) == shortStationName(to.name)) {
+      final part = _part(to.name);
+      if (part != null && part != _part(here)) return StationPart(part);
+      return !isOneStation && _areTwoStopsOfOneTown(here, to.name)
+          ? AnotherStation(to.name)
+          : const SameStation();
+    }
+    final isNear =
+        coordinateDistanceInMeters(from.lat, from.lon, to.lat, to.lon) <=
+        kSameStationMetres;
+    return isNear && _isSameInOtherWords(here, to.name)
+        ? const SameStation()
+        : AnotherStation(stopInWords(to.name));
+  }
+}
+
+/// The station the rider is at already, however the other feed spells it.
+class SameStation extends WalkTarget {
+  const SameStation();
+}
+
+/// Another part of it: "Tram/Bus", of "Leipzig, Hauptbahnhof (Tram/Bus)".
+class StationPart extends WalkTarget {
+  const StationPart(this.name);
+  final String name;
+}
+
+/// Another place, with a name of its own on its signs.
+class AnotherStation extends WalkTarget {
+  const AnotherStation(this.name);
+  final String name;
 }
 
 /// [name] within a sentence: without the town in its brackets, which a walk
@@ -26,7 +70,14 @@ String stopInWords(String name) {
   return bare.contains(' ') ? bare : name;
 }
 
+String _keyOf(TransitPlace place) => GraphStation(
+  id: place.parentId ?? place.stopId ?? place.name,
+  name: place.name,
+).key;
+
 final RegExp _brackets = RegExp(r'\s*\(([^)]*)\)\s*$');
+
+String? _bracketed(String name) => _brackets.firstMatch(name)?.group(1);
 
 /// The bracketed end of [name] where it says which part of a station it is,
 /// not which town the station is in ("Alexanderplatz (Berlin)").
@@ -37,9 +88,90 @@ String? _part(String name) {
       : null;
 }
 
-String? _bracketed(String name) => _brackets.firstMatch(name)?.group(1);
-
 final RegExp _stationPart = RegExp(
   r'\b(tram|bus|zob|stadtbahn|u-bahn|s-bahn|fernbus|tief|oben|unten)\b',
   caseSensitive: false,
 );
+
+/// One town's two coach stops, told apart only in their brackets: "Paris
+/// (Bercy Seine)" and "Paris (Gallieni)".
+bool _areTwoStopsOfOneTown(String a, String b) {
+  final here = _bracketed(a);
+  final there = _bracketed(b);
+  return here != null && there != null && here != there;
+}
+
+/// Whether [a] and [b] are one name put differently: "Freiburg Hauptbahnhof"
+/// and "Freiburg (im Breisgau) central station", "Gare de l'Est" and "Paris
+/// Est". Only for places next to each other: the town counts for nothing here.
+bool _isSameInOtherWords(String a, String b) {
+  final here = _StationWords(a);
+  final there = _StationWords(b);
+  if (here.own.isEmpty || there.own.isEmpty) return here.isMain && there.isMain;
+  return here.own.join(' ') == there.own.join(' ') ||
+      here.leavesOutTownOf(there) ||
+      there.leavesOutTownOf(here);
+}
+
+/// What of a station's name says which one it is.
+class _StationWords {
+  factory _StationWords(String name) {
+    final lower = name.toLowerCase();
+    final words = lower
+        .replaceAll(RegExp(r'\([^)]*\)'), ' ')
+        .replaceAll(_main, ' ')
+        .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
+        .where((word) => word.isNotEmpty)
+        .toList();
+    return _StationWords._(
+      own: [
+        for (final word in words)
+          if (!_general.contains(word)) word,
+      ],
+      isMain: lower.contains(_main),
+      startsWithStation: _station.contains(words.firstOrNull),
+    );
+  }
+
+  const _StationWords._({
+    required this.own,
+    required this.isMain,
+    required this.startsWithStation,
+  });
+
+  final List<String> own;
+
+  /// It is the town's main station: "Hbf", "Centraal".
+  final bool isMain;
+
+  /// "Gare du Nord", which leaves out the town that "Paris-Nord" has.
+  final bool startsWithStation;
+
+  bool leavesOutTownOf(_StationWords other) =>
+      startsWithStation && own.join(' ') == other.own.skip(1).join(' ');
+
+  static final RegExp _main = RegExp(
+    r'\b(hauptbahnhof|hbf|central station|centraal|centrale)\b',
+  );
+  static const Set<String> _station = {
+    'bahnhof',
+    'bf',
+    'bhf',
+    'gare',
+    'station',
+  };
+  static const Set<String> _general = {
+    ..._station,
+    's',
+    'u',
+    'd',
+    'de',
+    'du',
+    'des',
+    'l',
+    'la',
+    'le',
+    'railway',
+    'train',
+  };
+}
