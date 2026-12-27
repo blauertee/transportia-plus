@@ -69,12 +69,19 @@ DateTime? departureKey(StopTime stopTime) {
 /// The day the departure at [index] is on, where it is the first of
 /// [departures] on it: a list names each day once, over its first departure.
 /// Null for the others.
-DateTime? dayStartedBy(List<StopTime> departures, int index) {
+///
+/// [headedBy] is a time on the day the list's own heading already says, so
+/// the first departure only names its day where that is another one.
+DateTime? dayStartedBy(
+  List<StopTime> departures,
+  int index, {
+  DateTime? headedBy,
+}) {
   final time = departureKey(departures[index]);
   if (time == null) return null;
   // Past any without a time, which is on no day and starts none.
   final before = departures.take(index).map(departureKey).nonNulls.lastOrNull;
-  return startsDay(time, before: before) ? time : null;
+  return startsDay(time, before: before ?? headedBy) ? time : null;
 }
 
 /// What the stops would show, as one string per stop: its name and the trips

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../models/saved_journey.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../navigation/routes.dart';
@@ -53,7 +54,12 @@ Future<SavedTrip?> saveTrip(
   if (into == null &&
       backupFor != null &&
       backupFor.id != trip.id &&
-      !groups.any((g) => g.plans.any((p) => p.id == backupFor.id))) {
+      SavedJourney.find(
+            SavedTripsService.savedTripsListenable.value,
+            backupFor.id,
+            backupFor.itinerary,
+          ) ==
+          null) {
     // A backup for a journey not saved yet: keep that journey too, as
     // Plan A, so the backup has something to be a backup of.
     AppLog.info(_kLog, 'Saving the journey this is a backup for as well');
@@ -108,9 +114,8 @@ Future<SavedTrip?> saveTrip(
   }
 
   await SavedTripsService.saveTrip(trip, into: into);
-  final stored = SavedTripsService.savedTripsListenable.value
-      .where((t) => t.id == trip.id)
-      .firstOrNull;
+  final saved = SavedTripsService.savedTripsListenable.value;
+  final stored = saved.where((t) => t.id == trip.id).firstOrNull;
   task?.savesInto.value = stored?.group;
   if (!context.mounted) return null;
   final letter = stored?.letter;
@@ -130,9 +135,12 @@ Future<SavedTrip?> saveTrip(
     );
     return null;
   }
+  final group = TripGroup.fromTrips(
+    saved,
+  ).firstWhere((g) => g.id == stored.group);
   showConfirmationToast(
     context,
-    'Added to your trip to ${stored.toName} as Plan $letter',
+    'Added to your trip to ${group.label ?? group.main.toName} as Plan $letter',
     actionLabel: 'Not this trip',
     onAction: () {
       AppLog.info(_kLog, 'Not this trip: moved to a trip of its own');

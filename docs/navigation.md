@@ -53,7 +53,7 @@ save button leaves it to `saveTrip` (`lib/widgets/save_trip_flow.dart`).
 |---|---|---|
 | `PlanTrip` | a search on the routing tab, a geo link | a trip of its own, or asks where it goes together with a saved one |
 | `AddPlan` | Backup from here, a trip's Mesh, searching a trip again | another plan of that trip |
-| `ExtendTrip` | Plan to get further / here, on an itinerary | joins on to that trip, asking nothing; finishes with the plan as it now is, which the itinerary then shows |
+| `ExtendTrip` | Plan to get further / here, on an itinerary | joins on to that trip, asking nothing; finishes with the plan as it now is, which the itinerary then shows. For a journey that is only a part of a plan going on past it, a trip of its own |
 
 Screens outside of any task, such as a saved trip's detail, save as
 `PlanTrip` does.
@@ -102,7 +102,12 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
       - "From where?" sheet (Ways to catch it, when the journeys shown start
         from more than one place) — *the ride sheet closes first*; back
         closes it and searches nothing
-    - Itinerary detail
+    - Itinerary detail. A result that is saved, in either tab or in a trip's
+      Mesh, opens the whole plan it is saved as, with its trip's plans to
+      switch between, as from Saved trips; one that is only a part of a plan
+      (joined on to it) opens that plan scrolled to the part. Which plan is
+      looked up in one place, `SavedJourney`
+      (`lib/models/saved_journey.dart`)
       - Itinerary map (a leg, or the whole trip)
         - Stop departures sheet → Connection info
       - Connection info (a ride)
@@ -111,7 +116,8 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
       - Itinerary list in the Mesh from a ride → Itinerary detail → … (no end, on
         purpose: every level may be the one the rider wants back to). The
         changes' "Backup from here ›" opens it; saves there go into
-        this journey's trip
+        this journey's trip. For a part of a saved plan it is that whole
+        plan, from its start, that a backup is searched for
       - Plan sheet (long press on any switcher segment, the open plan's
         too: the sheet a plan's ⋯ opens in the trip sheet) — back closes
         it; a change that takes away the plan shown (its Remove, or keeping
@@ -160,11 +166,17 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
       - Itinerary list, find alternatives — *clears down to Routing first, so
         back lands where the search can be changed*
       - Share sheet
-  - Itinerary detail (a recent trip) — as above
+  - Itinerary detail (a recent trip) — as above, on the journey as it was
+    opened, also where that is only a part of a saved plan: its Mesh is then
+    the saved trip's
   - Vehicle on the map → Stop departures sheet → Connection info
   - Stop card → Timetable — *switches to the Timetables tab with the stop
     picked; back clears the stop, then returns to Routing*
-- **Timetables** (tab; back: clears a picked stop, then to Routing)
+- **Timetables** (tab; back: steps below, then to Routing)
+  - Steps, innermost first: the stop search opened from the picked stop's
+    name closes, back to its departures as they were → the picked stop is
+    cleared. Picking another stop shows its departures from now, with
+    nothing of the last one to go back to
   - Connection info
     - Itinerary map
 - **Saved trips** (tab; back: to Routing)
@@ -203,6 +215,8 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
 ## From outside the app
 
 - **A shared trip link** opens a loading screen, which replaces itself with
-  Itinerary detail: back skips the loading screen.
+  Itinerary detail: back skips the loading screen. It shows the journey the
+  link carries, as a recent trip does, not the longer trip it may be saved
+  as a part of.
 - **A geo: link** clears down to Routing and opens Itinerary list over it,
   like find alternatives.

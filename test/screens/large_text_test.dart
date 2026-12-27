@@ -34,6 +34,7 @@ import 'package:transportia/services/transitous_geocode_service.dart';
 import 'package:transportia/services/transitous_map_service.dart';
 import 'package:transportia/theme/readable_text_scaler.dart';
 import 'package:transportia/widgets/custom_app_bar.dart';
+import 'package:transportia/widgets/error_notice.dart';
 import 'package:transportia/widgets/map/long_press_selection_modal.dart';
 import 'package:transportia/widgets/map/place_selection_modal.dart';
 import 'package:transportia/widgets/map/stop_selection_modal.dart';
@@ -223,6 +224,41 @@ void main() {
           await _pump(tester, setting, home: screen);
         });
       }
+
+      testWidgets('a departure board at a time on another day', (tester) async {
+        await _pump(
+          tester,
+          setting,
+          home: TimetablesScreen(
+            clock: () => DateTime(2026, 9, 24, 14, 7),
+            initialStop: TransitousLocationSuggestion(
+              id: 'alex',
+              name: 'S+U Alexanderplatz Bhf (Berlin)',
+              lat: 52.52,
+              lon: 13.41,
+              type: 'STOP',
+              stopId: 'de-DELFI_de:11000:900100003',
+            ),
+          ),
+        );
+        await tester.tap(find.text('Now'));
+        await tester.pump(const Duration(milliseconds: 500));
+        final sheet = find.byType(TimeSelectionOverlay);
+        tester
+            .widget<TimeSelectionOverlay>(sheet)
+            .answer(
+              tester.element(sheet),
+              TimeSelection(
+                dateTime: DateTime(2026, 9, 30, 19, 40),
+                isArriveBy: false,
+              ),
+            );
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 250));
+        }
+        expect(find.text('Wed 30 Sep 19:40'), findsOneWidget);
+        expect(find.byType(ErrorNotice), findsOneWidget);
+      });
 
       testWidgets('settings pages', (tester) async {
         await _pump(tester, setting, open: const AppearanceScreen());

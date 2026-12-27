@@ -265,6 +265,45 @@ void main() {
       await _letToastExpire(tester);
     });
 
+    testWidgets('the trip it is added to goes by Plan A\'s destination, or '
+        'by its name, not by where the new plan goes', (tester) async {
+      final a = SavedTrip.fromItinerary(itinerary: itinerary());
+      Future<void> addPlan(String tripId) async {
+        await pumpApp(
+          tester,
+          SaveTripButton(
+            itinerary: _parsedItinerary(
+              departure.add(const Duration(hours: 1)),
+              tripId: tripId,
+            ),
+            toName: 'Leipzig Hbf',
+            now: now,
+          ),
+          task: AddPlan.to(a.group),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(SaveTripButton));
+        await tester.pumpAndSettle();
+      }
+
+      await SavedTripsService.saveTrip(a);
+      await addPlan('trip-b');
+      expect(
+        find.text('Added to your trip to Airport as Plan B'),
+        findsOneWidget,
+      );
+      await _letToastExpire(tester);
+
+      await SavedTripsService.renameTrip(a.id, 'Holiday');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await addPlan('trip-c');
+      expect(
+        find.text('Added to your trip to Holiday as Plan C'),
+        findsOneWidget,
+      );
+      await _letToastExpire(tester);
+    });
+
     testWidgets('a save like a saved trip asks; a new trip keeps it apart', (
       tester,
     ) async {

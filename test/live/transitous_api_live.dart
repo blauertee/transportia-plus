@@ -332,6 +332,87 @@ void main() {
       expect(reopened.legs, hasLength(trip.itinerary.legs.length));
     });
 
+    test(
+      'plans taken further, at either end, are read back by their ids',
+      () async {
+        const berlin = PlannerPlace.stop(
+          'de-DELFI_de:11000:900003201',
+          52.5251,
+          13.3694,
+        );
+        const leipzig = PlannerPlace.stop(
+          'de-DELFI_de:14713:8010205',
+          51.3455,
+          12.3812,
+        );
+        const erfurt = PlannerPlace.stop(
+          'de-DELFI_de:16051:8010101',
+          50.9725,
+          11.0380,
+        );
+        List<String?> rides(Itinerary journey) => [
+          for (final leg in journey.legs)
+            if (leg.isRide) leg.tripId,
+        ];
+        final now = DateTime.now();
+        Future<List<SavedTrip>> search(
+          PlannerPlace from,
+          PlannerPlace to,
+          DateTime at,
+        ) async => [
+          for (final journey in (await RoutingService.findRoutesPaginated(
+            from: from,
+            to: to,
+            timeSelection: TimeSelection(dateTime: at, isArriveBy: false),
+            options: RoutingOptions.defaults,
+          )).itineraries)
+            SavedTrip.fromItinerary(itinerary: journey),
+        ];
+        final plans = await search(
+          berlin,
+          leipzig,
+          DateTime(now.year, now.month, now.day + 1, 9),
+        );
+        final a = plans.first;
+        // By another train than the one A comes in on.
+        final on =
+            (await search(
+              leipzig,
+              erfurt,
+              a.arrivalTime.add(const Duration(minutes: 5)),
+            )).firstWhere(
+              (journey) => rides(
+                journey.itinerary,
+              ).toSet().intersection(rides(a.itinerary).toSet()).isEmpty,
+            );
+        // Gets in too late for that one, and finds its own way on.
+        final b = plans.firstWhere(
+          (p) => p.arrivalTime.isAfter(on.departureTime),
+        );
+
+        final extended = {
+          'joined': await TripStitchService.extend(a, on, TripEnd.destination),
+          'own way': await TripStitchService.extend(b, on, TripEnd.destination),
+          'from earlier': await TripStitchService.extend(on, a, TripEnd.start),
+        };
+
+        for (final MapEntry(key: how, value: trip) in extended.entries) {
+          expect(trip, isNotNull, reason: how);
+          expect(trip!.id, SavedTrip.idOf(trip.itinerary), reason: how);
+          expectWalkedChanges(trip.itinerary);
+          final reopened = await TripEndpoint.refreshItinerary(
+            itineraryId: trip.itinerary.id!,
+          );
+          expect(rides(reopened), rides(trip.itinerary), reason: how);
+          // ignore: avoid_print
+          print('$how: ${reopened.legs.length} legs, read back');
+        }
+        expect(extended['joined']!.covers(a.id), isTrue);
+        expect(extended['own way']!.covers(b.id), isTrue);
+        expect(extended['from earlier']!.covers(on.id), isTrue);
+      },
+    );
+
     test('a stored change with no walk is repaired, not changed', () async {
       final (_, base) = await withAChange();
       // Stored with one change's walk lost, planned and refreshed with the

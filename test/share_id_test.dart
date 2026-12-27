@@ -57,6 +57,34 @@ void main() {
       expect(walk.scheduledEnd, on.scheduledStart);
     });
 
+    test('a journey taken further at both ends is asked for with a walk '
+        'between every two rides', () {
+      final to = journey(
+        departure: _nine.subtract(const Duration(minutes: 40)),
+        rides: const [FixtureRide(zoo, hauptbahnhof, tripId: 's0')],
+      );
+      final middle = journey(
+        departure: _nine,
+        rides: const [FixtureRide(hauptbahnhof, alexanderplatz, tripId: 's1')],
+      );
+      final on = journey(
+        departure: _nine.add(const Duration(hours: 1)),
+        rides: const [FixtureRide(alexanderplatz, potsdam, tripId: 's7')],
+      );
+      final whole = appendJourney(
+        to,
+        appendJourney(middle, on).journey,
+      ).journey;
+
+      expect(plannerItineraryId(whole)!.legs.map((l) => l.mode), [
+        'REGIONAL_RAIL',
+        'WALK',
+        'REGIONAL_RAIL',
+        'WALK',
+        'REGIONAL_RAIL',
+      ]);
+    });
+
     test('a change straight from one ride to another gets a walk', () {
       final changes = journey(
         departure: _nine,

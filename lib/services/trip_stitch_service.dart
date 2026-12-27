@@ -5,6 +5,7 @@ import '../utils/app_log.dart';
 import '../utils/geo_utils.dart';
 import '../utils/journey_graph.dart';
 import '../utils/log_caught.dart';
+import '../utils/ride_match.dart';
 import '../utils/trip_match.dart';
 import 'journey_graph_service.dart';
 
@@ -102,7 +103,10 @@ abstract final class TripStitchService {
       head: startsWithPlan ? plan : candidate,
       tail: startsWithPlan ? candidate : plan,
       label: plan.label,
-      parts: [...plan.parts, candidate.id, ...candidate.parts],
+      parts: [
+        ...stitch.extendsPlan ? _allOf(plan) : _partsIn(whole, plan),
+        ..._allOf(candidate),
+      ],
     );
     return (trip: trip, problem: trip == null ? JoinProblem.notStorable : null);
   }
@@ -130,7 +134,7 @@ abstract final class TripStitchService {
         head: destination ? plan : candidate,
         tail: destination ? candidate : plan,
         label: plan.label,
-        parts: plan.parts,
+        parts: _allOf(plan),
       );
     }
     final fit = stitchWith(candidate, plan, allowReturn: true);
@@ -146,7 +150,7 @@ abstract final class TripStitchService {
         head: destination ? plan : candidate,
         tail: destination ? candidate : plan,
         label: plan.label,
-        parts: plan.parts,
+        parts: _allOf(plan),
       );
     } catch (e, stackTrace) {
       logCaught(e, stackTrace, name: _kLog, context: 'extending a plan');
@@ -183,14 +187,10 @@ abstract final class TripStitchService {
               itinerary: added,
               fromName: plan.toName,
               toName: candidate.toName,
-              toLat: candidate.toLat,
-              toLon: candidate.toLon,
             )
           : SavedTrip.fromItinerary(
               itinerary: added,
               fromName: candidate.fromName,
-              fromLat: candidate.fromLat,
-              fromLon: candidate.fromLon,
               toName: plan.fromName,
             );
     } on ArgumentError catch (e) {
@@ -261,8 +261,25 @@ abstract final class TripStitchService {
         kSameEndMeters;
   }
 
-  /// [journey] to store: from where [head] starts to where [tail] ends,
-  /// named as they are.
+  /// What a journey that takes all of [plan] covers: [plan] as it was, which
+  /// the results it was saved from still show, and its parts.
+  static List<String> _allOf(SavedTrip plan) => [plan.id, ...plan.parts];
+
+  /// The parts of [plan] that [whole], branching off it or joining in, still
+  /// takes. One that can't be found among the plan's rides is left out: its
+  /// bookmark would remove a plan that may have nothing to do with it.
+  static List<String> _partsIn(Itinerary whole, SavedTrip plan) => [
+    for (final part in plan.parts)
+      if (plan.ridesNamed(part) case final rides?)
+        if (whereTaken(ridesOf(whole), rides) != null) part,
+  ];
+
+  /// [journey] to store, named from where [head] starts to where [tail] ends.
+  ///
+  /// It starts and ends where its own legs do: a way of its own to where
+  /// [tail] goes may arrive at another platform or stop there, and by
+  /// [tail]'s its id would not be the one it is looked up by
+  /// ([SavedTrip.idOf]).
   static SavedTrip? _saved(
     Itinerary journey, {
     required SavedTrip head,
@@ -274,11 +291,7 @@ abstract final class TripStitchService {
       return SavedTrip.fromItinerary(
         itinerary: journey,
         fromName: head.fromName,
-        fromLat: head.fromLat,
-        fromLon: head.fromLon,
         toName: tail.toName,
-        toLat: tail.toLat,
-        toLon: tail.toLon,
         label: label,
         parts: {...parts}.toList(),
       );
