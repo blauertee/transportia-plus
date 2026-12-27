@@ -408,19 +408,24 @@ class JourneyGraph {
     return ordered;
   }
 
-  /// The zoom at which [until] lands [height] below the first departure.
+  /// The zoom at which [until] lands [height] below [from], or below the
+  /// first departure.
   ///
   /// Found by bisection rather than solved: the stretching [GraphScale]
   /// adds does not shrink in proportion to the zoom.
   double fitPxPerMinute(
     DateTime until,
     double height, {
+    DateTime? from,
     RideBadges badges = const RideBadges(),
+    GraphLine? line,
   }) {
+    final top = from ?? start;
     var low = _kMinPxPerMinute, high = _kMaxPxPerMinute;
     for (var i = 0; i < 24; i++) {
       final mid = (low + high) / 2;
-      if (GraphScale(this, mid, badges: badges).yOf(until) > height) {
+      final scale = GraphScale(this, mid, badges: badges, line: line);
+      if (scale.yOf(until) - scale.yOf(top) > height) {
         high = mid;
       } else {
         low = mid;
@@ -558,6 +563,17 @@ class RideBadges {
   int get hashCode => Object.hash(rideHeight, overhang, keys.length);
 }
 
+/// A line across the graph at a time, which the scale makes room above for
+/// what is written under the arrivals before it.
+class GraphLine {
+  const GraphLine(this.time, {required this.roomBelow});
+
+  final DateTime time;
+
+  /// The room an arrival needs between itself and the line.
+  final double Function(GraphArrival arrival) roomBelow;
+}
+
 /// Time to height at one zoom: linear, except where text would not fit.
 ///
 /// At [pxPerMinute] a four-minute hop can be a few pixels tall, too short for
@@ -570,10 +586,11 @@ class GraphScale {
     JourneyGraph graph,
     double pxPerMinute, {
     RideBadges badges = const RideBadges(),
+    GraphLine? line,
   }) {
-    final index = {
-      for (var i = 0; i < graph.events.length; i++) graph.events[i]: i,
-    };
+    final lineAt = line == null ? null : _eventAt(graph, line.time);
+    final events = {...graph.events, ?lineAt}.toList()..sort();
+    final index = {for (var i = 0; i < events.length; i++) events[i]: i};
     // Each constraint: from one event to a later one, at least so much room.
     final needs = <int, List<(int, double)>>{};
     void need(DateTime from, DateTime to, double room) {
@@ -614,16 +631,22 @@ class GraphScale {
       need(arrival.rideTime, arrival.time, 3 * _kMinChangeHeight);
     }
 
+    if (line != null && lineAt != null) {
+      for (final arrival in graph.arrivals) {
+        if (!arrival.time.isBefore(lineAt)) continue;
+        need(arrival.time, lineAt, line.roomBelow(arrival));
+      }
+    }
+
     final ys = <double>[];
     final stretched = <double>[];
-    for (var i = 0; i < graph.events.length; i++) {
+    for (var i = 0; i < events.length; i++) {
       if (i == 0) {
         ys.add(0);
         stretched.add(0);
         continue;
       }
-      final minutes =
-          graph.events[i].difference(graph.events[i - 1]).inSeconds / 60;
+      final minutes = events[i].difference(events[i - 1]).inSeconds / 60;
       final linear = ys.last + minutes * pxPerMinute;
       var y = linear;
       for (final (from, room) in needs[i] ?? const <(int, double)>[]) {
@@ -632,10 +655,18 @@ class GraphScale {
       ys.add(y);
       stretched.add(y - linear);
     }
-    return GraphScale._(pxPerMinute, graph.events, ys, stretched);
+    return GraphScale._(pxPerMinute, events, ys, stretched);
   }
 
   GraphScale._(this.pxPerMinute, this._events, this._ys, this._stretched);
+
+  /// The event of [graph] at [time], or [time] itself where there is none.
+  /// Null outside the results, where there is nothing to make room between.
+  static DateTime? _eventAt(JourneyGraph graph, DateTime time) {
+    if (time.isBefore(graph.start) || time.isAfter(graph.end)) return null;
+    return graph.events.where((at) => at.isAtSameMomentAs(time)).firstOrNull ??
+        time;
+  }
 
   final double pxPerMinute;
   final List<DateTime> _events;

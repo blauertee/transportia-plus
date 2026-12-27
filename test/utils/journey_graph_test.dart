@@ -955,6 +955,55 @@ void main() {
       expect(scale.yOf(graph.firstArrival), lessThanOrEqualTo(600));
       expect(scale.yOf(graph.firstArrival), greaterThan(590));
     });
+
+    test('fits what lies between two moments as well', () {
+      final from = graph.itineraries.last.startTime;
+      final zoom = graph.fitPxPerMinute(graph.end, 600, from: from);
+      final scale = GraphScale(graph, zoom);
+
+      expect(
+        scale.yOf(graph.end) - scale.yOf(from),
+        inInclusiveRange(590, 600),
+      );
+    });
+
+    group('with a line', () {
+      final first = graph.arrivals.reduce(
+        (a, b) => a.time.isBefore(b.time) ? a : b,
+      );
+      GraphLine lineAt(DateTime time) => GraphLine(time, roomBelow: (_) => 70);
+
+      test('makes the room asked for above it', () {
+        final at = first.time.add(const Duration(minutes: 1));
+        final scale = GraphScale(graph, 0.3, line: lineAt(at));
+        expect(
+          scale.yOf(at) - scale.yOf(first.time),
+          greaterThanOrEqualTo(70 - 1e-9),
+        );
+      });
+
+      test('makes none for what gets in with it or after', () {
+        final plain = GraphScale(graph, 0.3);
+        // On the rider's clock, where the results are in UTC.
+        final scale = GraphScale(
+          graph,
+          0.3,
+          line: lineAt(first.time.toLocal()),
+        );
+        expect(scale.height, plain.height);
+        expect(scale.yOf(first.time.toLocal()), plain.yOf(first.time));
+      });
+
+      test('needs none where it is off the graph', () {
+        final plain = GraphScale(graph, 0.3);
+        for (final at in [
+          graph.start.subtract(const Duration(hours: 1)),
+          graph.end.add(const Duration(hours: 1)),
+        ]) {
+          expect(GraphScale(graph, 0.3, line: lineAt(at)).height, plain.height);
+        }
+      });
+    });
   });
 
   group('packColumns', () {

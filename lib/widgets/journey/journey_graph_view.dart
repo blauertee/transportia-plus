@@ -13,6 +13,7 @@ import '../../models/itinerary.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/color_utils.dart';
 import '../../utils/duration_formatter.dart';
+import '../../utils/arrive_by.dart';
 import '../../utils/journey_colors.dart';
 import '../../utils/hyphenation.dart';
 import '../../utils/journey_graph.dart';
@@ -50,6 +51,19 @@ const double _kRightPad = 8;
 const double _kArrivalWidth = 40;
 const double _kArrivalHeight = 32;
 
+/// The arrow that hangs the time under a ride that ends at the destination.
+const double _kArrivalArrow = 14;
+
+/// Between either end of a result and the time written there.
+const double _kEndTimeGap = 2;
+
+/// Kept between a time and the line of the time asked for under it.
+const double _kLineGap = 6;
+
+/// How much of what comes after the best fit is in view beside it, as a
+/// search by arrival opens.
+const double _kPeekAcross = 72;
+
 /// The time over each result's first ride.
 const double _kDepartureHeight = 16;
 
@@ -72,6 +86,12 @@ const double _kTopPad =
     _kDepartureHeight + _kStartNodeSize / 2 + _StationMarker.labelHeight + 14;
 const double _kBottomPad = 44 + _StationMarker.labelHeight;
 
+/// Behind what is written over the graph, so that lines do not run through it.
+BoxDecoration get _plate => BoxDecoration(
+  color: AppColors.white.withValues(alpha: 0.92),
+  borderRadius: BorderRadius.circular(4),
+);
+
 /// Zoom bounds, in pixels per minute: from a whole day on one screen to a
 /// few minutes filling it.
 const double _kMinZoom = 0.2;
@@ -80,6 +100,11 @@ const double _kMaxZoom = 12;
 /// Below this, two fingers count as side by side, and their vertical
 /// distance says nothing about zoom.
 const double _kMinPinchSpan = 24;
+
+/// How far the lines of the grid reach into the axis, and how far left of the
+/// graph its labels end.
+const double _kTickLength = 4;
+const double _kLabelInset = 8;
 
 /// The least room between two time labels on the axis.
 const double _kMinLabelGap = 28;
@@ -126,6 +151,10 @@ const Color _kChangeColor = kStreetLegColor;
 /// a ride or a change is then too short for its text, the scale stretches
 /// that stretch alone and the axis marks it as not to scale.
 ///
+/// In a search by arrival it opens at the best fit instead, see
+/// [openingSpan], and a line runs across at the time asked for once there are
+/// results past it, which are marked as too late.
+///
 /// Pulled past its left edge it asks for earlier results with
 /// [onLoadEarlier], and past its right edge for later ones with
 /// [onLoadLater]. When they come, it keeps its zoom, and keeps what was on
@@ -147,6 +176,7 @@ class JourneyGraphView extends StatefulWidget {
     this.showCopyData = false,
     this.planLetters = const {},
     this.marks = ResultMarks.none,
+    this.arriveBy,
   });
 
   final JourneyGraph graph;
@@ -159,6 +189,10 @@ class JourneyGraphView extends StatefulWidget {
   /// Which results stand out among the others: said in their headers, and
   /// on the duration or the arrival it is about.
   final ResultMarks marks;
+
+  /// The time the results were asked to arrive by; null for a search by
+  /// departure, and for anything that is no search.
+  final DateTime? arriveBy;
 
   /// Index into [JourneyGraph.itineraries].
   final int selected;
@@ -212,6 +246,11 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   double? _fittedPxPerMinute;
   late GraphScale _scale;
 
+  /// Down to when it was fitted, in a search by arrival: the graph reaches at
+  /// least that far, past the last arrival, so the time asked for has its
+  /// place on screen before anything late is there.
+  DateTime? _fittedDownTo;
+
   /// Text widths, measured once per graph.
   final Map<String, double> _textWidths = {};
 
@@ -229,6 +268,98 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   double _pinchStartZoom = 1;
   DateTime? _pinchTime;
   double _pinchFocus = 0;
+
+  bool _isTooLate(int column) {
+    final by = widget.arriveBy;
+    return by != null && isTooLate(graph.itineraries[column], by: by);
+  }
+
+  /// Where a line parts what is too late from what is not: at the time asked
+  /// for, once anything is late. None when that is before all of them, off
+  /// the graph.
+  DateTime? get _lateFrom {
+    final by = widget.arriveBy;
+    if (by == null || by.isBefore(graph.start)) return null;
+    return graph.itineraries.any((it) => isTooLate(it, by: by)) ? by : null;
+  }
+
+  /// [_lateFrom] with the room the arrivals before it need for their times,
+  /// which grows with the text.
+  GraphLine? get _lateLine {
+    final time = _lateFrom;
+    if (time == null) return null;
+    final text = TextPainter(
+      text: TextSpan(
+        text: formatTime(time),
+        style: DefaultTextStyle.of(context).style.merge(TextFormats.caption),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: _kArrivalWidth);
+    final badged = _badges.keys;
+    return GraphLine(
+      time,
+      roomBelow: (arrival) =>
+          _kEndTimeGap +
+          _arrivalDrop(arrival, badged) +
+          (arrival.hasStreetLeg ? 0 : _kArrivalArrow) +
+          text.height +
+          _kLineGap,
+    );
+  }
+
+  /// Fits the zoom to [height]: to the first result to arrive, or, in a
+  /// search by arrival, to the best fit, which it then goes to.
+  double _fit(double height, RideBadges badges) {
+    final by = widget.arriveBy;
+    if (by == null) {
+      _fittedDownTo = null;
+      return graph.fitPxPerMinute(graph.firstArrival, height, badges: badges);
+    }
+    final span = openingSpan(
+      graph.itineraries[selected],
+      graph.itineraries,
+      by: by,
+    );
+    _fittedDownTo = span.until;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _goTo(span);
+    });
+    return graph.fitPxPerMinute(
+      span.until,
+      height,
+      from: span.from,
+      badges: badges,
+      line: _lateLine,
+    );
+  }
+
+  /// Brings [span] into view, and the selected result to the right edge with
+  /// what comes after it looking in.
+  void _goTo(({DateTime from, DateTime until}) span) {
+    if (!_scroll.hasClients || !_across.hasClients) return;
+    final down = _scroll.position;
+    final until = _kTopPad + _scale.yOf(span.until) + _kBottomPad;
+    final top = math.max(_scale.yOf(span.from), until - down.viewportDimension);
+    _scroll.jumpTo(top.clamp(0.0, down.maxScrollExtent));
+    final right = _columns.xs[selected] + _kBarWidth / 2 + _kPeekAcross;
+    _across.jumpTo(
+      (right - _size.width).clamp(0.0, _across.position.maxScrollExtent),
+    );
+  }
+
+  /// The moment to hold still as a page more comes in, and how far down the
+  /// screen it is: the time asked for while it is in view, which the results
+  /// around it are read against, else what is at the top.
+  ({DateTime time, double at}) _momentToKeep() {
+    final offset = _scroll.hasClients ? _scroll.offset : 0.0;
+    if (widget.arriveBy case final by?) {
+      final at = _kTopPad + _scale.yOf(by) - offset;
+      final isInView = at > 0 && at < _size.height - _headerHeight;
+      if (isInView) return (time: by, at: at);
+    }
+    return (time: _scale.timeAt(offset - _kTopPad), at: 0);
+  }
 
   JourneyGraph get graph => widget.graph;
   int get selected => widget.selected;
@@ -253,11 +384,9 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       if (_across.hasClients) _across.jumpTo(0);
       return;
     }
-    // A page more of the same results: keep the zoom, and keep the moment
-    // at the top and the first result shown before where they were.
-    final top = _scale.timeAt(
-      _scroll.hasClients ? _scroll.offset - _kTopPad : 0,
-    );
+    // A page more of the same results: keep the zoom, and keep a moment in
+    // view and the first result shown before where they were.
+    final (:time, :at) = _momentToKeep();
     final x = _columns.xs.isEmpty ? 0.0 : _columns.xs.first;
     final across = _across.hasClients ? _across.offset : 0.0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -265,7 +394,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       if (_scroll.hasClients) {
         final position = _scroll.position;
         _scroll.jumpTo(
-          (_kTopPad + _scale.yOf(top)).clamp(
+          (_kTopPad + _scale.yOf(time) - at).clamp(
             position.minScrollExtent,
             position.maxScrollExtent,
           ),
@@ -329,7 +458,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       _kMinZoom,
       _kMaxZoom,
     );
-    final scale = GraphScale(graph, zoom, badges: _badges);
+    final scale = GraphScale(graph, zoom, badges: _badges, line: _lateLine);
     final offset = _kTopPad + scale.yOf(_pinchTime!) - _pinchFocus;
     setState(() => _pxPerMinute = zoom);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -358,12 +487,12 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         _headColumns(context);
         final implicit = _implicitlyLocked;
         final badges = _badges;
-        final zoom = _pxPerMinute ??= _fittedPxPerMinute = graph.fitPxPerMinute(
-          graph.firstArrival,
+        final lateLine = _lateLine;
+        final zoom = _pxPerMinute ??= _fittedPxPerMinute = _fit(
           constraints.maxHeight - _headerHeight - _kTopPad - _kBottomPad,
-          badges: badges,
+          badges,
         );
-        _scale = GraphScale(graph, zoom, badges: badges);
+        _scale = GraphScale(graph, zoom, badges: badges, line: lateLine);
         final columns = _spaceColumns(context, badges);
         final geometry = _Geometry(graph, columns.xs, _scale);
         // Never narrower than the screen: the graph keeps to the left, and
@@ -385,9 +514,13 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
             ],
           ),
         );
+        final graphHeight = switch (_fittedDownTo) {
+          final time? => math.max(_scale.height, _scale.yOf(time)),
+          null => _scale.height,
+        };
         final canvas = SizedBox(
           width: width,
-          height: _kTopPad + _scale.height + _kBottomPad,
+          height: _kTopPad + graphHeight + _kBottomPad,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -398,6 +531,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
                     now: widget.now ?? DateTime.now(),
                     accent: accent,
                     selected: selected,
+                    lateFrom: lateLine?.time,
                   ),
                 ),
               ),
@@ -447,7 +581,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
                 child: body,
               ),
             ),
-            _axis(geometry, accent),
+            _axis(geometry, accent, lateLine?.time),
             _edgeHint(left: true),
             _edgeHint(left: false),
             if (widget.showCopyData) _copyButton(),
@@ -460,7 +594,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   /// The time axis, pinned to the left edge so the time stays readable
   /// however far across the graph is scrolled. It follows the graph up and
   /// down, and covers the columns that scroll under it.
-  Widget _axis(_Geometry g, Color accent) => Positioned(
+  Widget _axis(_Geometry g, Color accent, DateTime? lateFrom) => Positioned(
     left: 0,
     top: _headerHeight + _planRowHeight,
     bottom: 0,
@@ -475,6 +609,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
             covered: _planRowHeight,
             now: widget.now ?? DateTime.now(),
             accent: accent,
+            lateFrom: lateFrom,
           ),
         ),
       ),
@@ -634,6 +769,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         'devicePixelRatio': MediaQuery.maybeDevicePixelRatioOf(context),
         'textScale': MediaQuery.maybeTextScalerOf(context)?.scale(1),
       },
+      'arriveBy': widget.arriveBy?.toIso8601String(),
       'pxPerMinute': _pxPerMinute,
       'fittedPxPerMinute': _fittedPxPerMinute,
       'scroll': {
@@ -711,6 +847,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
           marks: widget.marks.of(itinerary),
           isSelected: i == selected,
           planLetter: widget.planLetters[i],
+          isTooLate: _isTooLate(i),
         ),
     ];
     _headerHeight =
@@ -755,7 +892,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     if (_spacedFor == key) return _columns;
     final scale = zoom == _pxPerMinute
         ? _scale
-        : GraphScale(graph, zoom, badges: badges);
+        : GraphScale(graph, zoom, badges: badges, line: _lateLine);
     double y(DateTime time) => scale.yOf(time);
 
     final boxes = <GraphBox>[];
@@ -827,7 +964,8 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       );
     }
     for (final arrival in graph.arrivals) {
-      final at = y(arrival.time) + 2 + _arrivalDrop(arrival, badges.keys);
+      final at =
+          y(arrival.time) + _kEndTimeGap + _arrivalDrop(arrival, badges.keys);
       boxes.add(
         GraphBox(
           arrival,
@@ -839,7 +977,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       );
     }
     for (final departure in graph.departures) {
-      final at = y(departure.time) - 2 - _departureLift(departure);
+      final at = y(departure.time) - _kEndTimeGap - _departureLift(departure);
       boxes.add(
         GraphBox(
           departure,
@@ -1238,7 +1376,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       left: g.x(departure) - _kArrivalWidth / 2,
       top:
           g.y(departure.time) -
-          2 -
+          _kEndTimeGap -
           _departureLift(departure) -
           _kDepartureHeight,
       width: _kArrivalWidth,
@@ -1246,13 +1384,24 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _tap(departure.itineraries, null),
-        child: Text(
-          formatTime(departure.time),
-          textAlign: TextAlign.center,
-          style: TextFormats.caption.copyWith(color: AppColors.black),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: _endTime(departure, AppColors.black),
         ),
       ),
     );
+  }
+
+  /// When the results leave or get in, clear of the line of the time asked
+  /// for where that runs behind it.
+  Widget _endTime(GraphEnd end, Color color) {
+    final time = Text(
+      formatTime(end.time),
+      textAlign: TextAlign.center,
+      style: TextFormats.caption.copyWith(color: color),
+    );
+    if (_lateFrom == null) return time;
+    return DecoratedBox(decoration: _plate, child: time);
   }
 
   /// Where a result sets off on its way to the first ride, or gets in on
@@ -1353,14 +1502,17 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     for (final departure in graph.departures)
       Rect.fromLTWH(
         g.x(departure) - _kArrivalWidth / 2,
-        g.y(departure.time) - 2 - _departureLift(departure) - _kDepartureHeight,
+        g.y(departure.time) -
+            _kEndTimeGap -
+            _departureLift(departure) -
+            _kDepartureHeight,
         _kArrivalWidth,
         _kDepartureHeight,
       ),
     for (final arrival in graph.arrivals)
       Rect.fromLTWH(
         g.x(arrival) - _kArrivalWidth / 2,
-        g.y(arrival.time) + 2 + _arrivalDrop(arrival, badged),
+        g.y(arrival.time) + _kEndTimeGap + _arrivalDrop(arrival, badged),
         _kArrivalWidth,
         _kArrivalHeight,
       ),
@@ -1393,30 +1545,30 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   Widget _arrivalLabel(_Geometry g, GraphArrival arrival) {
     return Positioned(
       left: g.x(arrival) - _kArrivalWidth / 2,
-      top: g.y(arrival.time) + 2 + _arrivalDrop(arrival, _badges.keys),
+      top:
+          g.y(arrival.time) +
+          _kEndTimeGap +
+          _arrivalDrop(arrival, _badges.keys),
       width: _kArrivalWidth,
       child: Column(
         children: [
           // Where the result ends in a node, the node marks the place.
           if (!arrival.hasStreetLeg)
-            Icon(UiIcons.expand, size: 14, color: AppColors.black),
-          _arrivalTime(arrival),
+            Icon(UiIcons.expand, size: _kArrivalArrow, color: AppColors.black),
+          _endTime(arrival, _arrivalColor(arrival)),
         ],
       ),
     );
   }
 
-  /// In the accent where it is the first of all, as the header's flag is.
-  Widget _arrivalTime(GraphArrival arrival) {
+  /// In the header's colours: red where it is too late, else in the accent
+  /// where it is the first of all.
+  Color _arrivalColor(GraphArrival arrival) {
+    if (arrival.itineraries.any(_isTooLate)) return AppColors.tooLate;
     final isFirst = arrival.itineraries.any(
       (i) => _headers[i].marks.contains(ResultMark.earliest),
     );
-    return Text(
-      formatTime(arrival.time),
-      style: TextFormats.caption.copyWith(
-        color: isFirst ? AppColors.accentOf(context) : AppColors.black,
-      ),
-    );
+    return isFirst ? AppColors.accentOf(context) : AppColors.black;
   }
 }
 
@@ -1722,10 +1874,7 @@ class _StationMarker extends StatelessWidget {
     final label = Container(
       height: labelHeight,
       padding: const EdgeInsets.symmetric(horizontal: 3),
-      decoration: BoxDecoration(
-        color: AppColors.white.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(4),
-      ),
+      decoration: _plate,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1861,17 +2010,34 @@ class _GraphPainter extends CustomPainter {
     required this.now,
     required this.accent,
     required this.selected,
+    this.lateFrom,
   });
 
   final _Geometry g;
+
+  /// The time asked for, where there are results past it.
+  final DateTime? lateFrom;
 
   final DateTime now;
   final Color accent;
   final int selected;
 
+  /// As thin as the grid, and solid: dashes are a walk.
+  static Paint get _lateRule => Paint()
+    ..color = AppColors.tooLate
+    ..strokeWidth = 1;
+
   @override
   void paint(Canvas canvas, Size size) {
     _paintHours(canvas, size);
+    if (lateFrom case final time?) {
+      final y = g.y(time);
+      canvas.drawLine(
+        Offset(_kAxisWidth - _kTickLength, y),
+        Offset(size.width, y),
+        _lateRule,
+      );
+    }
     _paintNow(canvas, size);
     for (final change in g.graph.changes) {
       final onSelected =
@@ -1956,7 +2122,11 @@ class _GraphPainter extends CustomPainter {
       ..strokeWidth = 1;
     for (final tick in _ticks(g)) {
       final y = g.y(tick);
-      canvas.drawLine(Offset(_kAxisWidth - 4, y), Offset(size.width, y), line);
+      canvas.drawLine(
+        Offset(_kAxisWidth - _kTickLength, y),
+        Offset(size.width, y),
+        line,
+      );
     }
   }
 
@@ -1977,6 +2147,7 @@ class _GraphPainter extends CustomPainter {
       !listEquals(old.g.columns, g.columns) ||
       old.now != now ||
       old.accent != accent ||
+      old.lateFrom != lateFrom ||
       old.selected != selected;
 }
 
@@ -2013,9 +2184,13 @@ class _AxisPainter extends CustomPainter {
     required this.covered,
     required this.now,
     required this.accent,
+    this.lateFrom,
   }) : super(repaint: scroll);
 
   final _Geometry g;
+
+  /// See [_GraphPainter.lateFrom].
+  final DateTime? lateFrom;
 
   /// The ambient text style, for its font: a painter inherits none.
   final TextStyle textStyle;
@@ -2046,15 +2221,26 @@ class _AxisPainter extends CustomPainter {
       ..color = AppColors.hairline
       ..strokeWidth = 1;
     var labelledTo = double.negativeInfinity;
+    final lateY = switch (lateFrom) {
+      final time? => _paintLate(canvas, time),
+      null => null,
+    };
     for (final tick in _ticks(g)) {
       final y = g.y(tick);
-      canvas.drawLine(Offset(_kAxisWidth - 4, y), Offset(_kAxisWidth, y), line);
+      canvas.drawLine(
+        Offset(_kAxisWidth - _kTickLength, y),
+        Offset(_kAxisWidth, y),
+        line,
+      );
       // A stretch can push two ticks together; skip a label that would
       // overlap the one above.
       final local = tick.toLocal();
       final isMidnight = local.hour == 0 && local.minute == 0;
       final halfHeight = _kMinLabelGap / (isMidnight ? 2 : 4);
       if (y - halfHeight < labelledTo) continue;
+      // The time asked for matters more than a full hour beside it.
+      final reach = halfHeight + _kMinLabelGap / 2;
+      if (lateY != null && (y - lateY).abs() < reach) continue;
       final label = TextPainter(
         text: TextSpan(
           // Where a day starts, which: the times under it are on that one.
@@ -2069,9 +2255,52 @@ class _AxisPainter extends CustomPainter {
         textDirection: TextDirection.ltr,
       )..layout();
       final top = isMidnight ? y - label.height / 2 : y - 6;
-      label.paint(canvas, Offset(_kAxisWidth - 8 - label.width, top));
+      label.paint(
+        canvas,
+        Offset(_kAxisWidth - _kLabelInset - label.width, top),
+      );
       labelledTo = y + halfHeight;
     }
+  }
+
+  /// The end of the line of the time asked for: its icon and [time], in its
+  /// red. Returns where it is.
+  double _paintLate(Canvas canvas, DateTime time) {
+    final y = g.y(time);
+    final icon = UiIcons.tooLate;
+    final color = AppColors.tooLate;
+    final label = TextPainter(
+      text: TextSpan(
+        children: [
+          TextSpan(
+            text: '${String.fromCharCode(icon.codePoint)}\n',
+            style: TextStyle(
+              fontFamily: icon.fontFamily,
+              package: icon.fontPackage,
+              fontSize: 12,
+              height: 1.2,
+              color: color,
+            ),
+          ),
+          TextSpan(
+            text: formatTime(time),
+            style: textStyle.merge(TextFormats.tiny).copyWith(color: color),
+          ),
+        ],
+      ),
+      textAlign: TextAlign.right,
+      textDirection: TextDirection.ltr,
+    )..layout();
+    label.paint(
+      canvas,
+      Offset(_kAxisWidth - _kLabelInset - label.width, y - label.height / 2),
+    );
+    canvas.drawLine(
+      Offset(_kAxisWidth - _kTickLength, y),
+      Offset(_kAxisWidth, y),
+      _GraphPainter._lateRule,
+    );
+    return y;
   }
 
   /// Solid where time is to scale and dotted where it was stretched to fit
@@ -2107,6 +2336,7 @@ class _AxisPainter extends CustomPainter {
       old.g.scale != g.scale ||
       old.now != now ||
       old.accent != accent ||
+      old.lateFrom != lateFrom ||
       old.covered != covered ||
       old.scroll != scroll;
 }

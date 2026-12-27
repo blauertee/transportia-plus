@@ -42,5 +42,32 @@ Itinerary? bestFit(List<Itinerary> results, {required DateTime by}) {
   );
 }
 
+/// What the Mesh opens on when the rider has to be there [by] a time, with
+/// [best] picked out of [results]: down to the time asked for, so that it is
+/// in place before anything late is loaded, and from where the next best in
+/// time leaves, so that there is one to compare with.
+///
+/// Neither when it is further from [best] than that takes itself: it would
+/// only make everything small.
+({DateTime from, DateTime until}) openingSpan(
+  Itinerary best,
+  List<Itinerary> results, {
+  required DateTime by,
+}) {
+  final reach = best.endTime.difference(best.startTime);
+  final spare = by.difference(best.endTime);
+  var from = best.startTime;
+  for (final result in results) {
+    final leaves = result.startTime;
+    if (isTooLate(result, by: by) || !leaves.isBefore(best.startTime)) continue;
+    if (best.startTime.difference(leaves) > reach) continue;
+    if (from == best.startTime || leaves.isAfter(from)) from = leaves;
+  }
+  return (
+    from: from,
+    until: spare.isNegative || spare > reach ? best.endTime : by,
+  );
+}
+
 Itinerary _firstToArrive(Itinerary a, Itinerary b) =>
     b.endTime.isBefore(a.endTime) ? b : a;
