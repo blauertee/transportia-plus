@@ -2274,10 +2274,9 @@ class _AxisPainter extends CustomPainter {
         children: [
           TextSpan(
             text: '${String.fromCharCode(icon.codePoint)}\n',
-            style: TextStyle(
+            style: TextFormats.caption.copyWith(
               fontFamily: icon.fontFamily,
               package: icon.fontPackage,
-              fontSize: 12,
               height: 1.2,
               color: color,
             ),
