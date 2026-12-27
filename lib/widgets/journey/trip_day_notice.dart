@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../models/trip_group.dart';
 import '../../theme/ui_icons.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/journey_colors.dart';
@@ -8,10 +9,11 @@ import '../../theme/text_formats.dart';
 
 /// On the day, what a trip's plans mean for the one on screen, in a
 /// sentence: when it breaks, which others still work ("Plans B and C still
-/// work."); when a change is at risk, the plan that takes over if it is
-/// missed. Where and when each is boarded is on its branch card in the
-/// timeline, and the switcher above opens it. Facts from live data only:
-/// the rider knows where they are, the app doesn't guess.
+/// work."), and from where one that can't be taken whole does; when a change
+/// is at risk, the plan that takes over if it is missed. Where and when each
+/// is boarded is on its branch card in the timeline, and the switcher above
+/// opens it. Facts from live data only: the rider knows where they are, the
+/// app doesn't guess.
 class TripDayNotice extends StatelessWidget {
   /// The plan breaks: [working] lists the plans that still work, and
   /// [recovery] is the way out when none does or the rider wants another.
@@ -50,12 +52,26 @@ class TripDayNotice extends StatelessWidget {
     }
     if (working == null) return message;
     if (working.isEmpty) return '$message None of the other plans still works.';
-    final letters = [for (final option in working) option.plan.letter ?? '']
-      ..sort();
-    if (letters.length == 1)
-      return '$message Plan ${letters.single} still works.';
-    final last = letters.removeLast();
-    return '$message Plans ${letters.join(', ')} and $last still work.';
+    if (working.length == 1) {
+      final option = working.single;
+      final from = switch (option.onlyFrom) {
+        final place? => ' from ${place.boardingName}',
+        null => '',
+      };
+      return '$message Plan ${option.plan.letter ?? ''} still works$from.';
+    }
+    final byLetter = working.toList()
+      ..sort((a, b) => TripGroup.compareLetters(a.plan, b.plan));
+    final names = [
+      for (final option in byLetter)
+        switch (option.onlyFrom) {
+          final place? =>
+            '${option.plan.letter ?? ''} (from ${place.boardingName})',
+          null => option.plan.letter ?? '',
+        },
+    ];
+    final last = names.removeLast();
+    return '$message Plans ${names.join(', ')} and $last still work.';
   }
 
   @override
