@@ -1,9 +1,11 @@
+import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:timelines_plus/timelines_plus.dart' show DotIndicator;
 import 'package:transportia/models/journey_stop.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/utils/vehicle_position.dart';
@@ -202,5 +204,61 @@ void main() {
 
     await tester.tap(find.text('Nowhere'));
     expect(tapped, isFalse);
+  });
+
+  testWidgets('the whole row of a stop answers, from its dot to the edge', (
+    tester,
+  ) async {
+    final tapped = <String?>[];
+    await _pumpAt(tester, _departure, onTap: tapped.add);
+
+    final name = tester.getRect(find.text('Middle'));
+    final timeline = tester.getRect(find.byType(TripTimeline));
+    for (final spot in [
+      // Right of the times, at the far edge.
+      Offset(timeline.right - 4, name.bottom + 12),
+      // The gap before the name.
+      Offset(name.left - 6, name.center.dy),
+      // The dot on the line.
+      tester.getCenter(find.byType(DotIndicator).at(1)),
+    ]) {
+      await tester.tapAt(spot);
+    }
+
+    expect(tapped, ['stop-Middle', 'stop-Middle', 'stop-Middle']);
+  });
+
+  testWidgets('a stop with only a name is high enough to hit', (tester) async {
+    final tapped = <String?>[];
+    await _pumpAt(
+      tester,
+      _departure,
+      stops: [
+        _stop(name: 'Origin', departure: _departure),
+        _stop(name: 'Bare'),
+        _stop(name: 'Terminus', arrival: _at(const Duration(minutes: 20))),
+      ],
+      onTap: tapped.add,
+    );
+
+    final top = tester.getTopLeft(find.text('Bare'));
+    await tester.tapAt(top + const Offset(1, 1));
+    await tester.tapAt(top + const Offset(1, 43));
+    expect(tapped, ['stop-Bare', 'stop-Bare']);
+  });
+
+  testWidgets('a stop is read out once, as a button', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _pumpAt(tester, _departure);
+
+    expect(
+      tester.getSemantics(find.bySemanticsLabel(RegExp('^Middle'))),
+      containsSemantics(isButton: true, hasTapAction: true),
+    );
+    expect(
+      find.semantics.byAction(SemanticsAction.tap),
+      findsExactly(_stops.length),
+    );
+    semantics.dispose();
   });
 }

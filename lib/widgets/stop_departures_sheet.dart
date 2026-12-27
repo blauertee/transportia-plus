@@ -7,6 +7,7 @@ import '../screens/connection_info_screen.dart';
 import '../services/stop_times_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/color_utils.dart';
+import '../utils/departures_from.dart';
 import '../navigation/routes.dart';
 import '../utils/leg_helper.dart';
 import '../utils/nearby_stops.dart';
@@ -27,6 +28,8 @@ import 'group_heading.dart';
 ///
 /// Does nothing when [stopId] is missing, so callers can hand it a tapped
 /// place without first checking whether that place is a real stop.
+///
+/// [referenceTime] is the journey's time at the stop, see [departuresFrom].
 void showStopDeparturesSheet(
   BuildContext context, {
   required String? stopId,
@@ -45,19 +48,26 @@ void showStopDeparturesSheet(
 }
 
 /// Bottom sheet shown when a stop in the itinerary (or on the map) is
-/// tapped. Shows a live list of the stop's upcoming departures. Tolerant of
-/// a missing [stopId] and of empty/failed departures responses.
+/// tapped. Shows a live list of the stop's departures from the journey's time
+/// there, or from now once that has passed. Tolerant of a missing [stopId]
+/// and of empty/failed departures responses.
 class StopDeparturesSheet extends StatefulWidget with Sheet<Never> {
   const StopDeparturesSheet({
     super.key,
     required this.stopId,
     required this.stopName,
     required this.referenceTime,
+    this.clock = DateTime.now,
   });
 
   final String? stopId;
   final String stopName;
+
+  /// The journey's time at the stop, see [departuresFrom].
   final DateTime referenceTime;
+
+  /// Injected so tests can say what time it is.
+  final DateTime Function() clock;
 
   @override
   String get routeLabel => 'Stop departures';
@@ -67,6 +77,9 @@ class StopDeparturesSheet extends StatefulWidget with Sheet<Never> {
 }
 
 class _StopDeparturesSheetState extends State<StopDeparturesSheet> {
+  /// When the sheet was opened, which its departures and heading are for.
+  late final DateTime _now = widget.clock();
+  late final DateTime? _from = departuresFrom(widget.referenceTime, now: _now);
   List<StopTime>? _departures;
   bool _isLoading = false;
   bool _hasError = false;
@@ -90,7 +103,7 @@ class _StopDeparturesSheetState extends State<StopDeparturesSheet> {
       final response = await StopTimesService.fetchStopTimes(
         stopId: stopId,
         n: 8,
-        startTime: widget.referenceTime,
+        startTime: _from,
       );
       if (!mounted) return;
       setState(() {
@@ -131,7 +144,7 @@ class _StopDeparturesSheetState extends State<StopDeparturesSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const GroupHeading('Upcoming departures'),
+              GroupHeading(departuresFromText(_from, now: _now)),
               const SizedBox(height: 8),
               _buildDeparturesList(),
             ],
@@ -151,15 +164,15 @@ class _StopDeparturesSheetState extends State<StopDeparturesSheet> {
     final departures = _departures;
     if (departures == null || departures.isEmpty) {
       return _EmptyNote(
-        _hasError
-            ? 'Could not load upcoming departures.'
-            : 'No upcoming departures found.',
+        _hasError ? 'Could not load departures.' : 'No departures found.',
       );
     }
     return Column(
       children: [
         for (final (i, stopTime) in departures.indexed) ...[
-          if (dayStartedBy(departures, i) case final day?)
+          // The heading says the day it is from, and leaves out only today.
+          if (dayStartedBy(departures, i, headedBy: _from ?? _now)
+              case final day?)
             Padding(
               padding: EdgeInsets.only(top: i == 0 ? 0 : 8, bottom: 4),
               child: DateLabel(day),

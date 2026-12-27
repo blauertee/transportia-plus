@@ -172,7 +172,11 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
   - Vehicle on the map → Stop departures sheet → Connection info
   - Stop card → Timetable — *switches to the Timetables tab with the stop
     picked; back clears the stop, then returns to Routing*
-- **Timetables** (tab; back: clears a picked stop, then to Routing)
+- **Timetables** (tab; back: steps below, then to Routing)
+  - Steps, innermost first: the stop search opened from the picked stop's
+    name closes, back to its departures as they were → the picked stop is
+    cleared. Picking another stop shows its departures from now, with
+    nothing of the last one to go back to
   - Connection info
     - Itinerary map
 - **Saved trips** (tab; back: to Routing)

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/widgets.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:provider/provider.dart';
 import '../theme/ui_icons.dart';
@@ -34,7 +34,6 @@ import '../widgets/gtfs_fields_row.dart';
 import '../widgets/nearby_departures_section.dart';
 import '../widgets/other_day_notice.dart';
 import '../widgets/route_badge_pill.dart';
-import '../widgets/buttons/app_button.dart';
 import '../widgets/skeletons/skeleton_list.dart';
 import '../widgets/bidirectional_paged_list.dart';
 import '../widgets/time_selection_overlay.dart';
@@ -50,6 +49,7 @@ class TimetablesScreen extends StatefulWidget {
     this.initialStop,
     this.isOpen = true,
     this.buildNearby = _buildNearby,
+    this.clock = DateTime.now,
   });
 
   /// Whether this tab is the one showing. The tabs are all kept built, so
@@ -62,6 +62,9 @@ class TimetablesScreen extends StatefulWidget {
   /// Builds the Near you list around a position; swapped in drafts and
   /// tests, which have no position and no network.
   final NearbyBuilder buildNearby;
+
+  /// Injected so tests can say what time it is.
+  final DateTime Function() clock;
 
   static NearbySectionBuilder _buildNearby(LatLng? center) =>
       (buildRow, buildMessage) => NearbyDeparturesSection(
@@ -77,16 +80,21 @@ class TimetablesScreen extends StatefulWidget {
 typedef NearbyBuilder = NearbySectionBuilder Function(LatLng? center);
 
 class _TimetablesScreenState extends State<TimetablesScreen> {
-  final TextEditingController _searchController = TextEditingController();
-  final FocusNode _searchFocus = FocusNode();
-  final LayerLink _searchFieldLink = LayerLink();
-  final LayerLink _timeSelectionLayerLink = LayerLink();
+  /// What the board is for: Now for every stop newly picked, until the rider
+  /// picks a time.
+  late TimeSelection _timeSelection = _nowSelection();
 
-  TimeSelection _timeSelection = TimeSelection.now();
-
-  /// The time [_stopTimes] were asked for: [_timeSelection] can have been
-  /// changed since without searching again.
+  /// The time [_stopTimes] were asked for. For Now, the moment of asking:
+  /// [_timeSelection]'s own may be long past.
   TimeSelection? _searchedTime;
+
+  /// Counts what the board is asked for, so an answer for a stop or time it
+  /// has moved on from is dropped, whichever order they arrive in.
+  int _boardId = 0;
+
+  /// The stop search is open over the board, to pick another stop.
+  bool _isChangingStop = false;
+
   LatLng? _lastUserLatLng;
   TransitousLocationSuggestion? _selectedStop;
   List<StopTime>? _stopTimes;
@@ -116,6 +124,12 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   DateTime? get _startTimeParam =>
       _timeSelection.isNow ? null : _timeSelection.dateTime;
 
+  TimeSelection _nowSelection() => TimeSelection(
+    dateTime: widget.clock(),
+    isArriveBy: false,
+    isDefaultNow: true,
+  );
+
   String? _normalizeCursor(String? cursor) {
     if (cursor == null || cursor.isEmpty) return null;
     return cursor;
@@ -125,8 +139,6 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   void initState() {
     super.initState();
     _resultsScrollController = ScrollController();
-    _searchController.addListener(_onSearchTextChanged);
-    _searchFocus.addListener(_onFocusChanged);
     _checkLocationPermission();
     unawaited(FavoritesService.getFavorites());
     _applyInitialStop(widget.initialStop);
@@ -148,8 +160,6 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
 
   @override
   void dispose() {
-    _searchController.dispose();
-    _searchFocus.dispose();
     _resultsScrollController.dispose();
     super.dispose();
   }
@@ -172,11 +182,6 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     }
   }
 
-  /// Before a stop is chosen, this screen *is* the stop search.
-  ///
-  /// The picker's own body is rendered here rather than pushed, and the
-  /// keyboard stays down, because the favourites and recents are what you
-  /// came for.
   /// The rider's choice, once it is known: until the settings have loaded,
   /// a stored "off" would read as the default "on".
   bool get _nearbyDeparturesAllowed {
@@ -184,11 +189,22 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     return theme.isInitialized && theme.showNearbyDepartures;
   }
 
+  /// Before a stop is chosen, this screen *is* the stop search.
+  ///
+  /// The picker's own body is rendered here rather than pushed, and the
+  /// keyboard stays down, because the favourites and recents are what you
+  /// came for.
+  ///
+  /// Over a board it opens on the stop that is picked, with the keyboard: the
+  /// rider tapped its name to type another.
   Widget _buildStopSearch() {
     return LocationSearchBody(
+      // The search over a board is one of its own, not the tab's.
+      key: ValueKey(_isChangingStop),
+      initialQuery: _selectedStop?.name ?? '',
       bucket: SavedPlacesBucket.timetable,
       type: 'STOP',
-      autofocus: false,
+      autofocus: _isChangingStop,
       onPicked: _onSuggestionSelected,
       // Off, or with another tab showing, the section is not there at all and
       // nothing near the rider is asked for. Built anew on each opening, so
@@ -210,15 +226,9 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     );
   }
 
-  void _onFocusChanged() {
-    setState(() {});
-    if (_searchFocus.hasFocus) {
-      _onSearchTextChanged();
-    }
-  }
-
+  /// The board follows the time as soon as it is picked. Picking the same
+  /// time, or Now, again loads it anew.
   Future<void> _pickTime() async {
-    _searchFocus.unfocus();
     final picked = await context.open(
       TimeSelectionOverlay(
         currentSelection: _timeSelection,
@@ -226,46 +236,53 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         showDepartArriveToggle: false,
       ),
     );
-    if (picked != null && mounted) setState(() => _timeSelection = picked);
+    if (picked == null || !mounted) return;
+    _timeSelection = picked;
+    unawaited(_loadBoard());
   }
-
-  void _onSearchTextChanged() => setState(() {});
 
   void _applyInitialStop(TransitousLocationSuggestion? initialStop) {
     if (initialStop == null) return;
-    _selectedStop = initialStop;
-    _searchController.text = initialStop.name;
+    _putStop(initialStop);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _onSearch();
+      if (mounted) unawaited(_loadBoard());
     });
   }
 
-  /// Back puts the keyboard away, then the stop, and only then leaves the
-  /// tab: a stop's departures are a step into the tab, not a place of their
-  /// own.
+  /// Back closes the stop search opened over the board, then clears the stop,
+  /// and only then leaves the tab: a stop's departures are a step into the
+  /// tab, not a place of their own.
   void _stepBack() {
-    if (_searchFocus.hasFocus) return _searchFocus.unfocus();
+    if (_isChangingStop) {
+      setState(() => _isChangingStop = false);
+      return;
+    }
     _clearStop();
   }
 
   /// Puts the screen back to being the stop search.
-  ///
-  /// Everything the chosen stop brought with it goes: the field, the stop
-  /// itself, its departures and the paging through them.
-  void _clearStop() {
-    _searchFocus.unfocus();
-    setState(() {
-      _searchController.clear();
-      _selectedStop = null;
-      _stopTimes = null;
-      _stopTimesError = null;
-      _nextPageCursor = null;
-      _previousPageCursor = null;
-      _isLoadingStopTimes = false;
-      _isLoadingMore = false;
-      _isLoadingPrevious = false;
-    });
+  void _clearStop() => setState(() => _putStop(null));
+
+  /// Makes [stop] the picked one, or none. Everything the last one brought
+  /// with it goes: its departures, the paging through them, the time picked
+  /// for it, and any answer still on its way.
+  void _putStop(TransitousLocationSuggestion? stop) {
+    _selectedStop = stop;
+    _isChangingStop = false;
+    _timeSelection = _nowSelection();
+    _emptyBoard(isLoading: stop != null);
+  }
+
+  void _emptyBoard({required bool isLoading}) {
+    _boardId++;
+    _isLoadingStopTimes = isLoading;
+    _stopTimesError = null;
+    _stopTimes = null;
+    _nextPageCursor = null;
+    _previousPageCursor = null;
+    _isLoadingMore = false;
+    _isLoadingPrevious = false;
+    _appliedInitialPreviousOffset = false;
   }
 
   /// Picking a stop is the whole question this screen asks, so answering it
@@ -273,50 +290,39 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   ///
   /// The search has already remembered the pick.
   void _onSuggestionSelected(TransitousLocationSuggestion suggestion) {
-    setState(() {
-      _searchController.text = suggestion.name;
-      _selectedStop = suggestion;
-      _searchFocus.unfocus();
-    });
-    unawaited(_onSearch());
+    setState(() => _putStop(suggestion));
+    unawaited(_loadBoard());
   }
 
-  Future<void> _onSearch() async {
-    final query = _searchController.text.trim();
-    if (query.isEmpty) {
-      showValidationToast(context, 'Please enter a stop name');
-      return;
-    }
+  /// Asks for the departures of the picked stop at the picked time.
+  Future<void> _loadBoard() async {
+    final picked = _selectedStop;
+    if (picked == null) return;
 
-    var selectedStop = _selectedStop;
-    if (selectedStop?.stopId == null && query.length >= 3) {
-      selectedStop = await _resolveStopFromQuery(query);
-    }
-
-    final stopId = selectedStop?.stopId;
-    if (stopId == null) {
-      showValidationToast(context, 'Please select a stop from the list');
-      return;
-    }
-
-    _searchFocus.unfocus();
-
-    setState(() {
-      _isLoadingStopTimes = true;
-      _stopTimesError = null;
-      _stopTimes = null;
-      _nextPageCursor = null;
-      _previousPageCursor = null;
-      _isLoadingMore = false;
-      _isLoadingPrevious = false;
-      _appliedInitialPreviousOffset = false;
-    });
+    setState(() => _emptyBoard(isLoading: true));
+    final boardId = _boardId;
     if (_resultsScrollController.hasClients) {
       _resultsScrollController.jumpTo(0);
     }
 
+    // A pasted coordinate names no stop yet.
+    final stop = picked.stopId == null
+        ? await _resolveStopFromQuery(picked.name)
+        : picked;
+    if (!mounted || boardId != _boardId) return;
+    final stopId = stop?.stopId;
+    if (stop == null || stopId == null) {
+      _clearStop();
+      showValidationToast(context, 'Please select a stop from the list');
+      return;
+    }
+    if (!identical(stop, picked)) {
+      _recordSavedPlace(stop);
+      setState(() => _selectedStop = stop);
+    }
+
     try {
-      final asked = _timeSelection.isNow ? TimeSelection.now() : _timeSelection;
+      final asked = _timeSelection.isNow ? _nowSelection() : _timeSelection;
       final response = await StopTimesService.fetchStopTimes(
         stopId: stopId,
         n: 20,
@@ -324,10 +330,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         arriveBy: _timeSelection.isArriveBy,
       );
 
-      // The stop can have been cleared or swapped while this was in flight,
-      // and a late answer would put the departures back over a screen the
-      // rider has already left.
-      if (!mounted || _selectedStop?.stopId != stopId) return;
+      if (!mounted || boardId != _boardId) return;
 
       // The board says what calls here, which a stop picked from the recents
       // list, or remembered before modes were, has no other way to learn.
@@ -358,7 +361,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         error: e,
         stackTrace: stackTrace,
       );
-      if (!mounted || _selectedStop?.stopId != stopId) return;
+      if (!mounted || boardId != _boardId) return;
 
       // Recorded rather than toasted: a toast leaves the body with no
       // departures and nothing to say, so it falls back to the picker and the
@@ -366,8 +369,6 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       setState(() {
         _isLoadingStopTimes = false;
         _stopTimesError = 'Failed to load stop times';
-        _previousPageCursor = null;
-        _isLoadingPrevious = false;
       });
     }
   }
@@ -382,16 +383,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         type: 'STOP',
         placeBias: _lastUserLatLng,
       );
-      if (results.isEmpty) return null;
-      final suggestion = results.first;
-      if (!mounted) return suggestion;
-      _recordSavedPlace(suggestion);
-      setState(() {
-        _searchController.text = suggestion.name;
-        _selectedStop = suggestion;
-        _searchFocus.unfocus();
-      });
-      return suggestion;
+      return results.firstOrNull;
     } catch (e, stackTrace) {
       logCaught(e, stackTrace, name: _kLog, context: 'resolving a typed stop');
       return null;
@@ -402,6 +394,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     final stopId = _selectedStop?.stopId;
     if (_isLoadingMore || _nextPageCursor == null || stopId == null) return;
 
+    final boardId = _boardId;
     setState(() {
       _isLoadingMore = true;
     });
@@ -415,7 +408,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         arriveBy: _timeSelection.isArriveBy,
       );
 
-      if (!mounted) return;
+      if (!mounted || boardId != _boardId) return;
 
       setState(() {
         _stopTimes = deduplicateStopTimes([
@@ -435,7 +428,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         name: _kLog,
         context: 'loading later times',
       );
-      if (!mounted) return;
+      if (!mounted || boardId != _boardId) return;
 
       setState(() {
         _isLoadingMore = false;
@@ -449,6 +442,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     final stopId = _selectedStop?.stopId;
     if (_isLoadingPrevious || !_hasPreviousPage || stopId == null) return;
 
+    final boardId = _boardId;
     setState(() {
       _isLoadingPrevious = true;
     });
@@ -462,7 +456,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         arriveBy: _timeSelection.isArriveBy,
       );
 
-      if (!mounted) return;
+      if (!mounted || boardId != _boardId) return;
 
       final oldLength = _stopTimes?.length ?? 0;
       final combined = deduplicateStopTimes([
@@ -484,7 +478,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         name: _kLog,
         context: 'loading earlier times',
       );
-      if (!mounted) return;
+      if (!mounted || boardId != _boardId) return;
 
       setState(() {
         _isLoadingPrevious = false;
@@ -505,109 +499,44 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     });
   }
 
-  /// The chosen stop's search field, the time picker and the search action.
+  /// The chosen stop and the time its departures are from, each a button to
+  /// change it.
   ///
   /// Only once a stop is chosen. Before that this screen is the stop search
   /// itself, and a second field above the first would be a duplicate of it.
-  Widget _buildStopControls(BuildContext context) {
+  Widget _buildStopControls(TransitousLocationSuggestion stop) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        CompositedTransformTarget(
-          link: _searchFieldLink,
-          child: GestureDetector(
-            onTap: () {},
-            child: Container(
-              decoration: BoxDecoration(
-                color: AppColors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.hairline),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x14000000),
-                    blurRadius: 10,
-                    offset: Offset(0, 4),
-                  ),
-                ],
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Row(
-                children: [
-                  Icon(
-                    UiIcons.search,
-                    size: 20,
-                    color: AppColors.black.withValues(alpha: 0.4),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: CupertinoTextField(
-                      controller: _searchController,
-                      focusNode: _searchFocus,
-                      // Opens the picker rather than
-                      // typing here: favourites and recents
-                      // need more room than a dropdown.
-                      readOnly: true,
-                      showCursor: false,
-                      onTap: () => _searchFocus.unfocus(),
-                      placeholder: 'Search for a stop...',
-                      placeholderStyle: TextFormats.callout.copyWith(
-                        color: AppColors.black.withValues(alpha: 0.4),
-                      ),
-                      style: TextFormats.callout.copyWith(
-                        color: AppColors.black,
-                      ),
-                      decoration: null,
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      cursorColor: AppColors.accentOf(context),
-                      maxLines: 1,
-                      textInputAction: TextInputAction.search,
-                      onSubmitted: (_) => _onSearch(),
-                    ),
-                  ),
-                  if (_searchController.text.isNotEmpty)
-                    GestureDetector(
-                      onTap: _clearStop,
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 8),
-                        child: Icon(
-                          UiIcons.close,
-                          size: 20,
-                          color: AppColors.black.withValues(alpha: 0.4),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
+        _StopField(
+          stopName: stop.name,
+          onTap: () => setState(() => _isChangingStop = true),
+          onClear: _clearStop,
         ),
-
         const SizedBox(height: 12),
-
-        Row(
-          children: [
-            CompositedTransformTarget(
-              link: _timeSelectionLayerLink,
-              child: PillButton(
-                onTap: () => unawaited(_pickTime()),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(UiIcons.timeOfDay, size: 16, color: AppColors.black),
-                    const SizedBox(width: 8),
-                    Text(
-                      _timeSelection.toDisplayString(),
+        MergeSemantics(
+          child: Semantics(
+            button: true,
+            label: 'Departures from',
+            child: PillButton(
+              onTap: () => unawaited(_pickTime()),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(UiIcons.timeOfDay, size: 16, color: AppColors.black),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      _timeSelection.toDisplayString(now: widget.clock()),
                       style: TextFormats.subheadline.copyWith(
                         color: AppColors.black,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-            const Spacer(),
-            AppButton.primary(label: 'Search', onTap: _onSearch),
-          ],
+          ),
         ),
       ],
     );
@@ -619,7 +548,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
-        child: ErrorNotice(message: _stopTimesError!, onRetry: _onSearch),
+        child: ErrorNotice(message: _stopTimesError!, onRetry: _loadBoard),
       ),
     );
   }
@@ -658,36 +587,42 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   Widget build(BuildContext context) {
     context.watch<ThemeProvider>();
 
+    final stop = _selectedStop;
     return BackStep(
       enabled: widget.isOpen,
-      canStepBack: _searchFocus.hasFocus || _selectedStop != null,
+      canStepBack: stop != null,
       onStepBack: _stepBack,
-      child: GestureDetector(
-        onTap: () {
-          _searchFocus.unfocus();
-        },
-        child: AppScreen.tab(
-          icon: UiIcons.timetables,
-          title: 'Timetables',
-          subtitle: 'Stop departures & arrivals',
-          scrollable: false,
-          padding: EdgeInsets.zero,
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_selectedStop != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                  child: _buildStopControls(context),
-                ),
-              ?_otherDayNotice(),
-              Expanded(child: _buildResults()),
-            ],
-          ),
+      child: AppScreen.tab(
+        icon: UiIcons.timetables,
+        title: 'Timetables',
+        subtitle: 'Stop departures & arrivals',
+        scrollable: false,
+        padding: EdgeInsets.zero,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (stop != null)
+              // Kept while another stop is searched for, so back finds it as
+              // it was, scrolled to where it was.
+              Offstage(offstage: _isChangingStop, child: _buildBoard(stop)),
+            if (stop == null || _isChangingStop) _buildStopSearch(),
+          ],
         ),
       ),
     );
   }
+
+  Widget _buildBoard(TransitousLocationSuggestion stop) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+        child: _buildStopControls(stop),
+      ),
+      ?_otherDayNotice(),
+      Expanded(child: _buildDepartures()),
+    ],
+  );
 
   /// Over departures that are all for another day than the one asked for, or
   /// in place of any; null when there are some on that day.
@@ -715,13 +650,13 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     );
   }
 
-  /// Under the title: the stop search, or once a stop is chosen, its
-  /// departures and what happened fetching them.
-  Widget _buildResults() {
-    if (_isLoadingStopTimes) return _buildLoadingSkeleton();
+  /// The chosen stop's departures, or what happened fetching them.
+  Widget _buildDepartures() {
     if (_stopTimesError != null) return _buildStopTimesError();
     final stopTimes = _stopTimes;
-    if (stopTimes == null) return _buildStopSearch();
+    if (_isLoadingStopTimes || stopTimes == null) {
+      return _buildLoadingSkeleton();
+    }
     return BidirectionalPagedList<StopTime>(
       controller: _resultsScrollController,
       centerKey: _centerKey,
@@ -739,6 +674,84 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
         horizontal: _kResultsHorizontalPadding,
       ),
       trailingExtent: _kResultsBottomSpacing,
+    );
+  }
+}
+
+/// The stop a board is for, drawn as the search field it opens on a tap, with
+/// the cross that clears it.
+class _StopField extends StatelessWidget {
+  const _StopField({
+    required this.stopName,
+    required this.onTap,
+    required this.onClear,
+  });
+
+  final String stopName;
+  final VoidCallback onTap;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final iconColor = AppColors.black.withValues(alpha: 0.4);
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.hairline),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 10,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              hint: 'Change stop',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 16, 0, 16),
+                  child: Row(
+                    children: [
+                      Icon(UiIcons.search, size: 20, color: iconColor),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          stopName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextFormats.callout.copyWith(
+                            color: AppColors.black,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Semantics(
+            button: true,
+            label: 'Clear stop',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onClear,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+                child: Icon(UiIcons.close, size: 20, color: iconColor),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

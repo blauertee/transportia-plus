@@ -221,7 +221,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(LocationSearchBody), findsNothing);
-      expect(find.byType(EditableText), findsOneWidget);
+      expect(find.byType(EditableText), findsNothing);
+      expect(find.text('Ostkreuz'), findsOneWidget);
     });
 
     testWidgets('the stop the server is asked about is the feed id', (
@@ -288,7 +289,7 @@ void main() {
       expect(find.byType(ErrorNotice), findsOneWidget);
       expect(find.byType(LocationSearchBody), findsNothing);
       // The stop stays chosen, so retrying does not mean picking it again.
-      expect(find.byType(EditableText), findsOneWidget);
+      expect(find.text('Ostkreuz'), findsOneWidget);
     });
   });
 
