@@ -27,6 +27,7 @@ import 'package:transportia/widgets/date_label.dart';
 import 'package:transportia/widgets/journey/catch_from_sheet.dart';
 import 'package:transportia/widgets/journey/journey_graph_view.dart';
 import 'package:transportia/widgets/skeletons/skeleton_list.dart';
+import 'package:transportia/widgets/too_late_divider.dart';
 
 import '../support/fake_planner.dart';
 
@@ -131,6 +132,7 @@ void main() {
     RideLock? lock,
     RideLock? catching,
     ResultsView? view,
+    DateTime? arriveBy,
   }) async {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
@@ -168,8 +170,8 @@ void main() {
                   type: 'PLACE',
                 ),
                 time: TimeSelection(
-                  dateTime: viaIngolstadt.startTime,
-                  isArriveBy: false,
+                  dateTime: arriveBy ?? viaIngolstadt.startTime,
+                  isArriveBy: arriveBy != null,
                 ),
               ),
               lockedUpTo: lock,
@@ -363,6 +365,43 @@ void main() {
     await pumpResults(tester, view: ResultsView.list);
 
     expect(find.byType(JourneyGraphView, skipOffstage: false), findsNothing);
+  });
+
+  testWidgets('the locked list says which backups are too late', (
+    tester,
+  ) async {
+    // Between the two ways on from Ingolstadt.
+    await pumpResults(
+      tester,
+      view: ResultsView.graph,
+      arriveBy: DateTime.utc(2026, 10, 27, 19, 30),
+    );
+    // On the journey it opens on, the last to leave in time.
+    await tester.tap(rideBar('ICE 1009'));
+    await answer(tester);
+    await tester.tap(find.textContaining('Backup from'));
+    await answer(tester);
+    await answer(tester);
+    await show(tester, 'List');
+
+    double topOf(Finder finder) => tester.getTopLeft(finder).dy;
+    final cards = find.byType(ItineraryCard);
+    expect(cards, findsNWidgets(2));
+    final marker = topOf(find.byType(TooLateDivider));
+    final (late, inTime) = (
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is ItineraryCard &&
+            widget.itinerary.endTime == DateTime.utc(2026, 10, 27, 19, 54),
+      ),
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is ItineraryCard &&
+            widget.itinerary.endTime == DateTime.utc(2026, 10, 27, 19, 17),
+      ),
+    );
+    expect(topOf(inTime), lessThan(marker));
+    expect(topOf(late), greaterThan(marker));
   });
 
   testWidgets('the locked list goes on to later results', (tester) async {
