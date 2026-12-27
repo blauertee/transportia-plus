@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../theme/ui_icons.dart';
 import '../models/results_view.dart';
 import '../models/itinerary.dart';
+import '../models/saved_journey.dart';
 import '../models/saved_trip.dart';
 import '../models/time_selection.dart';
 import '../providers/theme_provider.dart';
@@ -396,6 +397,14 @@ const String _kLog = 'ItineraryDetail';
 /// any later, there is no time left to search, pick and make a way there.
 const Duration _kGetHereLead = Duration(minutes: 10);
 
+/// Longer than any journey's cards are together: a list laid out this far
+/// ahead is laid out whole.
+const double _kWholeListExtent = 100000;
+
+/// How far down the list, as a share of its height, the card it opens at
+/// sits: low enough to show that the journey comes from somewhere above.
+const double _kOpenAtAlignment = 0.06;
+
 class ItineraryDetailScreen extends StatefulWidget with Screen<Never> {
   final Itinerary itinerary;
 
@@ -425,6 +434,12 @@ class ItineraryDetailScreen extends StatefulWidget with Screen<Never> {
   /// is by; the real clock when null. For tests and renders.
   final DateTime? now;
 
+  /// The leg of [itinerary] to open scrolled to; null opens at the top.
+  final int? openAtLeg;
+
+  /// [itinerary] itself, as the rider was given it or once opened it: a
+  /// saved plan, a recent trip, a shared link. A result of a search or a
+  /// trip's Mesh opens with [ItineraryDetailScreen.ofResult].
   const ItineraryDetailScreen({
     super.key,
     required this.itinerary,
@@ -435,7 +450,44 @@ class ItineraryDetailScreen extends StatefulWidget with Screen<Never> {
     this.toLabel,
     this.fromMyLocation = false,
     this.now,
+    this.openAtLeg,
   });
+
+  /// What opening [itinerary] from results shows, whether they are listed or
+  /// in the Mesh: where it is saved, the whole of the plan it is saved as,
+  /// as opening that from the saved trips does. Where it is only a part of
+  /// the plan, scrolled to that part.
+  factory ItineraryDetailScreen.ofResult(
+    Itinerary itinerary, {
+    String? fromName,
+    String? toName,
+    String? fromLabel,
+    String? toLabel,
+    bool fromMyLocation = false,
+  }) {
+    final saved = SavedJourney.find(
+      SavedTripsService.savedTripsListenable.value,
+      SavedTrip.idOf(itinerary),
+      itinerary,
+    );
+    if (saved == null) {
+      return ItineraryDetailScreen(
+        itinerary: itinerary,
+        fromName: fromName,
+        toName: toName,
+        fromLabel: fromLabel,
+        toLabel: toLabel,
+        fromMyLocation: fromMyLocation,
+      );
+    }
+    final startsThePlan = saved.isWhole || saved.firstLeg == 0;
+    return ItineraryDetailScreen(
+      itinerary: saved.plan.itinerary,
+      savedTrip: saved.plan,
+      fromMyLocation: fromMyLocation && startsThePlan,
+      openAtLeg: startsThePlan ? null : saved.firstLeg,
+    );
+  }
 
   @override
   State<ItineraryDetailScreen> createState() => _ItineraryDetailScreenState();
@@ -454,10 +506,20 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   Timer? _agoTicker;
   ItineraryFreshness? _freshness;
 
+  /// On the card of [ItineraryDetailScreen.openAtLeg].
+  final GlobalKey _openAtKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
     _itinerary = widget.itinerary;
+    if (widget.openAtLeg != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final card = _openAtKey.currentContext;
+        if (card == null) return;
+        unawaited(Scrollable.ensureVisible(card, alignment: _kOpenAtAlignment));
+      });
+    }
 
     // What the screen opens on, before the check below answers. A search
     // result was fetched moments ago; a saved trip carries whatever the last
@@ -611,10 +673,17 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// Opens the journey graph with this journey fixed up to [ride], searching
   /// on from where it gets off: how to replace a change that will not work,
   /// or see what else there is from there.
+  ///
+  /// For a part of a saved plan, the plan is what is fixed up to [ride], and
+  /// searched to where it ends: saved, what is found is another plan of the
+  /// trip, which a way along that part alone would not be.
   void _openGraphUpTo(Leg ride) {
     AppLog.info(_kLog, 'Looking for backups from a change');
     Haptics.lightTick();
-    final legs = _itinerary.legs;
+    final saved = _savedAs;
+    final plan = saved != null && _isPartWith(saved, ride) ? saved.plan : null;
+    final journey = plan?.itinerary ?? _itinerary;
+    final legs = journey.legs;
     final origin = legs.first.from;
     final destination = legs.last.to;
     // The names searched for where there were any: the planner calls plain
@@ -622,39 +691,36 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     final from = _suggestionFor(
       origin,
       'graph-from',
-      name: widget.fromName ?? widget.savedTrip?.fromName,
+      name: plan?.fromName ?? widget.fromName ?? widget.savedTrip?.fromName,
     );
     final to = _suggestionFor(
       destination,
       'graph-to',
-      name: widget.toName ?? widget.savedTrip?.toName,
+      name: plan?.toName ?? widget.toName ?? widget.savedTrip?.toName,
     );
     context.start(
-      _backupTask(),
+      plan == null ? _backupTask() : AddPlan.to(plan.group),
       ItineraryListScreen(
         params: RoutingParams(
           from: from,
           to: to,
-          time: TimeSelection(
-            dateTime: _itinerary.startTime,
-            isArriveBy: false,
-          ),
+          time: TimeSelection(dateTime: journey.startTime, isArriveBy: false),
         ),
         initialView: ResultsView.graph,
-        lockedUpTo: RideLock(_itinerary, ride),
+        lockedUpTo: RideLock(journey, ride),
       ),
     );
   }
 
+  /// Whether this journey is only a part of the plan [saved] says, and that
+  /// plan takes [ride].
+  static bool _isPartWith(SavedJourney saved, Leg ride) =>
+      !saved.isWhole && RideLock(saved.plan.itinerary, ride).rides.isNotEmpty;
+
   /// This journey's trip in the Mesh, with what a save from there means:
   /// another plan of it. Null for a journey that can't be saved.
   ({TripTask task, ItineraryListScreen screen})? _meshTask() {
-    final saved = SavedTripsService.savedTripsListenable.value;
-    final stored = saved.where((t) => t.id == _savedId).firstOrNull;
-    if (stored != null) {
-      final group = TripGroup.fromTrips(
-        saved,
-      ).firstWhere((g) => g.id == stored.group);
+    if (_savedAs case SavedJourney(:final group)) {
       return (
         task: AddPlan.to(group.id),
         screen: ItineraryListScreen.plansOf(group),
@@ -679,9 +745,9 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// Saves from a search for a backup go into this journey's trip; for a
   /// journey not saved yet, the first save keeps it as Plan A.
   TripTask _backupTask() {
-    final saved = SavedTripsService.savedTripsListenable.value;
-    final stored = saved.where((t) => t.id == _savedId).firstOrNull;
-    if (stored != null) return AddPlan.to(stored.group);
+    if (_savedAs case final saved? when saved.isWhole) {
+      return AddPlan.to(saved.plan.group);
+    }
     try {
       return AddPlan.asBackupFor(
         SavedTrip.fromItinerary(
@@ -732,10 +798,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// This journey as a trip to join another on to: as saved, or as it
   /// would be saved. Null for one that can't be saved.
   SavedTrip? _asTrip() {
-    final stored = SavedTripsService.savedTripsListenable.value
-        .where((t) => t.id == _savedId)
-        .firstOrNull;
-    if (stored != null) return stored;
+    if (_savedAs case final saved? when saved.isWhole) return saved.plan;
     try {
       return SavedTrip.fromItinerary(
         itinerary: _itinerary,
@@ -865,7 +928,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// one place may suit some plans and not others. Null when the rider
   /// cancels.
   Future<bool?> _extendsEveryPlan(TripEnd end) async {
-    final saved = _tripOf(SavedTripsService.savedTripsListenable.value);
+    final saved = _trip;
     if (saved == null) return false;
     if (shareEnd(saved.group.plans, end)) return true;
     final every = await context.open(
@@ -975,9 +1038,9 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   Widget build(BuildContext context) {
     context.watch<ThemeProvider>();
     // The trip's plans come and go from other screens too.
-    return ValueListenableBuilder<List<SavedTrip>>(
-      valueListenable: SavedTripsService.savedTripsListenable,
-      builder: (context, saved, _) => _buildScreen(context, saved),
+    return ListenableBuilder(
+      listenable: SavedTripsService.savedTripsListenable,
+      builder: (context, _) => _buildScreen(context),
     );
   }
 
@@ -986,21 +1049,27 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   late final String? _savedId =
       widget.savedTrip?.id ?? SavedTrip.idOf(widget.itinerary);
 
+  /// How this connection is saved now: other screens save and remove too.
+  SavedJourney? get _savedAs => SavedJourney.find(
+    SavedTripsService.savedTripsListenable.value,
+    _savedId,
+    widget.itinerary,
+  );
+
   /// This connection's trip, when it is saved as a plan of one with others.
-  ({SavedTrip plan, TripGroup group})? _tripOf(List<SavedTrip> saved) {
-    final plan = saved.where((t) => t.id == _savedId).firstOrNull;
-    if (plan == null) return null;
-    final group = TripGroup.fromTrips(
-      saved,
-    ).firstWhere((g) => g.id == plan.group);
-    return group.hasPlans ? (plan: plan, group: group) : null;
-  }
+  /// Not for a part of a plan: it has none of its own to switch between.
+  ({SavedTrip plan, TripGroup group})? get _trip => switch (_savedAs) {
+    final saved? when saved.isWhole && saved.group.hasPlans => (
+      plan: saved.plan,
+      group: saved.group,
+    ),
+    _ => null,
+  };
 
   /// This plan's letter as stored now, as its tab shows it: an edit to the
   /// trip's plans moves letters while the screen stays. Null when the trip
   /// has no other plans.
-  String? get _letter =>
-      _tripOf(SavedTripsService.savedTripsListenable.value)?.plan.letter;
+  String? get _letter => _trip?.plan.letter;
 
   /// On the day, for a plan of a trip: what still works when it breaks, or
   /// which plan takes over at a change at risk. Null when neither.
@@ -1112,10 +1181,9 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     if (kind == PlanActionKind.open) return _openPlan(plan);
     await changePlan(context, trip.group, plan, kind);
     if (!mounted) return;
-    final saved = SavedTripsService.savedTripsListenable.value;
-    if (saved.any((t) => t.id == _savedId)) return;
+    if (_savedAs?.isWhole ?? false) return;
     final left = TripGroup.fromTrips(
-      saved,
+      SavedTripsService.savedTripsListenable.value,
     ).where((g) => g.id == trip.group.id).firstOrNull;
     if (left != null) _showInstead(left.main);
   }
@@ -1249,14 +1317,14 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     return formatDuration(gap.inSeconds);
   }
 
-  Widget _buildScreen(BuildContext context, List<SavedTrip> saved) {
+  Widget _buildScreen(BuildContext context) {
     final displayLegs = buildDisplayLegs(_itinerary.legs);
     final changeovers = changeoversOf(displayLegs);
     // Read once per build so every row on screen agrees about where the
     // traveller is. `_agoTicker` already rebuilds twice a minute, which is
     // what makes the fade advance without any machinery of its own.
     final progress = JourneyProgress(_now);
-    final trip = _tripOf(saved);
+    final trip = _trip;
     final branches = trip == null
         ? const <int, List<Widget>>{}
         : _branches(trip, displayLegs);
@@ -1371,12 +1439,15 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         _buildNoStepsMessage
       else
         for (int i = 0; i < displayLegs.length; i++) ...[
-          () => _buildLegCard(
-            displayLegs,
-            changeovers,
-            progress,
-            i,
-            branchedAfter: branches.keys.toSet(),
+          () => KeyedSubtree(
+            key: i == widget.openAtLeg ? _openAtKey : null,
+            child: _buildLegCard(
+              displayLegs,
+              changeovers,
+              progress,
+              i,
+              branchedAfter: branches.keys.toSet(),
+            ),
           ),
           for (final card in branches[i] ?? const <Widget>[]) () => card,
         ],
@@ -1426,6 +1497,8 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       sharedUntil: sharedUntil,
     );
     return CustomScrollView(
+      // The card to open at has to be laid out to be scrolled to.
+      cacheExtent: widget.openAtLeg == null ? null : _kWholeListExtent,
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
       ),

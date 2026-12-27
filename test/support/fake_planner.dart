@@ -51,22 +51,37 @@ Itinerary Function(ItineraryId asked) _answerOf(
     ];
     return Itinerary.fromJson({
       'id': id,
-      'duration': 0,
+      'duration': asked.legs.last.scheduledEnd
+          .difference(asked.legs.first.scheduledStart)
+          .inSeconds,
       'startTime': answer.first['startTime'],
       'endTime': answer.last['endTime'],
-      'transfers': 0,
+      'transfers': asked.legs.where((leg) => leg.tripId.isNotEmpty).length - 1,
       'legs': answer,
     });
   };
 }
 
 /// A client whose `/refresh-itinerary` is [plannerOf] [known], for widget
-/// tests going through the app's own requests. Everything else is out of
-/// reach.
-TransitousClient plannerClient([Iterable<Itinerary> known = const []]) {
+/// tests going through the app's own requests, and whose every search finds
+/// [found]. Everything else is out of reach.
+TransitousClient plannerClient([
+  Iterable<Itinerary> known = const [],
+  List<Itinerary>? found,
+]) {
   final answerTo = _answerOf(known, 'planned');
   return TransitousClient(
     httpClient: MockClient((request) async {
+      if (found != null && request.url.path.endsWith('/plan')) {
+        return http.Response(
+          jsonEncode({
+            'itineraries': [for (final journey in found) journey.sourceJson],
+            'direct': <Object>[],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
       final isRefresh =
           request.method == 'POST' &&
           request.url.path.endsWith('refresh-itinerary');

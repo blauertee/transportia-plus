@@ -83,11 +83,11 @@ class SavedTrip {
   /// it.
   bool covers(String id) => id == this.id || parts.contains(id);
 
-  /// The one of [saved] the journey [id] is saved as, or else as a part of;
-  /// null when it is not saved.
-  static SavedTrip? covering(Iterable<SavedTrip> saved, String id) =>
-      saved.where((t) => t.id == id).firstOrNull ??
-      saved.where((t) => t.covers(id)).firstOrNull;
+  /// Whether the journey [id] is this whole connection rather than a part of
+  /// it: the same departure between the same two places. Its rides may go by
+  /// other trip ids in [id], see [withRenumberedRides].
+  bool isWholly(String id) =>
+      covers(id) && id.split('#').first == this.id.split('#').first;
 
   /// Plan A, or a trip with no other plans: the one the card shows first
   /// and the calendar holds.
