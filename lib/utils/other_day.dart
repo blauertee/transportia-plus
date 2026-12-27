@@ -15,7 +15,8 @@ String nothingOnDayText(TimeSelection asked, {String things = 'trips'}) {
 
 /// When none of [times] is on the day [asked] for: the one nearest to what
 /// was asked, on the day the results are for instead. Null when there is one
-/// on that day, or none at all.
+/// on that day, or none at all. For an arrival in the night, the day before
+/// counts as the day asked for too.
 ///
 /// [times] are when the results leave, or arrive for a search by arrival.
 /// Results from before the time asked for, or after it by arrival, come from
@@ -41,10 +42,14 @@ DateTime? nearestOnOtherDay(TimeSelection asked, Iterable<DateTime> times) {
   return nearest;
 }
 
+/// Until when a night still belongs to the evening before it: whoever has to
+/// be there by 00:30 takes a train of that evening, by 05:00 the first one of
+/// the day.
+const int _kNightEndsHour = 4;
+
 bool _isOnDayAsked(TimeSelection asked, DateTime time) {
   if (isSameDay(asked.dateTime, time)) return true;
-  // By midnight means in the evening before it, not on the day it starts.
   return asked.isArriveBy &&
-      formatTime(asked.dateTime) == '00:00' &&
+      asked.localDateTime.hour < _kNightEndsHour &&
       calendarDaysFrom(asked.dateTime, time) == -1;
 }

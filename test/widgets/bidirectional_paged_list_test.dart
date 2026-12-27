@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/widgets/bidirectional_paged_list.dart';
+import 'package:transportia/widgets/load_more_button.dart';
 
 /// Pumps a list of [items] anchored at [centerIndex], tall enough that every
 /// row and both buttons are laid out.
@@ -162,6 +163,112 @@ void main() {
       await tester.tap(find.text('Load more'));
       expect(loadedPrevious, isTrue);
       expect(loadedNext, isTrue);
+    });
+  });
+
+  group('a list that opens on a place within it', () {
+    const screen = 600.0;
+
+    /// Rows a, b, c … of 40, [before] of them ahead of the place at 'x'.
+    Future<ScrollController> pumpOpening(
+      WidgetTester tester, {
+      required int before,
+      int after = 0,
+      bool hasPrevious = false,
+      double height = screen,
+      ScrollController? controller,
+    }) async {
+      final scroll = controller ?? ScrollController();
+      final items = [
+        for (var i = before; i > 0; i--) 'before $i',
+        for (var i = 0; i < after; i++) 'after $i',
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              height: height,
+              child: BidirectionalPagedList<String>(
+                controller: scroll,
+                centerKey: const ValueKey('center'),
+                items: items,
+                centerIndex: before,
+                roomFromAnchor: 100,
+                itemBuilder: (item) => SizedBox(
+                  height: 40,
+                  child: Text(item, key: ValueKey(item)),
+                ),
+                headingBuilder: (index) => index == before
+                    ? const SizedBox(
+                        height: 20,
+                        child: Text('marker', key: ValueKey('marker')),
+                      )
+                    : null,
+                hasPrevious: hasPrevious,
+                hasNext: after == 0,
+                isLoadingPrevious: false,
+                isLoadingNext: false,
+                onLoadPrevious: () {},
+                onLoadNext: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      return scroll;
+    }
+
+    testWidgets('has the place near the bottom, under what comes before', (
+      tester,
+    ) async {
+      await pumpOpening(tester, before: 30, after: 5);
+      expect(_topOf(tester, 'marker'), screen - 100);
+      expect(_topOf(tester, 'before 1'), screen - 140);
+      expect(_topOf(tester, 'after 0'), screen - 80);
+    });
+
+    testWidgets('starts at the top when less than that comes before', (
+      tester,
+    ) async {
+      await pumpOpening(tester, before: 3, after: 5);
+      expect(_topOf(tester, 'before 3'), 0);
+      expect(_topOf(tester, 'marker'), 120);
+    });
+
+    testWidgets('and when nothing does', (tester) async {
+      await pumpOpening(tester, before: 0, after: 5);
+      expect(_topOf(tester, 'marker'), 0);
+    });
+
+    testWidgets('holds still as pages come in at either end', (tester) async {
+      final scroll = await pumpOpening(tester, before: 3);
+      final last = _topOf(tester, 'before 1');
+      final button = tester.getTopLeft(find.byType(LoadMoreButton)).dy;
+
+      await pumpOpening(tester, before: 3, after: 5, controller: scroll);
+      expect(_topOf(tester, 'before 1'), last);
+      // The place is where the button was.
+      expect(_topOf(tester, 'marker'), button);
+
+      await pumpOpening(tester, before: 40, after: 5, controller: scroll);
+      expect(_topOf(tester, 'before 1'), last);
+      expect(_topOf(tester, 'marker'), button);
+    });
+
+    testWidgets('leaves no gap over it on a screen made taller', (
+      tester,
+    ) async {
+      final scroll = await pumpOpening(
+        tester,
+        before: 10,
+        after: 5,
+        height: 300,
+      );
+      expect(_topOf(tester, 'marker'), 200);
+      await pumpOpening(tester, before: 10, after: 5, controller: scroll);
+      expect(_topOf(tester, 'before 10'), 0);
     });
   });
 }
