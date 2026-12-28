@@ -1,58 +1,59 @@
 # Repository Guidelines
 
-## Project Structure & Module Organization
-- `lib/`: application code.
-  - `lib/main.dart`: entrypoint; boots `Transportia`.
-  - `lib/app.dart`: app shell, routing, locale setup.
-  - `lib/environment.dart`: app-wide constants and API version resolution.
-  - `lib/api/`: Transitous (MOTIS) client — endpoint registry, HTTP client,
-    query formatting — and the Nominatim client for place details. The only
-    place that talks to `package:http`.
-  - `lib/models/`: app-level models; `lib/models/transitous/` holds the
-    response models mirroring the MOTIS schema.
-  - `lib/screens/`: UI screens (e.g., `map_screen.dart`, `welcome_screen.dart`),
-    with a subdirectory per screen large enough to be split up.
-  - `lib/services/`: platform/data services (e.g., `location_service.dart`).
-  - `lib/navigation/`: how screens, sheets and dialogs open and answer, what
-    the rider is doing across them, and how back is caught; see Navigation.
-  - `lib/test_links/`: links that open any screen and change storage, and the
-    status file a test reads; debug builds only. See `docs/test-links.md`.
-  - `lib/migrations/`: storage migration steps, run as a chain; see Storage & Migrations.
-  - `lib/utils/`: pure helpers — no widgets, no `BuildContext`. Shared logic
-    belongs here.
-  - `lib/widgets/`: reusable UI components (e.g., `route_field_box.dart`),
-    grouped into `journey/`, `map/`, `options/`, `search/`, `buttons/` and
-    `skeletons/`.
-  - `lib/providers/`, `lib/theme/`, `lib/constants/`, `lib/animations/`:
-    app state, colours, preference keys, shared curves.
-- `docs/`: audit trackers (`doc-contradictions.md`, `unused-code.md`),
-  the measurements behind tuned constants (`geocode-place-bias.md`) and the
-  screen tree with its back routes (`navigation.md`) and the links debug
-  builds take for tests (`test-links.md`).
-- `linux/drafting/`: renders app screens to PNGs for design review; see its
-  README. Unrelated to the Linux desktop runner beside it.
-- `assets/`: images and static assets (declared in `pubspec.yaml`).
-- `test/`: Dart tests (`*_test.dart`).
-- Platform runners: `android/`, `ios/`, `web/`, `linux/`, `macos/`, `windows/`.
+Transportia+ is a public transport app in Flutter. It plans journeys with
+Transitous (MOTIS), keeps them as trips with backup plans, and helps the rider
+on the way.
 
-## Build, Test, and Development Commands
-- Install deps: `flutter pub get`
-- Run app (auto‑select device): `flutter run`
-  - Web example: `flutter run -d chrome`
-- Static analysis: `flutter analyze`
-- Format code: `dart format .` (CI-friendly check: `dart format . --set-exit-if-changed`)
-- Unit tests: `flutter test`
-- Coverage (optional): `flutter test --coverage`
-- Release builds: `flutter build apk` | `flutter build ios` | `flutter build web`
+## What the App Stands For
+- The rider sees how a journey really hangs together at a glance. Draw order,
+  connection, risk and state; keep words for names, times and numbers. A
+  sentence that explains the screen is a sign the drawing isn't done.
+- One sign has one meaning, the same on every screen.
+- Never write off a plan that might still work, nor offer one that has surely
+  gone. When the app can't know, the plan stays open.
+- Go by the clock and live times. Don't guess where the rider is, or decide
+  for them that they caught a train; a tap of theirs does.
+- Planning and being on the way are one: delays make riders plan again all the
+  time. No separate modes.
+- Saved trips, the itinerary and the Mesh never contradict each other. What
+  is cancelled, missed, tight or still works is judged in one place
+  (`lib/utils/changeover.dart`, `still_works.dart`), never again on a screen.
 
-## Coding Style & Naming Conventions
-- Dart/Flutter style, 2-space indent; prefer `final`/`const` and trailing commas.
-- File names: `snake_case.dart`. Screens: `*_screen.dart`; services: `*_service.dart`.
-- Types: `UpperCamelCase`; members/functions/vars: `lowerCamelCase`.
-- Avoid `print`; use logs or comments when necessary.
-- Lints: `flutter_lints` configured via `analysis_options.yaml`. Fix all `flutter analyze` issues before submitting.
+| Word | Means |
+|---|---|
+| Trip | what the rider saved to get somewhere, with one or more plans |
+| Plan | a whole journey from start to end, with a letter; Plan A is the one they mean to take |
+| Way | any way to go, saved or not. Where two plans ride the same train, every way to it goes with every way on from it; worked out, not stored |
+| Backup | a plan for when a change of another one fails |
+| Mesh | the view with journeys side by side on a time axis |
 
-## Code Structure
+## Before You Change Something
+- Read why it is so: `git log -S`, `git blame`, the PR and its issue. Much that
+  looks odd was asked for. If you undo something done on purpose, keep what it
+  solved and say how in the PR.
+- Reproduce a bug with a failing test, then fix the cause, not the one screen
+  it showed on.
+- A product question the request doesn't answer is the owner's: finish the
+  rest, then ask.
+
+## Project Structure
+- `lib/api/` is the only place that talks to `package:http`: the Transitous
+  client, and Nominatim for place details.
+- `lib/models/transitous/` mirrors the MOTIS schema; app models sit above it.
+- `lib/utils/` is pure: no widgets, no `BuildContext`. Shared logic belongs
+  here, with tests.
+- `lib/navigation/`, `lib/migrations/` and `lib/test_links/` have rules of
+  their own: see Navigation, Storage & Migrations and `docs/test-links.md`.
+- `linux/drafting/` renders app screens to PNGs, nothing to do with the Linux
+  runner beside it; see its README.
+- `docs/` holds the screen tree (`navigation.md`), how journeys get along with
+  MOTIS (`motis-journeys.md`), when a change counts as missed
+  (`change-states.md`), what each icon means (`icons.md`), and the
+  measurements behind tuned constants.
+
+## Code
+- `flutter analyze` and `dart format .` must be clean, not merely no worse.
+- Log through `AppLog` (`lib/utils/app_log.dart`), never `print`.
 - Prefer guard clauses; four early returns beat one nested chain.
 - Split a `build` deeper than ~8 levels into a private method or a `StatelessWidget`.
 - Never dispatch on a running index; build a list of section builders and index into it.
@@ -89,13 +90,28 @@
   `kTransitModeRanking` (`lib/models/transit_mode_ranking.dart`). Ask it by
   `mode.rank`; don't write another order.
 - Titles and labels are in sentence case and British English.
+- Before adding, changing or removing an icon, read the rules on `UiIcons`
+  (`lib/theme/ui_icons.dart`); icons come from there, never from `LucideIcons`.
+- Render any change the user can see with `linux/drafting/`, before and after,
+  look at every picture yourself, and send them.
+- For a bigger redesign, send drafts before writing tests or wiring it up; the
+  design usually moves once the owner sees it.
 
-## Trips & MOTIS Compatibility
-- Every journey the app shows or keeps as one trip (a search result, a saved trip, a plan, one stitched, caught or joined in the app) must be one the MOTIS backend accepts as an itinerary: every itinerary view has a working share link, which other MOTIS apps open through `/refresh-itinerary`.
-- MOTIS refuses two street legs in a row (`invalid leg structure`), and reads two rides back to back as staying seated. A journey put together in the app is asked of the planner whole by `plannerItineraryId` / `JourneyGraphService.planWhole`, which joins stopovers at the stations and puts a walk between two rides; one with no id gets one at share time (`shareableId`).
-- A journey joined at a change is shown or kept only as the planner planned it whole (`takePlanned`), so every change has its walk worked out and drawn; when the planner can't, it is left out and the rider told, never kept walkless. MOTIS does not check that a change can be made: it walks the rider across after the train has gone, so `everyChangeFits` does, by planned or live times.
-- MOTIS takes the way to the first ride, or from the last, as one leg in its mode (`RENTAL`, `CAR_PARKING`), however many legs it answers with. It looks for any vehicle within the limit, and times out on a wide one: ask with the journey's own time and rental provider (`toRefreshParams(itinerary:)`), and keep the journey's own legs there.
-- A new way to build or change a trip ships with a test that it gets an id, and is checked against Transitous before it is called done.
+## Journeys & MOTIS
+The reasons and the details are in `docs/motis-journeys.md`.
+- Every journey the app shows or keeps as one trip must be one MOTIS accepts as
+  an itinerary, so that its share link works in every MOTIS app.
+- Put a journey together only through `JourneyGraphService.planWhole` /
+  `takePlanned`: the planner plans it whole. Where it can't, leave the journey
+  out and tell the rider; never keep it without its walk.
+- MOTIS doesn't check that a change can be made. `everyChangeFits` does.
+- A new way to build or change a trip ships with a test that it gets an id, and
+  is checked against Transitous before it is called done.
+- Ids don't settle what is the same. Feeds and operators name one station or
+  one train differently, and a new timetable renumbers trips. Use the shared
+  helpers that compare them.
+- A walk's times are from when the planner was asked. After a train that is
+  late they are stale until moved with it.
 
 ## Navigation
 - A screen is a function: what it needs goes in through its constructor, one
@@ -116,17 +132,18 @@
 - Add each new path to `docs/navigation.md`, and each new screen to
   `kTestScreens` (`lib/test_links/test_screens.dart`).
 
-## Testing Guidelines
-- Place tests in `test/` with `_test.dart` suffix (e.g., `route_field_box_test.dart`).
-- Use `flutter_test`. Keep tests deterministic; mock location/permissions when needed.
+## Tests
+- Run the tests that cover your change before each commit. CI runs the whole
+  suite on the PR; it has to pass before you call the work done.
 - For API code, inject an `http.Client` into `TransitousClient` and drive it
-  with `MockClient` from `package:http/testing.dart`. Parse tests should read
-  the real captures in `test/fixtures/transitous/` rather than hand-written
-  JSON; see the README there before re-capturing.
-- Aim to cover core logic in `services/` and widget behaviors with golden or widget tests where practical.
-- Always test: logic extracted to `lib/utils/`; two implementations merged into one; anything with an index, boundary or clock; the empty and degenerate cases.
+  with `MockClient` from `package:http/testing.dart`. Parse tests read the real
+  captures in `test/fixtures/transitous/`, not hand-written JSON; see the README
+  there before capturing again.
+- Always test: logic in `lib/utils/`; two implementations merged into one;
+  anything with an index, boundary or clock; the empty and degenerate cases.
 - Pass the clock in (`DateTime? now`); never call `DateTime.now()` in a test.
-- Seed old-version storage with literal key names, not `PrefsKeys`; constants move, released key names do not.
+- Seed old-version storage with literal key names, not `PrefsKeys`; constants
+  move, released key names do not.
 
 ## Storage & Migrations
 - SharedPreferences is the only store; no database.
@@ -153,19 +170,21 @@
   the workflow's run number). `AppVersion` reads the package.
 - Adding a key whose absence means its default needs no migration and no version bump; renaming, removing or reshaping stored data does.
 
-## UI Changes & Screenshots
-- Before adding, changing or removing an icon, read the rules on `UiIcons`
-  (`lib/theme/ui_icons.dart`); icons come from there, never from `LucideIcons`.
-- Any change the user can see gets screenshots of your work sent to the user: render them
-  with `linux/drafting/`
-- For bigger redesignd, send drafts before writing tests or wiring it up; the design usually moves once the user sees it.
-
-## Branches & Releases
-- `master` is the default branch; open PRs against it.
-- Every push to `nightly` publishes a release to friends' phones through the
-  F-Droid repo. `nightly` is updated from `master` by PR.
-- Never push or merge to `master` or `nightly` yourself; open a PR and leave
-  merging to the owner.
+## Branches, PRs & Issues
+- Open PRs against `master`. `nightly` is updated from it by PR, and every push
+  to `nightly` is a release to friends' phones through the F-Droid repo.
+- Never push or merge to `master` or `nightly` yourself; leave merging to the
+  owner.
+- Commits: a short subject in the imperative ("Improve welcome transition").
+- A PR says in plain, short words what was wrong for the rider, what happens
+  now and why it is done this way, with an example. Add the test plan, anything
+  not tested, and what it means for storage and MOTIS.
+- A visible change comes with before and after pictures: single phone screens,
+  each with why this example was picked.
+- Issues are brief: what happens, what should happen, a picture, where in the
+  code. Labels: `ui` changes what the user sees and needs a draft first;
+  `quickfix` is clear, easy and has only one sensible solution; `map` and
+  `graph-view` (the Mesh) name the screen.
 
 ## Worktrees
 - Several agents work on this repo at once, each in its own git worktree.
@@ -180,29 +199,22 @@
   `flutter pub get`. Unlock it when your work is pushed.
 - Only when none is free, add one beside the main checkout,
   `../transportia-plus-<topic>`, and lock it the same way.
+- Never `git stash`: all worktrees share one stash, and a pop can take another
+  agent's work. Keep unfinished work in a local commit.
 - Never touch a locked worktree or one with changes, and don't work in the
   main checkout unless you were started there; it cannot be locked.
 - Leave worktrees outside the main checkout's parent folder alone; the tool
   that made them manages them.
 
-## Commit & Pull Request Guidelines
-- Commits: concise, imperative subject (e.g., “Improve welcome transition”).
-- Group related changes; keep diffs focused. Reference issues if applicable.
-- PRs must include:
-  - Clear description and rationale.
-  - Test plan (commands run, devices/simulators tested).
-  - Confirmation that `flutter analyze` passes and code is formatted.
-- Run `flutter analyze`, `flutter test` and `dart format .` before each commit, not once at the end; analyze must be clean, not merely no-worse.
-
-## Security & Configuration Tips
+## Privacy
+This repo is public, and GitHub keeps what was pushed once.
 - Never put anything about the local dev setup or devices (machines, users,
   paths, hardware) into anything that reaches GitHub: commits, branches, PRs,
-  issues, comments, CI config or logs.
+  issues, comments, CI config or logs. "Tested on an Android device" is as much
+  as a PR says.
 - Never put real places from the user's own searches, saved places or
-  location — coordinates, addresses, street or district names, stop names
-  near them, or API captures of those queries — into anything that reaches
-  GitHub. Fixtures and examples use public landmarks (Alexanderplatz,
-  Hauptbahnhof) or invented data; re-capture a bug elsewhere before
-  committing it.
-- Do not commit secrets or keys. Manage platform permissions via `permission_handler` and update `AndroidManifest.xml`/`Info.plist` as needed.
-- Keep `pubspec.yaml` assets in sync (e.g., `assets/images/welcome-image.png`).
+  location (coordinates, addresses, street or district names, stop names near
+  them, or API captures of those queries) into anything that reaches GitHub.
+  Fixtures and examples use public landmarks (Alexanderplatz, Hauptbahnhof) or
+  invented data; capture a bug again elsewhere before committing it.
+- No secrets or keys.
