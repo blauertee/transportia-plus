@@ -304,15 +304,26 @@ List<PlacedRow> layOutPlans(
   (rows) => _timeAxis(rows, room, widthOf, marked, pins),
 );
 
-/// [layOutPlans], with no ride of the first longer than one that takes longer:
-/// a short one gives up the name that made it so.
+/// [layOutPlans], for telling a long ride from a short one. No name takes the
+/// room that needs, by [_kShapeShare]; and no ride of the first row is longer
+/// than one that takes longer: a short one gives up the name that made it so.
 List<PlacedRow> layOutToScale(
   List<List<JourneyBar>> rows,
   double room,
   BarWidth widthOf, {
   Set<String> marked = const {},
 }) {
-  final placed = layOutPlans(rows, room, widthOf, marked: marked);
+  final placed = _withWalksGivingWay(
+    rows,
+    (rows) => _timeAxis(
+      rows,
+      room,
+      widthOf,
+      marked,
+      null,
+      sparedByNames: _kShapeShare,
+    ),
+  );
   final byTime = [
     for (final bar in placed.first.bars)
       if (bar.bar.stretches) bar,
@@ -486,8 +497,9 @@ List<PlacedRow> _timeAxis(
   double room,
   BarWidth widthOf,
   Set<String> marked,
-  PinRoom? pins,
-) {
+  PinRoom? pins, {
+  double sparedByNames = 0,
+}) {
   final bars = [for (final row in rows) ...row];
   if (bars.isEmpty) return [for (final _ in rows) const PlacedRow([])];
   final space = math.max(0.0, room) + kBarGap;
@@ -585,7 +597,11 @@ List<PlacedRow> _timeAxis(
     return to - from;
   }
 
-  final names = _named(bars, (names) => lengthOf(axis(names, 0)) <= space);
+  final roomForNames = space * (1 - sparedByNames);
+  final names = _named(
+    bars,
+    (names) => lengthOf(axis(names, 0)) <= roomForNames,
+  );
   final x = axis(names, _largestScale(space, (s) => lengthOf(axis(names, s))));
   final (from, to) = reachOf(x);
   final squeeze = _squeeze(to - from, space);

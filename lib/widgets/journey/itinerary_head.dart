@@ -279,15 +279,7 @@ class ItineraryPinned extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Expanded(
-              child:
-                  tabs ??
-                  JourneyTimesRow(
-                    leading: const [],
-                    departure: _departure(),
-                    arrival: _arrival(),
-                  ),
-            ),
+            Expanded(child: tabs ?? _times()),
             ?actions,
           ],
         ),
@@ -298,6 +290,29 @@ class ItineraryPinned extends StatelessWidget {
       ),
     ],
   );
+
+  /// Each over its end of the strip; beside [actions], which hold the one end,
+  /// together as in the tabs.
+  Widget _times() {
+    final departure = _departure();
+    final arrival = _arrival();
+    if (actions == null) {
+      return JourneyTimesRow(
+        leading: const [],
+        departure: departure,
+        arrival: arrival,
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        departure,
+        const Text('–', semanticsLabel: 'to', style: TextFormats.caption),
+        arrival,
+      ],
+    );
+  }
 
   Widget _inOneRow(BuildContext context) {
     final bars = JourneyBarSize.of(context).height;
