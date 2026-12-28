@@ -36,7 +36,8 @@ const double _kIconGap = 3;
 ///
 /// What marks the journey out among the others is drawn in the accent: the
 /// stopwatch and the duration of the shortest, the flag of the first to
-/// arrive, and the changes where they are the fewest.
+/// arrive, and the changes where they are the fewest. One too late for the
+/// time asked for has the alarm clock, in the red of what goes wrong.
 class JourneyColumnHeader extends StatelessWidget {
   const JourneyColumnHeader({
     super.key,
@@ -45,6 +46,7 @@ class JourneyColumnHeader extends StatelessWidget {
     required this.isSelected,
     this.marks = const {},
     this.planLetter,
+    this.isTooLate = false,
   });
 
   final Itinerary itinerary;
@@ -57,6 +59,10 @@ class JourneyColumnHeader extends StatelessWidget {
   /// The plan the journey is saved as, '' for a trip saved on its own, null
   /// when it is not saved.
   final String? planLetter;
+
+  /// Whether it gets in after the time asked for: marked where the flag of
+  /// the first to arrive is, as both are about the arrival.
+  final bool isTooLate;
 
   static const TextStyle _format = TextFormats.tiny;
 
@@ -76,7 +82,8 @@ class JourneyColumnHeader extends StatelessWidget {
     return math.max(
       iconFor(ResultMark.shortest) +
           widthOf(formatDuration(itinerary.duration), _format),
-      iconFor(ResultMark.earliest) +
+      (isTooLate ? _kMarkIcon + _kIconGap : 0) +
+          iconFor(ResultMark.earliest) +
           _kChangesIcon +
           _kIconGap +
           widthOf('${itinerary.transfers}', _format),
@@ -145,6 +152,13 @@ class JourneyColumnHeader extends StatelessWidget {
   Widget _changes(BuildContext context) {
     final color = _colorOf(context, ResultMark.fewestChanges);
     return _row([
+      if (isTooLate)
+        Icon(
+          UiIcons.tooLate,
+          size: _kMarkIcon,
+          color: AppColors.tooLate,
+          semanticLabel: 'Too late',
+        ),
       if (marks.contains(ResultMark.earliest))
         const ResultMarkIcon(ResultMark.earliest, size: _kMarkIcon),
       Semantics(

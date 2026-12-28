@@ -116,6 +116,9 @@ abstract final class UiIcons {
   static const IconData pickDate = LucideIcons.calendarDays;
   static const IconData otherDay = LucideIcons.calendarX;
 
+  /// Gets in after the time asked to be there by.
+  static const IconData tooLate = LucideIcons.alarmClock;
+
   /// Past trips, recent searches, older versions.
   static const IconData history = LucideIcons.history;
 

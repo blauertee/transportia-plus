@@ -18,6 +18,7 @@ import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/transitous_geocode_service.dart';
 import 'package:transportia/widgets/skeletons/skeleton_list.dart';
+import 'package:transportia/widgets/too_late_divider.dart';
 
 import '../support/plan_fixtures.dart';
 
@@ -90,6 +91,7 @@ void main() {
   Future<void> pumpResults(
     WidgetTester tester, {
     RoutingOptions options = RoutingOptions.defaults,
+    DateTime? arriveBy,
   }) async {
     tester.view.physicalSize = const Size(400, 900);
     tester.view.devicePixelRatio = 1;
@@ -107,7 +109,10 @@ void main() {
               to: TransitousLocationSuggestion.fromLatLon(
                 const LatLng(52.521, 13.413),
               ),
-              time: TimeSelection(dateTime: _at, isArriveBy: false),
+              time: TimeSelection(
+                dateTime: arriveBy ?? _at,
+                isArriveBy: arriveBy != null,
+              ),
               options: options,
             ),
           ),
@@ -268,6 +273,25 @@ void main() {
       await tester.tap(find.text('Mesh'));
       await answer(tester);
       expect(find.textContaining('sooner'), findsNothing);
+    });
+
+    testWidgets('Show puts them on their side of what is too late', (
+      tester,
+    ) async {
+      own = () => _plan([_laterShortWalk()]);
+      wider = () => _plan([_soonLongWalk(), _laterShortWalk()]);
+      // Before the one within the limits gets in, at 13:23.
+      await pumpResults(
+        tester,
+        options: lookFurther,
+        arriveBy: _at.add(const Duration(hours: 5, minutes: 10)),
+      );
+      await tester.tap(find.text('Show 1 faster route'));
+      await answer(tester);
+
+      final marker = tester.getTopLeft(find.byType(TooLateDivider)).dy;
+      expect(tester.getTopLeft(find.text('RE7')).dy, lessThan(marker));
+      expect(tester.getTopLeft(find.text('RE1')).dy, greaterThan(marker));
     });
 
     testWidgets('the offer floats over the graph, and Show works there', (

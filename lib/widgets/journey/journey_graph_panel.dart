@@ -9,6 +9,7 @@ import '../../providers/journey_locks_controller.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/duration_formatter.dart';
 import '../../utils/haptics.dart';
+import '../../utils/arrive_by.dart';
 import '../../utils/journey_graph.dart';
 import '../../utils/journey_starts.dart';
 import '../../utils/result_marks.dart';
@@ -46,6 +47,7 @@ class JourneyGraphPanel extends StatefulWidget {
     required this.results,
     required this.onOpen,
     this.markResults = true,
+    this.arriveBy,
     this.now,
     this.onLoadEarlier,
     this.onLoadLater,
@@ -75,6 +77,9 @@ class JourneyGraphPanel extends StatefulWidget {
   /// Whether [results] are a search's, and so have what each is best at
   /// marked. What a lock finds always has.
   final bool markResults;
+
+  /// See [JourneyGraphView.arriveBy].
+  final DateTime? arriveBy;
 
   /// The clock, for drafts and tests; the real one when null.
   final DateTime Function()? now;
@@ -160,12 +165,23 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
     _graph = JourneyGraph.build(shown);
     _savedIds = null;
     final kept = chosen == null ? -1 : _graph.itineraries.indexOf(chosen);
-    // The graph orders by departure; ways to catch a ride open on the
-    // default way, which [catchRide] puts first.
-    final opening = _controller.catching != null && shown.isNotEmpty
-        ? _graph.itineraries.indexOf(shown.first)
-        : 0;
-    _selected = kept >= 0 ? kept : (opening < 0 ? 0 : opening);
+    _selected = kept >= 0 ? kept : _openingColumn(shown);
+  }
+
+  /// The column selected first of [shown]. The graph orders by departure, so
+  /// the best one need not be the first: ways to catch a ride open on the
+  /// default way, which [catchRide] puts first, and a search by arrival on
+  /// its best fit.
+  int _openingColumn(List<Itinerary> shown) {
+    final columns = _graph.itineraries;
+    final opening = _controller.catching != null
+        ? shown.firstOrNull
+        : switch (widget.arriveBy) {
+            final by? => bestFit(columns, by: by),
+            null => null,
+          };
+    final column = opening == null ? 0 : columns.indexOf(opening);
+    return column < 0 ? 0 : column;
   }
 
   /// What to say when a lock's search found no other way: without it, the
@@ -339,7 +355,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
               title: 'Go via $name',
               subtitle: 'Only journeys through this station',
               onTap: () {
-                _controller.toggleStation(station);
+                _controller.toggleStation(station, on: itinerary);
               },
             ),
             if (backup != null)
@@ -539,6 +555,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             : widget.loadingLater,
         showCopyData: widget.showCopyData,
         planLetters: planLetters,
+        arriveBy: widget.arriveBy,
         marks: widget.markResults || controller.results != null
             ? ResultMarks.of(graph.itineraries, now: _now)
             : ResultMarks.none,

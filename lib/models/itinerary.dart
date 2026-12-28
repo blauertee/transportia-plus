@@ -209,6 +209,26 @@ class Itinerary {
   DateTime get plannedStartTime =>
       asDateTime(sourceJson?[_plannedStartKey]) ?? startTime;
 
+  /// This journey, known to have been planned to leave [at] however live data
+  /// has moved [startTime]: what one asked of the planner on the day, or put
+  /// together from legs with live times, doesn't say of itself.
+  Itinerary plannedToLeave(DateTime at) {
+    final json = sourceJson;
+    if (json == null || at.isAtSameMomentAs(plannedStartTime)) return this;
+    return Itinerary(
+      duration: duration,
+      startTime: startTime,
+      endTime: endTime,
+      transfers: transfers,
+      legs: legs,
+      id: id,
+      isDirect: isDirect,
+      fare: fare,
+      ticketInfo: ticketInfo,
+      sourceJson: {...json, _plannedStartKey: at.toUtc().toIso8601String()},
+    );
+  }
+
   /// Whether any leg's times came from the real-time feed, at planning or at
   /// a later refresh.
   bool get hasLiveTimes => legs.any((leg) => leg.realTime);

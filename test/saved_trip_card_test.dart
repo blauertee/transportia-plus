@@ -26,6 +26,7 @@ import 'support/evening_plans_fixture.dart';
 import 'support/plan_fixtures.dart';
 import 'support/shared_train_plans_fixture.dart';
 import 'support/trip_plans_fixture.dart';
+import 'support/trip_ways_fixture.dart' as ways;
 
 SavedTrip _trip({
   required DateTime departure,
@@ -522,6 +523,59 @@ void main() {
       find.bySemanticsLabel(
         RegExp('^Plan C, No longer works · IC 2447 is cancelled'),
       ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a cancelled train another plan has a way round', (tester) async {
+    final a = ways.timed([ways.s5, ways.ice597, ways.re50], cancelled: {'s5'});
+    final group = _plans([
+      a,
+      ways.timed([ways.re1, ways.ice597, ways.ic2447]),
+    ]);
+    await _pump(tester, SavedTripCard.plans(group: group, now: ways.at(7, 30)));
+
+    expect(
+      find.text(
+        'S5 is cancelled. With Plan B to ICE 597, then Plan A, you arrive '
+        'at 11:35.',
+      ),
+      findsOneWidget,
+    );
+    // From the ICE 597 on Plan A holds, and so does its arrival.
+    expect(_lost(_row(tester, 0)), isEmpty);
+    expect(_isStruck(tester, '11:35'), isFalse);
+    expect(find.bySemanticsLabel(RegExp('likely missed')), findsNothing);
+    expect(find.text('STILL WORKS'), findsOneWidget);
+  });
+
+  testWidgets('one plan’s way there with another’s on, a little later', (
+    tester,
+  ) async {
+    // Plan C goes on sooner than B, but only from the train they share.
+    final group = _plans([
+      ways.timed([ways.s5, ways.ice597, ways.re50], cancelled: {'s5', 're50'}),
+      ways.timed([ways.re1, ways.ice597, ways.ic2447]),
+      ways.timed(
+        [
+          ways.s5,
+          ways.ice597,
+          const ways.Timed('re3', leipzig, (9, 58), ways.dresden, (11, 40)),
+        ],
+        cancelled: {'s5'},
+      ),
+    ]);
+    await _pump(tester, SavedTripCard.plans(group: group, now: ways.at(7, 30)));
+
+    expect(
+      find.textContaining(
+        'With Plan B to ICE 597, then Plan C, you arrive at 11:40.',
+      ),
+      findsOneWidget,
+    );
+    expect(_isStruck(tester, '11:35'), isTrue);
+    expect(
+      find.bySemanticsLabel(RegExp('likely missed, still possible 11:40')),
       findsOneWidget,
     );
   });

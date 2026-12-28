@@ -43,12 +43,21 @@ const double kStopoverMeters = 200;
 
 /// A station, as a change sees it: platforms of one station are one place.
 class GraphStation {
-  const GraphStation({required this.id, required this.name});
+  const GraphStation({
+    required this.id,
+    required this.name,
+    this.lat,
+    this.lon,
+  });
 
   /// The parent station's id when the feed gives one, else the stop's.
   /// Feed-prefixed, as a via stop has to be sent.
   final String id;
   final String name;
+
+  /// Null when nothing said where it is.
+  final double? lat;
+  final double? lon;
 
   /// [id] without its feed prefix. Two feeds can both cover a station —
   /// Südkreuz is `de-VBB_de:11000:900058101` to the S-Bahn and
@@ -59,12 +68,42 @@ class GraphStation {
     return feedEnd < 0 ? id : id.substring(feedEnd + 1);
   }
 
-  factory GraphStation.of(Leg leg, {required bool arriving}) {
-    final place = arriving ? leg.to : leg.from;
-    return GraphStation(
-      id: place.parentId ?? place.stopId ?? place.name,
-      name: place.name,
-    );
+  factory GraphStation.of(Leg leg, {required bool arriving}) =>
+      GraphStation.ofPlace(arriving ? leg.to : leg.from);
+
+  factory GraphStation.ofPlace(TransitPlace place) => GraphStation(
+    id: place.parentId ?? place.stopId ?? place.name,
+    name: place.name,
+    lat: place.lat,
+    lon: place.lon,
+  );
+
+  /// The number a country gives the station, whichever feed and platform
+  /// [id] is of: `de:08111:6115` of `de-DELFI_de:08111:6115:8:16`.
+  static final RegExp _stationNumber = RegExp(
+    r'ch:1:sloid:\d+|[a-z]{2}:\d+:\d+',
+  );
+
+  /// How far apart two feeds, or two platforms, put one station.
+  static const double _kStationMeters = 300;
+
+  /// Whether this is [other], also where one was found by the place search
+  /// and one is a stop of a journey: those often come from different feeds,
+  /// with a platform's id for the station's, or numbers and names that have
+  /// nothing in common.
+  bool isAt(GraphStation other) {
+    if (key == other.key) return true;
+    final number = _stationNumber.stringMatch(id);
+    if (number != null && number == _stationNumber.stringMatch(other.id)) {
+      return true;
+    }
+    final (lat, lon) = (this.lat, this.lon);
+    final (otherLat, otherLon) = (other.lat, other.lon);
+    if (lat == null || lon == null || otherLat == null || otherLon == null) {
+      return name == other.name;
+    }
+    return coordinateDistanceInMeters(lat, lon, otherLat, otherLon) <=
+        _kStationMeters;
   }
 }
 
@@ -408,19 +447,24 @@ class JourneyGraph {
     return ordered;
   }
 
-  /// The zoom at which [until] lands [height] below the first departure.
+  /// The zoom at which [until] lands [height] below [from], or below the
+  /// first departure.
   ///
   /// Found by bisection rather than solved: the stretching [GraphScale]
   /// adds does not shrink in proportion to the zoom.
   double fitPxPerMinute(
     DateTime until,
     double height, {
+    DateTime? from,
     RideBadges badges = const RideBadges(),
+    GraphLine? line,
   }) {
+    final top = from ?? start;
     var low = _kMinPxPerMinute, high = _kMaxPxPerMinute;
     for (var i = 0; i < 24; i++) {
       final mid = (low + high) / 2;
-      if (GraphScale(this, mid, badges: badges).yOf(until) > height) {
+      final scale = GraphScale(this, mid, badges: badges, line: line);
+      if (scale.yOf(until) - scale.yOf(top) > height) {
         high = mid;
       } else {
         low = mid;
@@ -558,6 +602,17 @@ class RideBadges {
   int get hashCode => Object.hash(rideHeight, overhang, keys.length);
 }
 
+/// A line across the graph at a time, which the scale makes room above for
+/// what is written under the arrivals before it.
+class GraphLine {
+  const GraphLine(this.time, {required this.roomBelow});
+
+  final DateTime time;
+
+  /// The room an arrival needs between itself and the line.
+  final double Function(GraphArrival arrival) roomBelow;
+}
+
 /// Time to height at one zoom: linear, except where text would not fit.
 ///
 /// At [pxPerMinute] a four-minute hop can be a few pixels tall, too short for
@@ -570,10 +625,11 @@ class GraphScale {
     JourneyGraph graph,
     double pxPerMinute, {
     RideBadges badges = const RideBadges(),
+    GraphLine? line,
   }) {
-    final index = {
-      for (var i = 0; i < graph.events.length; i++) graph.events[i]: i,
-    };
+    final lineAt = line == null ? null : _eventAt(graph, line.time);
+    final events = {...graph.events, ?lineAt}.toList()..sort();
+    final index = {for (var i = 0; i < events.length; i++) events[i]: i};
     // Each constraint: from one event to a later one, at least so much room.
     final needs = <int, List<(int, double)>>{};
     void need(DateTime from, DateTime to, double room) {
@@ -614,16 +670,22 @@ class GraphScale {
       need(arrival.rideTime, arrival.time, 3 * _kMinChangeHeight);
     }
 
+    if (line != null && lineAt != null) {
+      for (final arrival in graph.arrivals) {
+        if (!arrival.time.isBefore(lineAt)) continue;
+        need(arrival.time, lineAt, line.roomBelow(arrival));
+      }
+    }
+
     final ys = <double>[];
     final stretched = <double>[];
-    for (var i = 0; i < graph.events.length; i++) {
+    for (var i = 0; i < events.length; i++) {
       if (i == 0) {
         ys.add(0);
         stretched.add(0);
         continue;
       }
-      final minutes =
-          graph.events[i].difference(graph.events[i - 1]).inSeconds / 60;
+      final minutes = events[i].difference(events[i - 1]).inSeconds / 60;
       final linear = ys.last + minutes * pxPerMinute;
       var y = linear;
       for (final (from, room) in needs[i] ?? const <(int, double)>[]) {
@@ -632,10 +694,18 @@ class GraphScale {
       ys.add(y);
       stretched.add(y - linear);
     }
-    return GraphScale._(pxPerMinute, graph.events, ys, stretched);
+    return GraphScale._(pxPerMinute, events, ys, stretched);
   }
 
   GraphScale._(this.pxPerMinute, this._events, this._ys, this._stretched);
+
+  /// The event of [graph] at [time], or [time] itself where there is none.
+  /// Null outside the results, where there is nothing to make room between.
+  static DateTime? _eventAt(JourneyGraph graph, DateTime time) {
+    if (time.isBefore(graph.start) || time.isAfter(graph.end)) return null;
+    return graph.events.where((at) => at.isAtSameMomentAs(time)).firstOrNull ??
+        time;
+  }
 
   final double pxPerMinute;
   final List<DateTime> _events;
@@ -698,10 +768,11 @@ class GraphScale {
 /// What the user pinned on the graph: stations to pass through, and how far
 /// the journey is fixed.
 ///
-/// Stations become via stops of the next search (the planner takes up to
-/// two). A locked ride fixes the journey up to where it gets off: the next
-/// search starts from there, at its arrival, and its results are joined to
-/// the fixed part. The planner cannot pin a ride in the middle of a search,
+/// Stations become via stops of the next search, beside those the rider
+/// searched with (the planner takes up to two; see `viaStopsLeft`). A locked
+/// ride fixes the journey up to where it gets off: the next search starts
+/// from there, at its arrival, and its results are joined to the fixed part.
+/// The planner cannot pin a ride in the middle of a search,
 /// which is why a lock reaches back to the start, and why only one ride is
 /// locked at a time; see [RideLock].
 class JourneyLocks {
@@ -752,13 +823,15 @@ class RideLock {
     ];
   }
 
-  /// Whether the fixed part passes [stationKey], so a via stop there is
-  /// already met and must not be sent onward.
-  bool passes(String stationKey) => rides.any(
-    (leg) =>
-        GraphStation.of(leg, arriving: false).key == stationKey ||
-        GraphStation.of(leg, arriving: true).key == stationKey,
-  );
+  /// Every ride from [upTo] on: what stays when it is a ride to catch.
+  List<Leg> get ridesFrom {
+    final start = _endOf(itinerary, upTo);
+    if (start < 0) return const [];
+    return [
+      for (final leg in itinerary.legs.sublist(start))
+        if (leg.isRide) leg,
+    ];
+  }
 }
 
 int _endOf(Itinerary itinerary, Leg upTo) {
@@ -1376,7 +1449,8 @@ enum NotPlanned {
 }
 
 /// A journey as the planner planned it whole, or why there is none: one of
-/// the two is null.
+/// the two is null, but for a way of a trip kept without the
+/// planner (`JourneyGraphService.wayToKeep`), which has both.
 typedef WholeJourney = ({Itinerary? journey, NotPlanned? problem});
 
 /// What stands for [journey], put together in the app, once the planner
@@ -1446,14 +1520,16 @@ bool everyChangeFits(Itinerary journey) {
       walks.add(leg);
       continue;
     }
-    if (lastRide != null && !_changeFits(lastRide, walks, leg)) return false;
+    if (lastRide != null && !changeFits(lastRide, walks, leg)) return false;
     lastRide = leg;
     walks.clear();
   }
   return true;
 }
 
-bool _changeFits(Leg off, List<Leg> walks, Leg on) {
+/// Whether the ride [on] can be boarded after [off] and the [walks] between,
+/// as [everyChangeFits] asks of each change.
+bool changeFits(Leg off, List<Leg> walks, Leg on) {
   if (off.tripId == on.tripId) return true;
   if (walks.any((walk) => walk.cancelled)) return false;
   final walking = Duration(
@@ -1546,6 +1622,13 @@ bool _sameStop(TransitPlace a, TransitPlace b) =>
   final legs = [...lock.itinerary.legs.sublist(0, end), ride, ...onward];
   return (_concat(legs, _jsonOf(legs)), ride);
 }
+
+/// [legs] as one journey put together in the app: with no planner's id and
+/// no fare, which said the journeys they come from. It is planned to leave
+/// when [planned], the journey it starts as, is, whatever a delay has done to
+/// its first leg since, so that it is saved as the connection it is.
+Itinerary journeyOfLegs(List<Leg> legs, {required Itinerary planned}) =>
+    _concat(legs, _jsonOf(legs)).plannedToLeave(planned.plannedStartTime);
 
 /// Each of [legs]' own planner JSON, or null when one was built in code.
 List<Object?>? _jsonOf(List<Leg> legs) {

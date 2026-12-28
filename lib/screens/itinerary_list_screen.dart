@@ -44,6 +44,7 @@ import '../utils/journey_starts.dart' show fromPlace;
 import '../utils/app_log.dart';
 import '../utils/log_caught.dart';
 import '../utils/other_day.dart';
+import '../utils/arrive_by.dart';
 import '../utils/result_marks.dart';
 import '../utils/street_leg_limits.dart';
 import '../utils/time_utils.dart';
@@ -58,6 +59,7 @@ import '../widgets/save_trip_button.dart';
 import '../widgets/other_day_notice.dart';
 import '../widgets/skeletons/skeleton_list.dart';
 import '../widgets/street_leg_notices.dart';
+import '../widgets/too_late_divider.dart';
 import '../theme/app_text.dart';
 import '../theme/readable_text_scaler.dart';
 import '../theme/text_formats.dart';
@@ -67,6 +69,11 @@ const String _kLog = 'ItineraryListScreen';
 /// How often each result's "departs in" countdown is redrawn. A minute is
 /// the resolution the countdown itself is printed at.
 const Duration _kDepartsInTick = Duration(minutes: 1);
+
+/// What of a search by arrival is in view from where the late results start,
+/// as the list opens there at the usual text size: "Load more", or the marker
+/// and the top of the first late one.
+const double _kRoomFromTooLate = 96;
 
 class ItineraryListScreen extends StatefulWidget with Screen<Never> {
   /// The search these are the results of, with both ends known.
@@ -117,25 +124,37 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
   /// The plans of the saved trip [group] side by side in the Mesh, as they
   /// are saved, rather than a search: the whole trip at a glance, and how a
   /// trip whose every plan was just joined on to a further destination or
-  /// an earlier start is shown.
-  ItineraryListScreen.plansOf(TripGroup group, {Key? key})
-    : this._saved(group.main, [
-        for (final plan in group.plans) plan.itinerary,
-      ], key: key);
+  /// an earlier start is shown. What is locked there is searched with
+  /// [options], null for the stored defaults.
+  ItineraryListScreen.plansOf(
+    TripGroup group, {
+    RoutingOptions? options,
+    Key? key,
+  }) : this._saved(
+         group.main,
+         [for (final plan in group.plans) plan.itinerary],
+         options: options,
+         key: key,
+       );
 
   /// [journey] on its own in the Mesh, saved or not: to look round it for
-  /// other ways.
-  ItineraryListScreen.journey(SavedTrip journey, {Key? key})
-    : this._saved(journey, [journey.itinerary], key: key);
+  /// other ways, searched with [options] as in [ItineraryListScreen.plansOf].
+  ItineraryListScreen.journey(
+    SavedTrip journey, {
+    RoutingOptions? options,
+    Key? key,
+  }) : this._saved(journey, [journey.itinerary], options: options, key: key);
 
   ItineraryListScreen._saved(
     SavedTrip main,
     List<Itinerary> this.plans, {
+    RoutingOptions? options,
     super.key,
   }) : params = RoutingParams(
          from: _startOf(main),
          to: _endOf(main),
          time: main.timeSelection,
+         options: options,
        ),
        here = null,
        initialView = ResultsView.graph,
@@ -300,6 +319,9 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   /// What is listed, worked out again by [_refreshShown] whenever a search
   /// answers, and kept in between so the graph can tell when it changed.
   List<Itinerary> _shown = const [];
+
+  /// Where the list is anchored: where the first page starts, or, in a
+  /// search by arrival, the first result too late.
   int _shownCenter = 0;
 
   /// The routes from [_wider] that beat the rider's own, see
@@ -364,6 +386,18 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
 
   /// Breathing room under the last result.
   static const double _kListBottomSpacing = 16.0;
+
+  /// The time the results are to arrive by, for a search by arrival with a
+  /// time set; null for any other.
+  ///
+  /// Null for a trip's plans, which nobody searched for just now, and for
+  /// ways to a trip's first ride: those are searched to be there by when it
+  /// leaves, and shown with the trip after it.
+  DateTime? get _arriveBy {
+    final time = widget.params.time;
+    if (widget.plans != null || widget.catching != null) return null;
+    return time.isArriveBy && !time.isNow ? time.dateTime : null;
+  }
 
   /// The search that is listed, and so the one the list pages.
   _Pages? get _listed => _widerInstead ? _wider : _own;
@@ -577,6 +611,15 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       _shownCenter = 0;
       return;
     }
+    if (_arriveBy case final by?) {
+      final sorted = byArrival([
+        ...listed.items,
+        if (_showFaster) ..._faster,
+      ], by: by);
+      _shown = sorted.results;
+      _shownCenter = sorted.firstTooLate;
+      return;
+    }
     if (!_showFaster || _faster.isEmpty) {
       _shown = listed.items;
       _shownCenter = listed.centerIndex;
@@ -652,6 +695,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   Future<void> _loadPrevious() => _loadPage(later: false);
 
   void _maybeApplyInitialPreviousOffset() {
+    if (_opensAtTooLate) return;
     if (_appliedInitialPreviousOffset) return;
     if (_listed?.previous == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -792,9 +836,19 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     if (view == ResultsView.list) _seePrevious();
   }
 
+  /// Whether the list opens where the late results start, with the best fits
+  /// above, instead of at its top. It does so by itself, see
+  /// [BidirectionalPagedList.roomFromAnchor].
+  bool get _opensAtTooLate => _arriveBy != null;
+
+  double? _roomFromAnchor(BuildContext context) => _opensAtTooLate
+      ? _kRoomFromTooLate * textGrowthOf(context, TextFormats.footnote)
+      : null;
+
   /// Opens the list with its "See previous" in view, unless earlier results
   /// are there already: then it opens where the first ones start.
   void _seePrevious() {
+    if (_opensAtTooLate) return;
     final center = _locks.isLocked ? _locks.resultsCenter : _shownCenter;
     if (center > 0) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -828,12 +882,13 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     if (_shown.isEmpty) return _buildEmpty();
     return BidirectionalPagedList<Itinerary>(
       key: _ownListKey,
+      roomFromAnchor: _roomFromAnchor(context),
       controller: _scrollController,
       centerKey: _centerKey,
       items: _shown,
       centerIndex: _shownCenter,
       itemBuilder: _tileBuilder(_shown),
-      headingBuilder: (i) => _dayDivider(_shown, i),
+      headingBuilder: (i) => _dividers(_shown, i, center: _shownCenter),
       hasPrevious: _listed?.previous != null,
       hasNext: _listed?.next != null,
       isLoadingPrevious: _isLoadingPrevious,
@@ -889,6 +944,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
         fromLabel: widget.params.from?.name,
         toLabel: widget.params.to?.name,
         fromMyLocation: widget.params.from.isMyLocation,
+        options: _options ?? widget.params.options,
       ),
     );
   }
@@ -905,6 +961,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       results: _shown,
       onOpen: _openItinerary,
       markResults: widget.plans == null,
+      arriveBy: _arriveBy,
       fromName: widget.params.fromName,
       toName: widget.params.toName,
       onRideDetails: (leg) {
@@ -930,20 +987,25 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   /// what is locked would be taken for what keeps it. That card says why
   /// when there is nothing to list.
   Widget _buildLockedList() {
-    final locked = _locks.results;
-    if (locked == null || !_locks.resultsKeepLocks) {
+    if (_locks.results == null || !_locks.resultsKeepLocks) {
       return _locks.searching
           ? _buildLoadingSkeleton()
           : const SizedBox.shrink();
     }
+    final found = _locks.results!;
+    final (results: locked, firstTooLate: center) = switch (_arriveBy) {
+      final by? => byArrival(found, by: by),
+      null => (results: found, firstTooLate: _locks.resultsCenter),
+    };
     return BidirectionalPagedList<Itinerary>(
       key: _lockedListKey,
+      roomFromAnchor: _roomFromAnchor(context),
       controller: _scrollController,
       centerKey: _centerKey,
       items: locked,
-      centerIndex: _locks.resultsCenter,
+      centerIndex: center,
       itemBuilder: _tileBuilder(locked),
-      headingBuilder: (i) => _dayDivider(locked, i),
+      headingBuilder: (i) => _dividers(locked, i, center: center),
       hasPrevious: _locks.hasEarlier,
       hasNext: _locks.hasLater,
       isLoadingPrevious: _locks.loadingEarlier,
@@ -965,20 +1027,27 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     ),
   );
 
-  /// The day of the route at [index] of [routes], where it is the first
-  /// listed on it. The list opens with one too: a search for today or now is
-  /// not named anywhere else on the screen.
+  /// What parts the route at [index] of [routes] from the one before it: that
+  /// it is the first too late, and the day it leaves, where it is the first
+  /// listed on it. Null for neither. In a search by arrival, the late ones
+  /// start at [center].
   ///
-  /// By when a route leaves, for a search by arrival as well: that is the
-  /// day the rider has to be there.
-  Widget? _dayDivider(List<Itinerary> routes, int index) {
+  /// The list opens with a day too: a search for today or now is not named
+  /// anywhere else on the screen. It is the day a route leaves, for a search
+  /// by arrival as well: that is the day the rider has to be there. Under the
+  /// marker, as it is about the routes below alone.
+  Widget? _dividers(List<Itinerary> routes, int index, {required int center}) {
     final leaves = routes[index].startTime;
     final before = index == 0 ? null : routes[index - 1].startTime;
-    if (!startsDay(leaves, before: before)) return null;
+    final dividers = [
+      if (_arriveBy case final by? when index == center) TooLateDivider(by: by),
+      if (startsDay(leaves, before: before)) DateLabel.divider(leaves),
+    ];
+    if (dividers.isEmpty) return null;
     return Padding(
       // Level with the text on the cards under it.
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
-      child: DateLabel.divider(leaves),
+      child: Column(spacing: 10, children: dividers),
     );
   }
 

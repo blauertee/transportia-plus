@@ -9,6 +9,8 @@ class ViaStopOption {
     required this.stopId,
     required this.name,
     this.minimumStay = Duration.zero,
+    this.lat,
+    this.lon,
   });
 
   /// Feed-prefixed stop id, as the geocoder returns it. A bare GTFS id is
@@ -22,10 +24,17 @@ class ViaStopOption {
   /// better connections than requiring a wait.
   final Duration minimumStay;
 
+  /// Where the stop is, to tell whether a journey passes it. Not stored, so
+  /// null for one of the defaults read back.
+  final double? lat;
+  final double? lon;
+
   ViaStopOption copyWith({Duration? minimumStay}) => ViaStopOption(
     stopId: stopId,
     name: name,
     minimumStay: minimumStay ?? this.minimumStay,
+    lat: lat,
+    lon: lon,
   );
 
   Map<String, dynamic> toJson() => {
