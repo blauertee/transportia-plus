@@ -16,6 +16,7 @@ import 'package:transportia/providers/trip_task.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/saved_trips_service.dart';
+import 'package:transportia/theme/ui_icons.dart';
 import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/utils/trip_match.dart' show TripEnd;
 import 'package:transportia/widgets/journey/journey_graph_view.dart';
@@ -385,16 +386,15 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('in the Mesh, its column gets the plan\'s letter at once', (
+    testWidgets('in the Mesh, its column is marked as saved at once', (
       tester,
     ) async {
       await saveTrip();
       await _pump(tester, ItineraryListScreen.journey(savedJourney(on)));
-      final letter = find.descendant(
-        of: find.byType(JourneyGraphView),
-        matching: find.byType(PlanLetterTag),
-      );
-      expect(letter, findsNothing);
+      Finder inMesh(Finder what) =>
+          find.descendant(of: find.byType(JourneyGraphView), matching: what);
+      final bookmark = inMesh(find.byIcon(UiIcons.saved));
+      expect(bookmark, findsNothing);
 
       await tester.tap(find.byType(SaveTripButton));
       await tester.pumpAndSettle();
@@ -404,7 +404,9 @@ void main() {
       });
       await tester.pumpAndSettle();
 
-      expect(tester.widget<PlanLetterTag>(letter).letter, 'B');
+      expect(bookmark, findsOneWidget);
+      // Plan B is Plan A's S-Bahn and then this, not this alone.
+      expect(inMesh(find.byType(PlanLetterTag)), findsNothing);
       await _letToastExpire(tester);
     });
 

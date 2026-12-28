@@ -1139,9 +1139,9 @@ class _ItineraryCardState extends State<ItineraryCard>
   }
 
   /// The letter it has as a plan of a saved trip. Null for a trip saved on
-  /// its own, which its bookmark says.
+  /// its own and for a part of a plan: its bookmark says it is saved.
   String? _planLetterIn(List<SavedTrip> saved) =>
-      SavedJourney.find(saved, _savedId, widget.itinerary)?.plan.letter;
+      SavedJourney.find(saved, _savedId, widget.itinerary)?.letter;
 
   @override
   void dispose() {

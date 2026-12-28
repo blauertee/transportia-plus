@@ -74,42 +74,29 @@ Future<SavedTrip?> saveTrip(
     final outcome = await joinOnSave(context, trip, now: now);
     if (outcome is JoinDone) return outcome.plan;
     if (!context.mounted) return null;
-    final matches = outcome is JoinAsNewTrip
-        ? const <TripGroup>[]
-        : matchingTrips(trip, groups, now: now ?? DateTime.now());
-    if (matches.isNotEmpty) {
-      final choice = await context.open(
-        AddToTripDialog(candidate: trip, matches: matches),
-      );
-      AppLog.info(
-        _kLog,
-        'Looks like ${matches.length} saved trip(s): '
-        '${switch (choice) {
-          null => 'not saved',
-          AddAsPlan() => 'added as a plan',
-          ReplaceTrip() => 'in the place of the trip',
-          AddAsNewTrip() => 'saved as a trip of its own',
-        }}',
-      );
-      switch (choice) {
-        case null:
-          return null;
-        case ReplaceTrip(trip: final replaced):
-          if (!context.mounted) return null;
-          await replaceTrip(
-            context,
-            replaced,
-            trip,
-            onUndo: () => task?.savesInto.value = null,
-          );
-          // Saves after this one go into the trip too, unless it is undone.
-          task?.savesInto.value = replaced.id;
-          return null;
-        case AddAsPlan(:final group):
-          into = group;
-        case AddAsNewTrip():
-          into = null;
-      }
+    final choice = switch (outcome) {
+      SaveAsPicked(:final choice) => choice,
+      JoinAsNewTrip() => const AddAsNewTrip(),
+      _ => await _askWhere(context, trip, groups, now: now),
+    };
+    switch (choice) {
+      case null:
+        return null;
+      case ReplaceTrip(trip: final replaced):
+        if (!context.mounted) return null;
+        await replaceTrip(
+          context,
+          replaced,
+          trip,
+          onUndo: () => task?.savesInto.value = null,
+        );
+        // Saves after this one go into the trip too, unless it is undone.
+        task?.savesInto.value = replaced.id;
+        return null;
+      case AddAsPlan(:final group):
+        into = group;
+      case AddAsNewTrip():
+        into = null;
     }
   }
 
@@ -149,4 +136,30 @@ Future<SavedTrip?> saveTrip(
     },
   );
   return null;
+}
+
+/// Where [trip] goes: a trip of its own unless it looks like one of
+/// [groups], and then where the rider says. Null when they cancel.
+Future<AddToTripChoice?> _askWhere(
+  BuildContext context,
+  SavedTrip trip,
+  List<TripGroup> groups, {
+  required DateTime? now,
+}) async {
+  final matches = matchingTrips(trip, groups, now: now ?? DateTime.now());
+  if (matches.isEmpty) return const AddAsNewTrip();
+  final choice = await context.open(
+    AddToTripDialog(candidate: trip, matches: matches),
+  );
+  AppLog.info(
+    _kLog,
+    'Looks like ${matches.length} saved trip(s): '
+    '${switch (choice) {
+      null => 'not saved',
+      AddAsPlan() => 'added as a plan',
+      ReplaceTrip() => 'in the place of the trip',
+      AddAsNewTrip() => 'saved as a trip of its own',
+    }}',
+  );
+  return choice;
 }

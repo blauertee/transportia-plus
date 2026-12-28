@@ -90,10 +90,16 @@ class SavedTrip {
 
   /// Whether [journey], which would be saved under [id], is this whole
   /// connection rather than a part of it: the same departure between the
-  /// same two places, or the same rides from end to end. The ids alone don't
-  /// say: they name a station by its platform, or by the tram stop outside.
+  /// same two places by as many rides, or the same rides from end to end.
+  /// The ids alone don't say: they name a station by its platform, or by the
+  /// tram stop outside. Nor do the ends: a journey joined to the last
+  /// stretch of another may go where it went before.
   bool isWholly(String id, Itinerary journey) =>
-      covers(id) && (_hasOwnEnds(id) || isSameRun(itinerary, journey));
+      covers(id) &&
+      (id == this.id ||
+          (_hasOwnEnds(id) &&
+              _ridesIn(id).length == ridesOf(itinerary).length) ||
+          isSameRun(itinerary, journey));
 
   /// Whether [id] names this connection's departure between its two places.
   /// Its rides may go by other trip ids there.

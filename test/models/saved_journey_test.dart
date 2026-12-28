@@ -5,6 +5,7 @@ import 'package:transportia/models/saved_trip.dart';
 
 import '../support/joined_trip_fixture.dart';
 import '../support/journey_fixtures.dart';
+import '../support/leipzig_trip_fixture.dart';
 
 final _day = DateTime.utc(2030, 6, 1);
 
@@ -189,6 +190,30 @@ void main() {
     }
     expect(_find([changes], before)!.endsPlan, isFalse);
     expect(_find([staysOn], before)!.endsPlan, isFalse);
+  });
+
+  test('a journey joined on to a stretch back to where it ends is a part, '
+      'though the plan leaves when it does and goes where it goes', () {
+    final picked = iceToAugustusplatz(_day, 8, 29);
+    final joined = journey(
+      departure: picked.startTime,
+      rides: const [
+        FixtureRide(
+          hauptbahnhof,
+          leipzigHbf,
+          tripId: 'ice505',
+          length: Duration(minutes: 72),
+          changeAfter: Duration(minutes: 66),
+        ),
+        FixtureRide(leipzigTram, augustusplatz, tripId: 'tram11'),
+      ],
+    );
+    final plan = SavedTrip.fromItinerary(
+      itinerary: joined,
+      parts: [SavedTrip.idOf(picked)!],
+    );
+    expect(_find([plan], picked)!.isWhole, isFalse);
+    expect(_find([plan], joined)!.isWhole, isTrue);
   });
 
   test('a journey joined on ends its plan, and does not start it', () {

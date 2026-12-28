@@ -10,6 +10,7 @@ import 'package:transportia/utils/trip_match.dart';
 
 import 'support/fake_planner.dart';
 import 'support/journey_fixtures.dart';
+import 'support/leipzig_trip_fixture.dart';
 
 final _nine = DateTime.utc(2030, 6, 1, 9);
 
@@ -189,6 +190,82 @@ void main() {
 
       expect(stitch?.fit, PlanFit.joinsIn);
       expect(stitch?.ride?.tripId, 'u5');
+    });
+  });
+
+  group('a change near an end of the trip', () {
+    final day = DateTime.utc(2030, 6, 1);
+    final plan = savedJourney(planToAugustusplatz(day));
+
+    test('a journey that gets to the destination does not join in just '
+        'before it', () {
+      final whole = savedJourney(iceToAugustusplatz(day, 8, 29));
+
+      expect(stitchWith(whole, plan), isNull);
+    });
+
+    test('one that only gets to the change does', () {
+      final stitch = stitchWith(
+        savedJourney(iceToLeipzigHbf(day, 8, 29)),
+        plan,
+      );
+
+      expect(stitch?.fit, PlanFit.joinsIn);
+      expect(stitch?.ride?.tripId, 'tram11');
+    });
+
+    // The mirror: a bus of a few hundred metres to the station, then on.
+    final stop = FixturePlace(
+      'Alexanderplatz (Bus)',
+      alexanderplatz.lat + 600 / 111320,
+      alexanderplatz.lon,
+      stopId: 'alex-bus',
+    );
+    final withBus = savedJourney(
+      journey(
+        departure: _nine,
+        rides: [
+          FixtureRide(
+            stop,
+            alexanderplatz,
+            tripId: 'bus100',
+            length: const Duration(minutes: 3),
+          ),
+          const FixtureRide(alexanderplatz, ostkreuz, tripId: 'u5'),
+        ],
+      ),
+    );
+    SavedTrip toPotsdamFrom(FixturePlace start) => savedJourney(
+      journey(
+        departure: _nine.add(const Duration(minutes: 10)),
+        rides: [FixtureRide(start, potsdam, tripId: 're1')],
+      ),
+    );
+
+    test('a journey from the start does not branch off just after it', () {
+      expect(stitchWith(toPotsdamFrom(stop), withBus), isNull);
+    });
+
+    test('one from the change does', () {
+      final stitch = stitchWith(toPotsdamFrom(alexanderplatz), withBus);
+
+      expect(stitch?.fit, PlanFit.branchesOff);
+      expect(stitch?.ride?.tripId, 'bus100');
+    });
+
+    test('the last stretch by another tram still takes the trip up to it', () {
+      final tram = savedJourney(
+        journey(
+          departure: day.add(const Duration(hours: 10, minutes: 49)),
+          rides: const [
+            FixtureRide(leipzigTram, augustusplatz, tripId: 'tram4'),
+          ],
+        ),
+      );
+      final stitch = stitchWith(tram, plan);
+
+      expect(stitch?.fit, PlanFit.branchesOff);
+      expect(stitch?.ride?.tripId, 'ice597');
     });
   });
 

@@ -50,6 +50,10 @@ class SavedJourney {
   /// The journey is [plan] itself, not only a part of it.
   final bool isWhole;
 
+  /// The letter it goes by as a plan of its trip. Null for a part of a plan,
+  /// which is another journey than that plan, and for a trip on its own.
+  String? get letter => isWhole ? plan.letter : null;
+
   /// The leg of [plan] the journey starts with; null when [plan] does not
   /// take its rides.
   final int? firstLeg;

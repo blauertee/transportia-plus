@@ -270,10 +270,15 @@ class WhichPlansDialog extends StatelessWidget with Dialog<bool> {
 
 /// What the rider picked in [BranchTripDialog].
 enum BranchTripChoice {
-  /// Another plan of the trip: the plan up to the change, then this.
-  addAsPlan,
+  /// Another plan of the trip: this journey, just as it is.
+  asPicked,
 
-  /// The same, in the place of the trip, which goes.
+  /// Another plan of the trip: the plan up to the change, then this, or
+  /// this and then the plan.
+  join,
+
+  /// In the place of the trip, which goes: this journey as it is where that
+  /// is offered, and joined otherwise.
   replaceTrip,
 
   /// A trip of its own.
@@ -284,8 +289,9 @@ enum BranchTripChoice {
 /// under way (or getting to one after it left) becomes another plan of
 /// [group]: that plan up to the change, then the journey. Where it
 /// [canReplace] the trip, it may take its place instead. Asked, not
-/// assumed: the journey may go somewhere else entirely. Null when the rider
-/// cancels, and then nothing is saved.
+/// assumed: the journey may go somewhere else entirely. Where it [worksAlone],
+/// adding it just as it is comes first. Null when the rider cancels, and
+/// then nothing is saved.
 class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
   const BranchTripDialog({
     super.key,
@@ -293,11 +299,16 @@ class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
     required this.group,
     required this.stitch,
     required this.canReplace,
+    this.worksAlone = false,
   });
 
   final SavedTrip candidate;
   final TripGroup group;
   final PlanStitch stitch;
+
+  /// Whether the journey gets to the trip's destination by itself: see
+  /// [isAnotherWay].
+  final bool worksAlone;
 
   /// Whether taking the trip's place is offered: see [replaceableTrip].
   final bool canReplace;
@@ -320,7 +331,13 @@ class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
     final place =
         (off ? stitch.ride?.to.name : stitch.ride?.from.name) ?? 'the change';
     final letter = _letter;
-    final text = off
+    final text = worksAlone
+        ? off
+              ? 'It goes where your trip to $trip does. You can add it as '
+                    'you picked it, or take $plan up to $place first.'
+              : 'It ends close to where your trip to $trip does. You can '
+                    'add it as you picked it, or take $plan on from $place.'
+        : off
         ? 'It leaves from $place, where $plan of your trip to $trip '
               'changes. As Plan $letter, it takes $plan up to there, then '
               'goes on to ${candidate.toName}.'
@@ -340,13 +357,26 @@ class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
         OverlayDialogText(text),
         OverlayRowGroup(
           rows: [
+            if (worksAlone)
+              OverlayRow.answer(
+                leading: PlanLetterTag(letter: letter, size: 20),
+                title: 'Add as Plan $letter',
+                // Where it differs from the joined one, which comes from
+                // further back or goes on.
+                subtitle: off
+                    ? 'As you picked it, from ${candidate.fromName}'
+                    : 'As you picked it, to ${candidate.toName}',
+                onTap: () => answer(context, BranchTripChoice.asPicked),
+              ),
             OverlayRow.answer(
-              leading: PlanLetterTag(letter: letter, size: 20),
-              title: 'Add as Plan $letter',
+              leading: worksAlone
+                  ? Icon(UiIcons.addToPlan, size: 20, color: accent)
+                  : PlanLetterTag(letter: letter, size: 20),
+              title: worksAlone ? 'Join with $plan' : 'Add as Plan $letter',
               subtitle: off
                   ? 'With $plan up to $place'
                   : 'Then $plan on from $place',
-              onTap: () => answer(context, BranchTripChoice.addAsPlan),
+              onTap: () => answer(context, BranchTripChoice.join),
             ),
             if (canReplace)
               replaceTripRow(

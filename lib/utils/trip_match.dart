@@ -12,10 +12,20 @@ const double kSameEndMeters = 1000;
 const Duration kSameJourneyWindow = Duration(hours: 3);
 
 /// Whether [candidate] looks like another plan for the trip [plan] belongs
-/// to: the same direction, and either both ends within [kSameEndMeters]
-/// with departures within [kSameJourneyWindow] on the same day, or a shared
-/// long-distance ride. Return trips never match: their ends are swapped.
-bool looksLikeSameJourney(SavedTrip candidate, SavedTrip plan) {
+/// to: another way to where it goes ([isAnotherWay]), or one sharing a
+/// long-distance ride with it.
+bool looksLikeSameJourney(SavedTrip candidate, SavedTrip plan) =>
+    isAnotherWay(candidate, plan) ||
+    _sharesLongDistanceRide(candidate.itinerary, plan.itinerary);
+
+/// Whether [candidate], as it is, is another way to where [plan] goes:
+///
+/// * from the same place, both ends within [kSameEndMeters], with
+///   departures within [kSameJourneyWindow] on the same day;
+/// * or from elsewhere, while [plan] is under way: nobody takes both.
+///
+/// Return trips never match: their ends are swapped.
+bool isAnotherWay(SavedTrip candidate, SavedTrip plan) {
   final sameEnds =
       _near(candidate.fromLat, candidate.fromLon, plan.fromLat, plan.fromLon) &&
       _near(candidate.toLat, candidate.toLon, plan.toLat, plan.toLon);
@@ -25,19 +35,35 @@ bool looksLikeSameJourney(SavedTrip candidate, SavedTrip plan) {
     final sameDay = a.year == b.year && a.month == b.month && a.day == b.day;
     if (sameDay && a.difference(b).abs() <= kSameJourneyWindow) return true;
   }
-  return _sharesLongDistanceRide(candidate.itinerary, plan.itinerary);
+  return _getsToEndOf(candidate, plan) &&
+      candidate.departureTime.isBefore(plan.arrivalTime) &&
+      plan.departureTime.isBefore(candidate.arrivalTime);
 }
 
-/// The upcoming trips [candidate] could be another plan of, soonest first.
+/// Whether [candidate] comes from elsewhere to where [plan] ends. One that
+/// starts there too is only a last stretch of the way, or the way back.
+bool _getsToEndOf(SavedTrip candidate, SavedTrip plan) =>
+    _near(candidate.toLat, candidate.toLon, plan.toLat, plan.toLon) &&
+    !_near(candidate.fromLat, candidate.fromLon, plan.toLat, plan.toLon);
+
+/// Whether [candidate] leaves where [plan] starts, as [_getsToEndOf].
+bool _leavesStartOf(SavedTrip candidate, SavedTrip plan) =>
+    _near(candidate.fromLat, candidate.fromLon, plan.fromLat, plan.fromLon) &&
+    !_near(candidate.toLat, candidate.toLon, plan.fromLat, plan.fromLon);
+
+/// The upcoming trips [candidate] could be another plan of, soonest first:
+/// those with a plan it is [like].
 List<TripGroup> matchingTrips(
   SavedTrip candidate,
   List<TripGroup> groups, {
   required DateTime now,
+  bool Function(SavedTrip candidate, SavedTrip plan) like =
+      looksLikeSameJourney,
 }) => [
   for (final group in groups)
     if (!group.isPastAt(now) &&
         !group.plans.any((plan) => plan.covers(candidate.id)) &&
-        group.plans.any((plan) => looksLikeSameJourney(candidate, plan)))
+        group.plans.any((plan) => like(candidate, plan)))
       group,
 ];
 
@@ -49,6 +75,16 @@ TripGroup? replaceableTrip(List<TripGroup> matches) =>
 
 bool _near(double lat1, double lon1, double lat2, double lon2) =>
     coordinateDistanceInMeters(lat1, lon1, lat2, lon2) <= kSameEndMeters;
+
+/// Whether [place] is nearer to [other] than to [than]: which of two places
+/// within [kSameEndMeters] of it a journey really goes to.
+bool _isNearer(
+  (double, double) place,
+  (double, double) other, {
+  required (double, double) than,
+}) =>
+    coordinateDistanceInMeters(place.$1, place.$2, other.$1, other.$2) <
+    coordinateDistanceInMeters(place.$1, place.$2, than.$1, than.$2);
 
 /// A long-distance train both take is the journey, whatever the way to it. A
 /// shared S-Bahn alone is not.
@@ -111,13 +147,16 @@ enum PlanFit {
 
   /// It leaves from a change of the plan while the plan is still under way:
   /// it collides only with the plan's legs after that change, so the plan
-  /// up to there and then it are another plan of the trip.
+  /// up to there and then it are another plan of the trip. Not where it
+  /// leaves from the plan's own start, with that change nearby: it needs
+  /// nothing of the plan.
   branchesOff,
 
   /// It gets to a change of the plan in time for the ride on from there,
   /// but after the plan has left: it collides only with the plan's legs
   /// before that change, so it and then the plan from there are another
-  /// plan of the trip.
+  /// plan of the trip. Not where it gets to the plan's own destination,
+  /// with that change nearby: it is there already.
   joinsIn,
 }
 
@@ -290,6 +329,14 @@ PlanStitch? stitchWith(
       )) {
         continue;
       }
+      if (_leavesStartOf(candidate, plan) &&
+          !_isNearer(
+            (candidate.fromLat, candidate.fromLon),
+            (ride.to.lat, ride.to.lon),
+            than: (plan.fromLat, plan.fromLon),
+          )) {
+        continue;
+      }
       final gap = ownRides.first.startTime.difference(ride.endTime);
       if (gap < margin || gap > kContinueWindow) continue;
       return PlanStitch(
@@ -312,6 +359,14 @@ PlanStitch? stitchWith(
         ride.from.lat,
         ride.from.lon,
       )) {
+        continue;
+      }
+      if (_getsToEndOf(candidate, plan) &&
+          !_isNearer(
+            (candidate.toLat, candidate.toLon),
+            (ride.from.lat, ride.from.lon),
+            than: (plan.toLat, plan.toLon),
+          )) {
         continue;
       }
       final gap = ride.startTime.difference(ownRides.last.endTime);
