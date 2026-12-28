@@ -13,6 +13,7 @@ import 'package:transportia/utils/way_on.dart';
 
 import 'support/evening_plans_fixture.dart' show leipzig;
 import 'support/journey_fixtures.dart';
+import 'support/still_works_support.dart';
 import 'support/trip_ways_fixture.dart';
 
 /// A plan is only written off once it surely can't be taken any more.
@@ -28,13 +29,8 @@ Set<String?> _open(List<Itinerary> journeys, DateTime now) => {
 
 /// What Saved trips says of them: "B: ICE 91 from Berlin Hbf".
 List<String> _onCard(List<Itinerary> journeys, DateTime now) {
-  final plans = plansOf(journeys);
   return [
-    for (final option in plansThatStillWork(
-      journeys.first,
-      plans.skip(1),
-      now: now,
-    ))
+    for (final option in plansThatStillWork(_trip(plansOf(journeys)), now: now))
       '${option.plan.letter}: ${option.places.map(boardingText).join(', ')}',
   ];
 }
@@ -192,7 +188,7 @@ void main() {
       expect(PlanBreak.ofPlan(plan), isNotNull);
       expect(PlanBreak.ofPlan(plan.takingAnyway('ice 597')), isNull);
       // Another one than the one it breaks at.
-      expect(PlanBreak.of(a, takenAnyway: {'re50'})?.change, isNotNull);
+      expect(PlanBreak.of(a, takenAnyway: {'ice 91'})?.change, isNotNull);
     });
 
     test('and what breaks after it, or before, is told', () {
@@ -205,6 +201,40 @@ void main() {
       expect(PlanBreak.of(further, takenAnyway: {'ice 597', 're50'}), isNull);
       final noS5 = timed([s5, ice597, re50], cancelled: {'s5'});
       expect(PlanBreak.of(noS5, takenAnyway: taken)?.cancelled?.tripId, 's5');
+    });
+
+    test('has got every one before it too', () {
+      final further = timed([s5, ice597, re50], late: furtherLate);
+      expect(PlanBreak.of(further, takenAnyway: {'re50'}), isNull);
+      // But none that doesn't run: past that they only read on.
+      final noRe50 = timed(
+        [s5, ice597, re50],
+        late: furtherLate,
+        cancelled: {'re50'},
+      );
+      expect(
+        PlanBreak.of(noRe50, takenAnyway: {'re50'})?.change?.departing?.tripId,
+        'ice 597',
+      );
+      expect(
+        JourneyLine(further, now: at(8, 41), takenAnyway: 're50').lostRide,
+        isNull,
+      );
+    });
+
+    test('nor the first train, once they get a later one', () {
+      const home = FixturePlace('Home', 52.5174, 13.4132);
+      final early = timed(
+        [s5, ice597, re50],
+        start: home,
+        late: {'s5': const Duration(minutes: -4)},
+      );
+      JourneyLine line(String? ride) =>
+          JourneyLine(early, now: at(7, 56), takenAnyway: ride);
+      expect(line(null).lostRide, isNotNull);
+      expect(line('s5').lostRide, isNull);
+      expect(line('ice 597').lostRide, isNull);
+      expect(line('ice 91').lostRide, isNotNull);
     });
 
     test('but one that doesn’t run nobody gets', () {
@@ -227,10 +257,10 @@ void main() {
       // From Plan B, whose ICE 91 doesn't run.
       final fromB = [got.last, got.first];
       expect(
-        plansThatStillWork(b, [got.first], now: at(8, 20)).single.plan.letter,
+        stillWorkingBeside(b, [got.first], now: at(8, 20)).single.plan.letter,
         'A',
       );
-      expect(plansThatStillWork(b, [plans.first], now: at(8, 20)), isEmpty);
+      expect(stillWorkingBeside(b, [plans.first], now: at(8, 20)), isEmpty);
       expect(
         waysThatStillWork(
           _trip(fromB),
@@ -251,13 +281,120 @@ void main() {
 
     test('is on the line as any other, up to where it breaks again', () {
       final further = timed([s5, ice597, re50], late: furtherLate);
-      final line = JourneyLine(further, now: at(8, 41), takenAnyway: taken);
+      final line = JourneyLine(further, now: at(8, 41), takenAnyway: 'ice 597');
       expect(rideLabel(line.steps[line.lostRide!].ride!), 'RE50');
       final change = line.steps.indexWhere((step) => step.change != null);
       expect(line.isLost(change + 1), isFalse);
       expect(line.stretchOf(change)!.isTight, isTrue);
     });
   });
+
+  group(
+    'a plan staying on the shared train past where the open one gets off',
+    () {
+      // The ICE 597 goes on from Leipzig Hbf to Erfurt, or stops before it.
+      const onward = Timed(
+        'ice 597',
+        hauptbahnhof,
+        (8, 30),
+        erfurt,
+        (10, 30),
+        calls: {leipzig: (9, 45)},
+      );
+      const re3 = Timed('re3', erfurt, (10, 40), dresden, (12, 50));
+      final broken = timed([s5, ice597, re50], cancelled: {'re50'});
+      final staying = timed([s5, onward, re3]);
+      final onTheIce = at(9, 0);
+
+      test('works on the card as in the itinerary', () {
+        expect(_open([broken, staying], onTheIce), {'B'});
+        expect(_onCard([broken, staying], onTheIce), ['B: Erfurt Hbf 10:40']);
+        expect(
+          _line([broken, staying], onTheIce).line.wayOn?.plan?.letter,
+          'B',
+        );
+      });
+
+      test('also where it gets back on a train of the open one', () {
+        // By the S7 from Leipzig Hbf to that train, or on the ICE to it.
+        const s7 = Timed('s7', leipzig, (9, 55), erfurt, (10, 25));
+        final viaS7 = timed([s5, ice597, s7, re3], cancelled: {'s7'});
+        expect(_open([viaS7, staying], onTheIce), {'B'});
+        expect(_onCard([viaS7, staying], onTheIce), hasLength(1));
+        expect(_line([viaS7, staying], onTheIce).line.wayOn?.plan?.letter, 'B');
+      });
+
+      test('also with the same trains to an end nearby', () {
+        const nearby = FixturePlace('Nearby', 51.3410, 12.3809);
+        final journeys = [
+          timed([s5, ice597], end: augustusplatz),
+          timed([s5, ice597], end: nearby),
+        ];
+        expect(_open(journeys, onTheIce), {'A', 'B'});
+      });
+
+      test('also where it comes to that train another way', () {
+        final viaRe1 = timed([re1, onward, re3]);
+        expect(_open([broken, viaRe1], onTheIce), {'B'});
+        expect(_onCard([broken, viaRe1], onTheIce), ['B: Erfurt Hbf 10:40']);
+        final on = _line([broken, viaRe1], onTheIce).line.wayOn;
+        expect(on?.plan?.letter, 'B');
+      });
+
+      test('and no longer in either once its train has gone', () {
+        final now = at(10, 40);
+        expect(_open([broken, staying], now), isEmpty);
+        expect(_onCard([broken, staying], now), isEmpty);
+        final plans = plansOf([broken, staying]);
+        expect(
+          whyNoLongerWorks(_trip(plans), plans.last, now: now),
+          'RE3 left at 10:40',
+        );
+      });
+
+      test('also where it walks on from there', () {
+        const inErfurt = FixturePlace('Domplatz', 50.9760, 11.0230);
+        final walking = timed([s5, onward], end: inErfurt);
+        expect(_open([broken, walking], onTheIce), {'B'});
+        expect(_onCard([broken, walking], onTheIce), [
+          'B: Erfurt Hbf, 5 min walk',
+        ]);
+        expect(_open([broken, walking], at(10, 30)), isEmpty);
+        expect(_onCard([broken, walking], at(10, 30)), isEmpty);
+      });
+
+      test('the card has the plans the itinerary has, whatever breaks', () {
+        final journeys = [
+          [s5, ice597, re50],
+          [s5, onward, re3],
+          [re1, onward, re3],
+          [re1, onward],
+          [re1, ice597, ic2447],
+          [re1, ice91, ic2447],
+          [s5, onward],
+        ];
+        for (final cancelled in ['s5', 're1', 'ice 597', 're50', 're3']) {
+          for (final late in [0, 9, 23]) {
+            final plans = [
+              for (final rides in journeys)
+                timed(
+                  rides,
+                  cancelled: {cancelled},
+                  late: {'s5': Duration(minutes: late)},
+                ),
+            ];
+            for (final now in [at(7, 30), at(8, 5), at(8, 31), at(9, 0)]) {
+              expect(
+                _onCard(plans, now).map((it) => it[0]).toSet(),
+                _open(plans, now).difference({'A'}),
+                reason: '$cancelled cancelled, S5 $late min late, at $now',
+              );
+            }
+          }
+        }
+      });
+    },
+  );
 
   group('a plan that starts on foot', () {
     const home = FixturePlace('Home', 52.5174, 13.4132);

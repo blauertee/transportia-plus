@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import '../models/itinerary.dart';
-import '../models/saved_trip.dart' show nameOfRide;
 import 'changeover.dart';
 import 'itinerary_leg_utils.dart';
 import 'journey_graph.dart' show GraphRide;
@@ -364,7 +363,7 @@ class JourneyLine {
     required this.now,
     this.isOver = false,
     this.showsAnyway = false,
-    this.takenAnyway = const {},
+    this.takenAnyway,
     WayOn? wayOn,
     this.fromName,
     this.toName,
@@ -384,9 +383,9 @@ class JourneyLine {
   /// The journey breaks, and the rider asked to see the rest all the same.
   final bool showsAnyway;
 
-  /// The rides they asked that of before the one it now breaks at: no change to
-  /// one of them is a break.
-  final Set<String> takenAnyway;
+  /// The ride they asked that of before the one it now breaks at: neither the
+  /// change to that nor one before it is a break.
+  final String? takenAnyway;
 
   /// The steps of [itinerary] itself, all of them.
   final List<LineStep> ownSteps;
@@ -580,7 +579,7 @@ class JourneyLine {
       seconds: here.ends.difference(here.starts).inSeconds,
       isTight:
           (here.change?.isAtRisk ?? false) ||
-          takenAnyway.isNotEmpty && _isMissedBefore(step) ||
+          takenAnyway != null && _isMissedBefore(step) ||
           first?.step == step && first!.state == ChangeState.atRisk ||
           _isTightAtFirstStop(here),
       isGuess: here.walkIsGuess,
@@ -588,8 +587,12 @@ class JourneyLine {
   }
 
   /// Whether the change at [step] is a missed one that [takenAnyway] has.
-  bool _isMissedBefore(int step) =>
-      step + 1 != lostFrom && (steps[step].change?.isMissed ?? false);
+  bool _isMissedBefore(int step) {
+    if (step + 1 == lostFrom) return false;
+    final first = _firstChange;
+    return (steps[step].change?.isMissed ?? false) ||
+        first?.step == step && first!.state == ChangeState.likelyMissed;
+  }
 
   /// Whether the way on from the first stop leaves the rider only just enough.
   bool _isTightAtFirstStop(LineStep step) =>
@@ -598,7 +601,7 @@ class JourneyLine {
       step.ends.difference(step.starts).inSeconds < (step.walk?.duration ?? 0);
 
   void _findBreak() {
-    final broken = PlanBreak.of(itinerary, takenAnyway: takenAnyway);
+    final broken = PlanBreak.of(itinerary, takenAnyway: {?takenAnyway});
     final cancelled = switch (broken?.cancelled) {
       final ride? => steps.indexWhere((step) => identical(step.ride, ride)),
       null => null,
@@ -608,7 +611,7 @@ class JourneyLine {
     // doesn't run: nobody is late for that.
     final missesFirst =
         first?.state == ChangeState.likelyMissed &&
-        !takenAnyway.contains(nameOfRide(_firstService!)) &&
+        !_isFirstCaught &&
         (cancelled == null || steps.indexWhere((s) => s.isService) < cancelled);
     if (missesFirst) {
       missed = steps[first!.step];
@@ -631,8 +634,12 @@ class JourneyLine {
     _ownLostFrom = lostFrom;
   }
 
-  Leg? get _firstService =>
-      steps.where((step) => step.isService).firstOrNull?.ride;
+  /// The rider said they get the first service, or a later one, all the same.
+  bool get _isFirstCaught {
+    final first = steps.where((step) => step.isService).first.ride!;
+    return PlanBreak.lastCaught(itinerary, {?takenAnyway}) >=
+        itinerary.legs.indexOf(first);
+  }
 
   /// When a rider who set off is at the first stop, where they won't get there
   /// in time for the first ride; null where they do, or say so.

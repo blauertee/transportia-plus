@@ -106,6 +106,9 @@ class SavedTrip {
   /// see it past all the same: they may well be on it. Null until they do, and
   /// no longer meant once it breaks at another.
   final String? takenAnyway;
+
+  /// [takenAnyway] as a set, for where the rides of several plans count: with
+  /// the change to it, the rider has made every one before.
   Set<String> get ridesTakenAnyway => {?takenAnyway};
 
   /// The rides of this connection that [id] names, where it takes them one

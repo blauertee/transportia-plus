@@ -4,10 +4,11 @@ import 'package:transportia/utils/still_works.dart';
 
 import 'support/journey_fixtures.dart';
 import 'support/shared_train_plans_fixture.dart';
+import 'support/still_works_support.dart';
 
 /// Where [other] can still be boarded by a rider on [base], latest first.
 List<String> _boarded(Itinerary base, Itinerary other, DateTime now) => [
-  for (final option in plansThatStillWork(base, [
+  for (final option in stillWorkingBeside(base, [
     savedJourney(other),
   ], now: now))
     for (final place in option.places)
@@ -15,7 +16,7 @@ List<String> _boarded(Itinerary base, Itinerary other, DateTime now) => [
 ];
 
 String _why(Itinerary base, Itinerary other, DateTime now) =>
-    whyNoLongerWorks(base, savedJourney(other), now: now);
+    whyLostBeside(base, savedJourney(other), now: now);
 
 void main() {
   final beforeLeaving = morning(9, 50);

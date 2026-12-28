@@ -4,6 +4,7 @@ import 'geo_utils.dart';
 import 'journey_bars.dart' show barNamesOf;
 import 'journey_graph.dart'
     show GraphRide, GraphStation, NotPlanned, changeFits, journeyOfLegs;
+import 'trip_plan_relations.dart' show JoiningPoint, walkBetween;
 import 'trip_plan_summary.dart' show kSameStartMeters;
 import 'walk_target.dart';
 import 'walk_times.dart';
@@ -484,6 +485,55 @@ Parting? partingOf(TripWay open, TripWay way) {
     off: way.itinerary.legs.indexOf(way.rides[shared - 1]),
   );
 }
+
+/// Where [way] changes from a train [open] takes too, however each comes to it.
+Iterable<Parting> partingsOf(TripWay open, TripWay way) sync* {
+  final there = way.rides;
+  for (final (i, ride) in there.indexed) {
+    if (i + 1 == there.length) return;
+    final own = _sameTrain(open, ride);
+    if (own == null) continue;
+    yield (
+      offOpen: open.itinerary.legs.indexOf(own),
+      off: way.itinerary.legs.indexOf(ride),
+      ride: there[i + 1],
+      at: way.itinerary.legs.indexOf(there[i + 1]),
+    );
+  }
+}
+
+/// The last train of [way] where [open] takes that too, however each comes to
+/// it, by the legs of both; null where it doesn't.
+({int offOpen, int off})? sharedLastOf(TripWay open, TripWay way) {
+  final last = way.rides.lastOrNull;
+  final own = last == null ? null : _sameTrain(open, last);
+  return own == null
+      ? null
+      : (
+          offOpen: open.itinerary.legs.indexOf(own),
+          off: way.itinerary.legs.indexOf(last!),
+        );
+}
+
+/// The ride of [open] on the train of [ride], where that gets off it only after
+/// [open] has boarded.
+Leg? _sameTrain(TripWay open, Leg ride) => open.rides
+    .where(
+      (own) =>
+          GraphRide.trainOf(own) == GraphRide.trainOf(ride) &&
+          ride.endTime.isAfter(own.startTime),
+    )
+    .firstOrNull;
+
+/// Where [way] leaves another journey at [parting], as a place to board it.
+JoiningPoint partingPlace(TripWay way, Parting parting) => JoiningPoint(
+  station: way.itinerary.legs[parting.off].to,
+  legIndex: parting.offOpen,
+  onArrival: true,
+  ride: parting.ride,
+  rideIndex: parting.at,
+  walk: walkBetween(way.itinerary.legs, parting.off, parting.at),
+);
 
 /// How many rides [open] and [way] start with together.
 int _sharedRides(TripWay open, TripWay way) {

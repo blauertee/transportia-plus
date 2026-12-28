@@ -333,8 +333,8 @@ List<({TransitPlace station, DateTime at, int index, bool arrival})> _presence(
 ];
 
 /// Every place a rider on the base plan could board one of the other
-/// plan's rides, and go on with the other plan from there. A ride both
-/// plans share is no place to switch: the rider is already on it.
+/// plan's rides, and go on with the other plan from there. A train both
+/// plans take is no place to switch: the rider is already on it.
 ///
 /// Places are matched by station, and where the other plan gets off a
 /// ride both share and goes on with one of its own, by that ride: the
@@ -346,13 +346,13 @@ List<JoiningPoint> _joiningPoints(
   List<_Ride> otherRides,
   List<Leg> otherLegs,
 ) {
-  final baseKeys = {for (final r in baseRides) GraphRide.keyOf(r.leg)};
+  final baseTrains = {for (final r in baseRides) GraphRide.trainOf(r.leg)};
   final points = <JoiningPoint>[];
   bool isKnown(TransitPlace station) =>
       points.any((point) => isOneStation(point.station, station));
   final baseByKey = {for (final r in baseRides) GraphRide.keyOf(r.leg): r};
   for (final (i, ride) in otherRides.indexed.skip(1)) {
-    if (baseKeys.contains(GraphRide.keyOf(ride.leg))) continue;
+    if (baseTrains.contains(GraphRide.trainOf(ride.leg))) continue;
     final before = otherRides[i - 1];
     final off = baseByKey[GraphRide.keyOf(before.leg)];
     if (off == null) continue;
@@ -372,7 +372,7 @@ List<JoiningPoint> _joiningPoints(
     // One point per station.
     if (isKnown(place.station)) continue;
     for (final ride in otherRides) {
-      if (baseKeys.contains(GraphRide.keyOf(ride.leg))) continue;
+      if (baseTrains.contains(GraphRide.trainOf(ride.leg))) continue;
       if (!isOneStation(place.station, ride.leg.from)) continue;
       // A ride leaving before the rider gets there can't be boarded.
       if (_planned(ride.leg).isBefore(place.at)) continue;
@@ -408,16 +408,21 @@ JoiningPoint? _onItsOwn(Itinerary base, Itinerary other) {
   if (off.index == baseRides.last.index && _endTogether(base, other)) {
     return null;
   }
-  return JoiningPoint(
-    station: off.leg.to,
-    legIndex: off.index,
-    onArrival: true,
-    ride: last.leg,
-    rideIndex: last.index,
-    onItsOwn: other.legs.sublist(last.index + 1),
-    leavesAnyTime: true,
-  );
+  return ownEndPlace(other, (offOpen: off.index, off: last.index));
 }
+
+/// Where [way] goes on without any ride, off its leg `off`, the last ride it
+/// has, which another journey has as its leg `offOpen`.
+JoiningPoint ownEndPlace(Itinerary way, ({int offOpen, int off}) end) =>
+    JoiningPoint(
+      station: way.legs[end.off].to,
+      legIndex: end.offOpen,
+      onArrival: true,
+      ride: way.legs[end.off],
+      rideIndex: end.off,
+      onItsOwn: way.legs.sublist(end.off + 1),
+      leavesAnyTime: true,
+    );
 
 bool _endTogether(Itinerary a, Itinerary b) {
   final (one, other) = (a.legs.last, b.legs.last);

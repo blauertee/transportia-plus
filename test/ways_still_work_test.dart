@@ -5,6 +5,7 @@ import 'package:transportia/utils/trip_ways.dart';
 
 import 'support/evening_plans_fixture.dart' show leipzig;
 import 'support/journey_fixtures.dart';
+import 'support/still_works_support.dart';
 import 'support/trip_ways_fixture.dart';
 
 /// The ways of [plans] with the first one open that still work at [now].
@@ -45,14 +46,14 @@ void main() {
     );
     // Alone, Plan B gets in ten minutes later.
     final plans = plansOf([noS5, b]);
-    final alone = plansThatStillWork(noS5, plans.skip(1), now: before);
+    final alone = stillWorkingBeside(noS5, plans.skip(1), now: before);
     expect(alone.single.plan.arrivalTime, at(11, 45).toUtc());
   });
 
   test('also when no other plan works by itself', () {
     final noIc = timed([re1, ice597, ic2447], cancelled: {'ic 2447'});
     final plans = plansOf([noS5, noIc]);
-    expect(plansThatStillWork(noS5, plans.skip(1), now: before), isEmpty);
+    expect(stillWorkingBeside(noS5, plans.skip(1), now: before), isEmpty);
     expect(_rides(_working([noS5, noIc], before)), ['RE1 ICE 597 RE50']);
   });
 
@@ -128,7 +129,7 @@ void main() {
         ];
         final saved = plansOf(journeys);
         for (final now in [before, at(8, 5), at(8, 12), onTheIce, at(10, 0)]) {
-          final plans = plansThatStillWork(
+          final plans = stillWorkingBeside(
             journeys.first,
             saved.skip(1),
             now: now,
@@ -164,9 +165,9 @@ void main() {
       late: {'ice 597': const Duration(minutes: 40)},
     );
     final plans = plansOf([open, b]);
-    expect(plansThatStillWork(open, plans.skip(1), now: before), isEmpty);
+    expect(stillWorkingBeside(open, plans.skip(1), now: before), isEmpty);
     expect(
-      whyNoLongerWorks(open, plans[1], now: before),
+      whyLostBeside(open, plans[1], now: before),
       'Its change at Leipzig Hbf will likely be missed',
     );
     expect(_working([open, b], before), isEmpty);

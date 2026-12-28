@@ -515,17 +515,11 @@ class _Plans extends StatelessWidget {
     PlanBreak broken,
     List<SavedTrip> others,
   ) {
-    final working = plansThatStillWork(
-      main.itinerary,
-      others,
-      now: now,
-      takenAnyway: main.ridesTakenAnyway,
-    )..sort((a, b) => TripGroup.compareLetters(a.plan, b.plan));
+    final trip = TripWays(group.plans, open: main.itinerary, openAs: main);
+    final working = plansThatStillWork(trip, now: now)
+      ..sort((a, b) => TripGroup.compareLetters(a.plan, b.plan));
     final workingIds = {for (final option in working) option.plan.id};
-    final stillMade = soonestArrival(
-      TripWays(group.plans, open: main.itinerary, openAs: main),
-      now: now,
-    );
+    final stillMade = soonestArrival(trip, now: now);
     final recovery = this.recovery;
     return _table(
       context,
@@ -541,7 +535,7 @@ class _Plans extends StatelessWidget {
       // a heading of its own once others still work.
       more: [
         for (final plan in others)
-          if (!workingIds.contains(plan.id)) _lostLine(plan),
+          if (!workingIds.contains(plan.id)) _lostLine(plan, trip),
       ],
       moreLabel: working.isEmpty ? null : 'NO LONGER WORKS',
       warning: (
@@ -673,13 +667,8 @@ class _Plans extends StatelessWidget {
   }
 
   /// A plan that no longer works, on the day: faint, and why read out.
-  _Line _lostLine(SavedTrip plan) {
-    final why = whyNoLongerWorks(
-      main.itinerary,
-      plan,
-      now: now,
-      takenAnyway: main.ridesTakenAnyway,
-    );
+  _Line _lostLine(SavedTrip plan, TripWays trip) {
+    final why = whyNoLongerWorks(trip, plan, now: now);
     return _Line(
       plan: plan,
       startsAt: _startOf(plan),

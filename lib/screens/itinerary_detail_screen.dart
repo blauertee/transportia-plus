@@ -45,6 +45,7 @@ import '../navigation/routes.dart';
 import '../utils/journey_graph.dart';
 import '../utils/trip_match.dart' show TripEnd, shareEnd;
 import '../utils/journey_progress.dart';
+import '../utils/still_works.dart' show PlanBreak;
 import '../utils/time_utils.dart';
 import '../widgets/last_updated_footer.dart';
 import '../widgets/save_trip_button.dart';
@@ -94,7 +95,7 @@ typedef _Trip = ({SavedTrip? plan, TripGroup group});
 typedef _DrawnFrom = ({
   Itinerary journey,
   List<SavedTrip> plans,
-  Set<String> takenAnyway,
+  String? takenAnyway,
   int minute,
 });
 
@@ -116,7 +117,7 @@ class _Drawn {
   bool isOf(_DrawnFrom of) =>
       identical(_of.journey, of.journey) &&
       identical(_of.plans, of.plans) &&
-      identical(_of.takenAnyway, of.takenAnyway) &&
+      _of.takenAnyway == of.takenAnyway &&
       _of.minute == of.minute;
 }
 
@@ -256,10 +257,10 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// The ride whose stops show, by [nameOfRide].
   String? _openRide;
 
-  /// The rides the journey broke at that the rider asked to see it past all the
-  /// same, by [nameOfRide], in that order. With a saved plan the last of them is
-  /// kept ([SavedTrip.takenAnyway]).
-  late Set<String> _takenAnyway = widget.savedTrip?.ridesTakenAnyway ?? {};
+  /// The last ride the journey broke at that the rider asked to see it past all
+  /// the same, by [nameOfRide]. Kept with a saved plan
+  /// ([SavedTrip.takenAnyway]).
+  late String? _takenAnyway = widget.savedTrip?.takenAnyway;
 
   @override
   void initState() {
@@ -821,7 +822,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     trip.group.plans,
     open: _itinerary,
     openAs: trip.plan,
-    takenAnyway: _takenAnyway,
+    takenAnyway: {?_takenAnyway},
   );
 
   /// This plan's letter as stored now, as its tab shows it: an edit to the
@@ -1069,7 +1070,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// row on screen agrees about where that is; with the way of [ways] that
   /// carries on once it breaks.
   JourneyLine _lineAt(DateTime now, TripGroup? group, TripWays? ways) {
-    final taken = <String>{};
+    String? caught;
     JourneyLine draw({bool showsAnyway = false, WayOn? wayOn}) => JourneyLine(
       _itinerary,
       now: now,
@@ -1079,7 +1080,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
           widget.savedTrip?.isPastAt(now) ??
           _itinerary.endTime.isBefore(now),
       showsAnyway: showsAnyway,
-      takenAnyway: {...taken},
+      takenAnyway: caught,
       wayOn: wayOn,
       fromName:
           widget.fromName ?? widget.savedTrip?.fromName ?? widget.fromLabel,
@@ -1087,16 +1088,16 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     );
 
     var line = draw();
-    while (_takenAnyway.contains(_lostOn(line))) {
+    // One missed ride after the other, up to the one they get: the last is where
+    // it is shown to break. Nobody gets past one that doesn't run.
+    while (_isTakenAnyway(line)) {
       final shown = draw(showsAnyway: true);
-      final isGot = line.missed != null;
-      if (isGot) {
-        taken.add(_lostOn(line)!);
+      final isMissed = line.missed != null;
+      if (isMissed) {
+        caught = nameOfRide(line.steps[line.lostRide!].ride!);
         line = draw();
       }
-      // Nobody gets past a train that doesn't run; past a missed one, there may
-      // be another break.
-      if (isGot && line.lostRide != null) continue;
+      if (isMissed && line.lostRide != null) continue;
       _logDayState('Shown past where it breaks');
       return shown;
     }
@@ -1114,21 +1115,23 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     return on == null ? line : draw(wayOn: on);
   }
 
-  static String? _lostOn(JourneyLine line) => switch (line.lostRide) {
-    final at? => nameOfRide(line.steps[at].ride!),
-    null => null,
-  };
+  /// Whether the rider asked to see the journey past the ride [line] breaks at,
+  /// or past a later one that runs.
+  bool _isTakenAnyway(JourneyLine line) {
+    final at = line.lostRide;
+    if (at == null) return false;
+    final lost = line.steps[at].ride!;
+    if (line.missed == null) return nameOfRide(lost) == _takenAnyway;
+    final caught = PlanBreak.lastCaught(_itinerary, {?_takenAnyway});
+    return _itinerary.legs.indexOf(lost) <= caught;
+  }
 
-  /// Shows the journey past [ride] all the same, or where not [isTaken] folds
-  /// it there again.
-  void _takeAnyway(Leg ride, {bool isTaken = true}) {
-    final name = nameOfRide(ride);
-    final others = {..._takenAnyway}..remove(name);
-    setState(() => _takenAnyway = {...others, if (isTaken) name});
+  /// Shows the journey past [ride] all the same, by [nameOfRide]; null folds it
+  /// where it breaks first.
+  void _takeAnyway(String? ride) {
+    setState(() => _takenAnyway = ride);
     if (_savedAs case final saved? when saved.isWhole) {
-      unawaited(
-        SavedTripsService.takeAnyway(saved.plan.id, _takenAnyway.lastOrNull),
-      );
+      unawaited(SavedTripsService.takeAnyway(saved.plan.id, ride));
     }
   }
 
@@ -1368,7 +1371,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         final lost = line.steps[line.lostRide!].ride!;
         // A train that doesn't run is there to be read: its stops at once.
         if (line.missed == null) _openRide = nameOfRide(lost);
-        _takeAnyway(lost);
+        _takeAnyway(nameOfRide(lost));
       case LineTapKind.departures:
         final here = line.steps[tap.step];
         _openStopSheet(
@@ -1410,7 +1413,8 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
             ? null
             : () {
                 _openRide = null;
-                _takeAnyway(line.steps[line.lostRide!].ride!, isTaken: false);
+                // Any ride before it they still get.
+                _takeAnyway(line.takenAnyway);
               },
       ),
     );

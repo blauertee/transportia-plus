@@ -544,6 +544,23 @@ void main() {
     await _settle(tester);
     expect(_way('Plan B carries on'), findsNothing);
     expect(find.text('ICE 597'), findsOneWidget);
+
+    // The last ride they get is kept, and settles the one before it too.
+    SavedTrip stored() => SavedTripsService.savedTripsListenable.value
+        .firstWhere((plan) => plan.letter == 'A');
+    expect(stored().takenAnyway, 're50');
+    await _open(tester, stored(), now: ways.at(8, 41));
+    expect(find.textContaining('6m too late'), findsNothing);
+    expect(find.textContaining('2m too late'), findsOneWidget);
+    expect(_way('Plan B carries on'), findsNothing);
+
+    // Folded there again, they still get the ICE 597.
+    await tester.tap(find.textContaining('2m too late'));
+    await _settle(tester);
+    await tester.tap(find.text('Hide the rest again'));
+    await _settle(tester);
+    expect(stored().takenAnyway, 'ice 597');
+    expect(_way('Plan B carries on'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

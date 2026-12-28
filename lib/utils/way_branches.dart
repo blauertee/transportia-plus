@@ -123,14 +123,7 @@ _Candidate? _leaving(TripWays trip, TripWay way, DateTime now) {
   final parting = partingOf(open, way);
   final JoiningPoint place;
   if (parting != null) {
-    place = JoiningPoint(
-      station: legs[parting.off].to,
-      legIndex: parting.offOpen,
-      onArrival: true,
-      ride: parting.ride,
-      rideIndex: parting.at,
-      walk: walkBetween(legs, parting.off, parting.at),
-    );
+    place = partingPlace(way, parting);
   } else {
     final first = way.rides.firstOrNull;
     final openFirst = open.rides.firstOrNull;

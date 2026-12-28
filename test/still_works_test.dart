@@ -7,6 +7,7 @@ import 'package:transportia/utils/trip_ways.dart';
 
 import 'support/evening_plans_fixture.dart';
 import 'support/journey_fixtures.dart';
+import 'support/still_works_support.dart';
 import 'support/trip_plans_fixture.dart';
 
 SavedTrip _plan(Itinerary itinerary) =>
@@ -34,7 +35,7 @@ void main() {
   });
 
   test('names every plan that still works, the soonest first', () {
-    final working = plansThatStillWork(broken.itinerary, [b, c], now: now);
+    final working = stillWorkingBeside(broken.itinerary, [b, c], now: now);
 
     expect(working.map((w) => w.plan.id), [c.id, b.id]);
     expect(working.first.places.map((p) => _ride(p.ride)), ['ICE 91']);
@@ -53,7 +54,7 @@ void main() {
       toLat: 52.3916,
       toLon: 13.0667,
     );
-    final working = plansThatStillWork(broken.itinerary, [
+    final working = stillWorkingBeside(broken.itinerary, [
       b,
       toPotsdam,
     ], now: now);
@@ -63,7 +64,7 @@ void main() {
   });
 
   test('each with every place it can still be boarded, latest first', () {
-    final working = plansThatStillWork(
+    final working = stillWorkingBeside(
       broken.itinerary,
       [b],
       now: broken.departureTime.subtract(const Duration(minutes: 1)),
@@ -83,7 +84,7 @@ void main() {
 
   test('the start is none any more once the open plan has left it', () {
     List<String> placesAt(DateTime now) => [
-      for (final place in plansThatStillWork(broken.itinerary, [
+      for (final place in stillWorkingBeside(broken.itinerary, [
         b,
       ], now: now).single.places)
         place.stationName,
@@ -95,14 +96,14 @@ void main() {
   });
 
   test('a plan boarded in one place says nothing more', () {
-    final working = plansThatStillWork(broken.itinerary, [c], now: now);
+    final working = stillWorkingBeside(broken.itinerary, [c], now: now);
     expect(alsoBoardedText(working.single), isNull);
   });
 
   test('a place whose ride has left is no place to board', () {
     // At 10:35 the S3 from Alexanderplatz (10:29) has gone; ICE 373 hasn't.
     final late = tripPlanB().startTime.add(const Duration(minutes: 6));
-    final working = plansThatStillWork(broken.itinerary, [b], now: late);
+    final working = stillWorkingBeside(broken.itinerary, [b], now: late);
 
     expect(working.single.places.map((p) => _ride(p.ride)), ['ICE 373']);
   });
@@ -113,11 +114,11 @@ void main() {
     final ice91 = c.itinerary.legs.firstWhere((l) => l.displayName == 'ICE 91');
     final left = formatTime(ice91.from.departure ?? ice91.startTime);
     expect(
-      whyNoLongerWorks(broken.itinerary, c, now: late),
+      whyLostBeside(broken.itinerary, c, now: late),
       'ICE 91 left at $left',
     );
     expect(
-      whyNoLongerWorks(broken.itinerary, _plan(tripPlanBCancelled()), now: now),
+      whyLostBeside(broken.itinerary, _plan(tripPlanBCancelled()), now: now),
       'ICE 373 is cancelled',
     );
   });
@@ -139,7 +140,7 @@ void main() {
 
     test('is boarded at the stop its ride leaves from', () {
       final late = tripPlanALate(20, ride: iceLeg);
-      final place = plansThatStillWork(late, [
+      final place = stillWorkingBeside(late, [
         other,
       ], now: onTheIce).single.places.single;
 
@@ -156,9 +157,9 @@ void main() {
       // 25 min late, the tram leaves 2 min after the ICE gets in.
       final tooLate = tripPlanALate(25, ride: iceLeg);
 
-      expect(plansThatStillWork(tooLate, [other], now: onTheIce), isEmpty);
+      expect(stillWorkingBeside(tooLate, [other], now: onTheIce), isEmpty);
       expect(
-        whyNoLongerWorks(tooLate, other, now: onTheIce),
+        whyLostBeside(tooLate, other, now: onTheIce),
         'You won’t get to Goerdelerring in time',
       );
     });
@@ -177,7 +178,7 @@ void main() {
 
     test('names a stop both plans walk to once', () {
       final sameStop = _plan(tripPlanATramFromAnotherStop(stop: '04'));
-      final working = plansThatStillWork(tripPlanATramCancelled(), [
+      final working = stillWorkingBeside(tripPlanATramCancelled(), [
         sameStop,
       ], now: onTheIce);
 
@@ -194,7 +195,7 @@ void main() {
 
     List<String> idsAt(DateTime now, List<SavedTrip> others, {SavedTrip? on}) =>
         [
-          for (final option in plansThatStillWork(
+          for (final option in stillWorkingBeside(
             (on ?? a).itinerary,
             others,
             now: now,
@@ -203,7 +204,7 @@ void main() {
         ];
 
     test('still works while neither has left, and gets in first', () {
-      final working = plansThatStillWork(a.itinerary, [e, c], now: now);
+      final working = stillWorkingBeside(a.itinerary, [e, c], now: now);
 
       expect(working.map((w) => w.plan.id), [c.id, e.id]);
       expect(_soonest([a, e, c], now), c.id);
@@ -216,33 +217,27 @@ void main() {
     test('no longer works once it has left, and says so', () {
       final late = evening(23, 0);
       expect(idsAt(late, [c, e]), [e.id]);
-      expect(whyNoLongerWorks(a.itinerary, c, now: late), 'S7 left at 22:55');
+      expect(whyLostBeside(a.itinerary, c, now: late), 'S7 left at 22:55');
     });
 
     test('has left at the very minute it leaves', () {
       final leaving = evening(22, 55);
       expect(idsAt(leaving, [c]), isEmpty);
-      expect(
-        whyNoLongerWorks(a.itinerary, c, now: leaving),
-        'S7 left at 22:55',
-      );
+      expect(whyLostBeside(a.itinerary, c, now: leaving), 'S7 left at 22:55');
       expect(idsAt(leaving.subtract(const Duration(seconds: 1)), [c]), [c.id]);
     });
 
     test('says it left once Plan A has left too', () {
       final onTheWay = evening(23, 12);
       expect(idsAt(onTheWay, [c]), isEmpty);
-      expect(
-        whyNoLongerWorks(a.itinerary, c, now: onTheWay),
-        'S7 left at 22:55',
-      );
+      expect(whyLostBeside(a.itinerary, c, now: onTheWay), 'S7 left at 22:55');
     });
 
     test('from another starting place, is not reached from here', () {
       final fromZoo = _plan(eveningPlanC(station: zoo));
       expect(idsAt(now, [fromZoo]), isEmpty);
       expect(
-        whyNoLongerWorks(a.itinerary, fromZoo, now: now),
+        whyLostBeside(a.itinerary, fromZoo, now: now),
         'It can’t be reached from this plan',
       );
     });
@@ -251,7 +246,7 @@ void main() {
       final cancelled = _plan(eveningPlanC(cancelled: true));
       expect(idsAt(now, [cancelled]), isEmpty);
       expect(
-        whyNoLongerWorks(a.itinerary, cancelled, now: now),
+        whyLostBeside(a.itinerary, cancelled, now: now),
         'ICE 507 is cancelled',
       );
     });
@@ -261,7 +256,7 @@ void main() {
       final walking = _plan(
         eveningPlanC(start: alexanderplatz.north(300, 'Berlin Weltzeituhr')),
       );
-      final place = plansThatStillWork(a.itinerary, [
+      final place = stillWorkingBeside(a.itinerary, [
         walking,
       ], now: evening(22, 49)).single.places.single;
       expect(boardingText(place), 'Alexanderplatz 22:55');
@@ -271,11 +266,11 @@ void main() {
       expect(idsAt(last, [walking]), [walking.id]);
       expect(idsAt(evening(22, 51), [walking]), isEmpty);
       expect(
-        whyNoLongerWorks(a.itinerary, walking, now: evening(22, 52)),
+        whyLostBeside(a.itinerary, walking, now: evening(22, 52)),
         'You won’t get to Alexanderplatz in time',
       );
       expect(
-        whyNoLongerWorks(a.itinerary, walking, now: evening(22, 56)),
+        whyLostBeside(a.itinerary, walking, now: evening(22, 56)),
         'S7 left at 22:55',
       );
     });
@@ -298,7 +293,7 @@ void main() {
         ),
       );
       List<String> boardedAt(DateTime now) => [
-        for (final place in plansThatStillWork(a.itinerary, [
+        for (final place in stillWorkingBeside(a.itinerary, [
           meeting,
         ], now: now).single.places)
           _ride(place.ride),
@@ -328,17 +323,17 @@ void main() {
 
     test('a delay leaves the rider at the start for longer', () {
       final late = eveningPlanA(late: const Duration(minutes: 15));
-      final working = plansThatStillWork(late, [byU5], now: now);
+      final working = stillWorkingBeside(late, [byU5], now: now);
 
       expect(working.single.places.map((p) => _ride(p.ride)), ['U5']);
-      expect(plansThatStillWork(eveningPlanA(), [byU5], now: now), isEmpty);
+      expect(stillWorkingBeside(eveningPlanA(), [byU5], now: now), isEmpty);
     });
 
     test('once it has left, a plan from the start is out of reach', () {
       final late = eveningPlanA(late: const Duration(minutes: 5));
-      expect(plansThatStillWork(late, [byU5], now: now), isEmpty);
+      expect(stillWorkingBeside(late, [byU5], now: now), isEmpty);
       expect(
-        whyNoLongerWorks(late, byU5, now: now),
+        whyLostBeside(late, byU5, now: now),
         'RE1 left Alexanderplatz at 23:15',
       );
     });
@@ -360,7 +355,7 @@ void main() {
           ],
         ),
       );
-      final working = plansThatStillWork(eveningPlanA(), [
+      final working = stillWorkingBeside(eveningPlanA(), [
         parting,
       ], now: evening(22, 20));
 
@@ -375,7 +370,7 @@ void main() {
       'ICE 373',
     );
     expect(
-      plansThatStillWork(broken.itinerary, [
+      stillWorkingBeside(broken.itinerary, [
         cancelled,
         c,
       ], now: now).map((w) => w.plan.id),

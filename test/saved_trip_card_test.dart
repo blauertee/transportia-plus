@@ -532,10 +532,15 @@ void main() {
   testWidgets('a plan broken before a shared train works from after it', (
     tester,
   ) async {
+    // Plan C, with another train from Leipzig Hbf, which doesn't run.
+    final own = ownTrainPlan(cancelled: {ic2447}).sourceJson!;
+    (own['legs'] as List).last
+      ..['tripId'] = 're51'
+      ..['displayName'] = 'RE51';
     final group = _plans([
       sharedTrainPlanA(cancelled: {re50}),
       sharedTrainPlanB(cancelled: {re1}),
-      ownTrainPlan(cancelled: {ic2447}),
+      Itinerary.fromJson(own),
     ]);
     await _pump(tester, SavedTripCard.plans(group: group, now: morning(11, 0)));
 
@@ -551,7 +556,7 @@ void main() {
     );
     expect(
       find.bySemanticsLabel(
-        RegExp('^Plan C, No longer works · IC 2447 is cancelled'),
+        RegExp('^Plan C, No longer works · RE51 is cancelled'),
       ),
       findsOneWidget,
     );
