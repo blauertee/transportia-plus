@@ -371,6 +371,36 @@ void main() {
     );
   });
 
+  testWidgets('a change the rider makes all the same is none to warn of', (
+    tester,
+  ) async {
+    final plans = _plans([tripPlanALate(6), tripPlanB()]).plans;
+    final iceOfA = tripPlanA().legs[3].tripId;
+    final now = tripPlanA().startTime.add(const Duration(minutes: 8));
+    Future<void> show(String? ride) => _pump(
+      tester,
+      SavedTripCard.plans(
+        group: TripGroup.fromTrips([
+          plans.first.takingAnyway(ride),
+          plans.last,
+        ]).single,
+        now: now,
+      ),
+    );
+
+    await show(iceOfA);
+    expect(find.textContaining('likely miss'), findsNothing);
+    expect(find.text('STILL WORKS'), findsNothing);
+    expect(find.byType(ChangeMark), findsNothing);
+    expect(_isStruck(tester, formatTime(plans.first.arrivalTime)), isFalse);
+    expect(_lost(_row(tester, 0)), isEmpty);
+
+    // Another train than the one it now breaks at.
+    await show('another');
+    expect(find.textContaining('likely miss ICE 597'), findsOneWidget);
+    expect(find.text('STILL WORKS'), findsOneWidget);
+  });
+
   testWidgets('a plan leaving before a broken Plan A is the one to take', (
     tester,
   ) async {

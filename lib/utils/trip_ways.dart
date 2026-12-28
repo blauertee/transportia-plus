@@ -49,7 +49,8 @@ class TripWay {
     required this.parts,
     required this.start,
     required this.end,
-  });
+    Set<String>? takenAnyway,
+  }) : _takenAnyway = takenAnyway;
 
   /// The whole journey. One nobody saved has no planner's id yet.
   final Itinerary itinerary;
@@ -65,6 +66,13 @@ class TripWay {
   final ({double lat, double lon}) end;
 
   bool get isSaved => plan != null;
+
+  /// The rides the rider gets whatever the times say: see
+  /// [SavedTrip.takenAnyway].
+  Set<String> get takenAnyway =>
+      _takenAnyway ??
+      {for (final part in parts) ...?part.plan?.ridesTakenAnyway};
+  final Set<String>? _takenAnyway;
 
   List<Leg> get rides => _ridesOf(itinerary);
 
@@ -83,10 +91,14 @@ class TripWays {
   /// Of the same ride in several plans, each may have been checked at
   /// another time: the open journey's says how it runs, then the plan's
   /// that was checked last.
+  ///
+  /// [takenAnyway] is what the rider said of [open] on screen, where that is
+  /// more than is stored with its plan.
   factory TripWays(
     Iterable<SavedTrip> plans, {
     Itinerary? open,
     SavedTrip? openAs,
+    Set<String>? takenAnyway,
   }) {
     final saved = [
       ?openAs,
@@ -113,18 +125,22 @@ class TripWays {
         : ways.indexWhere((way) => _isSameWay(way, own));
     if (at < 0) {
       final withOpen = _Joiner([own, ...sources]).ways();
-      return TripWays._(withOpen, withOpen.first);
+      final shown = _asOpen(withOpen.first, open, takenAnyway);
+      return TripWays._([...withOpen]..[0] = shown, shown);
     }
-    final found = ways[at];
-    final shown = TripWay._(
-      itinerary: open,
-      plan: found.plan,
-      parts: found.parts,
-      start: found.start,
-      end: found.end,
-    );
+    final shown = _asOpen(ways[at], open, takenAnyway);
     return TripWays._([...ways]..[at] = shown, shown);
   }
+
+  static TripWay _asOpen(TripWay way, Itinerary open, Set<String>? taken) =>
+      TripWay._(
+        itinerary: open,
+        plan: way.plan,
+        parts: way.parts,
+        start: way.start,
+        end: way.end,
+        takenAnyway: taken,
+      );
 
   /// The plans first, in the order given, then the ways nobody saved.
   final List<TripWay> all;

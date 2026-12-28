@@ -106,6 +106,7 @@ class SavedTrip {
   /// see it past all the same: they may well be on it. Null until they do, and
   /// no longer meant once it breaks at another.
   final String? takenAnyway;
+  Set<String> get ridesTakenAnyway => {?takenAnyway};
 
   /// The rides of this connection that [id] names, where it takes them one
   /// after the other. Null where it doesn't, or can't be told by their ids:
@@ -679,3 +680,7 @@ class SavedTrip {
     );
   }
 }
+
+/// What [ride] is known by, whatever its place in a journey: a refresh may put
+/// the legs another way. See [SavedTrip.takenAnyway].
+String nameOfRide(Leg ride) => ride.tripId ?? ride.displayName ?? ride.mode;

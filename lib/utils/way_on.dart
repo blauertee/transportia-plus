@@ -60,7 +60,7 @@ class WayOn {
 /// works, or when nothing gets there any more.
 WayOn? wayOnOf(TripWays trip, {required DateTime now}) {
   final open = trip.open!;
-  if (PlanBreak.of(open.itinerary) == null) return null;
+  if (PlanBreak.ofWay(open) == null) return null;
   for (final working in waysThatStillWork(trip, now: now)) {
     if (working.isStartBehind || !working.way.endsWith(open)) continue;
     final on = _leaving(trip, working, now);
@@ -191,7 +191,7 @@ bool isBoardableAtFirstStop(
   final leaves = ride.from.departure ?? ride.startTime;
   return leaves.isAfter(now) &&
       !leaves.isBefore(thereAt) &&
-      PlanBreak.of(way.itinerary) == null;
+      PlanBreak.ofWay(way) == null;
 }
 
 /// Whether a rider who won't get the first ride of [trip]'s open journey, at

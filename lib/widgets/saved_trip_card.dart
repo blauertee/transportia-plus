@@ -167,10 +167,9 @@ class _SavedTripCardState extends State<SavedTripCard> {
   /// The dot's colour for a trip with plans on the day, from Plan A's stored
   /// live times; null when nothing is wrong.
   static Color? _dayTint(TripGroup group) {
-    final main = group.main.itinerary;
-    if (PlanBreak.of(main) != null) return kMissedChangeColor;
+    if (PlanBreak.ofPlan(group.main) != null) return kMissedChangeColor;
     final atRisk = changeoversOf(
-      buildDisplayLegs(main.legs),
+      buildDisplayLegs(group.main.itinerary.legs),
     ).any((c) => c.isAtRisk);
     return atRisk ? AppColors.alertIcon : null;
   }
@@ -356,7 +355,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
 
     // Beside a broken Plan A, the accent would read as all is well.
     final broken = switch (_group) {
-      final group? => PlanBreak.of(group.main.itinerary) != null,
+      final group? => PlanBreak.ofPlan(group.main) != null,
       null => false,
     };
     return Text(
@@ -465,7 +464,7 @@ class _Plans extends StatelessWidget {
       ]);
     }
     // From the stored live times: what the last check found.
-    if (PlanBreak.of(main.itinerary) case final broken?) {
+    if (PlanBreak.ofPlan(main) case final broken?) {
       return _broken(context, broken, others);
     }
     final risky = changeoversOf(
@@ -516,8 +515,12 @@ class _Plans extends StatelessWidget {
     PlanBreak broken,
     List<SavedTrip> others,
   ) {
-    final working = plansThatStillWork(main.itinerary, others, now: now)
-      ..sort((a, b) => TripGroup.compareLetters(a.plan, b.plan));
+    final working = plansThatStillWork(
+      main.itinerary,
+      others,
+      now: now,
+      takenAnyway: main.ridesTakenAnyway,
+    )..sort((a, b) => TripGroup.compareLetters(a.plan, b.plan));
     final workingIds = {for (final option in working) option.plan.id};
     final stillMade = soonestArrival(
       TripWays(group.plans, open: main.itinerary, openAs: main),
@@ -671,15 +674,18 @@ class _Plans extends StatelessWidget {
 
   /// A plan that no longer works, on the day: faint, and why read out.
   _Line _lostLine(SavedTrip plan) {
-    final why =
-        'No longer works · '
-        '${whyNoLongerWorks(main.itinerary, plan, now: now)}';
+    final why = whyNoLongerWorks(
+      main.itinerary,
+      plan,
+      now: now,
+      takenAnyway: main.ridesTakenAnyway,
+    );
     return _Line(
       plan: plan,
       startsAt: _startOf(plan),
       endsAt: _endOf(plan),
       lost: true,
-      purpose: why,
+      purpose: 'No longer works · $why',
       onTap: _opener(plan),
     );
   }

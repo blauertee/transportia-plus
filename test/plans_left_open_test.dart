@@ -174,6 +174,91 @@ void main() {
     });
   });
 
+  group('a missed train the rider gets all the same', () {
+    // The S5 gets in five minutes after the ICE 597 has left.
+    const late = {'s5': Duration(minutes: 27)};
+    final a = timed([s5, ice597, re50], late: late);
+    const taken = {'ice 597'};
+    // Six minutes too late for that, and that two for the RE50.
+    const furtherLate = {
+      's5': Duration(minutes: 40),
+      'ice 597': Duration(minutes: 12),
+    };
+
+    test('breaks nothing', () {
+      expect(PlanBreak.of(a)?.change?.departing?.tripId, 'ice 597');
+      expect(PlanBreak.of(a, takenAnyway: taken), isNull);
+      final plan = plansOf([a]).single;
+      expect(PlanBreak.ofPlan(plan), isNotNull);
+      expect(PlanBreak.ofPlan(plan.takingAnyway('ice 597')), isNull);
+      // Another one than the one it breaks at.
+      expect(PlanBreak.of(a, takenAnyway: {'re50'})?.change, isNotNull);
+    });
+
+    test('and what breaks after it, or before, is told', () {
+      final further = timed([s5, ice597, re50], late: furtherLate);
+      expect(PlanBreak.of(further)?.change?.departing?.tripId, 'ice 597');
+      expect(
+        PlanBreak.of(further, takenAnyway: taken)?.change?.departing?.tripId,
+        're50',
+      );
+      expect(PlanBreak.of(further, takenAnyway: {'ice 597', 're50'}), isNull);
+      final noS5 = timed([s5, ice597, re50], cancelled: {'s5'});
+      expect(PlanBreak.of(noS5, takenAnyway: taken)?.cancelled?.tripId, 's5');
+    });
+
+    test('but one that doesn’t run nobody gets', () {
+      final off = timed([s5, ice597, re50], cancelled: {'ice 597'});
+      expect(
+        PlanBreak.of(off, takenAnyway: taken)?.cancelled?.tripId,
+        'ice 597',
+      );
+    });
+
+    test('leaves its plan working, on screen and beside another', () {
+      final b = timed([s5, ice91, re50], cancelled: {'ice 91'}, late: late);
+      final plans = plansOf([a, b]);
+      final now = at(8, 28);
+      expect(waysThatStillWork(_trip(plans), now: now), isEmpty);
+      final got = [plans.first.takingAnyway('ice 597'), plans.last];
+      final open = waysThatStillWork(_trip(got), now: now);
+      expect(open.map((it) => it.way.plan?.letter), ['A']);
+      expect(wayOnOf(_trip(got), now: now), isNull);
+      // From Plan B, whose ICE 91 doesn't run.
+      final fromB = [got.last, got.first];
+      expect(
+        plansThatStillWork(b, [got.first], now: at(8, 20)).single.plan.letter,
+        'A',
+      );
+      expect(plansThatStillWork(b, [plans.first], now: at(8, 20)), isEmpty);
+      expect(
+        waysThatStillWork(
+          _trip(fromB),
+          now: at(8, 20),
+        ).map((it) => it.way.plan?.letter),
+        contains('A'),
+      );
+      // What the rider says on screen goes before what is stored.
+      final onScreen = TripWays(
+        plans,
+        open: a,
+        openAs: plans.first,
+        takenAnyway: taken,
+      );
+      expect(wayOnOf(onScreen, now: now), isNull);
+      expect(waysThatStillWork(onScreen, now: now), isNotEmpty);
+    });
+
+    test('is on the line as any other, up to where it breaks again', () {
+      final further = timed([s5, ice597, re50], late: furtherLate);
+      final line = JourneyLine(further, now: at(8, 41), takenAnyway: taken);
+      expect(rideLabel(line.steps[line.lostRide!].ride!), 'RE50');
+      final change = line.steps.indexWhere((step) => step.change != null);
+      expect(line.isLost(change + 1), isFalse);
+      expect(line.stretchOf(change)!.isTight, isTrue);
+    });
+  });
+
   group('a plan that starts on foot', () {
     const home = FixturePlace('Home', 52.5174, 13.4132);
     const there = FixturePlace('There', 52.5251, 13.3700);

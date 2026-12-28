@@ -222,10 +222,7 @@ String? laterWords(WayBranch way) {
 /// Why nobody can take [way] any more, in a word or two beside its ride.
 String lostWayWords(WayBranch way, {required DateTime now}) {
   final ride = way.ride;
-  final broken = PlanBreak.of(
-    way.way.itinerary,
-    boardedAt: way.place.rideIndex,
-  );
+  final broken = PlanBreak.ofWay(way.way, boardedAt: way.place.rideIndex);
   if (broken?.cancelled case final cancelled?) {
     return GraphRide.keyOf(cancelled) == GraphRide.keyOf(ride)
         ? 'cancelled'

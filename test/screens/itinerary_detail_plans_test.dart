@@ -144,6 +144,25 @@ Future<void> _openAsItRuns(
   await tester.pump(const Duration(milliseconds: 200));
 }
 
+/// [journeys] as the plans of one trip, [letter] on screen at [now].
+Future<void> _openTrip(
+  WidgetTester tester,
+  List<Itinerary> journeys, {
+  required DateTime now,
+  String letter = 'A',
+}) async {
+  final a = SavedTrip.fromItinerary(itinerary: journeys.first);
+  await SavedTripsService.saveTrip(a);
+  for (final plan in journeys.skip(1)) {
+    await SavedTripsService.saveTrip(
+      SavedTrip.fromItinerary(itinerary: plan),
+      into: a.group,
+    );
+  }
+  final plans = await SavedTripsService.getSavedTrips();
+  await _open(tester, plans.firstWhere((p) => p.letter == letter), now: now);
+}
+
 /// [title]'s row in the plan's sheet.
 Finder _sheetOption(String title) => find.descendant(
   of: find.byType(PlanActionsSheet),
@@ -503,6 +522,31 @@ void main() {
     expect(_way('Plan C carries on'), findsNothing);
   });
 
+  testWidgets('past a missed ride taken all the same, the next break is told', (
+    tester,
+  ) async {
+    // Too late for the ICE 597 at Berlin Hbf, and that for the RE50.
+    const late = {
+      's5': Duration(minutes: 40),
+      'ice 597': Duration(minutes: 12),
+    };
+    await _openTrip(tester, [
+      ways.timed([ways.s5, ways.ice597, ways.re50], late: late),
+      ways.timed([ways.s5, ways.ice597, ways.ic2447], late: late),
+    ], now: ways.at(8, 41));
+    expect(_way('Plan B carries on'), findsNothing);
+
+    await tester.tap(find.text('6m too late'));
+    await _settle(tester);
+    expect(_way('Plan B carries on'), findsOneWidget);
+
+    await tester.tap(find.text('2m too late'));
+    await _settle(tester);
+    expect(_way('Plan B carries on'), findsNothing);
+    expect(find.text('ICE 597'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a cancelled train is struck through, and said once', (
     tester,
   ) async {
@@ -632,34 +676,12 @@ void main() {
   });
 
   group('a plan that has no ride to miss', () {
-    Future<void> open(
-      WidgetTester tester,
-      List<Itinerary> journeys, {
-      required DateTime now,
-      String letter = 'A',
-    }) async {
-      final a = SavedTrip.fromItinerary(itinerary: journeys.first);
-      await SavedTripsService.saveTrip(a);
-      for (final plan in journeys.skip(1)) {
-        await SavedTripsService.saveTrip(
-          SavedTrip.fromItinerary(itinerary: plan),
-          into: a.group,
-        );
-      }
-      final plans = await SavedTripsService.getSavedTrips();
-      await _open(
-        tester,
-        plans.firstWhere((p) => p.letter == letter),
-        now: now,
-      );
-    }
-
     bool isTabStruck(WidgetTester tester, String letter) =>
         _said(tester, _tab(letter)).contains('out of reach');
 
     testWidgets('from the shared train on carries on', (tester) async {
       const late = {'ice 597': Duration(minutes: 10)};
-      await open(tester, [
+      await _openTrip(tester, [
         ways.timed([ways.s5, ways.ice597, ways.tram11], late: late),
         ways.timed([ways.s5, ways.ice597], end: ways.augustusplatz, late: late),
       ], now: ways.at(9, 0));
@@ -686,7 +708,7 @@ void main() {
         ways.timed([s7], start: home, end: there),
       ];
       for (final letter in ['A', 'B']) {
-        await open(tester, journeys, now: ways.at(8, 2), letter: letter);
+        await _openTrip(tester, journeys, now: ways.at(8, 2), letter: letter);
         expect(isTabStruck(tester, 'A'), isFalse, reason: 'on Plan $letter');
         expect(isTabStruck(tester, 'B'), isFalse, reason: 'on Plan $letter');
       }
