@@ -12,6 +12,7 @@ import '../services/saved_trips_service.dart';
 import '../services/trip_stitch_service.dart';
 import '../utils/app_log.dart';
 import '../utils/trip_match.dart';
+import 'add_to_trip_dialog.dart';
 import 'extend_trip_dialog.dart';
 import 'replace_trip.dart';
 import 'validation_toast.dart';
@@ -38,7 +39,14 @@ class JoinAsNewTrip extends JoinOutcome {
   const JoinAsNewTrip();
 }
 
-/// It goes together with no saved trip: save it the usual way.
+/// The rider wants it as it is, joined to nothing, where [choice] says.
+class SaveAsPicked extends JoinOutcome {
+  const SaveAsPicked(this.choice);
+  final AddToTripChoice choice;
+}
+
+/// It goes together with no saved trip, or is another way to where one goes
+/// all by itself: save it the usual way.
 class NotJoined extends JoinOutcome {
   const NotJoined();
 }
@@ -54,7 +62,8 @@ class NotJoined extends JoinOutcome {
 /// * off or in at a change of a plan while that plan is under way: it
 ///   collides with that plan's other legs only, and once the rider says
 ///   so, the plan up to there with it becomes another plan of the trip, or
-///   takes the trip's place;
+///   takes the trip's place. Where it is a way to the trip's destination by
+///   itself too, the rider picks between it as it is and joined;
 /// * fitting no trip, it is not joined.
 ///
 /// A save the rider asked to join on to a trip doesn't come here: see
@@ -67,16 +76,24 @@ Future<JoinOutcome> joinOnSave(
   final groups = TripGroup.fromTrips(
     SavedTripsService.savedTripsListenable.value,
   );
-  final matches = stitchableTrips(
-    candidate,
-    groups,
-    now: now ?? DateTime.now(),
-  );
+  final at = now ?? DateTime.now();
+  final matches = stitchableTrips(candidate, groups, now: at);
   final match = matches.firstOrNull;
   if (match == null) return const NotJoined();
   if (!context.mounted) return const JoinDone();
 
   final extending = match.extending;
+  final otherWayFor = matchingTrips(
+    candidate,
+    groups,
+    now: at,
+    like: isAnotherWay,
+  );
+  final worksAlone =
+      extending.isEmpty && otherWayFor.any((g) => g.id == match.group.id);
+  // Another way to where one trip goes is a plan of that trip before it is
+  // a stretch of another.
+  if (!worksAlone && otherWayFor.isNotEmpty) return const NotJoined();
   if (extending.isEmpty) {
     final branch = match.stitches.first;
     // Off or in at a change: it may go somewhere else entirely, so ask.
@@ -85,6 +102,7 @@ Future<JoinOutcome> joinOnSave(
         candidate: candidate,
         group: match.group,
         stitch: branch,
+        worksAlone: worksAlone,
         canReplace: replaceableTrip([for (final m in matches) m.group]) != null,
       ),
     );
@@ -93,12 +111,12 @@ Future<JoinOutcome> joinOnSave(
     return switch (choice) {
       null => const JoinDone(),
       BranchTripChoice.newTrip => const JoinAsNewTrip(),
-      BranchTripChoice.addAsPlan => _branch(
-        context,
-        candidate,
-        match.group,
-        branch,
-      ),
+      BranchTripChoice.asPicked => SaveAsPicked(AddAsPlan(match.group.id)),
+      // What the dialog's first row adds.
+      BranchTripChoice.replaceTrip
+          when worksAlone && branch.fit == PlanFit.joinsIn =>
+        SaveAsPicked(ReplaceTrip(match.group)),
+      BranchTripChoice.join => _branch(context, candidate, match.group, branch),
       BranchTripChoice.replaceTrip => _branch(
         context,
         candidate,
@@ -321,13 +339,13 @@ Future<JoinOutcome> _branch(
   final stored = _stored(joined);
   AppLog.info(_kLog, 'Joined at a change as another plan');
   if (!context.mounted) return const JoinDone();
-  final place = stitch.fit == PlanFit.branchesOff
-      ? stitch.ride?.to.name
-      : stitch.ride?.from.name;
+  final plan = 'Plan ${stitch.plan.letter ?? 'A'}';
+  final stretch = stitch.fit == PlanFit.branchesOff
+      ? '$plan up to ${stitch.ride?.to.name ?? 'the change'}'
+      : '$plan from ${stitch.ride?.from.name ?? 'the change'} on';
   showConfirmationToast(
     context,
-    'Added as Plan ${stored?.letter ?? ''}, '
-    'with Plan ${stitch.plan.letter ?? 'A'} up to ${place ?? 'the change'}',
+    'Added as Plan ${stored?.letter ?? ''}, with $stretch',
     // The rider was asked, so Undo takes it back; it saves nothing else.
     actionLabel: 'Undo',
     onAction: () {

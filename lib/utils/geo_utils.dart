@@ -20,6 +20,16 @@ double coordinateDistanceInMeters(
   return _earthRadiusMeters * c;
 }
 
+/// Whether [place] is nearer to [other] than to [than], each a latitude and
+/// longitude.
+bool isNearer(
+  (double, double) place,
+  (double, double) other, {
+  required (double, double) than,
+}) =>
+    coordinateDistanceInMeters(place.$1, place.$2, other.$1, other.$2) <
+    coordinateDistanceInMeters(place.$1, place.$2, than.$1, than.$2);
+
 double _degreesToRadians(double degrees) => degrees * (math.pi / 180.0);
 
 /// A coordinate pair as a fixed-precision string, for identity: cache keys,

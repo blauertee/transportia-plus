@@ -6,6 +6,7 @@ import 'package:transportia/providers/trip_task.dart';
 import 'package:transportia/utils/trip_match.dart';
 
 import 'support/journey_fixtures.dart';
+import 'support/leipzig_trip_fixture.dart';
 import 'support/plan_fixtures.dart';
 
 final _now = DateTime.utc(2030, 6, 1, 6);
@@ -72,6 +73,50 @@ void main() {
         ),
         isFalse,
       );
+    });
+  });
+
+  group('a journey to where the trip goes, from somewhere else', () {
+    final day = DateTime.utc(2030, 6, 1);
+    final plan = savedJourney(planToAugustusplatz(day));
+
+    test('is another way there while the trip is under way', () {
+      // 08:29 to 09:46, 09:27 to 10:44 and 10:29 to 11:46: whether or not
+      // they meet the trip at a change.
+      for (final (hour, minute) in [(8, 29), (9, 27), (10, 29)]) {
+        final other = savedJourney(iceToAugustusplatz(day, hour, minute));
+        expect(looksLikeSameJourney(other, plan), isTrue, reason: '$hour');
+      }
+    });
+
+    test('is a journey of its own when over before the trip leaves, or '
+        'leaving once it got in', () {
+      for (final (hour, minute) in [(8, 1), (10, 50)]) {
+        final other = savedJourney(iceToAugustusplatz(day, hour, minute));
+        expect(looksLikeSameJourney(other, plan), isFalse, reason: '$hour');
+      }
+    });
+
+    test('is not the last stretch of it alone', () {
+      final tram = savedJourney(
+        journey(
+          departure: day.add(const Duration(hours: 10, minutes: 40)),
+          rides: const [
+            FixtureRide(leipzigTram, augustusplatz, tripId: 'tram4'),
+          ],
+        ),
+      );
+      expect(looksLikeSameJourney(tram, plan), isFalse);
+    });
+
+    test('the same start with another destination is another journey', () {
+      final other = savedJourney(
+        journey(
+          departure: day.add(const Duration(hours: 9, minutes: 20)),
+          rides: const [FixtureRide(alexanderplatz, potsdam, tripId: 're1')],
+        ),
+      );
+      expect(looksLikeSameJourney(other, plan), isFalse);
     });
   });
 

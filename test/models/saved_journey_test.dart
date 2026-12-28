@@ -5,6 +5,7 @@ import 'package:transportia/models/saved_trip.dart';
 
 import '../support/joined_trip_fixture.dart';
 import '../support/journey_fixtures.dart';
+import '../support/leipzig_trip_fixture.dart';
 
 final _day = DateTime.utc(2030, 6, 1);
 
@@ -189,6 +190,65 @@ void main() {
     }
     expect(_find([changes], before)!.endsPlan, isFalse);
     expect(_find([staysOn], before)!.endsPlan, isFalse);
+  });
+
+  test('a journey the plan leaves before its end is not in the trip, though '
+      'the plan goes to the same place by another ride', () {
+    final picked = iceToAugustusplatz(_day, 8, 29);
+    final joined = journey(
+      departure: picked.startTime,
+      rides: const [
+        FixtureRide(
+          hauptbahnhof,
+          leipzigHbf,
+          tripId: 'ice505',
+          length: Duration(minutes: 72),
+          changeAfter: Duration(minutes: 66),
+        ),
+        FixtureRide(leipzigTram, augustusplatz, tripId: 'tram11'),
+      ],
+    );
+    final plan = SavedTrip.fromItinerary(
+      itinerary: joined,
+      parts: [SavedTrip.idOf(picked)!],
+    );
+    expect(_find([plan], picked), isNull);
+    expect(_find([plan], joined)!.isWhole, isTrue);
+    // The ICE alone is taken all its way.
+    final ice = iceToLeipzigHbf(_day, 8, 29);
+    final ofIce = SavedTrip.fromItinerary(
+      itinerary: joined,
+      parts: [SavedTrip.idOf(ice)!],
+    );
+    expect(_find([ofIce], ice)!.isWhole, isFalse);
+  });
+
+  test('nor is one that starts with a way the plan does not take', () {
+    Itinerary from(FixturePlace start) => journey(
+      departure: onward[2].startTime.subtract(const Duration(minutes: 5)),
+      rides: const [
+        FixtureRide(
+          leipzig,
+          nuernberg,
+          tripId: 'ice602',
+          length: Duration(minutes: 110),
+        ),
+      ],
+      start: start,
+    );
+    bool isIn(Itinerary part) =>
+        _find([
+          SavedTrip.fromItinerary(
+            itinerary: c.itinerary,
+            parts: [SavedTrip.idOf(part)!],
+          ),
+        ], part) !=
+        null;
+
+    expect(isIn(from(leipzig.north(190, 'Hotel'))), isTrue);
+    expect(isIn(from(leipzig.north(600, 'Hotel'))), isFalse);
+    // A stop nearby is passed through on the change.
+    expect(isIn(from(leipzigTram)), isTrue);
   });
 
   test('a journey joined on ends its plan, and does not start it', () {
