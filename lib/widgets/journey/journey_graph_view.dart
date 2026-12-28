@@ -120,6 +120,10 @@ const List<int> _kLabelMinutes = [10, 15, 30, 60, 120, 180, 360];
 /// compared.
 const double _kPaleOpacity = 0.2;
 
+/// How much is left of a cancelled ride's wash and outline where the selected
+/// result is not on it. Its name keeps its red.
+const double _kPaleCancelled = 0.7;
+
 /// How far the lines and nodes that join the rides off the selected result
 /// fade: at full strength they would stand out more than the pale bars.
 const double _kUnselectedOpacity = 0.35;
@@ -1992,16 +1996,22 @@ class _RideBar extends StatelessWidget {
           child: Opacity(opacity: kLostOpacity, child: fill),
         );
 
-  List<Widget> _pale(TextScaler scaler) => [
-    Positioned.fill(
-      left: -_kEdgeOut,
-      child: _paleFill(look, width: _kBarWidth + _kEdgeOut),
-    ),
-    Positioned.fill(
-      left: _kEdgeWidth - _kEdgeOut,
-      child: _text(look, AppColors.black, height, scaler),
-    ),
-  ];
+  List<Widget> _pale(TextScaler scaler) {
+    // A cancelled ride has no edge to make room for.
+    final (out, inside) = look.isCancelled
+        ? (0.0, 0.0)
+        : (_kEdgeOut, _kEdgeWidth - _kEdgeOut);
+    return [
+      Positioned.fill(
+        left: -out,
+        child: _paleFill(look, width: _kBarWidth + out),
+      ),
+      Positioned.fill(
+        left: inside,
+        child: _text(look, AppColors.black, height, scaler),
+      ),
+    ];
+  }
 
   /// On a train others get on before or off after. The edge stays within
   /// the bar, whose sides are in line all the way down.
@@ -2043,20 +2053,32 @@ class _RideBar extends StatelessWidget {
     child: ClipRect(clipper: _StretchClipper(stretch), child: bar),
   );
 
-  /// A cancelled ride's is the wash and the edge it has on the trip's card.
-  Widget _fill() {
+  /// A cancelled ride: the wash and the outline it has on the trip's card,
+  /// whether the selected result is on it or not. The edge of a pale bar would
+  /// make it a train of a red line, as regional ones are.
+  static Widget _cancelledFill({bool isPale = false}) {
     final (:ink, :wash) = cancelledRideColors();
+    final strength = isPale ? _kPaleCancelled : 1.0;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(
+          wash.withValues(alpha: wash.a * strength),
+          AppColors.white,
+        ),
+        borderRadius: BorderRadius.circular(_kBarRadius),
+        border: Border.all(color: ink.withValues(alpha: 0.5 * strength)),
+      ),
+    );
+  }
+
+  Widget _fill() {
+    if (look.isCancelled) return _cancelledFill();
     return _faint(
       look,
       DecoratedBox(
         decoration: BoxDecoration(
-          color: look.isCancelled
-              ? Color.alphaBlend(wash, AppColors.white)
-              : color,
+          color: color,
           borderRadius: BorderRadius.circular(_kBarRadius),
-          border: look.isCancelled
-              ? Border.all(color: ink.withValues(alpha: 0.5))
-              : null,
         ),
       ),
     );
@@ -2065,19 +2087,16 @@ class _RideBar extends StatelessWidget {
   /// Mixed into the page rather than see-through, so the grid does not run
   /// through what is written on it.
   Widget _paleFill(_RideLook look, {required double width}) {
-    final (:ink, :wash) = cancelledRideColors();
-    final edge = look.isCancelled ? ink : color;
+    if (look.isCancelled) return _cancelledFill(isPale: true);
     return _faint(
       look,
       DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: [
-              edge,
-              edge,
-              look.isCancelled
-                  ? Color.alphaBlend(wash, AppColors.white)
-                  : Color.lerp(AppColors.white, color, _kPaleOpacity)!,
+              color,
+              color,
+              Color.lerp(AppColors.white, color, _kPaleOpacity)!,
             ],
             stops: [0, _kEdgeWidth / width, _kEdgeWidth / width],
           ),

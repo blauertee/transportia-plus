@@ -15,6 +15,7 @@ import 'package:transportia/widgets/journey/journey_graph_panel.dart';
 
 import '../support/app_shell.dart';
 import '../support/evening_plans_fixture.dart' show leipzig;
+import '../support/journey_fixtures.dart' show zoo;
 import '../support/trip_ways_fixture.dart';
 
 /// What the Mesh shows of a train that doesn't run, or a change that is
@@ -131,6 +132,52 @@ void main() {
       expect(_isStruck(tester, _on(_bar('ICE 597'), '597')), isTrue);
       expect(_isLost(tester, _bar('RE50')), isTrue);
       expect(_isStruck(tester, find.text(formatTime(at(11, 35)))), isTrue);
+    });
+
+    /// Every fill the bar of [name] is drawn with.
+    List<BoxDecoration> fillsOf(WidgetTester tester, String name) => [
+      for (final box in tester.widgetList<DecoratedBox>(
+        find.descendant(of: _bar(name), matching: find.byType(DecoratedBox)),
+      ))
+        if (box.decoration case final BoxDecoration fill
+            when fill.color != null || fill.gradient != null)
+          fill,
+    ];
+
+    testWidgets('has its outline picked or not, never the edge of a train '
+        'that runs', (tester) async {
+      for (final selected in [0, 1]) {
+        await _pump(tester, journeys, selected: selected);
+        final fill = fillsOf(tester, 'ICE 597').single;
+        expect(fill.border, isNotNull, reason: 'column $selected');
+        expect(fill.gradient, isNull, reason: 'column $selected');
+      }
+      // Only what runs has the edge, off the journey picked.
+      expect(fillsOf(tester, 'S5').single.border, isNull);
+      await _pump(tester, journeys);
+      final running = fillsOf(tester, 'ICE 91').single;
+      expect(running.gradient, isNotNull);
+      expect(running.border, isNull);
+    });
+
+    testWidgets('has its outline around all of a bar only partly picked', (
+      tester,
+    ) async {
+      // One gets on at Berlin Hbf, the other twenty minutes later.
+      const later = Timed('ice 597', zoo, (8, 50), leipzig, (9, 45));
+      for (final selected in [0, 1]) {
+        await _pump(tester, [
+          timed(const [s5, ice597], cancelled: {'ice 597'}),
+          timed(const [later], cancelled: {'ice 597'}),
+        ], selected: selected);
+
+        final fills = fillsOf(tester, 'ICE 597');
+        expect(fills, hasLength(selected == 0 ? 1 : 2));
+        for (final fill in fills) {
+          expect(fill.border, isNotNull);
+          expect(fill.gradient, isNull);
+        }
+      }
     });
 
     testWidgets('is read out', (tester) async {
