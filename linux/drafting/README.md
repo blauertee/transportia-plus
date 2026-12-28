@@ -36,7 +36,7 @@ sees it.
 ## Getting Flutter
 
 Cloud containers usually have no Flutter. Install the version CI pins
-(`.github/workflows/main.yml`) outside the repo:
+(`FLUTTER_VERSION` in `.github/workflows/checks.yml`) outside the repo:
 
 ```sh
 curl -sSo /tmp/flutter.tar.xz \
