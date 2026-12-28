@@ -236,10 +236,9 @@ class PlaceRow extends StatelessWidget {
         : null;
     final timeStyle = line.isOutOfReach(step) || line.isBreakBehind && isBroken
         ? muted
-        : AppText.body.copyWith(
-            color: loud,
-            fontWeight: loud == null ? null : FontWeight.w700,
-          );
+        : loud == null
+        ? AppText.body
+        : TextFormats.bodyBold.copyWith(color: loud);
     final pieces = [
       if (words.note case final note?) (note, muted),
       if (words.time case final time?)

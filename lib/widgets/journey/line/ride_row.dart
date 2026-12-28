@@ -247,10 +247,8 @@ class RideRow extends StatelessWidget {
     );
   }
 
-  static TextStyle get _brokenStyle => AppText.body.copyWith(
-    fontWeight: FontWeight.w700,
-    color: readableInk(kMissedChangeColor),
-  );
+  static TextStyle get _brokenStyle =>
+      TextFormats.bodyBold.copyWith(color: readableInk(kMissedChangeColor));
 
   /// Why nobody gets on it, and what shows the rest all the same.
   Widget _broken() => SizedBox(
@@ -321,10 +319,8 @@ class _BikesOnBoard extends StatelessWidget {
               false => 'No bikes allowed',
               null => 'Not known whether bikes are allowed',
             },
-            style: TextFormats.body.copyWith(
-              color: ink,
-              fontWeight: isRefused ? FontWeight.w700 : null,
-            ),
+            style: (isRefused ? TextFormats.bodyBold : TextFormats.body)
+                .copyWith(color: ink),
           ),
         ),
       ],

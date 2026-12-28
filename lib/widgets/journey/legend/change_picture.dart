@@ -122,12 +122,11 @@ class ChangePicture extends StatelessWidget {
           Text(
             part.text,
             semanticsLabel: spokenWords(part.text),
-            style: TextFormats.subheadline.copyWith(
-              color: _isTooShort && isLast
-                  ? readableInk(_color)
-                  : AppColors.black,
-              fontWeight: _isTooShort && isLast ? FontWeight.w700 : null,
-            ),
+            style: _isTooShort && isLast
+                ? TextFormats.subheadlineMedium.copyWith(
+                    color: readableInk(_color),
+                  )
+                : TextFormats.subheadline.copyWith(color: AppColors.black),
           ),
           if (part.more case final more?)
             Text(
