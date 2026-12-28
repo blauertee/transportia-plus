@@ -152,6 +152,8 @@ _Candidate? _leaving(TripWays trip, TripWay way, DateTime now) {
   }
   final back = _backOn(open, way.rides, place);
   if (back != null && !back.staysOn) return null;
+  // From the start and never on a train of the open journey: another trip.
+  if (parting == null && back == null) return null;
   return _Candidate(
     way,
     place,
