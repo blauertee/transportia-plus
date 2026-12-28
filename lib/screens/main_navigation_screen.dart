@@ -90,6 +90,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   /// Index of the map tab, the only one whose sheet can push the nav bar away.
   static const int _kMapTabIndex = 0;
   static const int _kTimetablesTabIndex = 1;
+  static const int _kSavedTripsTabIndex = 2;
   static const int _kSettingsTabIndex = 3;
 
   /// How far the map sheet has to be collapsed before the nav bar starts to
@@ -158,7 +159,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                   initialStop: _timetable?.stop,
                   isOpen: _currentIndex == _kTimetablesTabIndex,
                 ),
-                const SavedTripsScreen(),
+                SavedTripsScreen(isOpen: _currentIndex == _kSavedTripsTabIndex),
                 const SettingsScreen(),
               ],
             ),

@@ -2,10 +2,13 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:oktoast/oktoast.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/providers/theme_provider.dart';
@@ -44,7 +47,11 @@ SavedTrip _trip({required DateTime departure, required String to}) {
   return SavedTrip.fromItinerary(itinerary: Itinerary.fromJson(json));
 }
 
-Future<void> _pump(WidgetTester tester) async {
+/// Whether the tab with the list is the one shown.
+final _isOpen = ValueNotifier(true);
+
+Future<void> _pump(WidgetTester tester, {bool isOpen = true}) async {
+  _isOpen.value = isOpen;
   tester.view.physicalSize = const Size(400, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -56,7 +63,10 @@ Future<void> _pump(WidgetTester tester) async {
           color: const Color(0xFF000000),
           onGenerateRoute: (settings) => PageRouteBuilder<void>(
             settings: settings,
-            pageBuilder: (_, _, _) => const SavedTripsScreen(),
+            pageBuilder: (_, _, _) => ValueListenableBuilder(
+              valueListenable: _isOpen,
+              builder: (_, isOpen, _) => SavedTripsScreen(isOpen: isOpen),
+            ),
           ),
         ),
       ),
@@ -276,5 +286,69 @@ void main() {
     // The toast package keeps a timer of a day for each toast.
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(days: 1));
+  });
+
+  group('live checks', () {
+    /// How often each trip was asked for, by where it goes.
+    late Map<String, int> asked;
+
+    setUp(() {
+      asked = {};
+      final before = TransitousClient.instance;
+      addTearDown(() => TransitousClient.instance = before);
+      TransitousClient.instance = TransitousClient(
+        httpClient: MockClient((request) async {
+          // One request per trip and check: the whole journey at once.
+          if (request.url.path.endsWith('refresh-itinerary')) {
+            final trip = RegExp('trip-([A-Za-z ]+)').firstMatch(request.body)!;
+            asked.update(trip[1]!, (count) => count + 1, ifAbsent: () => 1);
+          }
+          throw http.ClientException('offline');
+        }),
+      );
+    });
+
+    Future<void> save(String to, Duration leavesIn) =>
+        SavedTripsService.saveTrip(
+          _trip(departure: DateTime.now().add(leavesIn), to: to),
+        );
+
+    testWidgets('go to trips of one plan that are near, and to no others', (
+      tester,
+    ) async {
+      await save('Under way', const Duration(minutes: -5));
+      await save('Soon', const Duration(hours: 2));
+      await save('Tonight', const Duration(hours: 5));
+      await save('Tomorrow', const Duration(days: 1));
+      await save('Over', const Duration(hours: -2));
+      await _pump(tester);
+
+      expect(asked, {'Under way': 1, 'Soon': 1});
+
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      expect(asked, {'Under way': 2, 'Soon': 2});
+    });
+
+    testWidgets('of a trip of one plan wait until its card is on screen', (
+      tester,
+    ) async {
+      await save('Soon', const Duration(hours: 2));
+      await _pump(tester, isOpen: false);
+      await tester.pump(const Duration(minutes: 3));
+      await tester.pumpAndSettle();
+      expect(asked, isEmpty);
+
+      _isOpen.value = true;
+      await tester.pumpAndSettle();
+      expect(asked, {'Soon': 1});
+
+      // Back within the minute asks nothing again.
+      _isOpen.value = false;
+      await tester.pumpAndSettle();
+      _isOpen.value = true;
+      await tester.pumpAndSettle();
+      expect(asked, {'Soon': 1});
+    });
   });
 }

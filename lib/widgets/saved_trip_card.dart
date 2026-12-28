@@ -6,7 +6,6 @@ import '../theme/ui_icons.dart';
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
-import '../services/itinerary_refresh_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/readable_text_scaler.dart';
 import '../theme/text_formats.dart';
@@ -41,26 +40,12 @@ const int _kDepartingSeconds = 60;
 /// a snapshot, so saying nothing about its freshness would be a claim in
 /// itself.
 class SavedTripCard extends StatefulWidget {
+  /// A trip as the results draw it, for as long as it has one plan and all is
+  /// well. Else a row for each plan, Plan A first, their rides on one time axis
+  /// between the times they leave and get in.
   const SavedTripCard({
     super.key,
-    required this.trip,
-    this.onTap,
-    this.onLongPress,
-    this.freshness,
-    this.margin,
-    this.now,
-  }) : group = null,
-       onOpenPlan = null,
-       onOpenMesh = null,
-       onOrderPlans = null,
-       onRemovePlan = null,
-       recovery = null;
-
-  /// A trip with plans: a row for each, Plan A first, their rides on one
-  /// time axis between the times they leave and get in.
-  SavedTripCard.plans({
-    super.key,
-    required TripGroup this.group,
+    required this.group,
     this.onTap,
     this.onLongPress,
     this.onOpenPlan,
@@ -70,13 +55,10 @@ class SavedTripCard extends StatefulWidget {
     this.margin,
     this.recovery,
     this.now,
-  }) : trip = group.main,
-       freshness = null;
+  });
 
-  final SavedTrip trip;
-
-  /// The trip's plans, for [SavedTripCard.plans]; [trip] is its Plan A.
-  final TripGroup? group;
+  /// The trip's plans; just the one for a trip saved on its own.
+  final TripGroup group;
 
   /// Opens one of the other plans, from its row.
   final ValueChanged<SavedTrip>? onOpenPlan;
@@ -101,10 +83,6 @@ class SavedTripCard extends StatefulWidget {
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
-  /// What the last refresh established, when one has run. Null means the
-  /// trip has not been checked yet, which is the normal state in a list.
-  final ItineraryFreshness? freshness;
-
   final EdgeInsetsGeometry? margin;
 
   @override
@@ -118,8 +96,8 @@ class _SavedTripCardState extends State<SavedTripCard> {
   /// let go of stays where it was dropped, or is gone.
   TripGroup? _edited;
 
-  TripGroup? get _group => _edited ?? widget.group;
-  SavedTrip get _trip => _group?.main ?? widget.trip;
+  TripGroup get _group => _edited ?? widget.group;
+  SavedTrip get _trip => _group.main;
 
   Future<void> _orderPlans(List<SavedTrip> order, SavedTrip plan) => _edit(
     (plans) => TripPlanEdits.orderPlans(plans, plan.group, [
@@ -138,7 +116,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
     void Function(List<SavedTrip> plans) edit,
     Future<void> Function() store,
   ) async {
-    final plans = List.of(_group!.plans);
+    final plans = List.of(_group.plans);
     TripPlanEdits.apply(plans, edit);
     final edited = TripGroup.fromTrips(plans).single;
     setState(() => _edited = edited);
@@ -164,21 +142,26 @@ class _SavedTripCardState extends State<SavedTripCard> {
     super.dispose();
   }
 
-  /// The dot's colour for a trip with plans on the day, from Plan A's stored
-  /// live times; null when nothing is wrong.
-  static Color? _dayTint(TripGroup group) {
-    if (PlanBreak.ofPlan(group.main) != null) return kMissedChangeColor;
-    final atRisk = changeoversOf(
-      buildDisplayLegs(group.main.itinerary.legs),
-    ).any((c) => c.isAtRisk);
-    return atRisk ? AppColors.alertIcon : null;
-  }
+  // Of Plan A, from its stored live times.
+  bool get _isBroken => PlanBreak.ofPlan(_trip) != null;
+  bool get _hasTightChange => changeoversOf(
+    buildDisplayLegs(_trip.itinerary.legs),
+  ).any((change) => change.isAtRisk);
+
+  /// Something on it is cancelled, a shared bike to its first train too: no
+  /// ride to break at, so nothing else on the card has it in words.
+  bool get _isCancelled => _trip.itinerary.legs.any((leg) => leg.cancelled);
+
+  /// The dot's colour: null when nothing is wrong.
+  Color? get _tint => _isBroken
+      ? kMissedChangeColor
+      : _hasTightChange
+      ? AppColors.alertIcon
+      : _isCancelled
+      ? AppColors.disrupted
+      : null;
 
   DateTime get _now => widget.now ?? DateTime.now();
-
-  bool get _isCancelled =>
-      widget.freshness == ItineraryFreshness.changed ||
-      _trip.itinerary.legs.any((leg) => leg.cancelled);
 
   @override
   Widget build(BuildContext context) {
@@ -186,7 +169,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
     final group = _group;
     // A trip with plans is over once its last plan is: the rider may have
     // taken any of them.
-    final isPast = group?.isPastAt(_now) ?? trip.arrivalTime.isBefore(_now);
+    final isPast = group.isPastAt(_now);
 
     // Not faded: the Past heading and "Completed" already say it, and a
     // faded card read as disabled.
@@ -207,12 +190,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(child: _heading(trip)),
-                _StatusDot(
-                  freshness: widget.freshness,
-                  isPast: isPast,
-                  isCancelled: _isCancelled,
-                  dayTint: group == null ? null : _dayTint(group),
-                ),
+                if (!isPast) _StatusDot(tint: _tint),
                 if (widget.onOpenMesh case final onOpenMesh?)
                   _CardButton(
                     icon: UiIcons.mesh,
@@ -229,12 +207,13 @@ class _SavedTripCardState extends State<SavedTripCard> {
               ],
             ),
             const SizedBox(height: 4),
-            if (group != null && group.hasPlans) ...[
-              _metaRow(
-                context,
-                isPast: isPast,
-                note: '${group.plans.length} plans',
-              ),
+            _metaRow(
+              context,
+              isPast: isPast,
+              note: group.hasPlans ? '${group.plans.length} plans' : null,
+            ),
+            if (group.hasPlans ||
+                !isPast && (_isBroken || _hasTightChange)) ...[
               const SizedBox(height: 6),
               _Plans(
                 group: group,
@@ -246,14 +225,11 @@ class _SavedTripCardState extends State<SavedTripCard> {
                 recovery: widget.recovery,
                 now: _now,
               ),
-            ] else ...[
-              _metaRow(context, isPast: isPast),
-              if (trip.itinerary.legs.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                // As the search results draw it, so that a saved trip reads
-                // the same as the card it was saved from.
-                TimedJourneyBars(itinerary: trip.itinerary),
-              ],
+            ] else if (trip.itinerary.legs.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              // As the search results draw it, so that a saved trip reads
+              // the same as the card it was saved from.
+              TimedJourneyBars(itinerary: trip.itinerary),
             ],
           ],
         ),
@@ -328,19 +304,18 @@ class _SavedTripCardState extends State<SavedTripCard> {
     SavedTrip trip, {
     required bool isPast,
   }) {
-    // One plan's cancelled ride doesn't cancel a trip with others: that it is
-    // is said on Plan A's row.
-    if (_isCancelled && _group?.hasPlans != true) {
-      return Text(
-        'Cancelled',
-        style: TextFormats.footnote.copyWith(color: AppColors.disrupted),
-      );
-    }
-
     if (isPast) {
       return Text(
         'Completed',
         style: TextFormats.footnote.copyWith(color: AppColors.faint),
+      );
+    }
+
+    final isBroken = _isBroken;
+    if (_isCancelled && !isBroken && !_group.hasPlans) {
+      return Text(
+        'Cancelled',
+        style: TextFormats.footnote.copyWith(color: AppColors.disrupted),
       );
     }
 
@@ -354,14 +329,10 @@ class _SavedTripCardState extends State<SavedTripCard> {
         : 'in ${formatDuration(secondsUntil)}';
 
     // Beside a broken Plan A, the accent would read as all is well.
-    final broken = switch (_group) {
-      final group? => PlanBreak.ofPlan(group.main) != null,
-      null => false,
-    };
     return Text(
       text,
       style: TextFormats.footnote.copyWith(
-        color: broken
+        color: isBroken
             ? AppColors.black.withValues(alpha: 0.6)
             : AppColors.accentOf(context),
       ),
@@ -506,7 +477,7 @@ class _Plans extends StatelessWidget {
       warning: warning,
       // Under a warning, the other rows need saying what they are; on
       // their own, under Plan A, they are the rest of the table.
-      label: warning == null ? null : 'OTHER PLANS',
+      label: warning == null || others.isEmpty ? null : 'OTHER PLANS',
     );
   }
 
@@ -545,7 +516,11 @@ class _Plans extends StatelessWidget {
         ].join(' '),
         atRisk: false,
       ),
-      label: working.isEmpty ? 'NO OTHER PLAN STILL WORKS' : 'STILL WORKS',
+      label: others.isEmpty
+          ? null
+          : working.isEmpty
+          ? 'NO OTHER PLAN STILL WORKS'
+          : 'STILL WORKS',
       footer: recovery == null
           ? null
           : GestureDetector(
@@ -870,11 +845,13 @@ class _Line {
                   '${formatTime(instead.arrives)}',
           };
     final rides = plan.itinerary.legs.where((leg) => leg.isRide);
+    final letter = plan.letter;
     return [
-      'Plan ${plan.letter}',
+      if (letter != null) 'Plan $letter',
       ?purpose,
       if (startsAt case final place?) 'starts at $place',
-      'leaves ${formatTime(plan.departureTime)}',
+      '${letter == null ? 'Leaves' : 'leaves'} '
+          '${formatTime(plan.departureTime)}',
       if (endsAt case final place?) 'ends at $place',
       'arrives $arrives$missedArrival',
       ?cost,
@@ -968,8 +945,14 @@ class _Grid {
   double get barHeight => _size.height;
 
   /// Where a row's bars start, and the lines under it.
-  double get barsStart =>
-      isStacked ? 0 : _kLetter + kPlanLetterGap + timeWidth + kJourneyTimeGap;
+  double get barsStart => isStacked
+      ? 0
+      : (_hasLetters ? _kLetter + kPlanLetterGap : 0) +
+            timeWidth +
+            kJourneyTimeGap;
+
+  /// Not on a trip of one plan.
+  bool get _hasLetters => _lines.first.plan.letter != null;
 
   /// Row [row] in the [room] every row has for its bars.
   PlacedRow rowIn(double room, int row) {
@@ -1044,10 +1027,12 @@ class _PlanRow extends StatelessWidget {
   }
 
   Widget _times() {
-    final letter = PlanLetterTag.outlined(
-      letter: line.plan.letter ?? '',
-      size: _kLetter,
-    );
+    final letter = [
+      if (line.plan.letter case final letter?) ...[
+        PlanLetterTag.outlined(letter: letter, size: _kLetter),
+        const SizedBox(width: kPlanLetterGap),
+      ],
+    ];
     final departure = SizedBox(
       width: grid.timeWidth,
       child: JourneyTime(line.plan.departureTime, isFaint: line.leavesAsAbove),
@@ -1061,15 +1046,7 @@ class _PlanRow extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              letter,
-              const SizedBox(width: kPlanLetterGap),
-              departure,
-              const Spacer(),
-              arrival,
-            ],
-          ),
+          Row(children: [...letter, departure, const Spacer(), arrival]),
           const SizedBox(height: 4),
           _bars(),
         ],
@@ -1077,8 +1054,7 @@ class _PlanRow extends StatelessWidget {
     }
     return Row(
       children: [
-        letter,
-        const SizedBox(width: kPlanLetterGap),
+        ...letter,
         departure,
         const SizedBox(width: kJourneyTimeGap),
         Expanded(child: _bars()),
@@ -1179,45 +1155,22 @@ class _WarnedRow extends StatelessWidget {
   }
 }
 
-/// A single dot conveying how current the card's information is.
+/// Finds the card with something wrong among the others: red where Plan A
+/// breaks, amber where a change is at risk. The words are under the rides.
 class _StatusDot extends StatelessWidget {
-  const _StatusDot({
-    required this.freshness,
-    required this.isPast,
-    required this.isCancelled,
-    this.dayTint,
-  });
+  const _StatusDot({required this.tint});
 
-  final ItineraryFreshness? freshness;
-  final bool isPast;
-  final bool isCancelled;
-
-  /// On the day, Plan A's state: red when it breaks, amber when a change is
-  /// at risk. The words are under the rides; the dot finds the card.
-  final Color? dayTint;
+  /// Null while nothing is wrong.
+  final Color? tint;
 
   @override
-  Widget build(BuildContext context) {
-    if (isPast) return const SizedBox.shrink();
-
-    final Color color;
-    if (dayTint case final tint?) {
-      color = tint;
-    } else if (isCancelled) {
-      color = AppColors.disrupted;
-    } else if (freshness == ItineraryFreshness.live) {
-      color = AppColors.accentOf(context);
-    } else {
-      // Not checked, or checked and nothing live came back: the times shown
-      // are the planned ones, or the live ones last stored.
-      color = AppColors.black.withValues(alpha: 0.25);
-    }
-
-    return Container(
-      width: 8,
-      height: 8,
-      margin: const EdgeInsets.only(top: 6, left: 8),
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    width: 8,
+    height: 8,
+    margin: const EdgeInsets.only(top: 6, left: 8),
+    decoration: BoxDecoration(
+      color: tint ?? AppColors.black.withValues(alpha: 0.25),
+      shape: BoxShape.circle,
+    ),
+  );
 }
