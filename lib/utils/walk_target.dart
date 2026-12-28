@@ -8,10 +8,8 @@ import 'station_names.dart';
 /// are 520.
 const double kSameStationMetres = 300;
 
-/// Where a walk between two rides leads, as someone getting off sees it.
-///
-/// PROTOTYPE, not used by any screen yet: the redesigned itinerary names a place
-/// again only where the rider has to go to another one.
+/// Where a walk between two rides leads, as someone getting off sees it: the
+/// itinerary names a place again only where the rider has to go to another one.
 sealed class WalkTarget {
   const WalkTarget();
 

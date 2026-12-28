@@ -453,8 +453,15 @@ class JourneyLine {
       partOf(step) != LinePart.wayOn && progress.hasPassed(steps[step].starts);
 
   /// The journey [step] is one of, for what is searched or shown from there.
-  Itinerary itineraryAt(int step) =>
-      goesOnAt == null || step < goesOnAt! ? itinerary : wayOn!.itinerary;
+  Itinerary itineraryAt(int step) {
+    final at = goesOnAt;
+    final isOwn =
+        at == null ||
+        step < at ||
+        // To the first stop it is this journey's way all the same.
+        step == at && wayOn!.isFromFirstStop;
+    return isOwn ? itinerary : wayOn!.itinerary;
+  }
 
   /// Whether [step] comes after a ride that doesn't run, on a journey shown all
   /// the same: there to be read, and nobody gets to it.
@@ -568,36 +575,60 @@ class JourneyLine {
       seconds: here.ends.difference(here.starts).inSeconds,
       isTight:
           (here.change?.isAtRisk ?? false) ||
-          first?.step == step && first!.state == ChangeState.atRisk,
+          first?.step == step && first!.state == ChangeState.atRisk ||
+          _isTightAtFirstStop(here),
       isGuess: here.walkIsGuess,
     );
   }
 
+  /// Whether the way on from the first stop leaves the rider only just enough.
+  bool _isTightAtFirstStop(LineStep step) =>
+      step.kind == LineStepKind.goOn &&
+      (wayOn?.isFromFirstStop ?? false) &&
+      step.ends.difference(step.starts).inSeconds < (step.walk?.duration ?? 0);
+
   void _findBreak() {
     final broken = PlanBreak.of(itinerary);
-    if (broken?.cancelled case final ride?) {
-      final at = steps.indexWhere((step) => identical(step.ride, ride));
-      lostFrom = steps[at - 1].kind == LineStepKind.board ? at - 1 : at;
-    } else {
-      final at = switch (broken?.change) {
-        final change? => steps.indexWhere(
-          (step) =>
-              identical(step.walk, change.transfer) ||
-              // By bike between two rides: missed where that ends.
-              change.transfer.isOnWheels &&
-                  identical(step.arriving, change.transfer),
-        ),
-        null => switch (_firstChange) {
-          (:final step, state: ChangeState.likelyMissed) => step,
-          _ => null,
-        },
-      };
-      if (at == null) return;
+    final cancelled = switch (broken?.cancelled) {
+      final ride? => steps.indexWhere((step) => identical(step.ride, ride)),
+      null => null,
+    };
+    final first = _firstChange;
+    // The way to the first ride comes before all else, but for a ride that
+    // doesn't run: nobody is late for that.
+    final missesFirst =
+        first?.state == ChangeState.likelyMissed &&
+        (cancelled == null || steps.indexWhere((s) => s.isService) < cancelled);
+    if (missesFirst) {
+      missed = steps[first!.step];
+      lostFrom = first.step + 1;
+      _atFirstStop = _thereAt(missed!);
+    } else if (cancelled != null) {
+      final isElsewhere = steps[cancelled - 1].kind == LineStepKind.board;
+      lostFrom = isElsewhere ? cancelled - 1 : cancelled;
+    } else if (broken?.change case final change?) {
+      final at = steps.indexWhere(
+        (step) =>
+            identical(step.walk, change.transfer) ||
+            // By bike between two rides: missed where that ends.
+            change.transfer.isOnWheels &&
+                identical(step.arriving, change.transfer),
+      );
       missed = steps[at];
       lostFrom = at + 1;
     }
     _ownLostFrom = lostFrom;
   }
+
+  /// When a rider who set off is at the first stop, where they won't get there
+  /// in time for the first ride; null where they do.
+  DateTime? get atFirstStop => _atFirstStop;
+  DateTime? _atFirstStop;
+
+  static DateTime _thereAt(LineStep step) => switch (step.walk) {
+    final walk? => step.starts.add(Changeover(transfer: walk).walk),
+    null => step.starts,
+  };
 
   /// Puts [way] in the place of what is lost. The ride this journey breaks at
   /// keeps its row, right after the place [way] is taken at: it is why.
@@ -613,7 +644,9 @@ class JourneyLine {
     if (first < 1) return;
     if (other[first - 1].kind == LineStepKind.board) first--;
     final off = way.offLeg == null ? null : itinerary.legs[way.offLeg!];
-    var fork = off == null
+    var fork = way.isFromFirstStop
+        ? lostFrom! - 1
+        : off == null
         ? 0
         : own.indexWhere(
             (step) => step.isPlace && identical(step.arriving, off),
@@ -631,7 +664,8 @@ class JourneyLine {
         arriving: way.itinerary.legs[leg],
       ).._staysSeated = true;
     } else {
-      final from = other[first - 1];
+      // Under way already it is this journey's own way there.
+      final from = way.isFromFirstStop ? own[fork] : other[first - 1];
       final knowsWay = way.walk == null;
       goOn = LineStep._(
         kind: LineStepKind.goOn,
@@ -675,7 +709,10 @@ class JourneyLine {
     _backAt = back < 0 ? null : _goesOnAt! + 1 + back - first;
     _steps = [
       // From the start, it says when to set off.
-      if (fork == 0) other.first else ...own.take(fork + 1),
+      if (fork == 0 && !way.isFromFirstStop)
+        other.first
+      else
+        ...own.take(fork + 1),
       ...lost,
       goOn,
       ...other.skip(first),

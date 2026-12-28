@@ -19,13 +19,15 @@ import '../support/trip_ways_fixture.dart';
 }) {
   final List<SavedTrip> all = plansOf(plans);
   final trip = TripWays(all, open: plans.first, openAs: all.first);
-  final line = JourneyLine(
-    plans.first,
-    now: now,
-    wayOn: wayOnOf(trip, now: now),
-  );
+  final line = JourneyLine(plans.first, now: now, wayOn: _wayOn(trip, now));
   return (line: line, branches: lineBranchesOf(line, trip));
 }
+
+WayOn? _wayOn(TripWays trip, DateTime now) =>
+    switch (JourneyLine(trip.open!.itinerary, now: now).atFirstStop) {
+      final at? => wayOnFromFirstStop(trip, thereAt: at, now: now),
+      null => wayOnOf(trip, now: now),
+    };
 
 /// "3> ICE 91 @4": off step 3, under the ride of step 4; "@<4" stands over it.
 List<String> _placed(List<LineBranch> branches) => [
@@ -124,6 +126,152 @@ void main() {
         timed([s5, toOstkreuz, re50]),
       ], now: before);
       expect(_placed(branches).single, endsWith('from Ostkreuz'));
+    });
+  });
+
+  group('the station another way leaves from', () {
+    // Two feeds, two ids and two names for one station.
+    const alexByVbb = FixturePlace(
+      'S+U Alexanderplatz Bhf (Berlin)',
+      52.5213,
+      13.4110,
+      stopId: 'vbb_900100003',
+    );
+    const alexByDelfi = FixturePlace(
+      'S Alexanderplatz Bhf (Berlin)',
+      52.5216,
+      13.4119,
+      stopId: 'delfi_8089001',
+    );
+    const leipzigTram = FixturePlace(
+      'Leipzig, Hauptbahnhof (Tram/Bus)',
+      51.3446,
+      12.3812,
+      stopId: 'lvb_11558',
+    );
+    const augustusplatz = FixturePlace(
+      'Leipzig, Augustusplatz',
+      51.3389,
+      12.3817,
+      stopId: 'lvb_11557',
+    );
+    const s5There = Timed('s5', alexByVbb, (8, 0), hauptbahnhof, (8, 8));
+    const re1There = Timed('re1', alexByDelfi, (8, 10), hauptbahnhof, (8, 20));
+    const tram = Timed('11', leipzigTram, (9, 55), augustusplatz, (9, 57));
+
+    test('is not said where the rider stands at it already', () {
+      // The trip starts at the stop itself.
+      final a = timed([re1There, ice597, tram]);
+      final b = timed([s5There, ice597, tram]);
+      final from = _open([a, b], now: before);
+      expect(from.branches.single.boardedAt, isNull);
+      expect(from.branches.single.isEarlier, isTrue);
+      final other = _open([b, a], now: before);
+      expect(other.branches.single.boardedAt, isNull);
+    });
+
+    test('nor for another part of it, where the journey shown only walks', () {
+      final walks = timed([
+        s5There,
+        ice597,
+      ], end: const FixturePlace('Augustusplatz', 51.3392, 12.3808));
+      final rides = timed([
+        s5There,
+        ice597,
+        tram,
+      ], end: const FixturePlace('Augustusplatz', 51.3392, 12.3808));
+      final (line: _, :branches) = _open([walks, rides], now: before);
+      expect(rideLabel(branches.single.ride), '11');
+      expect(branches.single.boardedAt, isNull);
+    });
+  });
+
+  group('too late for the first ride on the way to it', () {
+    const home = FixturePlace('Home', 52.5245, 13.4132);
+    // The S5 leaves four minutes early: one is left for a walk of five.
+    final early = timed(
+      [s5, ice597, re50],
+      start: home,
+      late: {'s5': const Duration(minutes: -4)},
+    );
+    final b = timed([re1, ice597, ic2447], start: home);
+    final underWay = at(7, 56);
+
+    test('before setting off nothing is lost', () {
+      expect(_open([early, b], now: at(7, 40)).line.lostFrom, isNull);
+    });
+
+    test('what else leaves there carries on, back on the same train', () {
+      final (:line, :branches) = _open([early, b], now: underWay);
+      expect(line.atFirstStop, isNotNull);
+      expect(_parts(line), [
+        'told setOff',
+        'lost board',
+        'lost S5',
+        'on sign',
+        'on board',
+        'on RE1',
+        'on change',
+        'told ICE 597',
+        'told change',
+        'told RE50',
+        'told finish',
+      ]);
+      // The way to the stop is the one the rider is on.
+      expect(line.steps.first.starts, early.startTime);
+      expect(line.steps[3].walk, same(early.legs.first));
+      expect(line.itineraryAt(3), same(early));
+      expect(line.itineraryAt(5), isNot(same(early)));
+      expect(line.isOff, isFalse);
+      expect(line.nextRide, 5);
+      expect(_placed(branches), ['8> IC 2447 @9']);
+    });
+
+    test('the one that is there first does, the others stay ways off', () {
+      const re3 = Timed('re3', alexanderplatz, (8, 12), hauptbahnhof, (8, 22));
+      final all = [
+        timed(
+          [s5, ice91, ic2447],
+          start: home,
+          late: {'s5': const Duration(minutes: -4)},
+        ),
+        timed([re3, ice91, ic2447], start: home),
+        b,
+      ];
+      final (:line, :branches) = _open(all, now: underWay);
+      expect(line.wayOn?.plan?.letter, 'B');
+      expect(
+        branches.where((branch) => !branch.isWorking).map((b) => b.plan),
+        isEmpty,
+      );
+    });
+
+    test('nothing does that leaves before the rider is there, or from another '
+        'station', () {
+      const tooSoon = Timed(
+        're1',
+        alexanderplatz,
+        (7, 58),
+        hauptbahnhof,
+        (8, 10),
+      );
+      const elsewhere = Timed('s3', ostkreuz, (8, 10), hauptbahnhof, (8, 22));
+      for (final other in [tooSoon, elsewhere]) {
+        final (:line, branches: _) = _open([
+          early,
+          timed([other, ice597, ic2447], start: home),
+        ], now: underWay);
+        expect(line.lostFrom, isNotNull, reason: other.tripId);
+        expect(line.wayOn, isNull, reason: other.tripId);
+      }
+    });
+
+    test('nor does a plan that breaks itself further on', () {
+      final (:line, branches: _) = _open([
+        early,
+        timed([re1, ice91, ic2447], start: home, cancelled: {'ice 91'}),
+      ], now: underWay);
+      expect(line.wayOn, isNull);
     });
   });
 

@@ -9,6 +9,7 @@ import 'time_utils.dart';
 import 'trip_ways.dart';
 import 'walk_target.dart';
 import 'way_branches.dart';
+import 'way_on.dart';
 
 /// Another way as the itinerary's line shows it: off the ring it is taken at,
 /// and in a row by the ride it stands in for.
@@ -19,6 +20,7 @@ class LineBranch {
     required this.from,
     required this.at,
     required this.isBefore,
+    required this.isWorking,
     this.boardedAt,
   });
 
@@ -41,7 +43,8 @@ class LineBranch {
   /// It leaves the start before the journey shown does.
   bool get isEarlier => isBefore && at == 0;
 
-  bool get isWorking => way.isWorking;
+  /// The rider can still take it.
+  final bool isWorking;
 
   /// What the rider would board.
   Leg get ride => way.ride;
@@ -75,10 +78,28 @@ List<LineBranch> lineBranchesOf(JourneyLine line, TripWays trip) {
           ),
           now: line.now,
         );
+  // A rider under way to the first stop can take whatever else leaves there.
+  bool isWorking(WayBranch branch) =>
+      branch.isWorking ||
+      switch (line.atFirstStop) {
+        final at? => isBoardableAtFirstStop(
+          trip,
+          branch.way,
+          thereAt: at,
+          now: line.now,
+        ),
+        null => false,
+      };
   final working = [
     for (final branch in ahead)
-      if (branch.isWorking)
-        ?_placed(line, branch, plan: branch.way.plan, along: on?.itinerary),
+      if (isWorking(branch))
+        ?_placed(
+          line,
+          branch,
+          plan: branch.way.plan,
+          along: on?.itinerary,
+          isWorking: true,
+        ),
   ];
   final shown = {
     ?open.plan?.id,
@@ -91,9 +112,10 @@ List<LineBranch> lineBranchesOf(JourneyLine line, TripWays trip) {
   };
   final lost = [
     for (final branch in own.reversed)
-      if (!branch.isWorking)
+      if (!isWorking(branch))
         for (final plan in {?branch.way.plan, ...branch.plans})
-          if (shown.add(plan.id)) ?_placed(line, branch, plan: plan),
+          if (shown.add(plan.id))
+            ?_placed(line, branch, plan: plan, isWorking: false),
   ];
   return [...lost, ...working]
     ..sort((a, b) => a.ride.startTime.compareTo(b.ride.startTime));
@@ -105,6 +127,7 @@ LineBranch? _placed(
   JourneyLine line,
   WayBranch way, {
   required SavedTrip? plan,
+  required bool isWorking,
   Itinerary? along,
 }) {
   final ride = way.ride;
@@ -123,12 +146,13 @@ LineBranch? _placed(
               from: step,
               at: step,
               isBefore: false,
+              isWorking: isWorking,
               boardedAt: place.boardingName,
             );
     }
     from = line.placeAfter(shared);
     // Past the break nothing was to be had either.
-    if (from == null && !way.isWorking) from = line.lostFrom! - 1;
+    if (from == null && !isWorking) from = line.lostFrom! - 1;
     if (from == null) return null;
   }
   final next = line.rideAfter(from);
@@ -139,6 +163,7 @@ LineBranch? _placed(
     from: from!,
     at: at,
     isBefore: isBefore,
+    isWorking: isWorking,
     boardedAt: boardedAt,
   );
   if (from == 0 && ride.startTime.isBefore(line.steps.first.starts)) {
@@ -160,17 +185,18 @@ LineBranch? _placed(
   return by(at, isBefore: true);
 }
 
+/// The station [way] is boarded at, where the rider has to be told: not where
+/// the journey shown goes on from the same one, by the rule the line names its
+/// places by. Another part of it, as "Tram/Bus", is the same station.
 String? _elsewhere(JourneyLine line, int from, int? next, WayBranch way) {
-  final boards = GraphStation.of(way.ride, arriving: false).key;
-  if (next != null) {
-    final shown = line.steps[next].ride!;
-    if (GraphStation.of(shown, arriving: false).key == boards) return null;
-  }
-  final here = line.steps[from].stop;
-  final isHere = here != null && GraphStation.ofPlace(here).key == boards;
+  bool boardsAt(TransitPlace? place) =>
+      place != null &&
+      WalkTarget.between(place, way.ride.from) is! AnotherStation;
+  final shown = next ?? line.lostRide;
+  if (shown != null && boardsAt(line.steps[shown].ride!.from)) return null;
   // Here, where the journey shown goes on from somewhere else.
-  final needsSaying = !isHere || line.leadsElsewhere(from);
-  return needsSaying ? way.place.boardingName : null;
+  final isHere = boardsAt(line.steps[from].stop);
+  return isHere && !line.leadsElsewhere(from) ? null : way.place.boardingName;
 }
 
 /// How much later or earlier a way gets there: "30m later"; null at the same
