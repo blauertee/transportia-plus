@@ -200,6 +200,57 @@ void main() {
     expect(_names([a, Itinerary.fromJson(json)]).last, 'RE50 09:50');
   });
 
+  group('a plan whose rides are all in another', () {
+    const square = FixturePlace('Augustusplatz', 51.3392, 12.3808);
+    const tramStop = FixturePlace(
+      'Leipzig, Augustusplatz',
+      51.3389,
+      12.3817,
+      stopId: 'augustusplatz',
+    );
+    const tram = Timed('11', leipzig, (9, 55), tramStop, (9, 57));
+    final byTram = timed([s5, ice597, tram], end: square);
+    final walks = timed([s5, ice597], end: square);
+    final otherWalks = timed([re1, ice597], end: square);
+
+    test('is told by the walk it has instead', () {
+      // The ICE 597 all three take is no name for any of them.
+      expect(_names([byTram, otherWalks, walks]), [
+        '11 09:55',
+        'RE1 08:10',
+        'S5 + walk',
+      ]);
+      // With no other walking there the train is enough beside it.
+      expect(_names([byTram, walks]), ['11 09:55', 'ICE 597 + walk']);
+    });
+
+    test('is named by where it goes, when no other goes there', () {
+      expect(
+        _names([
+          a,
+          timed([s5, ice597]),
+        ]).last,
+        'to Leipzig Hbf',
+      );
+      expect(
+        _names([
+          a,
+          timed([ice597, re50]),
+        ]).last,
+        'from Berlin Hbf',
+      );
+    });
+
+    test('has the same name whatever the delays', () {
+      final late = timed(
+        [s5, ice597],
+        end: square,
+        late: {'ice 597': const Duration(minutes: 20)},
+      );
+      expect(_names([byTram, otherWalks, late]).last, 'S5 + walk');
+    });
+  });
+
   test('all differ, whatever the plans', () {
     final all = [
       timed([ice597]),

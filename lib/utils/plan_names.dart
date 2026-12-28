@@ -1,9 +1,11 @@
 import '../models/itinerary.dart';
+import 'geo_utils.dart';
 import 'journey_bars.dart' show barNamesOf;
 import 'journey_graph.dart' show GraphRide;
 import 'leg_helper.dart' show getTransitModeName;
 import 'station_names.dart';
 import 'time_utils.dart';
+import 'trip_plan_summary.dart' show kSameStartMeters;
 
 /// What the plans of a trip are called, beside their letters: by the
 /// longest ride only that plan has, with its planned departure, as it stands
@@ -54,8 +56,11 @@ class PlanName {
 /// * where no ride is its own, the two rides, the longest together, that no
 ///   other plan takes both of ("S5 + RE50"), with their times where another
 ///   takes later ones of the same lines;
-/// * for a plan whose rides are all part of another's, its longest ride, or
-///   failing that where it goes.
+/// * for a plan whose rides are all part of another's, what it does on the
+///   street where that one rides on: a ride and the longest walk no other plan
+///   takes both of ("S5 + walk"); before that, where it goes ("to Leipzig
+///   Hbf") when that is somewhere else than every other plan does;
+/// * failing all, its longest ride, though others take it too.
 List<PlanName?> planNames(List<Itinerary> plans) {
   if (plans.length < 2) return [for (final _ in plans) null];
   final all = [for (final plan in plans) _Named(plan)];
@@ -66,10 +71,13 @@ List<PlanName?> planNames(List<Itinerary> plans) {
           if (!identical(other, plan)) other,
       ]),
   ];
-  final taken = {for (final name in names) ?name?.text};
-  return [
-    for (final (i, name) in names.indexed) name ?? _anyLeft(all[i], taken),
+  // Two plans may both be the S5 and then some walk, each another one.
+  final taken = <String>{};
+  final own = [
+    for (final name in names)
+      name != null && taken.add(name.text) ? name : null,
   ];
+  return [for (final (i, name) in own.indexed) name ?? _anyLeft(all[i], taken)];
 }
 
 /// What [way], which nobody saved, is called beside a trip's [plans], whose
@@ -143,11 +151,58 @@ PlanName? _telling(_Named plan, List<_Named> others) {
       if (only(pair, timed: timed) case final name?) return name;
     }
   }
+  return _byTheRest(plan, others);
+}
+
+/// What only [plan] does besides riding, for one whose rides, and pairs of them,
+/// [others] take too. Null when that tells it from none of them.
+PlanName? _byTheRest(_Named plan, List<_Named> others) {
+  final legs = plan.plan.legs;
+  bool isNear(TransitPlace a, TransitPlace b, double metres) =>
+      coordinateDistanceInMeters(a.lat, a.lon, b.lat, b.lon) <= metres;
+  bool isOnly(TransitPlace Function(Itinerary) of) => others.every(
+    (other) => !isNear(of(plan.plan), of(other.plan), kSameStartMeters),
+  );
+  if (isOnly((journey) => journey.legs.last.to)) {
+    return PlanName._('to ${shortStationName(legs.last.to.name)}', const []);
+  }
+  if (isOnly((journey) => journey.legs.first.from)) {
+    return PlanName._(
+      'from ${shortStationName(legs.first.from.name)}',
+      const [],
+    );
+  }
+
+  bool goes(_Named other, Leg way) => other.plan.legs.any(
+    (leg) =>
+        leg.isStreet &&
+        leg.transitMode == way.transitMode &&
+        isNear(leg.from, way.from, _kSameSpotMetres) &&
+        isNear(leg.to, way.to, _kSameSpotMetres),
+  );
+  final ways = _sortedBy([
+    for (final leg in legs)
+      if (leg.isStreet) leg,
+  ], (leg) => Duration(seconds: leg.duration));
+  for (final way in ways) {
+    for (final ride in plan.longestFirst) {
+      final isTold = others.any(
+        (other) => goes(other, way) && other.isTold([ride], timed: false),
+      );
+      if (isTold) continue;
+      final by = getTransitModeName(way.mode).toLowerCase();
+      return PlanName._('${_nameOf(ride)} + $by', [ride]);
+    }
+  }
   return null;
 }
 
-/// A name for [plan], all of whose rides, and pairs of them, others take too:
-/// the first not [taken], which it is added to.
+/// Two plans walk the same way when it starts and ends this near each other:
+/// platforms and stops of one station are further apart than two addresses.
+const double _kSameSpotMetres = 150;
+
+/// A name for [plan] where nothing tells it from the others: the first not
+/// [taken], which it is added to.
 PlanName _anyLeft(_Named plan, Set<String> taken) {
   final legs = plan.plan.legs;
   final candidates = [
@@ -157,8 +212,6 @@ PlanName _anyLeft(_Named plan, Set<String> taken) {
         '${getTransitModeName(legs.first.mode)} ${_leaves(legs.first)}',
         [legs.first],
       ),
-    PlanName._('to ${shortStationName(legs.last.to.name)}', const []),
-    PlanName._('from ${shortStationName(legs.first.from.name)}', const []),
   ];
   final free = candidates.where((name) => taken.add(name.text)).firstOrNull;
   if (free != null) return free;
