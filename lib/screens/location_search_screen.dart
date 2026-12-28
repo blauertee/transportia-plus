@@ -419,6 +419,11 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
   }
 
   Future<void> _remember(TransitousLocationSuggestion suggestion) async {
+    if (suggestion.tz case final tz?) {
+      unawaited(
+        FavoritesService.recordZone(suggestion.lat, suggestion.lon, tz),
+      );
+    }
     final recents = await SavedPlacesService.recordSelection(
       bucket: widget.bucket,
       suggestion: suggestion,
@@ -479,6 +484,7 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
       lon: place.lon,
       type: place.type,
       stopId: place.stopId,
+      tz: place.tz,
       iconName: isStop ? favoriteIconNameForStop(place.modes) : null,
       // Kept before stop ids were recorded, so the timetable cannot list it
       // and its heart reads empty here. Keeping it again fills the id in,
@@ -814,6 +820,7 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
       name: stop.name,
       lat: stop.lat,
       lon: stop.lon,
+      tz: stop.tz,
       type: 'STOP',
       stopId: stop.stopId,
       modes: modes,
@@ -852,6 +859,7 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
         lon: place.lon,
         type: place.type,
         modes: place.modes,
+        tz: place.tz,
       );
 }
 

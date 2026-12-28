@@ -503,6 +503,8 @@ class CalendarSyncService {
       location: event.location,
       start: event.start,
       end: event.end,
+      startTz: event.startTz,
+      endTz: event.endTz,
     );
     return _Written(
       eventId: eventId,

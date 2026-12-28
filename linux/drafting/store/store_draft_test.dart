@@ -309,6 +309,7 @@ class _SearchCardState extends State<_SearchCard> {
       onSearch: (_) {},
       timeSelectionLayerLink: LayerLink(),
       onTimeSelectionTap: () {},
+      timeTz: null,
       timeSelection: TimeSelection.now(),
       recentTrips: const [],
       onRecentTripTap: (_) {},

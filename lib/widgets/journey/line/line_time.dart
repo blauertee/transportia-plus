@@ -8,7 +8,8 @@ import '../../../utils/time_utils.dart';
 import 'clock_text.dart';
 import 'line_row.dart';
 
-/// A row's time, and under it by how much it moved.
+/// A row's time, and under it its zone, where that isn't the phone's, and by
+/// how much it moved.
 class LineTime extends StatelessWidget {
   const LineTime(
     this.time, {
@@ -48,9 +49,15 @@ class LineTime extends StatelessWidget {
         height: isTextLarge(context) ? null : kLineNameHeight,
         child: Center(
           widthFactor: 1,
-          child: ClockText(time, isLost: isLost, format: format),
+          child: ClockText(
+            time,
+            isLost: isLost,
+            format: format,
+            hasZone: false,
+          ),
         ),
       ),
+      ClockZone(time),
       if (hasNote(time, isLost: isLost, insteadOf: insteadOf))
         Padding(
           padding: const EdgeInsets.only(right: ClockText.dotRoom),
@@ -61,7 +68,7 @@ class LineTime extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Text(
                 switch (insteadOf) {
-                  final lost? => formatTime(lost.shown),
+                  final lost? => clockDigits(lost.shown, tz: lost.tz),
                   null => formatDelay(time.delay!),
                 },
                 maxLines: 1,

@@ -5,6 +5,7 @@ import '../utils/journey_colors.dart';
 import '../utils/reported_time.dart';
 import '../utils/time_utils.dart';
 import '../theme/text_formats.dart';
+import 'time_text.dart';
 
 enum _DelayPlacement { underStart, underEnd, after }
 
@@ -124,12 +125,10 @@ class DelayedTime extends StatelessWidget {
             delay: time.delay,
             isArrival: isArrival,
           );
-    return Text(
-      time == null ? _placeholder : formatTime(time.shown),
-      maxLines: 1,
-      softWrap: false,
-      style: format.copyWith(color: timeColor),
-    );
+    final style = format.copyWith(color: timeColor);
+    return time == null
+        ? Text(_placeholder, maxLines: 1, softWrap: false, style: style)
+        : TimeText(time.shown, tz: time.tz, style: style);
   }
 
   Widget? _delay() {

@@ -7,6 +7,7 @@ import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/widgets/journey/itinerary_head.dart';
 
 import '../support/app_shell.dart';
+import '../support/phone_zone.dart';
 import '../support/trip_plans_fixture.dart';
 
 Itinerary _empty(DateTime start, DateTime end) => Itinerary(
@@ -47,7 +48,7 @@ void main() {
           ),
           actions: const SizedBox(),
           isLost: true,
-          arrives: DateTime(2026, 12, 29, 0, 40),
+          arrives: (at: DateTime(2026, 12, 29, 0, 40), tz: null),
         ),
       );
       expect(find.text('Mon 28 – Tue 29 Dec'), findsOneWidget);
@@ -56,6 +57,8 @@ void main() {
   });
 
   group('what stays while it scrolls', () {
+    usePhoneZone('Europe/Berlin');
+
     Future<void> pumpPinned(
       WidgetTester tester, {
       Widget? tabs,
@@ -80,8 +83,14 @@ void main() {
     ) async {
       await pumpPinned(tester);
       final itinerary = tripPlanA();
-      expect(find.text(formatTime(itinerary.startTime)), findsOneWidget);
-      expect(find.text(formatTime(itinerary.endTime)), findsOneWidget);
+      expect(
+        find.text(formatTime(itinerary.startTime, tz: null)),
+        findsOneWidget,
+      );
+      expect(
+        find.text(formatTime(itinerary.endTime, tz: null)),
+        findsOneWidget,
+      );
       expect(find.bySemanticsLabel(RegExp('S5, ICE 597, 4')), findsOneWidget);
     });
 
@@ -90,7 +99,10 @@ void main() {
     ) async {
       await pumpPinned(tester, tabs: const Text('Tabs'));
       expect(find.text('Tabs'), findsOneWidget);
-      expect(find.text(formatTime(tripPlanA().startTime)), findsNothing);
+      expect(
+        find.text(formatTime(tripPlanA().startTime, tz: null)),
+        findsNothing,
+      );
       // Nor does the strip repeat the names.
       expect(find.text('ICE 597'), findsNothing);
       expect(find.bySemanticsLabel(RegExp('S5, ICE 597, 4')), findsOneWidget);

@@ -27,6 +27,7 @@ import 'package:transportia/widgets/share_trip_sheet.dart';
 
 import '../support/evening_plans_fixture.dart';
 import '../support/journey_fixtures.dart';
+import '../support/phone_zone.dart';
 import '../support/shared_train_plans_fixture.dart';
 import '../support/trip_plans_fixture.dart';
 import '../support/trip_ways_fixture.dart' as ways;
@@ -182,6 +183,8 @@ SavedTrip? _onScreen(WidgetTester tester) => tester
     .savedTrip;
 
 void main() {
+  usePhoneZoneHere('Europe/Berlin');
+
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
@@ -495,7 +498,7 @@ void main() {
     // Said where it is, and in no box above.
     expect(find.textContaining('likely miss'), findsNothing);
     // The arrival it was going to make is struck, here and in its tab.
-    expect(_isStruck(tester, formatTime(late.endTime)), isTrue);
+    expect(_isStruck(tester, formatTime(late.endTime, tz: null)), isTrue);
     expect(_said(tester, _tab('A')), endsWith('out of reach'));
     expect(_said(tester, _tab('C')), isNot(endsWith('out of reach')));
   });
@@ -510,7 +513,10 @@ void main() {
     await tester.tap(find.textContaining('too late'));
     await _settle(tester);
     expect(_way('Plan C carries on'), findsNothing);
-    expect(_isStruck(tester, formatTime(tripPlanALate(6).endTime)), isFalse);
+    expect(
+      _isStruck(tester, formatTime(tripPlanALate(6).endTime, tz: null)),
+      isFalse,
+    );
     final stored = SavedTripsService.savedTripsListenable.value.firstWhere(
       (p) => p.id == a.id,
     );
@@ -583,9 +589,18 @@ void main() {
     expect(_isStruck(tester, 'ICE 597'), isTrue);
     expect(_isStruck(tester, 'S5'), isFalse);
     // When it would have left, and got in.
-    expect(_isStruck(tester, formatTime(cancelled.legs[3].startTime)), isTrue);
-    expect(_isStruck(tester, formatTime(cancelled.legs[3].endTime)), isTrue);
-    expect(_isStruck(tester, formatTime(cancelled.legs[1].endTime)), isFalse);
+    expect(
+      _isStruck(tester, formatTime(cancelled.legs[3].startTime, tz: null)),
+      isTrue,
+    );
+    expect(
+      _isStruck(tester, formatTime(cancelled.legs[3].endTime, tz: null)),
+      isTrue,
+    );
+    expect(
+      _isStruck(tester, formatTime(cancelled.legs[1].endTime, tz: null)),
+      isFalse,
+    );
     expect(find.textContaining('Cancelled'), findsOneWidget);
     expect(find.text('This connection has changed.'), findsNothing);
     expect(_way('Plan C carries on'), findsOneWidget);
@@ -864,7 +879,9 @@ void main() {
       now: tripPlanB().startTime.add(const Duration(minutes: -10)),
     );
     expect(
-      _way('Plan C no longer works, ICE 91 left ${formatTime(_ice91Leaves)}'),
+      _way(
+        'Plan C no longer works, ICE 91 left ${formatTime(_ice91Leaves, tz: null)}',
+      ),
       findsOneWidget,
     );
     expect(_way('Plan B no longer works'), findsNothing);

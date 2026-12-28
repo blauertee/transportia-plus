@@ -52,6 +52,7 @@ class JourneyGraphPanel extends StatefulWidget {
     this.markResults = true,
     this.opening,
     this.arriveBy,
+    this.arriveByTz,
     this.now,
     this.onLoadEarlier,
     this.onLoadLater,
@@ -87,6 +88,7 @@ class JourneyGraphPanel extends StatefulWidget {
 
   /// See [JourneyGraphView.arriveBy].
   final DateTime? arriveBy;
+  final String? arriveByTz;
 
   /// The clock, for drafts and tests; the real one when null.
   final DateTime Function()? now;
@@ -228,8 +230,9 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
           leading: SheetLineBadge(leg),
           title: towards,
           subtitle:
-              '${formatTime(leg.startTime)} ${shortStationName(leg.from.name)}'
-              ' – ${formatTime(leg.endTime)} $alighting',
+              '${formatTime(leg.startTime, tz: leg.from.tz)} '
+              '${shortStationName(leg.from.name)} – '
+              '${formatTime(leg.endTime, tz: leg.to.tz)} $alighting',
           label: 'Ride actions',
           options: [
             SheetOption(
@@ -356,7 +359,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
           subtitle: arriving == null
               ? null
               : '${arriving.displayName ?? 'The ride'} gets in at '
-                    '${formatTime(arriving.endTime)}',
+                    '${formatTime(arriving.endTime, tz: arriving.to.tz)}',
           options: [
             SheetOption(
               icon: UiIcons.viaStop,
@@ -509,7 +512,12 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: DateLabel(chosen.startTime, end: chosen.endTime),
+          child: DateLabel(
+            chosen.startTime,
+            tz: chosen.startTz,
+            end: chosen.endTime,
+            endTz: chosen.endTz,
+          ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -591,6 +599,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
         planLetters: _planLetters(saved),
         troubles: _troubles(saved),
         arriveBy: widget.arriveBy,
+        arriveByTz: widget.arriveByTz,
         marks: widget.markResults || controller.results != null
             ? ResultMarks.of(graph.itineraries, now: _now)
             : ResultMarks.none,

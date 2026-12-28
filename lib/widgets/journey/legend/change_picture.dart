@@ -184,7 +184,14 @@ class ChangePicture extends StatelessWidget {
               child: Align(
                 alignment: Alignment.centerRight,
                 child: switch (step.time) {
-                  final time? => ClockText(time),
+                  final time? => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      ClockText(time, hasZone: false),
+                      ClockZone(time),
+                    ],
+                  ),
                   null => null,
                 },
               ),

@@ -3,6 +3,8 @@ import '../theme/ui_icons.dart';
 import '../models/time_selection.dart';
 import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_text.dart';
+import '../utils/place_clock.dart';
 import '../utils/time_utils.dart';
 import 'bottom_overlay_card.dart';
 import '../theme/text_formats.dart';
@@ -39,11 +41,19 @@ class TimeSelectionOverlay extends StatefulWidget with Sheet<TimeSelection> {
   const TimeSelectionOverlay({
     super.key,
     required this.currentSelection,
+    required this.startTz,
+    required this.endTz,
     this.showDepartArriveToggle = true,
     this.now,
   });
 
   final TimeSelection currentSelection;
+
+  /// The time zones of where the journey starts and ends, null where they
+  /// aren't known: a time to leave at is by the clock at the start, one to
+  /// arrive by at the end's.
+  final String? startTz;
+  final String? endTz;
   final bool showDepartArriveToggle;
 
   /// The current time; read from the clock when null.
@@ -65,20 +75,30 @@ class _TimeSelectionOverlayState extends State<TimeSelectionOverlay> {
   late final FixedExtentScrollController _hourController;
   late final FixedExtentScrollController _minuteController;
 
+  /// Whether the time on the wheels is one the rider chose, now or before;
+  /// else it is what the clock shows as they open.
+  late bool _isPicked = !widget.currentSelection.isNow;
+
+  String? get _tz => _isArriveBy ? widget.endTz : widget.startTz;
+
   DateTime _now() => widget.now ?? DateTime.now();
+
+  /// The clock at the place the time is for, [later] than now.
+  DateTime _clock([Duration later = Duration.zero]) =>
+      clockAt(_now().add(later), tz: _tz);
 
   @override
   void initState() {
     super.initState();
     // A "now" selection carries the moment it was made, which may be long
     // past; the wheels should open on the clock as it reads today.
+    _isArriveBy = widget.currentSelection.isArriveBy;
     final initial = widget.currentSelection.isNow
-        ? _now()
-        : widget.currentSelection.localDateTime;
+        ? _clock()
+        : clockAt(widget.currentSelection.dateTime, tz: _tz);
     _selectedDate = DateTime(initial.year, initial.month, initial.day);
     _selectedHour = initial.hour;
     _selectedMinute = initial.minute;
-    _isArriveBy = widget.currentSelection.isArriveBy;
     _hourController = FixedExtentScrollController(initialItem: _selectedHour);
     _minuteController = FixedExtentScrollController(
       initialItem: _selectedMinute,
@@ -92,18 +112,15 @@ class _TimeSelectionOverlayState extends State<TimeSelectionOverlay> {
     super.dispose();
   }
 
-  DateTime get _selectedDateTime {
-    return DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
-      _selectedHour,
-      _selectedMinute,
-    );
-  }
+  DateTime get _selectedDateTime => momentOf(
+    _selectedDate,
+    hour: _selectedHour,
+    minute: _selectedMinute,
+    tz: _tz,
+  );
 
   DateTime get _today {
-    final now = _now();
+    final now = _clock();
     return DateTime(now.year, now.month, now.day);
   }
 
@@ -127,6 +144,7 @@ class _TimeSelectionOverlayState extends State<TimeSelectionOverlay> {
 
   void _selectDate(DateTime date) {
     setState(() {
+      _isPicked = true;
       _selectedDate = date;
       _isCalendarOpen = false;
     });
@@ -140,6 +158,13 @@ class _TimeSelectionOverlayState extends State<TimeSelectionOverlay> {
     });
     _spinWheel(_hourController, target.hour, Duration.hoursPerDay);
     _spinWheel(_minuteController, target.minute, Duration.minutesPerHour);
+  }
+
+  /// What the wheels show counts at the other end of the journey from now on.
+  /// Where the rider has chosen nothing yet, they show the time it is there.
+  void _setArriveBy(bool isArriveBy) {
+    setState(() => _isArriveBy = isArriveBy);
+    if (!_isPicked && !_isCalendarOpen) _jumpTo(_clock());
   }
 
   /// Turns a looping wheel to [value] the short way round.
@@ -183,8 +208,10 @@ class _TimeSelectionOverlayState extends State<TimeSelectionOverlay> {
         _TimeWheels(
           hourController: _hourController,
           minuteController: _minuteController,
+          zone: zoneSign(_selectedDateTime, tz: _tz),
           onHourChanged: (hour) => setState(() => _selectedHour = hour),
           onMinuteChanged: (minute) => setState(() => _selectedMinute = minute),
+          onDragged: () => _isPicked = true,
         ),
         const SizedBox(height: 12),
         Row(
@@ -194,7 +221,10 @@ class _TimeSelectionOverlayState extends State<TimeSelectionOverlay> {
               Expanded(
                 child: _QuickOffsetChip(
                   offset: offset,
-                  onTap: () => _jumpTo(_now().add(offset)),
+                  onTap: () {
+                    _isPicked = true;
+                    _jumpTo(_clock(offset));
+                  },
                 ),
               ),
             ],
@@ -212,10 +242,7 @@ class _TimeSelectionOverlayState extends State<TimeSelectionOverlay> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.showDepartArriveToggle) ...[
-          _DepartArriveToggle(
-            isArriveBy: _isArriveBy,
-            onChanged: (isArriveBy) => setState(() => _isArriveBy = isArriveBy),
-          ),
+          _DepartArriveToggle(isArriveBy: _isArriveBy, onChanged: _setArriveBy),
           const SizedBox(height: 12),
         ],
         _DayRow(
@@ -731,14 +758,22 @@ class _TimeWheels extends StatelessWidget {
   const _TimeWheels({
     required this.hourController,
     required this.minuteController,
+    required this.zone,
     required this.onHourChanged,
     required this.onMinuteChanged,
+    required this.onDragged,
   });
 
   final FixedExtentScrollController hourController;
   final FixedExtentScrollController minuteController;
+
+  /// The zone they count in, where that isn't the phone's; see [zoneSign].
+  final String? zone;
   final ValueChanged<int> onHourChanged;
   final ValueChanged<int> onMinuteChanged;
+
+  /// A finger turns one of them, rather than a shortcut.
+  final VoidCallback onDragged;
 
   @override
   Widget build(BuildContext context) {
@@ -754,33 +789,41 @@ class _TimeWheels extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
             ),
           ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _TimeWheel(
-                key: const ValueKey('hourWheel'),
-                controller: hourController,
-                valueCount: Duration.hoursPerDay,
-                onChanged: onHourChanged,
-              ),
-              Text(
-                ':',
-                style: TextFormats.largeTitleRegular.copyWith(
-                  color: AppColors.black,
-                ),
-              ),
-              _TimeWheel(
-                key: const ValueKey('minuteWheel'),
-                controller: minuteController,
-                valueCount: Duration.minutesPerHour,
-                onChanged: onMinuteChanged,
-              ),
-            ],
+          NotificationListener<ScrollStartNotification>(
+            onNotification: (start) {
+              if (start.dragDetails != null) onDragged();
+              return false;
+            },
+            child: _wheels(),
           ),
         ],
       ),
     );
   }
+
+  Widget _wheels() => Row(
+    children: [
+      const Spacer(),
+      _TimeWheel(
+        key: const ValueKey('hourWheel'),
+        controller: hourController,
+        valueCount: Duration.hoursPerDay,
+        onChanged: onHourChanged,
+      ),
+      Text(
+        ':',
+        style: TextFormats.largeTitleRegular.copyWith(color: AppColors.black),
+      ),
+      _TimeWheel(
+        key: const ValueKey('minuteWheel'),
+        controller: minuteController,
+        valueCount: Duration.minutesPerHour,
+        onChanged: onMinuteChanged,
+      ),
+      // In the room beside the wheels, which stay in the middle.
+      Expanded(child: Text(zone ?? '', maxLines: 1, style: AppText.bodyMuted)),
+    ],
+  );
 }
 
 /// A looping wheel of two-digit values from 0 to [valueCount] - 1, so 59

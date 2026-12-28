@@ -7,6 +7,7 @@ import 'package:transportia/utils/trip_ways.dart';
 
 import 'support/evening_plans_fixture.dart';
 import 'support/journey_fixtures.dart';
+import 'support/phone_zone.dart';
 import 'support/still_works_support.dart';
 import 'support/trip_plans_fixture.dart';
 
@@ -22,6 +23,8 @@ String? _soonest(List<SavedTrip> plans, DateTime now) => soonestArrival(
 )?.way.plan?.id;
 
 void main() {
+  usePhoneZoneHere('Europe/Berlin');
+
   final broken = _plan(tripPlanALate(6));
   final c = _plan(tripPlanC());
   final b = _plan(tripPlanB());
@@ -78,7 +81,7 @@ void main() {
     final s3 = working.single.places[1].ride;
     expect(
       alsoBoardedText(working.single),
-      'or from Alexanderplatz ${formatTime(s3.from.departure ?? s3.startTime)}',
+      'or from Alexanderplatz ${formatTime(s3.from.departure ?? s3.startTime, tz: null)}',
     );
   });
 
@@ -112,7 +115,7 @@ void main() {
     // At 10:35 ICE 91 has gone, and Plan C with it.
     final late = tripPlanB().startTime.add(const Duration(minutes: 6));
     final ice91 = c.itinerary.legs.firstWhere((l) => l.displayName == 'ICE 91');
-    final left = formatTime(ice91.from.departure ?? ice91.startTime);
+    final left = formatTime(ice91.from.departure ?? ice91.startTime, tz: null);
     expect(
       whyLostBeside(broken.itinerary, c, now: late),
       'ICE 91 left at $left',
@@ -130,7 +133,7 @@ void main() {
       tripPlanATramFromAnotherStop(stopName: 'Leipzig, Goerdelerring'),
     );
     final tram = other.itinerary.legs.lastWhere((l) => l.isRide);
-    final leaves = formatTime(tram.startTime);
+    final leaves = formatTime(tram.startTime, tz: null);
     final onTheIce = tripPlanA().legs[3].startTime.add(
       const Duration(minutes: 30),
     );
@@ -400,8 +403,8 @@ void main() {
         PlanBreak.of(broken.itinerary)!,
         now: s5In.add(const Duration(minutes: 1)),
       ),
-      'ICE 597 left Berlin Hbf at ${formatTime(iceLeft)}, '
-      'S5 got in at ${formatTime(s5In)}.',
+      'ICE 597 left Berlin Hbf at ${formatTime(iceLeft, tz: null)}, '
+      'S5 got in at ${formatTime(s5In, tz: null)}.',
     );
     // Before the S5 is in, it is still on its way.
     expect(
@@ -409,8 +412,8 @@ void main() {
         PlanBreak.of(broken.itinerary)!,
         now: iceLeft.add(const Duration(seconds: 30)),
       ),
-      'ICE 597 left Berlin Hbf at ${formatTime(iceLeft)}, '
-      'S5 gets in at ${formatTime(s5In)}.',
+      'ICE 597 left Berlin Hbf at ${formatTime(iceLeft, tz: null)}, '
+      'S5 gets in at ${formatTime(s5In, tz: null)}.',
     );
   });
 

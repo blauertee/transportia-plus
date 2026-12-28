@@ -54,6 +54,7 @@ class LineStep {
   LineStep._({
     required this.kind,
     required this.starts,
+    required this.tz,
     this.name = '',
     this.ride,
     this.arriving,
@@ -102,6 +103,9 @@ class LineStep {
   bool get staysSeated => _staysSeated;
   bool _staysSeated = false;
 
+  /// The time zone of the place, whose clock it is shown by.
+  final String? tz;
+
   /// From when to when the stretch below the ring takes.
   final DateTime starts;
   DateTime ends;
@@ -129,6 +133,7 @@ class LineStep {
         ride.startTime,
         ride.scheduledStartTime,
         isLive: ride.realTime,
+        tz: tz,
       );
     }
     if (kind == LineStepKind.board || kind == LineStepKind.goOn) return null;
@@ -136,13 +141,14 @@ class LineStep {
     if (kind == LineStepKind.setOff && walk == null) return null;
     final leg = arriving;
     if (leg == null || (kind == LineStepKind.finish && walk != null)) {
-      return ReportedTime.from(starts, null, isLive: false);
+      return ReportedTime.from(starts, null, isLive: false, tz: tz);
     }
     return ReportedTime.from(
       starts,
       // The walk's own place has the arriving service's times too.
       leg.scheduledEndTime ?? walk?.from.scheduledArrival,
       isLive: leg.realTime,
+      tz: tz,
     );
   }
 
@@ -203,6 +209,7 @@ List<LineStep> lineStepsOf(
     kind: LineStepKind.setOff,
     name: endpointLabel(first.fromName, searched: fromName, fallback: 'Start'),
     starts: first.startTime,
+    tz: first.from.tz,
     stop: first.from.isStop ? first.from : null,
   );
   final steps = [here];
@@ -218,6 +225,7 @@ List<LineStep> lineStepsOf(
             kind: LineStepKind.board,
             name: to.name,
             starts: leg.startTime,
+            tz: leg.from.tz,
             stop: leg.from.isStop ? leg.from : null,
           ),
         );
@@ -227,6 +235,7 @@ List<LineStep> lineStepsOf(
           kind: LineStepKind.ride,
           ride: leg,
           starts: leg.startTime,
+          tz: leg.from.tz,
           part: to is StationPart ? to.name : null,
         )..ends = leg.to.arrival ?? leg.endTime,
       );
@@ -260,6 +269,7 @@ List<LineStep> lineStepsOf(
         kind: LineStepKind.walk,
         name: _clean(leg.fromName) ?? 'Stop',
         starts: leg.startTime,
+        tz: leg.from.tz,
         stop: leg.from.isStop ? leg.from : null,
       );
       steps.add(here);
@@ -300,6 +310,7 @@ LineStep _arrivingBy(Leg leg, LineStepKind kind, {String? toName}) {
         : name ?? left ?? 'Stop',
     arriving: leg,
     starts: leg.to.arrival ?? leg.endTime,
+    tz: leg.to.tz,
     stop: leg.to.isStop ? leg.to : null,
     isNamed: isEnd || name != null,
     note: isEnd || name == null ? null : left,
@@ -325,6 +336,7 @@ LineStep _atTheEndOf(
     name: isThere ? 'Arrive' : destinationLabel(legs, searched: toName),
     arriving: here.arriving,
     starts: walk.endTime,
+    tz: walk.to.tz,
     stop: walk.to.isStop ? walk.to : null,
     isNamed: !isThere,
   ).._walk = walk;
@@ -699,6 +711,7 @@ class JourneyLine {
       goOn = LineStep._(
         kind: LineStepKind.goOn,
         starts: own[fork].starts,
+        tz: own[fork].tz,
         arriving: legs[leg],
       ).._staysSeated = true;
     } else {
@@ -711,6 +724,7 @@ class JourneyLine {
         stop: own[fork].stop,
         arriving: own[fork].arriving,
         starts: knowsWay ? from.starts : own[fork].starts,
+        tz: own[fork].tz,
         onFoot: way.walk,
       );
       if (knowsWay) {

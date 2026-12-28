@@ -256,7 +256,7 @@ void main() {
       // Why B isn't offered, and what "both" does for it.
       expect(
         find.textContaining(
-          'Plan B gets in at ${formatTime(b.arrivalTime)}, '
+          'Plan B gets in at ${formatTime(b.arrivalTime, tz: null)}, '
           'after this leaves.',
         ),
         findsOneWidget,

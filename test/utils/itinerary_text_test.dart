@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/utils/itinerary_text.dart';
 
+import '../support/phone_zone.dart';
 import '../support/plan_fixtures.dart';
+import '../support/zone_fixtures.dart';
 
 /// Local, so the printed times do not depend on the machine's zone.
 final _departure = DateTime(2026, 10, 2, 16, 20);
@@ -187,6 +189,19 @@ void main() {
 
       expect(itineraryAsText(trip), contains('platform 12'));
       expect(itineraryAsText(trip, planned: true), contains('platform 11'));
+    });
+  });
+
+  group('a journey across zones', () {
+    usePhoneZone('Europe/Berlin');
+
+    test('says the zone of every time: whoever reads it may be elsewhere', () {
+      final lines = itineraryAsText(londonToParis()).split('\n');
+
+      expect(lines[1], 'Tue 29 Dec · 11:31 GMT–14:49 GMT+1 · 2h 18m · direct');
+      expect(lines[3], startsWith('11:31 GMT  EST 9022'));
+      expect(lines[5], endsWith('arrives 14:49 GMT+1'));
+      expect(lines.last, startsWith('14:49 GMT+1  Arrive at '));
     });
   });
 }

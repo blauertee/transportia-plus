@@ -8,6 +8,7 @@ import 'package:transportia/utils/time_utils.dart';
 
 import '../support/evening_plans_fixture.dart' show leipzig;
 import '../support/journey_fixtures.dart';
+import '../support/phone_zone.dart';
 import '../support/trip_plans_fixture.dart';
 import '../support/trip_ways_fixture.dart';
 
@@ -31,10 +32,12 @@ List<Itinerary> _found(String fixture) => [
 /// departure on the clock here.
 String _timed(Itinerary plan, String name) {
   final ride = plan.legs.firstWhere((leg) => leg.displayName == name);
-  return '$name ${formatTime(ride.scheduledStartTime)}';
+  return '$name ${formatTime(ride.scheduledStartTime, tz: ride.from.tz)}';
 }
 
 void main() {
+  usePhoneZoneHere('Europe/Berlin');
+
   final a = timed([s5, ice597, re50]);
   final b = timed([re1, ice597, ic2447]);
 

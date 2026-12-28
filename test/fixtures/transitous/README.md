@@ -36,6 +36,14 @@ than against hand-written JSON that agrees with our assumptions.
 | `plan_journey_graph.json` | `/api/v5/plan` Wildau → Lindau Insel, 27 Oct 2026 10:40, the first three of eight itineraries: two that share ICE 1507, one over ICE 1009 to Ingolstadt (2026-10-27) |
 | `plan_journey_graph_onward.json` | `/api/v5/plan` from Ingolstadt Hbf by stop id at 15:58 the same day, to Lindau Insel: the search on from ICE 1009, first two itineraries |
 | `plan_same_departure.json` | `/api/v6/plan` from London Kings Cross by stop id, 28 Oct 2026 15:05, to central Prague, the first three of five itineraries: two leave together on EST 9040, and the one over Paris Est shares its TGV onward with the earlier EST 9036 (2026-10-27) |
+| `plan_london_paris.json` | `/api/v6/plan` London St Pancras International → Paris Gare du Nord, both by stop id, 29 Dec 2026 11:00 UTC, `detailedTransfers`, the first three of six itineraries: one Eurostar each, leaving in `Europe/London` and getting in in `Europe/Paris` (2026-12-28) |
+| `plan_new_york_chicago.json` | `/api/v6/plan` New York Penn Station → Chicago Union Station by stop id, 29 Dec 2026 19:00 UTC, `detailedLegs=false&detailedTransfers=false`, the first three of four itineraries, all through the night from `America/New_York` to `America/Chicago`; the third is one train (2026-12-28) |
+| `plan_tokyo_midnight.json` | the same from Tokyo Station (35.6812,139.7671) → Shinjuku, 29 Dec 2026 14:50 UTC: the last itinerary before midnight in Tokyo and the first after it (2026-12-28) |
+| `plan_los_angeles.json` | the same from Hollywood / Vine → Los Angeles Union Station (34.0560,-118.2347), 29 Dec 2026 17:00 UTC, the first itinerary (2026-12-28) |
+| `plan_mumbai.json` | the same from Chhatrapati Shivaji Maharaj Terminus (18.9400,72.8353) → Dadar (19.0194,72.8432), 29 Dec 2026 04:00 UTC, the first itinerary (2026-12-28) |
+| `geocode_new_york.json` | `/api/v1/geocode?text=New York Penn Station&numResults=3`: no `tz` on any of them (2026-12-28) |
+| `stoptimes_new_york.json` | `/api/v6/stoptimes?stopId=us-Amtrak_NYP&n=1`: the stop time's place has a `tz`, the response's own `place` has none (2026-12-28) |
+| `stoptimes_none.json` | `/api/v6/stoptimes?center=44.428,-110.588&radius=300&n=1`, where nothing calls (2026-12-28) |
 | `plan_split_ride.json` | four itineraries from `/api/v5/plan` Köln Hbf → Amsterdam Centraal, 28 Oct 2026 17:00, `detailedTransfers=false`, from the first pages merged: all four on one coach to Rotterdam; two go on by Intercity to Amsterdam Centraal and two change at Leiden, and by departure the two that change sit between the other two (2026-10-27) |
 | `plan_shared_after_first_mile.json` | `/api/v6/plan` Pankow (52.573,13.412) → Potsdam Hbf, 9 Nov 2026 10:00: one result walks to S+U Pankow and another takes tram 50 there, both for the same S2, S42 and S7, with a result over U2 leaving between them (2026-11-08) |
 | `plan_one_train.json` | `/api/v5/plan` Alexanderplatz (52.5219,13.4132) → München Hbf (48.1402,11.5600), arriving by 21 Dec 2026 14:40, two of six itineraries: ICE 371 boarded at Berlin Hbf in one and at Südkreuz in the other, the same trip (2026-12-20) |
@@ -46,12 +54,12 @@ than against hand-written JSON that agrees with our assumptions.
 
 ## Trimming
 
-Eight files were shortened after capture, because the endpoints return far
+Thirteen files were shortened after capture, because the endpoints return far
 more than a parser test needs: `map_routes.json` keeps 1 route, 3 polylines
 and 5 stops; `one_to_all.json` keeps 30 reachable places; `map_stops.json`
 keeps 20 stops; `debug_transfers.json` keeps 5 equivalences and 15
 transfers; the two `plan_journey_graph` files and
-`plan_same_departure.json` and `plan_one_train.json` keep the itineraries named above, and `plan_split_ride.json` keeps only its four itineraries, without the page cursors. Nothing else was edited, and no field was removed — array
+`plan_same_departure.json`, `plan_one_train.json`, `plan_london_paris.json`, `plan_new_york_chicago.json`, `plan_tokyo_midnight.json`, `plan_los_angeles.json` and `plan_mumbai.json` keep the itineraries named above, and `plan_split_ride.json` keeps only its four itineraries, without the page cursors. Nothing else was edited, and no field was removed — array
 lengths are the only thing that differs from the wire.
 
 Because of that, do not assert cross-references in `map_routes.json`: its

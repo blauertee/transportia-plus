@@ -43,11 +43,13 @@ class StopRow extends StatelessWidget {
       stop.arrival,
       stop.scheduledArrival,
       isLive: ride.realTime,
+      tz: stop.tz,
     );
     final leaves = ReportedTime.from(
       stop.departure,
       stop.scheduledDeparture,
       isLive: ride.realTime,
+      tz: stop.tz,
     );
     if (gotHere != null &&
         leaves != null &&
@@ -113,7 +115,7 @@ class StopRow extends StatelessWidget {
     final size = MediaQuery.textScalerOf(
       context,
     ).scale(TextFormats.footnote.fontSize!);
-    return lines * size * _lineHeight;
+    return lines * size * _lineHeight + ClockZone.heightOf(context, times.last);
   }
 
   /// Both under each other, and the delay the rider acts on under the last.
@@ -122,7 +124,12 @@ class StopRow extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.end,
     children: [
       for (final time in times.take(times.length - 1))
-        ClockText(time, isLost: _isLost, format: TextFormats.footnote),
+        ClockText(
+          time,
+          isLost: _isLost,
+          format: TextFormats.footnote,
+          hasZone: false,
+        ),
       LineTime(
         times.last,
         width: columns.timesEnd,

@@ -605,7 +605,7 @@ void main() {
           ),
         ),
       );
-      expect(lines, isNot(contains(formatTime(ice1507.startTime))));
+      expect(lines, isNot(contains(formatTime(ice1507.startTime, tz: null))));
     });
   });
 

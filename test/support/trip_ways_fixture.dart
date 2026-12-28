@@ -1,3 +1,4 @@
+import 'package:transportia/utils/place_clock.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
 
@@ -16,7 +17,8 @@ const dresden = FixturePlace(
 const erfurt = FixturePlace('Erfurt Hbf', 50.9725, 11.0380, stopId: 'erfurt');
 
 /// [hour]:[minute] on the day they travel, local time.
-DateTime at(int hour, int minute) => DateTime(2030, 6, 1, hour, minute);
+DateTime at(int hour, int minute) =>
+    momentOf(DateTime(2030, 6), hour: hour, minute: minute, tz: null);
 
 /// A ride by the clock: "s5", 8:00 to 8:08. [calls] are the stops between,
 /// with when it calls there.

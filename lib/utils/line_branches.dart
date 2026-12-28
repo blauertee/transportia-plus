@@ -232,7 +232,9 @@ String lostWayWords(WayBranch way, {required DateTime now}) {
     return 'no change at ${shortStationName(change.placeName)}';
   }
   final leaves = ride.from.departure ?? ride.startTime;
-  return leaves.isAfter(now) ? 'too late for it' : 'left ${formatTime(leaves)}';
+  return leaves.isAfter(now)
+      ? 'too late for it'
+      : 'left ${formatTime(leaves, tz: ride.from.tz)}';
 }
 
 /// How [way] gets back on the train it does, in a sentence: "RE1 gets to Berlin
@@ -248,6 +250,7 @@ String backOnWords(WayBranch way) {
   final from = WalkTarget.between(before.to, boards.from);
   final where = from is AnotherStation ? ' from ${from.name}' : '';
   return '${rideLabel(before)} gets to ${shortStationName(before.toName)} at '
-      '${formatTime(before.endTime)}, in time for the same '
-      '${rideLabel(train)} at ${formatTime(boards.startTime)}$where.';
+      '${formatTime(before.endTime, tz: before.to.tz)}, in time for the same '
+      '${rideLabel(train)} at '
+      '${formatTime(boards.startTime, tz: boards.from.tz)}$where.';
 }

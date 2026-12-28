@@ -358,8 +358,8 @@ void main() {
       ).single;
       expect(
         title,
-        'ICE 597 got in at ${formatTime(_t0)}, RE 3 left at '
-        '${formatTime(_t0.add(const Duration(minutes: 2)))}.',
+        'ICE 597 got in at ${formatTime(_t0, tz: null)}, RE 3 left at '
+        '${formatTime(_t0.add(const Duration(minutes: 2)), tz: null)}.',
       );
     });
 
@@ -376,8 +376,8 @@ void main() {
           station: 'Berlin Hbf',
         ),
         'RE 3 left Berlin Hbf at '
-        '${formatTime(_t0.subtract(const Duration(minutes: 1)))}, '
-        'ICE 597 gets in at ${formatTime(_t0)}.',
+        '${formatTime(_t0.subtract(const Duration(minutes: 1)), tz: null)}, '
+        'ICE 597 gets in at ${formatTime(_t0, tz: null)}.',
       );
     });
 

@@ -1,6 +1,7 @@
 import '../utils/geo_utils.dart';
 import '../utils/same_place.dart';
 import 'transitous/enums.dart';
+import 'transitous/json.dart';
 
 class SavedPlace {
   const SavedPlace({
@@ -13,6 +14,7 @@ class SavedPlace {
     this.city,
     this.countryCode,
     this.modes = const [],
+    this.tz,
   });
 
   static const int keyPrecision = 5;
@@ -40,6 +42,11 @@ class SavedPlace {
   /// Empty for anywhere that is not a stop, and for stops saved before it was
   /// recorded; like [stopId], not part of [key].
   final List<TransitMode> modes;
+
+  /// Its IANA time zone, which a time picked for it counts in. Null for places
+  /// saved before it was recorded, and those that came without one: a time for
+  /// them is by the phone's clock.
+  final String? tz;
 
   String get key => buildKey(type: type, lat: lat, lon: lon);
 
@@ -77,6 +84,7 @@ class SavedPlace {
     String? city,
     String? countryCode,
     List<TransitMode>? modes,
+    String? tz,
   }) {
     return SavedPlace(
       name: name ?? this.name,
@@ -88,6 +96,7 @@ class SavedPlace {
       city: city ?? this.city,
       countryCode: countryCode ?? this.countryCode,
       modes: modes ?? this.modes,
+      tz: tz ?? this.tz,
     );
   }
 
@@ -102,6 +111,7 @@ class SavedPlace {
       'city': city,
       'countryCode': countryCode,
       'modes': [for (final mode in modes) mode.wireName],
+      'tz': ?tz,
     };
   }
 
@@ -136,6 +146,7 @@ class SavedPlace {
       city: city,
       countryCode: countryCode,
       modes: modes,
+      tz: asString(json['tz']),
     );
   }
 

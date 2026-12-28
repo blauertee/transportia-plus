@@ -146,7 +146,7 @@ void main() {
       expect(
         [
           for (var i = 0; i < departures.length; i++)
-            dayStartedBy(departures, i)?.toLocal(),
+            dayStartedBy(departures, i)?.at.toLocal(),
         ],
         [DateTime(2026, 12, 27, 23, 58), null, DateTime(2026, 12, 28), null],
       );
@@ -160,7 +160,7 @@ void main() {
       ];
       List<DateTime?> days(DateTime headedBy) => [
         for (var i = 0; i < departures.length; i++)
-          dayStartedBy(departures, i, headedBy: headedBy)?.toLocal(),
+          dayStartedBy(departures, i, headedBy: headedBy)?.at.toLocal(),
       ];
 
       expect(days(DateTime(2026, 12, 27, 9)), [
@@ -173,6 +173,30 @@ void main() {
         DateTime(2026, 12, 27, 23, 59),
         DateTime(2026, 12, 28),
       ]);
+    });
+
+    test('goes by the clock at the stop', () {
+      StopTime inLondon(DateTime departure) => StopTime.fromJson({
+        'place': {
+          'name': 'London St Pancras International',
+          'lat': 51.53,
+          'lon': -0.13,
+          'tz': 'Europe/London',
+          'departure': departure.toIso8601String(),
+        },
+      });
+      // Either side of midnight there, which is 01:00 in Berlin.
+      final departures = [
+        inLondon(DateTime.utc(2026, 12, 28, 22, 50)),
+        inLondon(DateTime.utc(2026, 12, 28, 23, 50)),
+        inLondon(DateTime.utc(2026, 12, 29, 0, 10)),
+      ];
+
+      expect(
+        [for (var i = 0; i < 3; i++) dayStartedBy(departures, i) != null],
+        [true, false, true],
+      );
+      expect(dayStartedBy(departures, 2)!.tz, 'Europe/London');
     });
 
     test('is nothing for a departure without a time', () {

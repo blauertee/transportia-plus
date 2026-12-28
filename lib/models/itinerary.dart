@@ -7,6 +7,7 @@ import 'transitous/rental.dart';
 import 'transitous/step_instruction.dart';
 import '../utils/duration_formatter.dart';
 import '../utils/app_log.dart';
+import '../utils/leg_zones.dart';
 
 export 'transitous/alert.dart' show Alert;
 export 'transitous/enums.dart';
@@ -203,6 +204,11 @@ class Itinerary {
 
   bool get hasTicketInfo => ticketInfo.isNotEmpty;
 
+  /// The time zones of where it starts and ends, which [startTime] and
+  /// [endTime] are shown in.
+  String? get startTz => legs.firstOrNull?.from.tz;
+  String? get endTz => legs.lastOrNull?.to.tz;
+
   /// When the planner first said this connection leaves, however a refresh
   /// has moved [startTime] since. Part of what makes it the same
   /// connection, so a delay does not turn a saved trip into another one.
@@ -357,9 +363,11 @@ class Itinerary {
     Map<String, dynamic> json, {
     bool isDirect = false,
   }) {
-    final legs = (json['legs'] as List)
-        .map((leg) => Leg.fromJson(leg))
-        .toList();
+    final legsJson = json['legs'] as List;
+    final legs = [
+      for (final (i, zones) in zonesOfLegs(legsJson).indexed)
+        Leg.fromJson(legsJson[i], zones: zones),
+    ];
 
     FareInfo? fare;
     var ticketInfo = <FareLegInfo>[];
@@ -697,12 +705,14 @@ class Leg {
             name: from.name,
             lat: from.lat,
             lon: from.lon,
+            tz: from.tz,
             arrival: gotIn,
           ),
           to: TransitPlace(
             name: to.name,
             lat: to.lat,
             lon: to.lon,
+            tz: to.tz,
             arrival: reached,
           ),
           startTime: startTime.add(by),
@@ -719,13 +729,16 @@ class Leg {
       ...?asMap(json[key]),
       if (arrival != null) 'arrival': written(arrival),
     };
-    return Leg.fromJson({
-      ...json,
-      'startTime': written(startTime.add(by)),
-      'endTime': written(endTime.add(by)),
-      'from': place('from', gotIn),
-      'to': place('to', reached),
-    });
+    return Leg.fromJson(
+      {
+        ...json,
+        'startTime': written(startTime.add(by)),
+        'endTime': written(endTime.add(by)),
+        'from': place('from', gotIn),
+        'to': place('to', reached),
+      },
+      zones: (from: from.tz, to: to.tz),
+    );
   }
 
   /// Returns a copy of this leg with the real-time fields (times, delay,
@@ -1003,7 +1016,9 @@ class Leg {
     ]);
   }
 
-  factory Leg.fromJson(Map<String, dynamic> json) {
+  /// [zones] are those of its ends, for a leg of a journey: a place that
+  /// names none has them from the one next to it, see [zonesOfLegs].
+  factory Leg.fromJson(Map<String, dynamic> json, {LegZones? zones}) {
     try {
       final legGeometry = asMap(json['legGeometry']);
       final tripFrom = asMap(json['tripFrom']);
@@ -1011,11 +1026,15 @@ class Leg {
       final category = asMap(json['category']);
       final rental = asMap(json['rental']);
       final ticketUrls = asMap(json['ticketUrls']);
+      final ends = zones ?? zonesOfLegs([json]).single;
 
       return Leg(
         mode: asString(json['mode']) ?? 'WALK',
-        from: TransitPlace.fromJson(asMap(json['from']) ?? const {}),
-        to: TransitPlace.fromJson(asMap(json['to']) ?? const {}),
+        from: TransitPlace.fromJson(
+          asMap(json['from']) ?? const {},
+          near: ends.from,
+        ),
+        to: TransitPlace.fromJson(asMap(json['to']) ?? const {}, near: ends.to),
         startTime: DateTime.parse(json['startTime']),
         endTime: DateTime.parse(json['endTime']),
         scheduledStartTime: asDateTime(json['scheduledStartTime']),
@@ -1047,7 +1066,7 @@ class Leg {
         cancelled: asBool(json['cancelled']) ?? false,
         intermediateStops: asList(
           json['intermediateStops'],
-          IntermediateStop.fromJson,
+          (stop) => TransitPlace.fromJson(stop, near: ends.from),
         ),
         alerts: asList(json['alerts'], Alert.fromJson),
         legGeometry: legGeometry == null || legGeometry.isEmpty

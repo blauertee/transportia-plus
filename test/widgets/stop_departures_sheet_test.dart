@@ -65,6 +65,7 @@ void main() {
             stopName: 'Alexanderplatz',
             referenceTime: referenceTime,
             clock: () => _now,
+            tz: null,
           ),
         ),
       ),

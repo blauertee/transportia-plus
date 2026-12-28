@@ -6,6 +6,7 @@ class JourneyStop {
     this.stopId,
     required this.lat,
     required this.lon,
+    this.tz,
     required this.arrival,
     required this.departure,
     required this.scheduledArrival,
@@ -20,6 +21,9 @@ class JourneyStop {
   final String? stopId;
   final double lat;
   final double lon;
+
+  /// See [TransitPlace.tz].
+  final String? tz;
   final DateTime? arrival;
   final DateTime? departure;
   final DateTime? scheduledArrival;

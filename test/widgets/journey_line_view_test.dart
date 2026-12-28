@@ -26,6 +26,7 @@ import 'package:transportia/widgets/journey/line/stop_row.dart' show StopDot;
 
 import '../support/journey_fixtures.dart';
 import '../support/line_fixtures.dart';
+import '../support/phone_zone.dart';
 import '../support/trip_plans_fixture.dart';
 import '../support/trip_ways_fixture.dart' hide at;
 import '../support/trip_ways_fixture.dart' as clock show at;
@@ -37,7 +38,8 @@ final DateTime _t0 = DateTime(2026, 6, 1, 14, 30);
 String _at(int minutes) =>
     _t0.add(Duration(minutes: minutes)).toUtc().toIso8601String();
 
-String _clock(int minutes) => formatTime(_t0.add(Duration(minutes: minutes)));
+String _clock(int minutes) =>
+    formatTime(_t0.add(Duration(minutes: minutes)), tz: null);
 
 const _backup = 'Backup from here: other ways on from this change';
 
@@ -511,6 +513,8 @@ void main() {
   });
 
   group('a journey that breaks', () {
+    usePhoneZone('Europe/Berlin');
+
     testWidgets('says by how much, and folds the rest', (tester) async {
       final tapped = await _pump(tester, _line(tripPlanALate(9)));
       expect(find.text('6m too late'), findsOneWidget);
@@ -519,7 +523,7 @@ void main() {
       final tram = tripPlanA().legs[5];
       expect(find.text('4'), findsOneWidget);
       expect(
-        _styleOf(tester, formatTime(tram.startTime)).decoration,
+        _styleOf(tester, formatTime(tram.startTime, tz: null)).decoration,
         TextDecoration.lineThrough,
       );
       expect(find.byIcon(LucideIcons.flag), findsNothing);
@@ -541,7 +545,10 @@ void main() {
       expect(find.textContaining('6m too late'), findsOneWidget);
       expect(find.textContaining('Show anyway'), findsNothing);
       final tram = tripPlanA().legs[5];
-      expect(_styleOf(tester, formatTime(tram.startTime)).decoration, isNull);
+      expect(
+        _styleOf(tester, formatTime(tram.startTime, tz: null)).decoration,
+        isNull,
+      );
     });
   });
 

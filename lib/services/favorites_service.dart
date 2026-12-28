@@ -34,6 +34,10 @@ class FavoritePlace {
   /// app started recording it.
   final String? stopId;
 
+  /// Its IANA time zone, as `SavedPlace.tz`: null for places kept before it was
+  /// recorded, and those imported.
+  final String? tz;
+
   const FavoritePlace({
     required this.id,
     required this.name,
@@ -43,6 +47,7 @@ class FavoritePlace {
     this.label,
     this.type = 'PLACE',
     this.stopId,
+    this.tz,
     this.iconName = defaultIconName,
   });
 
@@ -67,6 +72,7 @@ class FavoritePlace {
     lat: lat,
     lon: lon,
     type: type,
+    tz: tz,
   );
 
   /// Two places this close are one, however each app rounds its
@@ -90,6 +96,7 @@ class FavoritePlace {
     bool clearLabel = false,
     String? type,
     String? stopId,
+    String? tz,
     double? lat,
     double? lon,
     DateTime? addedAt,
@@ -101,6 +108,7 @@ class FavoritePlace {
       label: clearLabel ? null : (label ?? this.label),
       type: type ?? this.type,
       stopId: stopId ?? this.stopId,
+      tz: tz ?? this.tz,
       lat: lat ?? this.lat,
       lon: lon ?? this.lon,
       addedAt: addedAt ?? this.addedAt,
@@ -115,6 +123,7 @@ class FavoritePlace {
       'label': label,
       'type': type,
       'stopId': stopId,
+      'tz': ?tz,
       'lat': lat,
       'lon': lon,
       'addedAt': addedAt.toIso8601String(),
@@ -129,6 +138,7 @@ class FavoritePlace {
       label: json['label'] as String?,
       type: json['type'] as String? ?? 'PLACE',
       stopId: json['stopId'] as String?,
+      tz: json['tz'] as String?,
       lat: (json['lat'] as num).toDouble(),
       lon: (json['lon'] as num).toDouble(),
       addedAt: DateTime.parse(json['addedAt'] as String),
@@ -196,6 +206,25 @@ class FavoritesService {
     });
   }
 
+  /// Gives the favourites at [lat], [lon] the time zone [tz], where they were
+  /// kept without one. Nothing is read or written while the list as loaded has
+  /// none such.
+  static Future<void> recordZone(double lat, double lon, String tz) async {
+    final key = _coordinateKey(lat, lon);
+    bool lacksIt(FavoritePlace f) =>
+        f.tz == null && _coordinateKey(f.lat, f.lon) == key;
+    if (!favoritesListenable.value.any(lacksIt)) return;
+    await _update((favorites) {
+      var filled = false;
+      for (final (i, favourite) in favorites.indexed) {
+        if (!lacksIt(favourite)) continue;
+        favorites[i] = favourite.copyWith(tz: tz);
+        filled = true;
+      }
+      return filled;
+    });
+  }
+
   static Future<void> reorderFavorites(List<FavoritePlace> reordered) async {
     await _update((favorites) {
       favorites
@@ -248,6 +277,7 @@ class FavoritesService {
     required double lon,
     String type = 'PLACE',
     String? stopId,
+    String? tz,
     String? iconName,
     bool Function(FavoritePlace kept)? isListed,
   }) async {
@@ -259,6 +289,7 @@ class FavoritesService {
       lon: lon,
       type: type,
       stopId: stopId,
+      tz: tz,
       iconName: iconName ?? FavoritePlace.defaultIconName,
       addedAt: DateTime.now(),
     );
@@ -276,7 +307,11 @@ class FavoritesService {
       }
       final existing = favorites[index];
       if (isListed != null && !isListed(existing) && canFillIn) {
-        kept = favorites[index] = existing.copyWith(type: type, stopId: stopId);
+        kept = favorites[index] = existing.copyWith(
+          type: type,
+          stopId: stopId,
+          tz: tz,
+        );
         return true;
       }
       // Every copy, so a place kept twice before this was decided here

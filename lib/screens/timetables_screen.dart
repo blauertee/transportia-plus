@@ -11,6 +11,7 @@ import '../models/stop_time.dart';
 import '../screens/connection_info_screen.dart';
 import '../services/location_service.dart';
 import '../services/favorites_service.dart';
+import '../services/place_zone_service.dart';
 import '../services/saved_places_service.dart';
 import '../services/stop_times_service.dart';
 import '../screens/location_search_screen.dart';
@@ -124,6 +125,22 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   DateTime? get _startTimeParam =>
       _timeSelection.isNow ? null : _timeSelection.dateTime;
 
+  /// The time zone of the stop, which the time asked for counts in: its own, or
+  /// what its departures say.
+  String? _tz;
+
+  /// Puts the board in the time zone [tz], where none was known. The digits
+  /// picked stay; whether that moved the time asked for.
+  bool _learnZone(String? tz) {
+    if (_tz != null || tz == null) return false;
+    final asked = _timeSelection;
+    setState(() {
+      _tz = tz;
+      _timeSelection = asked.movedTo(from: null, to: tz);
+    });
+    return !_timeSelection.dateTime.isAtSameMomentAs(asked.dateTime);
+  }
+
   TimeSelection _nowSelection() => TimeSelection(
     dateTime: widget.clock(),
     isArriveBy: false,
@@ -232,6 +249,8 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     final picked = await context.open(
       TimeSelectionOverlay(
         currentSelection: _timeSelection,
+        startTz: _tz,
+        endTz: _tz,
         // Timetables ask "departures from when", never "arrivals by when".
         showDepartArriveToggle: false,
       ),
@@ -268,6 +287,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
   /// for it, and any answer still on its way.
   void _putStop(TransitousLocationSuggestion? stop) {
     _selectedStop = stop;
+    _tz = stop?.tz;
     _isChangingStop = false;
     _timeSelection = _nowSelection();
     _emptyBoard(isLoading: stop != null);
@@ -321,6 +341,13 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       setState(() => _selectedStop = stop);
     }
 
+    _learnZone(stop.tz);
+    if (_tz == null && !_timeSelection.isNow) {
+      final tz = await PlaceZoneService.soon(stop);
+      if (!mounted || boardId != _boardId) return;
+      _learnZone(tz);
+    }
+
     try {
       final asked = _timeSelection.isNow ? _nowSelection() : _timeSelection;
       final response = await StopTimesService.fetchStopTimes(
@@ -332,17 +359,19 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
 
       if (!mounted || boardId != _boardId) return;
 
-      // The board says what calls here, which a stop picked from the recents
-      // list, or remembered before modes were, has no other way to learn.
-      if (response.place?.modes case final modes?) {
-        unawaited(
-          SavedPlacesService.recordModes(
-            bucket: SavedPlacesBucket.timetable,
-            stopId: stopId,
-            modes: modes,
-          ),
-        );
-      }
+      // The board says what calls here, and its departures the zone it is in,
+      // which a stop picked from the recents list, or remembered before those
+      // were, has no other way to learn.
+      final tz = response.place?.tz ?? response.stopTimes.firstOrNull?.place.tz;
+      unawaited(
+        SavedPlacesService.recordStop(
+          bucket: SavedPlacesBucket.timetable,
+          stopId: stopId,
+          modes: response.place?.modes ?? const [],
+          tz: tz,
+        ),
+      );
+      if (_learnZone(tz)) return _loadBoard();
 
       setState(() {
         _searchedTime = asked;
@@ -527,7 +556,10 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      _timeSelection.toDisplayString(now: widget.clock()),
+                      _timeSelection.toDisplayString(
+                        tz: _tz,
+                        now: widget.clock(),
+                      ),
                       style: TextFormats.subheadline.copyWith(
                         color: AppColors.black,
                       ),
@@ -560,7 +592,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     return Padding(
       // Level with what is on the cards under it.
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: DateLabel.divider(day),
+      child: DateLabel.divider(day.at, tz: day.tz),
     );
   }
 
@@ -633,6 +665,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
     final nearest = nearestOnOtherDay(
       asked,
       stopTimes.map(departureKey).nonNulls,
+      tz: _tz,
     );
     if (nearest == null && stopTimes.isNotEmpty) return null;
     return Padding(
@@ -645,6 +678,7 @@ class _TimetablesScreenState extends State<TimetablesScreen> {
       child: OtherDayNotice(
         asked: asked,
         nearest: nearest,
+        tz: _tz,
         things: 'departures',
       ),
     );
@@ -838,6 +872,7 @@ class _StopTimeCard extends StatelessWidget {
                     stopTime.place.arrival,
                     stopTime.place.scheduledArrival,
                     isLive: stopTime.realTime,
+                    tz: stopTime.place.tz,
                   ),
                   label: 'Arr',
                   isArrival: true,
@@ -848,6 +883,7 @@ class _StopTimeCard extends StatelessWidget {
                     stopTime.place.departure,
                     stopTime.place.scheduledDeparture,
                     isLive: stopTime.realTime,
+                    tz: stopTime.place.tz,
                   ),
                   label: 'Dep',
                 ),

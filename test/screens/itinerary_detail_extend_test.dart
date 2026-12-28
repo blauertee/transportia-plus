@@ -136,12 +136,12 @@ void main() {
     // worth of time off its last ride.
     final legs = trip.itinerary.legs;
     expect(
-      find.text('Arrive by ${formatTime(legs.first.startTime)}'),
+      find.text('Arrive by ${formatTime(legs.first.startTime, tz: null)}'),
       findsOneWidget,
     );
     expect(
       find.text(
-        'Leave after ${formatTime(legs.last.endTime.add(kChangeMargin))}',
+        'Leave after ${formatTime(legs.last.endTime.add(kChangeMargin), tz: null)}',
       ),
       findsOneWidget,
     );

@@ -24,6 +24,7 @@ import 'package:transportia/widgets/trip_route.dart';
 
 import 'support/app_shell.dart';
 import 'support/evening_plans_fixture.dart';
+import 'support/phone_zone.dart';
 import 'support/plan_fixtures.dart';
 import 'support/shared_train_plans_fixture.dart';
 import 'support/trip_plans_fixture.dart';
@@ -127,6 +128,8 @@ final DateTime _dayBefore = tripPlanA().startTime.subtract(
 );
 
 void main() {
+  usePhoneZoneHere('Europe/Berlin');
+
   testWidgets('shows the route and a countdown for an upcoming trip', (
     tester,
   ) async {
@@ -153,14 +156,18 @@ void main() {
     await _pump(tester, SavedTripCard(group: _alone(trip), now: _dayBefore));
 
     final bars = tester.getRect(find.byType(JourneyBars));
-    final leaves = tester.getRect(find.text(formatTime(trip.departureTime)));
-    final arrives = tester.getRect(find.text(formatTime(trip.arrivalTime)));
+    final leaves = tester.getRect(
+      find.text(formatTime(trip.departureTime, tz: null)),
+    );
+    final arrives = tester.getRect(
+      find.text(formatTime(trip.arrivalTime, tz: null)),
+    );
     expect(leaves.right, lessThan(bars.left));
     expect(arrives.left, greaterThan(bars.right));
     expect(leaves.center.dy, closeTo(bars.center.dy, 1));
     // The line above is left with the day, by its date too.
     expect(
-      find.text('Tomorrow, ${formatDate(trip.departureTime)}'),
+      find.text('Tomorrow, ${formatDate(trip.departureTime, tz: null)}'),
       findsOneWidget,
     );
   });
@@ -287,15 +294,15 @@ void main() {
         isTrue,
       );
       expect(_lost(_row(tester, 0)), ['ICE 597', '4']);
-      expect(_isStruck(tester, formatTime(trip.arrivalTime)), isTrue);
+      expect(_isStruck(tester, formatTime(trip.arrivalTime, tz: null)), isTrue);
       // There is no other plan to speak of, and no letter.
       expect(find.byType(GroupHeading), findsNothing);
       expect(find.byType(PlanLetterTag), findsNothing);
       expect(
         find.bySemanticsLabel(
           RegExp(
-            '^Leaves ${formatTime(trip.departureTime)}, '
-            'arrives ${formatTime(trip.arrivalTime)}, likely missed, rides S5',
+            '^Leaves ${formatTime(trip.departureTime, tz: null)}, '
+            'arrives ${formatTime(trip.arrivalTime, tz: null)}, likely missed, rides S5',
           ),
         ),
         findsOneWidget,
@@ -320,7 +327,7 @@ void main() {
       expect(_isStruck(tester, 'ICE 597'), isTrue);
       expect(_lost(_row(tester, 0)), ['4']);
       expect(_isFaint(tester, find.text('S5')), isFalse);
-      expect(_isStruck(tester, formatTime(trip.arrivalTime)), isTrue);
+      expect(_isStruck(tester, formatTime(trip.arrivalTime, tz: null)), isTrue);
       expect(find.text('Other ways from where you are ›'), findsOneWidget);
     });
 
@@ -344,7 +351,10 @@ void main() {
         isFalse,
       );
       expect(_lost(_row(tester, 0)), isEmpty);
-      expect(_isStruck(tester, formatTime(trip.arrivalTime)), isFalse);
+      expect(
+        _isStruck(tester, formatTime(trip.arrivalTime, tz: null)),
+        isFalse,
+      );
       expect(find.byType(GroupHeading), findsNothing);
       expect(find.text('Other ways from where you are ›'), findsNothing);
     });
@@ -495,8 +505,8 @@ void main() {
     expect(
       find.bySemanticsLabel(
         RegExp(
-          '${formatTime(a.arrivalTime)}, likely missed, '
-          'Plan B arrives ${formatTime(b.arrivalTime)}',
+          '${formatTime(a.arrivalTime, tz: null)}, likely missed, '
+          'Plan B arrives ${formatTime(b.arrivalTime, tz: null)}',
         ),
       ),
       findsOneWidget,
@@ -524,7 +534,10 @@ void main() {
     expect(find.textContaining('likely miss'), findsNothing);
     expect(find.text('STILL WORKS'), findsNothing);
     expect(find.byType(ChangeMark), findsNothing);
-    expect(_isStruck(tester, formatTime(plans.first.arrivalTime)), isFalse);
+    expect(
+      _isStruck(tester, formatTime(plans.first.arrivalTime, tz: null)),
+      isFalse,
+    );
     expect(_lost(_row(tester, 0)), isEmpty);
 
     // Another train than the one it now breaks at.
@@ -1200,14 +1213,15 @@ void main() {
         width: 400,
       );
 
-      final leaves = formatTime(a.startTime);
+      final leaves = formatTime(a.startTime, tz: null);
       final aLeaves = find.text(leaves).at(0);
       final cLeaves = find.text(leaves).at(1);
-      final bLeaves = find.text(formatTime(b.startTime));
+      final bLeaves = find.text(formatTime(b.startTime, tz: null));
       expect(tester.getRect(cLeaves).left, tester.getRect(aLeaves).left);
       expect(tester.getRect(bLeaves).left, tester.getRect(aLeaves).left);
       final arrivals = [
-        for (final plan in [a, c, b]) find.text(formatTime(plan.endTime)),
+        for (final plan in [a, c, b])
+          find.text(formatTime(plan.endTime, tz: null)),
       ];
       for (final arrival in arrivals.skip(1)) {
         expect(
@@ -1295,7 +1309,7 @@ void main() {
       );
 
       await tester.tap(find.byType(JourneyBarRow).at(1));
-      await tester.tap(find.text(formatTime(tripPlanC().endTime)));
+      await tester.tap(find.text(formatTime(tripPlanC().endTime, tz: null)));
       await tester.tap(find.text('A'));
       expect(opened, ['B', 'C']);
       expect(card, 1);
@@ -1469,16 +1483,16 @@ void main() {
       );
       expect(
         find.bySemanticsLabel(
-          'Plan A, leaves ${formatTime(a.startTime)}, '
-          'arrives ${formatTime(a.endTime)}, rides S5, ICE 597, 4',
+          'Plan A, leaves ${formatTime(a.startTime, tz: null)}, '
+          'arrives ${formatTime(a.endTime, tz: null)}, rides S5, ICE 597, 4',
         ),
         findsOneWidget,
       );
       expect(
         find.bySemanticsLabel(
           'Plan B, If you miss the change at Berlin Hbf, '
-          'leaves ${formatTime(c.startTime)}, '
-          'arrives ${formatTime(c.endTime)}, +30m, rides S5, ICE 91, 4',
+          'leaves ${formatTime(c.startTime, tz: null)}, '
+          'arrives ${formatTime(c.endTime, tz: null)}, +30m, rides S5, ICE 91, 4',
         ),
         findsOneWidget,
       );

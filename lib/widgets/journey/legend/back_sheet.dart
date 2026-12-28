@@ -33,7 +33,9 @@ class BackSheet extends StatelessWidget with Sheet<VoidCallback> {
     final ride = branch.ride;
     return ActionSheetCard(
       title: 'Back on ${rideLabel(branch.way.backOn!)}',
-      subtitle: 'With ${rideLabel(ride)} at ${formatTime(ride.startTime)}',
+      subtitle:
+          'With ${rideLabel(ride)} at '
+          '${formatTime(ride.startTime, tz: ride.from.tz)}',
       options: [
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),

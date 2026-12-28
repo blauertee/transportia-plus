@@ -13,10 +13,14 @@ class OtherDayNotice extends StatelessWidget {
     super.key,
     required this.asked,
     required this.nearest,
+    required this.tz,
     this.things = 'trips',
   });
 
   final TimeSelection asked;
+
+  /// The time zone of where that time counts, and [nearest] is.
+  final String? tz;
 
   /// The result nearest to what was asked, see [nearestOnOtherDay]; null
   /// when there are no results at all.
@@ -29,15 +33,15 @@ class OtherDayNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     return WarningNotice(
       icon: UiIcons.otherDay,
-      title: nothingOnDayText(asked, things: things),
+      title: nothingOnDayText(asked, tz: tz, things: things),
       body: switch (nearest) {
         null => null,
         final nearest when asked.isArriveBy =>
           'These results are for another day: the last $things before then '
-              'arrive on ${formatDate(nearest)}.',
+              'arrive on ${formatDate(nearest, tz: tz)}.',
         final nearest =>
           'These results are for another day: the next $things leave on '
-              '${formatDate(nearest)}.',
+              '${formatDate(nearest, tz: tz)}.',
       },
     );
   }

@@ -21,8 +21,10 @@ import '../../utils/journey_trouble.dart';
 import '../../utils/leg_helper.dart';
 import '../../utils/result_marks.dart';
 import '../../utils/station_names.dart';
+import '../../utils/place_clock.dart';
 import '../../utils/time_utils.dart';
 import '../../theme/text_formats.dart';
+import '../time_text.dart';
 import 'journey_bars.dart' show ChangeMark, kLostOpacity, rideInWords;
 import 'journey_column_header.dart';
 
@@ -198,6 +200,7 @@ class JourneyGraphView extends StatefulWidget {
     this.marks = ResultMarks.none,
     this.troubles = const {},
     this.arriveBy,
+    this.arriveByTz,
   });
 
   final JourneyGraph graph;
@@ -217,6 +220,9 @@ class JourneyGraphView extends StatefulWidget {
   /// The time the results were asked to arrive by; null for a search by
   /// departure, and for anything that is no search.
   final DateTime? arriveBy;
+
+  /// The time zone [arriveBy] was asked for in: that of the destination.
+  final String? arriveByTz;
 
   /// Index into [JourneyGraph.itineraries].
   final int selected;
@@ -314,7 +320,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     if (time == null) return null;
     final text = TextPainter(
       text: TextSpan(
-        text: formatTime(time),
+        text: '00:00',
         style: DefaultTextStyle.of(context).style.merge(TextFormats.caption),
       ),
       textDirection: TextDirection.ltr,
@@ -328,6 +334,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
           _arrivalDrop(arrival, badged) +
           (arrival.hasStreetLeg ? 0 : _kArrivalArrow) +
           text.height +
+          _zoneRoom(arrival) +
           _kLineGap,
     );
   }
@@ -645,6 +652,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
             now: widget.now ?? DateTime.now(),
             accent: accent,
             lateFrom: lateFrom,
+            lateTz: widget.arriveByTz,
           ),
         ),
       ),
@@ -1002,10 +1010,10 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       boxes.add(
         GraphBox(
           arrival,
-          left: _kArrivalWidth / 2,
-          right: _kArrivalWidth / 2,
+          left: _endWidth(arrival) / 2,
+          right: _endWidth(arrival) / 2,
           top: at,
-          bottom: at + _kArrivalHeight,
+          bottom: at + _arrivalHeight(arrival),
         ),
       );
     }
@@ -1014,9 +1022,9 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       boxes.add(
         GraphBox(
           departure,
-          left: _kArrivalWidth / 2,
-          right: _kArrivalWidth / 2,
-          top: at - _kDepartureHeight,
+          left: _endWidth(departure) / 2,
+          right: _endWidth(departure) / 2,
+          top: at - _departureHeight(departure),
           bottom:
               y(departure.time) +
               (departure.hasStreetLeg ? _kStartNodeSize / 2 : 0),
@@ -1313,7 +1321,8 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       ends.any(
         (other) =>
             _isOnSelected(other.itineraries) &&
-            (g.x(other) - g.x(end)).abs() < _kArrivalWidth &&
+            (g.x(other) - g.x(end)).abs() <
+                (_endWidth(other) + _endWidth(end)) / 2 &&
             (g.y(other.time) - g.y(end.time)).abs() < _kDepartureHeight,
       );
 
@@ -1597,14 +1606,14 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   /// for that time.
   Widget _departureLabel(_Geometry g, GraphDeparture departure) {
     return Positioned(
-      left: g.x(departure) - _kArrivalWidth / 2,
+      left: g.x(departure) - _endWidth(departure) / 2,
       top:
           g.y(departure.time) -
           _kEndTimeGap -
           _departureLift(departure) -
-          _kDepartureHeight,
-      width: _kArrivalWidth,
-      height: _kDepartureHeight,
+          _departureHeight(departure),
+      width: _endWidth(departure),
+      height: _departureHeight(departure),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _tap(departure.itineraries, null),
@@ -1616,11 +1625,31 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     );
   }
 
-  /// When the results leave or get in, clear of the line of the time asked
-  /// for where that runs behind it.
+  /// What the zone under the time at [end] takes, where it has one, and the
+  /// time with it.
+  double _zoneRoom(GraphEnd end) =>
+      _zoneOf(end) == null ? 0 : ZoneSign.heightIn(context);
+  String? _zoneOf(GraphEnd end) =>
+      _zoneOnGraph(end.time, tz: end.tz, axisTz: _axisTzOf(graph));
+
+  /// How wide the time at [end] is: as its zone, where that is longer.
+  double _endWidth(GraphEnd end) => switch (_zoneOf(end)) {
+    final zone? => math.max(
+      _kArrivalWidth,
+      _textWidth(context, zone, zoneSignStyle()) + 2,
+    ),
+    null => _kArrivalWidth,
+  };
+  double _departureHeight(GraphDeparture departure) =>
+      _kDepartureHeight + _zoneRoom(departure);
+  double _arrivalHeight(GraphArrival arrival) =>
+      _kArrivalHeight + _zoneRoom(arrival);
+
+  /// When the results leave or get in, by the clock there, clear of the line
+  /// of the time asked for where that runs behind it.
   Widget _endTime(GraphEnd end, Color color, {bool isLost = false}) {
-    final said = formatTime(end.time);
-    final time = Text(
+    final said = clockDigits(end.time, tz: end.tz);
+    final digits = Text(
       said,
       textAlign: TextAlign.center,
       semanticsLabel: isLost ? '$said, likely missed' : null,
@@ -1630,6 +1659,16 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         decorationColor: color,
       ),
     );
+    final zone = _zoneOf(end);
+    final time = zone == null
+        ? digits
+        : FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [digits, ZoneSign(zone)],
+            ),
+          );
     if (_lateFrom == null) return time;
     return DecoratedBox(decoration: _plate, child: time);
   }
@@ -1733,20 +1772,20 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       ),
     for (final departure in graph.departures)
       Rect.fromLTWH(
-        g.x(departure) - _kArrivalWidth / 2,
+        g.x(departure) - _endWidth(departure) / 2,
         g.y(departure.time) -
             _kEndTimeGap -
             _departureLift(departure) -
-            _kDepartureHeight,
-        _kArrivalWidth,
-        _kDepartureHeight,
+            _departureHeight(departure),
+        _endWidth(departure),
+        _departureHeight(departure),
       ),
     for (final arrival in graph.arrivals)
       Rect.fromLTWH(
-        g.x(arrival) - _kArrivalWidth / 2,
+        g.x(arrival) - _endWidth(arrival) / 2,
         g.y(arrival.time) + _kEndTimeGap + _arrivalDrop(arrival, badged),
-        _kArrivalWidth,
-        _kArrivalHeight,
+        _endWidth(arrival),
+        _arrivalHeight(arrival),
       ),
     for (final end in [...graph.departures, ...graph.arrivals])
       if (end.hasStreetLeg)
@@ -1781,12 +1820,12 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     final isLost = _isArrivalLost(arrival);
     final color = isLost ? AppColors.faint : AppColors.black;
     return Positioned(
-      left: g.x(arrival) - _kArrivalWidth / 2,
+      left: g.x(arrival) - _endWidth(arrival) / 2,
       top:
           g.y(arrival.time) +
           _kEndTimeGap +
           _arrivalDrop(arrival, _badges.keys),
-      width: _kArrivalWidth,
+      width: _endWidth(arrival),
       child: Column(
         children: [
           // Where the result ends in a node, the node marks the place.
@@ -1824,6 +1863,25 @@ typedef _StationName = ({
   bool isLost,
 });
 
+/// The time zone the axis of [graph] is in: where the first journey starts, so
+/// that it says what the clock there does. A journey ending in another one has
+/// its own time under it.
+String? _axisTzOf(JourneyGraph graph) => graph.itineraries.first.startTz;
+
+/// The zone written with a time at [tz] on the graph: where that clock isn't the
+/// phone's, as everywhere, and also where it isn't the axis's. Beside an axis
+/// in GMT, the phone's own 14:49 would be read off it as well.
+String? _zoneOnGraph(
+  DateTime time, {
+  required String? tz,
+  required String? axisTz,
+}) {
+  final offset = clockOffset(time, tz: tz);
+  return offset == clockOffset(time, tz: axisTz)
+      ? zoneSign(time, tz: tz)
+      : zoneName(offset);
+}
+
 /// Where things go: columns across, time down at the current zoom.
 class _Geometry {
   _Geometry(this.graph, _Columns placed, this.scale)
@@ -1831,6 +1889,8 @@ class _Geometry {
       aside = placed.aside;
 
   final JourneyGraph graph;
+
+  String? get tz => _axisTzOf(graph);
 
   /// The centre of each result's column.
   final List<double> columns;
@@ -2612,16 +2672,19 @@ Iterable<DateTime> _ticks(_Geometry g) sync* {
     (minutes) => minutes * g.scale.pxPerMinute >= _kMinLabelGap,
     orElse: () => _kLabelMinutes.last,
   );
-  final start = g.graph.start.toLocal();
-  final midnight = DateTime(start.year, start.month, start.day);
-  var tick = midnight.add(
-    Duration(
-      minutes: (start.difference(midnight).inMinutes ~/ step + 1) * step,
-    ),
-  );
-  while (tick.isBefore(g.graph.end)) {
-    yield tick;
-    tick = tick.add(Duration(minutes: step));
+  final tz = g.tz;
+  final start = clockAt(g.graph.start, tz: tz);
+  final day = dayAt(g.graph.start, tz: tz);
+  final sinceMidnight = start.difference(day).inMinutes;
+  DateTime? last;
+  // By what the clock shows, so that they stay on full hours over a night the
+  // clocks change.
+  for (var at = (sinceMidnight ~/ step + 1) * step; ; at += step) {
+    final tick = momentOf(day, minute: at, tz: tz);
+    if (!tick.isBefore(g.graph.end)) return;
+    // An hour that is skipped is the one after it.
+    if (last != null && !tick.isAfter(last)) continue;
+    yield last = tick;
   }
 }
 
@@ -2636,12 +2699,14 @@ class _AxisPainter extends CustomPainter {
     required this.now,
     required this.accent,
     this.lateFrom,
+    this.lateTz,
   }) : super(repaint: scroll);
 
   final _Geometry g;
 
-  /// See [_GraphPainter.lateFrom].
+  /// See [_GraphPainter.lateFrom], and the time zone it was asked for in.
   final DateTime? lateFrom;
+  final String? lateTz;
 
   /// The ambient text style, for its font: a painter inherits none.
   final TextStyle textStyle;
@@ -2665,7 +2730,53 @@ class _AxisPainter extends CustomPainter {
         Paint()..color = accent,
       );
     }
+    _paintZone(canvas, size);
   }
+
+  /// The zone the axis is in, where that isn't the phone's: over its top, and
+  /// there however far down it is scrolled.
+  void _paintZone(Canvas canvas, Size size) {
+    final top = covered + (scroll.hasClients ? scroll.offset : 0);
+    final zone = zoneSign(g.scale.timeAt(top - _kTopPad), tz: g.tz);
+    if (zone == null) return;
+    final label = _zoneLabel(zone);
+    canvas.drawRect(
+      Rect.fromLTWH(0, top, _kAxisWidth - _kTickLength, label.height + 2),
+      Paint()..color = AppColors.white,
+    );
+    _writeZone(canvas, label, top + 2);
+  }
+
+  /// [zone] as the axis writes it: over two lines where it is too long for one,
+  /// as "GMT+5:30" is.
+  TextPainter _zoneLabel(String zone) {
+    TextPainter label(String text) => TextPainter(
+      text: TextSpan(text: text, style: textStyle.merge(zoneSignStyle())),
+      textAlign: TextAlign.right,
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final whole = label(zone);
+    if (whole.width <= _kAxisWidth - _kTickLength - 2) return whole;
+    whole.dispose();
+    return label(zone.replaceFirst('GMT', 'GMT\n'));
+  }
+
+  void _writeZone(Canvas canvas, TextPainter label, double top) {
+    // Under the labels' end, or from the edge where it is longer than that.
+    final left = math.max(0.0, _kAxisWidth - _kLabelInset - label.width);
+    label.paint(canvas, Offset(left, top));
+    label.dispose();
+  }
+
+  /// The zone said with [lateFrom], if any.
+  String? get _lateZone => switch (lateFrom) {
+    final time? => _zoneOnGraph(time, tz: lateTz, axisTz: g.tz),
+    null => null,
+  };
+  double get _lateZoneRoom => switch (_lateZone) {
+    final zone? => _zoneLabel(zone).height,
+    null => 0,
+  };
 
   void _paintLabels(Canvas canvas) {
     final line = Paint()
@@ -2685,19 +2796,19 @@ class _AxisPainter extends CustomPainter {
       );
       // A stretch can push two ticks together; skip a label that would
       // overlap the one above.
-      final local = tick.toLocal();
-      final isMidnight = local.hour == 0 && local.minute == 0;
+      final clock = clockAt(tick, tz: g.tz);
+      final isMidnight = clock.hour == 0 && clock.minute == 0;
       final halfHeight = _kMinLabelGap / (isMidnight ? 2 : 4);
       if (y - halfHeight < labelledTo) continue;
       // The time asked for matters more than a full hour beside it.
-      final reach = halfHeight + _kMinLabelGap / 2;
+      final reach = halfHeight + (_kMinLabelGap + _lateZoneRoom) / 2;
       if (lateY != null && (y - lateY).abs() < reach) continue;
       final label = TextPainter(
         text: TextSpan(
           // Where a day starts, which: the times under it are on that one.
           text: isMidnight
-              ? '${formatWeekday(local)}\n${formatDayMonth(local)}'
-              : formatTime(tick),
+              ? '${formatWeekday(clock)}\n${formatDayMonth(clock)}'
+              : clockDigits(tick, tz: g.tz),
           style: textStyle
               .merge(TextFormats.tiny)
               .copyWith(color: AppColors.black),
@@ -2715,7 +2826,7 @@ class _AxisPainter extends CustomPainter {
   }
 
   /// The end of the line of the time asked for: its icon and [time], in its
-  /// red. Returns where it is.
+  /// red, and its zone where that isn't the axis's. Returns where it is.
   double _paintLate(Canvas canvas, DateTime time) {
     final y = g.y(time);
     final icon = UiIcons.tooLate;
@@ -2733,7 +2844,7 @@ class _AxisPainter extends CustomPainter {
             ),
           ),
           TextSpan(
-            text: formatTime(time),
+            text: clockDigits(time, tz: lateTz),
             style: textStyle.merge(TextFormats.tiny).copyWith(color: color),
           ),
         ],
@@ -2741,10 +2852,11 @@ class _AxisPainter extends CustomPainter {
       textAlign: TextAlign.right,
       textDirection: TextDirection.ltr,
     )..layout();
-    label.paint(
-      canvas,
-      Offset(_kAxisWidth - _kLabelInset - label.width, y - label.height / 2),
-    );
+    final top = y - (label.height + _lateZoneRoom) / 2;
+    label.paint(canvas, Offset(_kAxisWidth - _kLabelInset - label.width, top));
+    if (_lateZone case final zone?) {
+      _writeZone(canvas, _zoneLabel(zone), top + label.height);
+    }
     canvas.drawLine(
       Offset(_kAxisWidth - _kTickLength, y),
       Offset(_kAxisWidth, y),
@@ -2787,6 +2899,7 @@ class _AxisPainter extends CustomPainter {
       old.now != now ||
       old.accent != accent ||
       old.lateFrom != lateFrom ||
+      old.lateTz != lateTz ||
       old.covered != covered ||
       old.scroll != scroll;
 }

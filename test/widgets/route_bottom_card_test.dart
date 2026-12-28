@@ -205,7 +205,10 @@ void main() {
 
       final route = tester.widget<TripRoute>(find.byType(TripRoute));
       expect((route.from, route.to), ('Home', 'Airport'));
-      expect(find.text(formatDate(trip.departureTime)), findsOneWidget);
+      expect(
+        find.text(formatDate(trip.departureTime, tz: null)),
+        findsOneWidget,
+      );
       expect(find.byIcon(LucideIcons.route), findsNothing);
     });
 

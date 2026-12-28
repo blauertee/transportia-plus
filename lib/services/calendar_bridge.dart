@@ -54,6 +54,8 @@ abstract class CalendarBridge {
   /// Refuses, returning false, for any calendar it did not make.
   Future<bool> deleteOwnCalendar(int id);
 
+  /// [startTz] and [endTz] are the IANA time zones of where it starts and
+  /// ends; the phone's own stands in for one that isn't known.
   Future<int> insertEvent({
     required int calendarId,
     required String title,
@@ -61,6 +63,8 @@ abstract class CalendarBridge {
     required String location,
     required DateTime start,
     required DateTime end,
+    String? startTz,
+    String? endTz,
   });
 
   /// The event with [id], or null when it is gone.
@@ -148,6 +152,8 @@ class MethodChannelCalendarBridge implements CalendarBridge {
     required String location,
     required DateTime start,
     required DateTime end,
+    String? startTz,
+    String? endTz,
   }) async {
     final id = await _call<int>('insertEvent', {
       'calendarId': calendarId,
@@ -156,6 +162,8 @@ class MethodChannelCalendarBridge implements CalendarBridge {
       'location': location,
       'start': start.millisecondsSinceEpoch,
       'end': end.millisecondsSinceEpoch,
+      'startZone': startTz,
+      'endZone': endTz,
     });
     return id!;
   }

@@ -89,6 +89,10 @@ on the way.
 - Which transport type matters more, when only some can be named or drawn, is
   `kTransitModeRanking` (`lib/models/transit_mode_ranking.dart`). Ask it by
   `mode.rank`; don't write another order.
+- A time is shown by the clock of its place, never the phone's: give
+  `formatTime`, `formatDate` or `TimeText` the place's `tz`. They add "GMT+1"
+  where that clock isn't the phone's. Durations and every judgement go by the
+  moments themselves. `test/place_clock_guard_test.dart` fails on `toLocal()`.
 - Titles and labels are in sentence case and British English.
 - Before adding, changing or removing an icon, read the rules on `UiIcons`
   (`lib/theme/ui_icons.dart`); icons come from there, never from `LucideIcons`.

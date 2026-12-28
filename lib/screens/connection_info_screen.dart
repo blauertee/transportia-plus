@@ -133,11 +133,13 @@ class _ConnectionInfoScreenState extends State<ConnectionInfoScreen> {
     required String? stopId,
     required String stopName,
     required DateTime referenceTime,
+    required String? tz,
   }) => showStopDeparturesSheet(
     context,
     stopId: stopId,
     stopName: stopName,
     referenceTime: referenceTime,
+    tz: tz,
   );
 
   void _openTripOnMap() {

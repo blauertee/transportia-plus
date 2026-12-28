@@ -72,4 +72,10 @@ String _span(Duration d) => formatDuration(d.inSeconds);
 /// When [plan] leaves and gets in, as a plan's row and its sheet say it:
 /// "09:12 – 10:40".
 String planTimes(SavedTrip plan) =>
-    '${formatTime(plan.departureTime)} – ${formatTime(plan.arrivalTime)}';
+    '${formatTime(plan.departureTime, tz: plan.departureTz)} – '
+    '${formatTime(plan.arrivalTime, tz: plan.arrivalTz)}';
+
+/// The day [trip] is on, and [planTimes]: "Tomorrow, Tue 29 Dec 09:12 – 10:40".
+String tripWhen(SavedTrip trip) =>
+    '${formatRelativeDay(trip.departureTime, tz: trip.departureTz)} '
+    '${planTimes(trip)}';

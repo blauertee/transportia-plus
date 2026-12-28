@@ -150,7 +150,7 @@ class _StopTimesPreview extends StatelessWidget {
       children: [
         for (int i = 0; i < stopTimes.length; i++) ...[
           if (dayStartedBy(stopTimes, i) case final day?) ...[
-            DateLabel(day),
+            DateLabel(day.at, tz: day.tz),
             const SizedBox(height: 10),
           ],
           _StopTimePreviewRow(
@@ -273,9 +273,11 @@ class _StopTimePreviewRow extends StatelessWidget {
     );
     final arrival = formatTime(
       stopTime.place.arrival ?? stopTime.place.scheduledArrival,
+      tz: stopTime.place.tz,
     );
     final departure = formatTime(
       stopTime.place.departure ?? stopTime.place.scheduledDeparture,
+      tz: stopTime.place.tz,
     );
     final label = stopTime.displayName.isNotEmpty
         ? stopTime.displayName

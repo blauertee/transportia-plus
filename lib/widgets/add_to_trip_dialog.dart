@@ -8,6 +8,7 @@ import '../theme/app_colors.dart';
 import '../utils/time_utils.dart';
 import '../utils/trip_match.dart';
 import '../utils/trip_plan_edits.dart';
+import '../utils/trip_plan_summary.dart';
 import 'overlay_dialog.dart';
 import 'replace_trip.dart';
 
@@ -52,17 +53,13 @@ class AddToTripDialog extends StatelessWidget with Dialog<AddToTripChoice> {
 
   @override
   Widget build(BuildContext context) {
-    final departure = candidate.departureTime.toLocal();
-    final when =
-        '${formatRelativeDay(departure)} ${formatTime(departure)}'
-        ' – ${formatTime(candidate.arrivalTime)}';
     final accent = AppColors.accentOf(context);
     Widget icon(IconData data) => Icon(data, size: 20, color: accent);
     return OverlayDialogCard(
       header: OverlayDialogHeader(
         icon: UiIcons.plans,
         title: 'Add to a saved trip?',
-        subtitle: when,
+        subtitle: tripWhen(candidate),
       ),
       body: [
         const OverlayDialogText(
@@ -102,8 +99,10 @@ class AddToTripDialog extends StatelessWidget with Dialog<AddToTripChoice> {
   }
 
   static String _plansLine(TripGroup group) {
-    final departure = group.main.departureTime.toLocal();
-    final when = '${formatRelativeDay(departure)} ${formatTime(departure)}';
+    final SavedTrip(:departureTime, :departureTz) = group.main;
+    final when =
+        '${formatRelativeDay(departureTime, tz: departureTz)} '
+        '${formatTime(departureTime, tz: departureTz)}';
     if (!group.hasPlans) return when;
     final letters = [for (final plan in group.plans) plan.letter].join(', ');
     return '$when · Plans $letters';

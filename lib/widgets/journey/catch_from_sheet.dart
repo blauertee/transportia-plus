@@ -40,7 +40,7 @@ class CatchFromSheet extends StatelessWidget with Sheet<CatchFrom> {
       leading: SheetLineBadge(ride),
       title: 'From where?',
       subtitle:
-          'Ways to catch it at ${formatTime(ride.startTime)}, '
+          'Ways to catch it at ${formatTime(ride.startTime, tz: ride.from.tz)}, '
           '${shortStationName(ride.from.name)}',
       options: [
         for (final from in starts)

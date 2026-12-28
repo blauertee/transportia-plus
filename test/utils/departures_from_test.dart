@@ -18,21 +18,24 @@ void main() {
   test('a time in UTC is compared and written on the rider\'s clock', () {
     final ahead = DateTime(2026, 12, 26, 17, 20).toUtc();
     expect(departuresFrom(ahead, now: now), ahead);
-    expect(departuresFromText(ahead, now: now), 'Departures from 17:20');
+    expect(
+      departuresFromText(ahead, now: now, tz: null),
+      'Departures from 17:20',
+    );
   });
 
   test('the heading gives the day only when it is not today', () {
-    expect(departuresFromText(null, now: now), 'Departures from now');
+    expect(departuresFromText(null, now: now, tz: null), 'Departures from now');
     expect(
-      departuresFromText(DateTime(2026, 12, 26, 23, 59), now: now),
+      departuresFromText(DateTime(2026, 12, 26, 23, 59), now: now, tz: null),
       'Departures from 23:59',
     );
     expect(
-      departuresFromText(DateTime(2026, 12, 27), now: now),
+      departuresFromText(DateTime(2026, 12, 27), now: now, tz: null),
       'Departures from Sun 27 Dec 00:00',
     );
     expect(
-      departuresFromText(DateTime(2026, 12, 27, 9, 27), now: now),
+      departuresFromText(DateTime(2026, 12, 27, 9, 27), now: now, tz: null),
       'Departures from Sun 27 Dec 09:27',
     );
   });

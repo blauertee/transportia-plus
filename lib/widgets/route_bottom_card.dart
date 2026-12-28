@@ -18,6 +18,7 @@ import '../theme/app_colors.dart';
 import 'map/bottom_sheet_chrome.dart';
 import 'map/sheet_scroll_controller.dart';
 import 'floating_nav_bar.dart';
+import 'time_text.dart';
 import 'trip_route.dart';
 import 'buttons/app_button.dart';
 import 'search/journey_spine.dart';
@@ -51,6 +52,7 @@ class BottomCard extends StatefulWidget {
     required this.timeSelectionLayerLink,
     required this.onTimeSelectionTap,
     required this.timeSelection,
+    required this.timeTz,
     required this.recentTrips,
     required this.onRecentTripTap,
     this.onSearchBottomMeasured,
@@ -91,6 +93,9 @@ class BottomCard extends StatefulWidget {
   final LayerLink timeSelectionLayerLink;
   final VoidCallback onTimeSelectionTap;
   final TimeSelection timeSelection;
+
+  /// See [RoutingParams.timeTz].
+  final String? timeTz;
   final List<SavedTrip> recentTrips;
   final ValueChanged<SavedTrip> onRecentTripTap;
 
@@ -359,7 +364,7 @@ class _BottomCardState extends State<BottomCard> {
     return CompositedTransformTarget(
       link: widget.timeSelectionLayerLink,
       child: EditableValue.time(
-        label: time.toSearchLabel(),
+        label: time.toSearchLabel(tz: widget.timeTz),
         semanticsLabel: 'Change departure or arrival time',
         onTap: widget.onTimeSelectionTap,
       ),
@@ -429,10 +434,14 @@ class _RecentTripTile extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(formatTime(trip.departureTime), style: AppText.body),
+                TimeText(
+                  trip.departureTime,
+                  tz: trip.departureTz,
+                  style: AppText.body,
+                ),
                 const SizedBox(height: 2),
                 Text(
-                  formatDate(trip.departureTime),
+                  formatDate(trip.departureTime, tz: trip.departureTz),
                   style: TextFormats.caption.copyWith(color: muted),
                 ),
               ],

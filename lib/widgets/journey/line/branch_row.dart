@@ -11,6 +11,7 @@ import '../../../utils/line_words.dart';
 import '../../../utils/reported_time.dart';
 import '../../../utils/station_names.dart';
 import '../../../utils/time_utils.dart';
+import '../../time_text.dart';
 import 'back_icon.dart';
 import 'clock_text.dart';
 import 'line_columns.dart';
@@ -68,6 +69,7 @@ class _BranchRowState extends State<BranchRow> {
     branch.ride.startTime,
     branch.ride.scheduledStartTime,
     isLive: branch.ride.realTime,
+    tz: branch.ride.from.tz,
   )!;
 
   /// A finger's room around that sign, and none outside this row.
@@ -206,7 +208,7 @@ class _BranchRowState extends State<BranchRow> {
               ),
             ),
             if (place != null) TextSpan(text: '$place '),
-            TextSpan(text: formatTime(way.arrival)),
+            timeSpan(way.arrival, tz: way.way.itinerary.endTz),
             if (laterWords(way) case final later?)
               TextSpan(text: ', $later', style: muted),
           ],
@@ -246,7 +248,7 @@ class _BranchRowState extends State<BranchRow> {
         'back on ${rideLabel(back)}'
       else
         '${place == null ? 'there' : 'at $place'} at '
-            '${formatTime(way.arrival)}',
+            '${formatTime(way.arrival, tz: way.way.itinerary.endTz)}',
       if (way.backOn == null) ?laterWords(way),
       plan,
     ].join(', ');

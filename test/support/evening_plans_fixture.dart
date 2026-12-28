@@ -1,3 +1,4 @@
+import 'package:transportia/utils/place_clock.dart';
 import 'package:transportia/models/itinerary.dart';
 
 import 'journey_fixtures.dart';
@@ -18,7 +19,8 @@ const _halle = FixturePlace(
 
 /// [hour]:[minute] on the evening the plans below travel; past midnight from
 /// 24 on. Local time, so the times the app writes are the ones given here.
-DateTime evening(int hour, int minute) => DateTime(2030, 6, 1, hour, minute);
+DateTime evening(int hour, int minute) =>
+    momentOf(DateTime(2030, 6), hour: hour, minute: minute, tz: null);
 
 /// Alexanderplatz 23:10 → Leipzig Hbf 00:50: RE1, ICE 373 (cancelled),
 /// IC 2235. With [late], its RE1 is reported to leave and get in that much

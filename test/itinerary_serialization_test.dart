@@ -222,7 +222,7 @@ void main() {
       final restored = TimeSelection.fromJson(TimeSelection.now().toJson());
 
       expect(restored.isNow, isTrue);
-      expect(restored.toDisplayString(), 'Now');
+      expect(restored.toDisplayString(tz: null), 'Now');
     });
   });
 }

@@ -16,6 +16,7 @@ import 'package:transportia/widgets/plan_letter_tag.dart';
 
 import '../support/app_shell.dart';
 import '../support/journey_fixtures.dart';
+import '../support/phone_zone.dart';
 
 final _nine = DateTime.utc(2030, 5, 1, 9);
 
@@ -78,6 +79,8 @@ Finder _bar(String name) => find.byWidgetPredicate(
 );
 
 void main() {
+  usePhoneZoneHere('Europe/Berlin');
+
   group('a column header', () {
     testWidgets('says how long the journey takes and how many changes', (
       tester,
@@ -110,14 +113,17 @@ void main() {
         _colorOf(tester, _in(_header(0), find.text('1h 0m'))),
         AppColors.black,
       );
-      expect(_colorOf(tester, find.text(formatTime(_direct.endTime))), accent);
+      expect(
+        _colorOf(tester, find.text(formatTime(_direct.endTime, tz: null))),
+        accent,
+      );
 
       // The other takes less time.
       expect(_in(_header(1), find.byIcon(LucideIcons.timer)), findsOneWidget);
       expect(_in(_header(1), find.byIcon(LucideIcons.flag)), findsNothing);
       expect(_colorOf(tester, _in(_header(1), find.text('46m'))), accent);
       expect(
-        _colorOf(tester, find.text(formatTime(_changing.endTime))),
+        _colorOf(tester, find.text(formatTime(_changing.endTime, tz: null))),
         AppColors.black,
       );
     });
@@ -140,8 +146,8 @@ void main() {
         for (final text in [
           '1h 0m',
           '46m',
-          formatTime(_direct.startTime),
-          formatTime(_changing.startTime),
+          formatTime(_direct.startTime, tz: null),
+          formatTime(_changing.startTime, tz: null),
         ])
           text: tester.getRect(find.text(text).first),
       };
@@ -161,7 +167,7 @@ void main() {
         findsOneWidget,
       );
       // It covers only the room over the first departure.
-      final departure = find.text(formatTime(_direct.startTime));
+      final departure = find.text(formatTime(_direct.startTime, tz: null));
       expect(
         tester.getRect(_header(0)).bottom,
         lessThan(tester.getRect(departure).top),
@@ -177,8 +183,8 @@ void main() {
     for (final text in [
       _in(_header(1), find.text('46m')),
       _in(_header(1), find.text('1')),
-      find.text(formatTime(_changing.startTime)),
-      find.text(formatTime(_changing.endTime)),
+      find.text(formatTime(_changing.startTime, tz: null)),
+      find.text(formatTime(_changing.endTime, tz: null)),
       find.text(stationLabel(zoo.name)),
       _in(_bar('S5'), find.text('S5')),
     ]) {
@@ -204,7 +210,7 @@ void main() {
           as Map<String, dynamic>,
     ).itineraries;
     final crossed = itineraries[1];
-    final time = find.text(formatTime(crossed.endTime));
+    final time = find.text(formatTime(crossed.endTime, tz: null));
 
     for (final selected in [0, 1]) {
       await _pump(tester, itineraries, selected: selected);

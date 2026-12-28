@@ -1,9 +1,25 @@
-String formatTime(DateTime? dateTime, {String nullPlaceholder = '-'}) {
-  if (dateTime == null) return nullPlaceholder;
+import 'place_clock.dart';
 
-  final local = dateTime.toLocal();
-  final hour = local.hour.toString().padLeft(2, '0');
-  final minute = local.minute.toString().padLeft(2, '0');
+/// [dateTime] as the clock at the place shows it: '14:50', and '11:31 GMT'
+/// where that clock isn't the phone's.
+///
+/// [tz] is the place's time zone, null where it isn't known or the time is
+/// the phone's own; see `place_clock.dart`.
+String formatTime(
+  DateTime? dateTime, {
+  required String? tz,
+  String nullPlaceholder = '-',
+}) {
+  if (dateTime == null) return nullPlaceholder;
+  return [clockDigits(dateTime, tz: tz), ?zoneSign(dateTime, tz: tz)].join(' ');
+}
+
+/// [formatTime] without the zone: only for what draws [zoneSign] itself,
+/// smaller or under the time.
+String clockDigits(DateTime dateTime, {required String? tz}) {
+  final clock = clockAt(dateTime, tz: tz);
+  final hour = clock.hour.toString().padLeft(2, '0');
+  final minute = clock.minute.toString().padLeft(2, '0');
   return '$hour:$minute';
 }
 
@@ -16,16 +32,10 @@ DateTime minuteOf(DateTime time) => time.subtract(
   ),
 );
 
-/// Whether [a] and [b] fall in the same local wall-clock minute.
-bool isSameMinute(DateTime a, DateTime b) {
-  final aLocal = a.toLocal();
-  final bLocal = b.toLocal();
-  return aLocal.year == bLocal.year &&
-      aLocal.month == bLocal.month &&
-      aLocal.day == bLocal.day &&
-      aLocal.hour == bLocal.hour &&
-      aLocal.minute == bLocal.minute;
-}
+/// Whether [a] and [b] fall in the same minute, whatever clock shows them:
+/// every zone is whole minutes from the next.
+bool isSameMinute(DateTime a, DateTime b) =>
+    minuteOf(a).isAtSameMomentAs(minuteOf(b));
 
 Duration? computeDelay(
   DateTime? scheduledTime,
@@ -90,52 +100,70 @@ const List<String> _fullMonthNames = [
   'December',
 ];
 
-/// How many local calendar days [dateTime] is after [now]: 0 for today, 1
-/// for tomorrow, negative for the past.
-int calendarDaysFrom(DateTime now, DateTime dateTime) {
-  // In UTC, where every day has 24 hours: local midnights are 23 apart when
-  // the clocks go forward, which counted tomorrow as today.
-  DateTime dayOf(DateTime time) {
-    final local = time.toLocal();
-    return DateTime.utc(local.year, local.month, local.day);
-  }
+/// How many calendar days [dateTime] is after [now] on the calendar at [tz]:
+/// 0 for today, 1 for tomorrow, negative for the past.
+int calendarDaysFrom(DateTime now, DateTime dateTime, {required String? tz}) =>
+    dayAt(dateTime, tz: tz).difference(dayAt(now, tz: tz)).inDays;
 
-  return dayOf(dateTime).difference(dayOf(now)).inDays;
-}
+/// Whether [a] and [b] fall on the same day of the calendar at [tz].
+bool isSameDay(DateTime a, DateTime b, {required String? tz}) =>
+    calendarDaysFrom(a, b, tz: tz) == 0;
 
-/// Whether [a] and [b] fall on the same local calendar day.
-bool isSameDay(DateTime a, DateTime b) => calendarDaysFrom(a, b) == 0;
+/// A moment, and the time zone of the place it is at: what a list that names
+/// each day once goes by.
+typedef PlaceTime = ({DateTime at, String? tz});
 
 /// Whether a list that names each day once names it over an entry at [time]:
 /// over the first one, and wherever the entry [before] is on another day.
-bool startsDay(DateTime time, {required DateTime? before}) =>
-    before == null || !isSameDay(before, time);
+/// Each is on the day its own place has.
+bool startsDay(PlaceTime time, {required PlaceTime? before}) =>
+    before == null ||
+    dayAt(before.at, tz: before.tz) != dayAt(time.at, tz: time.tz);
 
-/// The date with its weekday, e.g. 'Mon 28 Dec': how the app says which day
-/// a trip is on, everywhere.
-String formatDate(DateTime dateTime) {
-  final local = dateTime.toLocal();
-  return '${formatWeekday(local)} ${formatDayMonth(local)}';
-}
+/// The date at [tz] with its weekday, e.g. 'Mon 28 Dec': how the app says
+/// which day a trip is on, everywhere.
+String formatDate(DateTime dateTime, {required String? tz}) =>
+    _formatDay(dayAt(dateTime, tz: tz));
 
-/// The day or days from [start] to [end]: 'Mon 28 Dec', or, for a trip over
-/// midnight, 'Mon 28 – Tue 29 Dec' and 'Thu 31 Dec – Fri 1 Jan'.
-String formatDateRange(DateTime start, DateTime end) {
-  if (isSameDay(start, end)) return formatDate(start);
-  final from = start.toLocal();
-  final to = end.toLocal();
+String _formatDay(DateTime day) =>
+    '${formatWeekday(day)} ${formatDayMonth(day)}';
+
+/// The day or days from [start] to [end], each by the clock of its own place:
+/// 'Mon 28 Dec', or, for a trip over midnight, 'Mon 28 – Tue 29 Dec' and
+/// 'Thu 31 Dec – Fri 1 Jan'.
+String formatDateRange(
+  DateTime start,
+  DateTime end, {
+  required String? startTz,
+  required String? endTz,
+}) {
+  final from = dayAt(start, tz: startTz);
+  final to = dayAt(end, tz: endTz);
+  if (from == to) return _formatDay(from);
   final first = from.month == to.month
       ? '${formatWeekday(from)} ${from.day}'
-      : formatDate(from);
-  return '$first – ${formatDate(to)}';
+      : _formatDay(from);
+  return '$first – ${_formatDay(to)}';
 }
 
-/// The date, and next to now also what the rider calls it: 'Today, Thu 24
+/// The date, and next to now also what it is called there: 'Today, Thu 24
 /// Dec', 'Tomorrow, Fri 25 Dec', and just 'Mon 28 Dec' further off. For a
-/// trip getting in at [end], both days when that is past midnight.
-String formatRelativeDay(DateTime dateTime, {DateTime? end, DateTime? now}) {
-  final date = formatDateRange(dateTime, end ?? dateTime);
-  return switch (calendarDaysFrom(now ?? DateTime.now(), dateTime)) {
+/// trip getting in at [end], in [endTz], both days when that is past
+/// midnight.
+///
+/// Today is the place's too, as the date beside it is: at half past midnight
+/// in Berlin it is still the day before in London.
+String formatRelativeDay(
+  DateTime dateTime, {
+  required String? tz,
+  DateTime? end,
+  String? endTz,
+  DateTime? now,
+}) {
+  final date = end == null
+      ? formatDate(dateTime, tz: tz)
+      : formatDateRange(dateTime, end, startTz: tz, endTz: endTz);
+  return switch (calendarDaysFrom(now ?? DateTime.now(), dateTime, tz: tz)) {
     0 => 'Today, $date',
     1 => 'Tomorrow, $date',
     -1 => 'Yesterday, $date',

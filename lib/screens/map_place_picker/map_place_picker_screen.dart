@@ -154,6 +154,9 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
   int? _selectedResult;
   LatLng? _point;
   String? _pointName;
+
+  /// The time zone the point is in, null until it is looked up.
+  String? _pointTz;
   bool _isLoadingName = false;
   FavoritePlace? _favourite;
 
@@ -616,6 +619,7 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
       _point = coordinates;
       _favourite = null;
       _pointName = null;
+      _pointTz = null;
       _isLoadingName = true;
     });
     unawaited(_refreshPins());
@@ -719,18 +723,16 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
   }
 
   Future<void> _fetchPointName(LatLng coordinates) async {
-    String? name;
+    TransitousLocationSuggestion? found;
     try {
-      final suggestion = await TransitousGeocodeService.reverseGeocode(
-        place: coordinates,
-      );
-      name = suggestion?.name;
+      found = await TransitousGeocodeService.reverseGeocode(place: coordinates);
     } catch (e, stackTrace) {
       logCaught(e, stackTrace, name: _kLog, context: 'fetch point name');
     }
     if (!mounted || _point != coordinates) return;
     setState(() {
-      _pointName = name ?? _coordinateName(coordinates);
+      _pointName = found?.name ?? _coordinateName(coordinates);
+      _pointTz = found?.tz;
       _isLoadingName = false;
     });
   }
@@ -839,6 +841,7 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
         lat: point.latitude,
         lon: point.longitude,
         type: 'PLACE',
+        tz: _pointTz,
       ),
     );
   }
@@ -852,6 +855,7 @@ class _MapPlacePickerScreenState extends State<MapPlacePickerScreen> {
           name: name,
           lat: point.latitude,
           lon: point.longitude,
+          tz: _pointTz,
           addedAt: DateTime.now(),
         ),
       );

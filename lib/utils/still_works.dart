@@ -404,7 +404,8 @@ String? stillMadeMessage(WorkingWay? working) {
   if (working == null) return null;
   final words = wayInWords(working.way);
   if (words == null) return null;
-  return 'With $words, you arrive at ${formatTime(working.arrives)}.';
+  final arrives = formatTime(working.arrives, tz: working.way.itinerary.endTz);
+  return 'With $words, you arrive at $arrives.';
 }
 
 /// Why [other], a plan of [trip], is not among [plansThatStillWork]: "ICE 91
@@ -453,7 +454,8 @@ String whyNoLongerWorks(
   final ride = point.ride;
   final leaves = _leaves(point);
   if (before.isNotEmpty && !point.leavesAnyTime && !leaves.isAfter(now)) {
-    return '${_rideName(ride)} left at ${formatTime(leaves)}';
+    return '${_rideName(ride)} left at '
+        '${formatTime(leaves, tz: ride.from.tz)}';
   }
   final away = !before.contains(point)
       ? null
@@ -464,7 +466,7 @@ String whyNoLongerWorks(
       : _rideAwayFrom(base, point.legIndex, baseBreak, now);
   if (away != null && _hasLeft(away, now)) {
     return '${_rideName(away)} left ${point.stationName} at '
-        '${formatTime(_departure(away))}';
+        '${formatTime(_departure(away), tz: away.from.tz)}';
   }
   return 'You won’t get to ${point.boardingName} in time';
 }
@@ -526,7 +528,8 @@ String? _whyNotFromTheStart(Itinerary base, Itinerary other, DateTime now) {
   if (ride == null || !_startSamePlace(base, other)) return null;
   final leaves = _departure(ride);
   if (!leaves.isAfter(now)) {
-    return '${_rideName(ride)} left at ${formatTime(leaves)}';
+    return '${_rideName(ride)} left at '
+        '${formatTime(leaves, tz: ride.from.tz)}';
   }
   if (_hasLeftStart(base, now)) return null;
   return 'You won’t get to ${shortStationName(ride.from.name)} in time';
@@ -682,7 +685,8 @@ String? alsoBoardedText(WorkingPlan option) {
     for (final place in rest)
       place.leavesAnyTime
           ? boardingText(place)
-          : '${place.boardingName} ${formatTime(_leaves(place))}',
+          : '${place.boardingName} '
+                '${formatTime(_leaves(place), tz: place.ride.from.tz)}',
   ];
   return 'or from ${places.join(', ')}';
 }
@@ -692,7 +696,7 @@ String? alsoBoardedText(WorkingPlan option) {
 String boardingTime(JoiningPoint place) {
   final ride = place.ride;
   final track = ride.from.track;
-  final time = formatTime(_leaves(place));
+  final time = formatTime(_leaves(place), tz: ride.from.tz);
   return '$time${track == null ? '' : ' · Track $track'}';
 }
 

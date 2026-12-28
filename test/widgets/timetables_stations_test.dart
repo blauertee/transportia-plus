@@ -368,7 +368,7 @@ void main() {
         'departure': at.toUtc().toIso8601String(),
       },
       'mode': 'BUS',
-      'headsign': 'the ${formatTime(at)}',
+      'headsign': 'the ${formatTime(at, tz: null)}',
       'displayName': '100',
       'tripId': 'trip-$at',
     };

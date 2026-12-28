@@ -216,6 +216,7 @@ class SignsSheet extends StatelessWidget with Sheet<Never> {
   static ReportedTime _time({required bool isLive, Duration? delay}) =>
       ReportedTime(
         shown: DateTime(2030, 6, 1, 9, 24).add(delay ?? Duration.zero),
+        tz: null,
         delay: delay,
         isLive: isLive,
       );
