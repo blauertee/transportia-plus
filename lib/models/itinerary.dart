@@ -649,6 +649,10 @@ class Leg {
   /// `ODM` too, but its trip id makes it a ride.
   bool get isStreet => kStreetModes.contains(mode) && !isRide;
 
+  /// Ridden or driven, and not by a timetable: the rider's own bike, a car, or
+  /// a shared vehicle. It leaves when the rider does.
+  bool get isOnWheels => isStreet && transitMode != TransitMode.walk;
+
   /// Whether [after] follows [before] as a change with no walk between: two
   /// rides on different trips. One trip in two legs, or a vehicle that
   /// carries on as another trip ([interlineWithPreviousLeg]), is staying
