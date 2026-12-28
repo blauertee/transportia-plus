@@ -994,9 +994,11 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     final now = line.now;
     final atFirstStop = line.atFirstStop;
     final working = {
-      for (final option in waysThatStillWork(ways, now: now))
-        ?option.way.plan?.id,
-      if (atFirstStop != null)
+      if (atFirstStop == null)
+        for (final option in waysThatStillWork(ways, now: now))
+          ?option.way.plan?.id
+      else
+        // Too late for the first ride, only what else leaves there is left.
         for (final way in ways.all)
           if (isBoardableAtFirstStop(ways, way, thereAt: atFirstStop, now: now))
             ?way.plan?.id,

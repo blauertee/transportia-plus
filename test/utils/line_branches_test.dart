@@ -246,6 +246,16 @@ void main() {
       );
     });
 
+    test('a plan on the same missed ride is lost with it', () {
+      final (:line, :branches) = _open([
+        early,
+        timed([s5, ice91, re50], start: home),
+      ], now: underWay);
+      expect(line.wayOn, isNull);
+      expect(branches.single.isWorking, isFalse);
+      expect(branches.single.plan?.letter, 'B');
+    });
+
     test('nothing does that leaves before the rider is there, or from another '
         'station', () {
       const tooSoon = Timed(

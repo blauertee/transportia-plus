@@ -356,6 +356,18 @@ void main() {
       SavedTrip.fromItinerary(itinerary: sharedTrainPlanB()),
       into: a.group,
     );
+    // It rides the same RE1, and other trains from there.
+    final onRe1 = sharedTrainPlanB().sourceJson!;
+    final others = ownTrainPlan().sourceJson!['legs'] as List;
+    await SavedTripsService.saveTrip(
+      SavedTrip.fromItinerary(
+        itinerary: Itinerary.fromJson({
+          ...onRe1,
+          'legs': [(onRe1['legs'] as List).first, ...others.skip(1)],
+        }),
+      ),
+      into: a.group,
+    );
     final plans = await SavedTripsService.getSavedTrips();
     // Plan B's RE1 leaves first, and now it leaves six minutes early.
     final json = sharedTrainPlanB(
@@ -386,6 +398,7 @@ void main() {
     expect(_way('Plan A carries on'), findsOneWidget);
     expect(_way('Next, with Plan A, 10:20'), findsOneWidget);
     expect(_said(tester, _tab('A')), isNot(endsWith('out of reach')));
+    expect(_said(tester, _tab('C')), endsWith('out of reach'));
   });
 
   group('a trip of one plan in the Mesh, to look round it for others:', () {

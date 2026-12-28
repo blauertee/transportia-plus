@@ -78,21 +78,19 @@ List<LineBranch> lineBranchesOf(JourneyLine line, TripWays trip) {
           ),
           now: line.now,
         );
-  // A rider under way to the first stop can take whatever else leaves there.
-  bool isWorking(WayBranch branch) =>
-      branch.isWorking ||
-      switch (line.atFirstStop) {
-        final at? => isBoardableAtFirstStop(
-          trip,
-          branch.way,
-          thereAt: at,
-          now: line.now,
-        ),
-        null => false,
-      };
+  // A rider too late for the first ride can take whatever else leaves there,
+  // and nothing further on along the journey that starts with it.
+  bool isWorking(WayBranch branch, {required bool isOnWayOn}) {
+    final at = line.atFirstStop;
+    if (at == null || isOnWayOn && branch.place.onArrival) {
+      return branch.isWorking;
+    }
+    return isBoardableAtFirstStop(trip, branch.way, thereAt: at, now: line.now);
+  }
+
   final working = [
     for (final branch in ahead)
-      if (isWorking(branch))
+      if (isWorking(branch, isOnWayOn: on != null))
         ?_placed(
           line,
           branch,
@@ -112,7 +110,7 @@ List<LineBranch> lineBranchesOf(JourneyLine line, TripWays trip) {
   };
   final lost = [
     for (final branch in own.reversed)
-      if (!isWorking(branch))
+      if (!isWorking(branch, isOnWayOn: false))
         for (final plan in {?branch.way.plan, ...branch.plans})
           if (shown.add(plan.id))
             ?_placed(line, branch, plan: plan, isWorking: false),
