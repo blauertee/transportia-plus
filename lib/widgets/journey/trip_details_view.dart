@@ -249,7 +249,12 @@ class _TripInfoCard extends StatelessWidget {
     return [
       InfoChip(
         icon: UiIcons.date,
-        label: formatDateRange(leg.startTime, leg.endTime),
+        label: formatDateRange(
+          leg.startTime,
+          leg.endTime,
+          startTz: leg.from.tz,
+          endTz: leg.to.tz,
+        ),
       ),
       if (leg.realTime) const InfoChip(icon: UiIcons.live, label: 'Real-time'),
       if (leg.cancelled)

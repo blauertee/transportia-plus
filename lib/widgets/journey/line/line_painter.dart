@@ -9,7 +9,9 @@ import '../../../utils/journey_colors.dart';
 import '../../../utils/journey_line.dart';
 import '../../../utils/journey_progress.dart';
 import '../../../utils/line_branches.dart';
+import '../../../utils/place_clock.dart';
 import '../../../utils/time_utils.dart';
+import '../../time_text.dart';
 import 'line_columns.dart';
 import 'line_layout.dart';
 import 'line_strokes.dart';
@@ -327,6 +329,9 @@ class _LinePass {
   /// Nearer to a ring than this, that ring's own time says enough.
   static const double _nowLabelRoom = 26;
 
+  /// What a zone under a time takes of that room.
+  static const double _zoneRoom = 13;
+
   void _paintNow() {
     if (line.isOver || line.now.isBefore(line.steps.first.starts)) return;
     final at = _whereNow();
@@ -335,24 +340,41 @@ class _LinePass {
     paintNow(canvas, Offset(x, y), of.accent);
     // Its stops say when, and stand where this would.
     if (step == of.openRide) return;
+    // By the clock of the station above, as the times around it are.
+    final tz = line.steps[step].tz;
+    final zone = zoneSign(line.now, tz: tz);
+    final room = _nowLabelRoom + (zone == null ? 0 : _zoneRoom);
     for (var i = 0; i < line.steps.length; i++) {
-      if ((_ring(i) - y).abs() < _nowLabelRoom) return;
+      if ((_ring(i) - y).abs() < room) return;
     }
+    final format = of.textStyle.merge(TextFormats.footnoteMedium);
+    final bottom = _paintTime(
+      clockDigits(line.now, tz: tz),
+      format.copyWith(color: of.accent),
+      (height) => y - height / 2,
+    );
+    if (zone != null) {
+      _paintTime(zone, of.textStyle.merge(zoneSignStyle()), (_) => bottom);
+    }
+  }
+
+  /// Writes [text] where the times end, from [top] down, and returns where it
+  /// ends.
+  double _paintTime(
+    String text,
+    TextStyle style,
+    double Function(double height) top,
+  ) {
     final label = TextPainter(
-      text: TextSpan(
-        text: formatTime(line.now),
-        style: of.textStyle
-            .merge(TextFormats.footnoteMedium)
-            .copyWith(color: of.accent),
-      ),
+      text: TextSpan(text: text, style: style),
       textDirection: TextDirection.ltr,
       textScaler: of.textScaler,
     )..layout();
-    label.paint(
-      canvas,
-      Offset(of.columns.timesEnd - label.width, y - label.height / 2),
-    );
+    final at = Offset(of.columns.timesEnd - label.width, top(label.height));
+    label.paint(canvas, at);
+    final bottom = at.dy + label.height;
     label.dispose();
+    return bottom;
   }
 
   /// Null past a break, and along a train that doesn't run: nobody is there.

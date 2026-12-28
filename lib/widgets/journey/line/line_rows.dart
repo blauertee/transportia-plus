@@ -6,6 +6,7 @@ import '../../../theme/text_formats.dart';
 import '../../../utils/journey_line.dart';
 import '../../../utils/journey_progress.dart';
 import '../../../utils/line_branches.dart';
+import '../../../utils/place_clock.dart';
 import '../../../utils/time_utils.dart';
 import '../trip_end_step.dart';
 import 'branch_row.dart';
@@ -90,14 +91,15 @@ class LineRows {
       ..._branchesAt(0, isBefore: true),
       _Room(_kNameRoom),
     ];
-    DateTime? last;
+    PlaceTime? last;
     for (final (i, step) in line.steps.indexed) {
       final isLost = line.isLost(i);
       if (!isLost) {
-        if (last != null && !isSameDay(last, step.starts)) {
-          rows.add(_day(last, step.starts));
+        final here = (at: step.starts, tz: step.tz);
+        if (last != null && startsDay(here, before: last)) {
+          rows.add(_day(last.at, here));
         }
-        last = step.starts;
+        last = here;
       }
       if (i > 0) {
         final before = _branchesAt(i, isBefore: true);
@@ -339,12 +341,11 @@ class LineRows {
   // --------------------------------------------------------------- midnight
 
   /// Where another day starts: the date and a rule, as far down the stretch as
-  /// midnight is into it.
-  Widget _day(DateTime from, DateTime to) {
-    final local = to.toLocal();
-    final midnight = DateTime(local.year, local.month, local.day);
+  /// midnight is into it, by the clock of the place it leads to.
+  Widget _day(DateTime from, PlaceTime to) {
+    final midnight = momentOf(dayAt(to.at, tz: to.tz), tz: to.tz);
     final share =
-        midnight.difference(from).inSeconds / to.difference(from).inSeconds;
+        midnight.difference(from).inSeconds / to.at.difference(from).inSeconds;
     return LineSlot(
       share: share.clamp(0.0, 1.0),
       child: LineRow(
@@ -353,7 +354,7 @@ class LineRows {
         body: Row(
           children: [
             Text(
-              formatDate(to),
+              formatDate(to.at, tz: to.tz),
               style: TextFormats.footnoteMedium.copyWith(
                 color: AppColors.black.withValues(alpha: 0.8),
               ),

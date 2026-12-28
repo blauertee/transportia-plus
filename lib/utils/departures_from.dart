@@ -9,10 +9,14 @@ DateTime? departuresFrom(DateTime journeyTime, {required DateTime now}) =>
 
 /// Heads departures asked for from [from], null for now: 'Departures from
 /// now', 'Departures from 17:20', and on another day than today 'Departures
-/// from Sun 27 Dec 09:27'.
-String departuresFromText(DateTime? from, {required DateTime now}) {
+/// from Sun 27 Dec 09:27'. By the clock at the stop, in [tz].
+String departuresFromText(
+  DateTime? from, {
+  required DateTime now,
+  required String? tz,
+}) {
   if (from == null) return 'Departures from now';
-  final time = formatTime(from);
-  if (isSameDay(from, now)) return 'Departures from $time';
-  return 'Departures from ${formatDate(from)} $time';
+  final time = formatTime(from, tz: tz);
+  if (isSameDay(from, now, tz: tz)) return 'Departures from $time';
+  return 'Departures from ${formatDate(from, tz: tz)} $time';
 }

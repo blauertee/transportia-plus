@@ -231,7 +231,8 @@ String _nameOf(Leg ride) =>
 
 String _timedNameOf(Leg ride) => '${_nameOf(ride)} ${_leaves(ride)}';
 
-String _leaves(Leg leg) => formatTime(leg.scheduledStartTime ?? leg.startTime);
+String _leaves(Leg leg) =>
+    formatTime(leg.scheduledStartTime ?? leg.startTime, tz: leg.from.tz);
 
 /// How long [ride] is timetabled to take.
 Duration _length(Leg ride) => (ride.scheduledEndTime ?? ride.endTime)

@@ -63,6 +63,7 @@ import '../services/saved_places_service.dart' show SavedPlacesBucket;
 import '../services/location_service.dart';
 import '../models/my_location.dart';
 import '../models/route_field_kind.dart';
+import '../utils/place_clock.dart';
 import '../widgets/buttons/text_action.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 
@@ -340,11 +341,13 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     required String? stopId,
     required String stopName,
     required DateTime referenceTime,
+    required String? tz,
   }) => showStopDeparturesSheet(
     context,
     stopId: stopId,
     stopName: stopName,
     referenceTime: referenceTime,
+    tz: tz,
   );
 
   /// Opens the journey map on one leg: walking, cycling and changing are the
@@ -713,22 +716,20 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     name: name ?? place.name,
     lat: place.lat,
     lon: place.lon,
+    tz: place.tz,
     type: place.isStop ? 'STOP' : 'PLACE',
   );
 
   /// The next time today or tomorrow that this trip's departure comes
   /// round, for repeating a journey already taken.
-  DateTime _nextOccurrence(DateTime departure) {
-    final local = departure.toLocal();
+  DateTime _nextOccurrence(DateTime departure, {required String? tz}) {
+    final clock = clockAt(departure, tz: tz);
     final now = DateTime.now();
-    final today = DateTime(
-      now.year,
-      now.month,
-      now.day,
-      local.hour,
-      local.minute,
-    );
-    return today.isAfter(now) ? today : today.add(const Duration(days: 1));
+    final today = dayAt(now, tz: tz);
+    DateTime on(DateTime day) =>
+        momentOf(day, hour: clock.hour, minute: clock.minute, tz: tz);
+    final next = on(today);
+    return next.isAfter(now) ? next : on(today.add(const Duration(days: 1)));
   }
 
   /// Whether the times on screen are the timetable's, as far as the last
@@ -758,7 +759,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         actionLabel: 'Search again',
         onAction: () => _findAlternatives(
           trip,
-          departAt: _nextOccurrence(trip.departureTime),
+          departAt: _nextOccurrence(trip.departureTime, tz: trip.departureTz),
         ),
       );
     }
@@ -1157,7 +1158,10 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
                   itinerary: _itinerary,
                   actions: _actions(),
                   isLost: line.isOff,
-                  arrives: line.wayOn?.itinerary.endTime,
+                  arrives: switch (line.wayOn?.itinerary) {
+                    final way? => (at: way.endTime, tz: way.endTz),
+                    null => null,
+                  },
                   fare: FareText.of(
                     _itinerary,
                     isOpen: _ticketsOpen,
@@ -1288,46 +1292,51 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   }
 
   /// The line, with [trip]'s other ways at their places on it.
-  Widget _buildLine(JourneyLine line, _Trip? trip, List<LineBranch> branches) =>
-      JourneyLineView(
-        line,
-        key: _lineView,
-        openRide: _openStepOf(line),
-        onOtherWays: _otherWays(trip),
-        branches: branches,
-        hasPlans: trip != null,
-        onSwitch: trip == null ? null : (branch) => _switchTo(trip, branch),
-        onBackSign: trip == null
-            ? null
-            : (branch) => unawaited(_openBackSign(line, trip, branch)),
-        earlier: !_canExtendStart
-            ? null
-            : (
-                hint: 'Arrive by ${formatTime(_extensionTime(TripEnd.start))}',
-                onTap: () => unawaited(_extendTrip(TripEnd.start)),
-              ),
-        // From where nobody gets to there is nowhere to go on to.
-        further: !_canExtendDestination || line.isOff
-            ? null
-            : (
-                hint:
-                    'Leave after '
-                    '${formatTime(_extensionTime(TripEnd.destination))}',
-                onTap: () => unawaited(_extendTrip(TripEnd.destination)),
-              ),
-        onTap: (tap) => _tapped(line, tap),
-        onBackup: (step) => _openGraphUpTo(
-          line.steps[step].arriving!,
-          along: line.itineraryAt(step),
-        ),
-        onStop: (ride, stop) => _openStopSheet(
-          stopId: stop.stopId,
-          stopName: stop.name,
-          referenceTime: stop.departure ?? stop.arrival ?? ride.startTime,
-        ),
-        onConnectionInfo: (ride) =>
-            context.open(ConnectionInfoScreen.ofRide(ride)),
-      );
+  Widget _buildLine(
+    JourneyLine line,
+    _Trip? trip,
+    List<LineBranch> branches,
+  ) => JourneyLineView(
+    line,
+    key: _lineView,
+    openRide: _openStepOf(line),
+    onOtherWays: _otherWays(trip),
+    branches: branches,
+    hasPlans: trip != null,
+    onSwitch: trip == null ? null : (branch) => _switchTo(trip, branch),
+    onBackSign: trip == null
+        ? null
+        : (branch) => unawaited(_openBackSign(line, trip, branch)),
+    earlier: !_canExtendStart
+        ? null
+        : (
+            hint:
+                'Arrive by '
+                '${formatTime(_extensionTime(TripEnd.start), tz: _itinerary.startTz)}',
+            onTap: () => unawaited(_extendTrip(TripEnd.start)),
+          ),
+    // From where nobody gets to there is nowhere to go on to.
+    further: !_canExtendDestination || line.isOff
+        ? null
+        : (
+            hint:
+                'Leave after '
+                '${formatTime(_extensionTime(TripEnd.destination), tz: _itinerary.endTz)}',
+            onTap: () => unawaited(_extendTrip(TripEnd.destination)),
+          ),
+    onTap: (tap) => _tapped(line, tap),
+    onBackup: (step) => _openGraphUpTo(
+      line.steps[step].arriving!,
+      along: line.itineraryAt(step),
+    ),
+    onStop: (ride, stop) => _openStopSheet(
+      stopId: stop.stopId,
+      stopName: stop.name,
+      referenceTime: stop.departure ?? stop.arrival ?? ride.startTime,
+      tz: stop.tz,
+    ),
+    onConnectionInfo: (ride) => context.open(ConnectionInfoScreen.ofRide(ride)),
+  );
 
   void _openAllSigns(JourneyLine line) => context.open(
     SignsSheet(
@@ -1378,6 +1387,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
           stopId: here.stop!.stopId,
           stopName: here.stop!.name,
           referenceTime: here.starts,
+          tz: here.tz,
         );
       case LineTapKind.change:
         unawaited(_openChange(line, tap.step));

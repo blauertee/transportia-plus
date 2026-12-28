@@ -227,12 +227,15 @@ void main() {
         for (final divider in find.byType(DateLabel).evaluate())
           (
             tester.getTopLeft(find.byWidget(divider.widget)).dy,
-            formatDate((divider.widget as DateLabel).start),
+            formatDate((divider.widget as DateLabel).start, tz: null),
           ),
         for (final card in find.byType(ItineraryCard).evaluate())
           (
             tester.getTopLeft(find.byWidget(card.widget)).dy,
-            formatTime((card.widget as ItineraryCard).itinerary.startTime),
+            formatTime(
+              (card.widget as ItineraryCard).itinerary.startTime,
+              tz: null,
+            ),
           ),
       ]..sort((a, b) => a.$1.compareTo(b.$1));
       return [for (final (_, text) in rows) text];
@@ -294,7 +297,7 @@ void main() {
       final card = find.byWidgetPredicate(
         (widget) =>
             widget is ItineraryCard &&
-            formatTime(widget.itinerary.startTime) == '09:10',
+            formatTime(widget.itinerary.startTime, tz: null) == '09:10',
       );
       expect(tester.getTopLeft(card).dy, before);
       expect(await fromTheTop(tester), [

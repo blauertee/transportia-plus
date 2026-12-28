@@ -10,6 +10,7 @@ import '../models/time_selection.dart';
 import '../models/transitous/server_config.dart';
 import '../navigation/routes.dart';
 import '../services/location_service.dart';
+import '../services/place_zone_service.dart';
 import '../services/routing_options_service.dart';
 import '../services/saved_places_service.dart';
 import '../services/server_capabilities_service.dart';
@@ -68,6 +69,26 @@ class _SearchCardScreenState extends State<SearchCardScreen> {
     RoutingOptionsService.optionsListenable.addListener(_onStoredChanged);
     ServerCapabilitiesService.capabilities.addListener(_onCapabilities);
     unawaited(RoutingOptionsService.load());
+    unawaited(_findZone(_from));
+    unawaited(_findZone(_to));
+  }
+
+  /// Finds the time zone of [place] where it came without one. Nothing waits
+  /// for it, and it says nothing once another place is picked.
+  Future<void> _findZone(TransitousLocationSuggestion? place) async {
+    if (place == null || !PlaceZoneService.isUnknown(place)) return;
+    final tz = await PlaceZoneService.zoneOf(place);
+    if (tz == null || !mounted) return;
+    final search = RoutingParams(
+      from: _from,
+      to: _to,
+      time: _time,
+    ).withZone(place, tz);
+    setState(() {
+      _from = search.from;
+      _to = search.to;
+      _time = search.time;
+    });
   }
 
   @override
@@ -123,12 +144,15 @@ class _SearchCardScreenState extends State<SearchCardScreen> {
     if (!mounted) return;
     setState(() {
       controller.text = place.name;
+      final tz = _timeTz;
       if (from) {
         _from = place;
       } else {
         _to = place;
       }
+      _time = _time.movedTo(from: tz, to: _timeTz);
     });
+    unawaited(_findZone(place));
   }
 
   void _sayFixed() => showValidationToast(
@@ -141,20 +165,27 @@ class _SearchCardScreenState extends State<SearchCardScreen> {
   Future<void> _pickTime() async {
     _unfocus();
     final picked = await context.open(
-      TimeSelectionOverlay(currentSelection: _time),
+      TimeSelectionOverlay(
+        currentSelection: _time,
+        startTz: _from?.tz,
+        endTz: _to?.tz,
+      ),
     );
     if (picked != null && mounted) setState(() => _time = picked);
   }
 
-  void _search(TimeSelection time) {
+  String? get _timeTz =>
+      RoutingParams(from: _from, to: _to, time: _time).timeTz;
+
+  Future<void> _search(TimeSelection time) async {
     final from = _from;
     final to = _to;
     if (from == null || to == null) return;
     AppLog.info(_kLog, 'Searched again');
-    widget.answer(
-      context,
+    final search = await PlaceZoneService.settled(
       RoutingParams(from: from, to: to, time: time, options: _options),
     );
+    if (mounted) widget.answer(context, search);
   }
 
   @override
@@ -186,10 +217,11 @@ class _SearchCardScreenState extends State<SearchCardScreen> {
         routeFieldLink: _fieldLink,
         fromLoading: false,
         toLoading: false,
-        onSearch: _search,
+        onSearch: (time) => unawaited(_search(time)),
         timeSelectionLayerLink: _timeLink,
         onTimeSelectionTap: () => unawaited(_pickTime()),
         timeSelection: _time,
+        timeTz: _timeTz,
         recentTrips: const [],
         onRecentTripTap: (_) {},
       ),

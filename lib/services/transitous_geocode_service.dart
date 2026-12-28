@@ -41,6 +41,7 @@ class TransitousLocationSuggestion {
     this.country,
     this.defaultArea,
     this.modes = const [],
+    this.tz,
     this.match,
   });
 
@@ -70,10 +71,30 @@ class TransitousLocationSuggestion {
   /// the app recorded it.
   final List<TransitMode> modes;
 
+  /// The place's IANA time zone. Null for My Location, and wherever the place
+  /// came without one: a time for it is by the phone's clock.
+  final String? tz;
+
   /// Null for suggestions built from a raw coordinate.
   final Match? match;
 
   LatLng get latLng => LatLng(lat, lon);
+
+  /// This place, known to be in the time zone [tz].
+  TransitousLocationSuggestion inZone(String tz) =>
+      TransitousLocationSuggestion(
+        id: id,
+        name: name,
+        lat: lat,
+        lon: lon,
+        type: type,
+        stopId: stopId,
+        country: country,
+        defaultArea: defaultArea,
+        modes: modes,
+        tz: tz,
+        match: match,
+      );
 
   /// True when [other] is this place again, under the same name.
   bool isSamePlaceAs(TransitousLocationSuggestion other) => isSameNamedPlace(
@@ -126,6 +147,7 @@ class TransitousLocationSuggestion {
       country: match.country,
       defaultArea: _defaultAreaOf(match),
       modes: match.modes,
+      tz: match.tz,
       match: match,
     );
   }

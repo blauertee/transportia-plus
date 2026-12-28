@@ -151,13 +151,19 @@ class _ShareTripSheetState extends State<ShareTripSheet> {
   /// Which trip is shared, as a ride's sheet says which ride: when and
   /// where it leaves, when and where it gets in; and on which day.
   String get _summary {
-    final leaves = formatTime(_itinerary.startTime);
-    final arrives = formatTime(_itinerary.endTime);
+    final (startTz, endTz) = (_itinerary.startTz, _itinerary.endTz);
+    final leaves = formatTime(_itinerary.startTime, tz: startTz);
+    final arrives = formatTime(_itinerary.endTime, tz: endTz);
     final fromName = widget.fromName;
     final toName = widget.toName;
     final from = fromName == null ? '' : ' $fromName';
     final to = toName == null ? '' : ' $toName';
-    final day = formatDateRange(_itinerary.startTime, _itinerary.endTime);
+    final day = formatDateRange(
+      _itinerary.startTime,
+      _itinerary.endTime,
+      startTz: startTz,
+      endTz: endTz,
+    );
     return '$day · $leaves$from – $arrives$to';
   }
 

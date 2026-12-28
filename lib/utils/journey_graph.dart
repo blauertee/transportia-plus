@@ -250,6 +250,9 @@ sealed class GraphEnd implements GraphSpan {
   @override
   double get slot => (firstColumn + lastColumn) / 2;
 
+  /// The time zone of the place, whose clock [time] is shown by.
+  String? get tz;
+
   /// When the results get on [ride] here, or off it.
   DateTime get rideTime;
 
@@ -273,6 +276,9 @@ final class GraphDeparture extends GraphEnd {
     : super._();
 
   @override
+  String? get tz => (streetLegs.firstOrNull ?? leg).from.tz;
+
+  @override
   DateTime get rideTime => leg.startTime;
 
   @override
@@ -287,6 +293,9 @@ final class GraphDeparture extends GraphEnd {
 final class GraphArrival extends GraphEnd {
   GraphArrival._(super.ride, super.leg, super.time, super.streetLegs)
     : super._();
+
+  @override
+  String? get tz => (streetLegs.lastOrNull ?? leg).to.tz;
 
   @override
   DateTime get rideTime => leg.endTime;

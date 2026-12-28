@@ -18,12 +18,15 @@ import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/location_search_screen.dart';
 import 'package:transportia/screens/timetables_screen.dart';
 import 'package:transportia/services/favorites_service.dart';
+import 'package:transportia/services/place_zone_service.dart';
 import 'package:transportia/services/saved_places_service.dart';
 import 'package:transportia/services/transitous_geocode_service.dart';
 import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/widgets/error_notice.dart';
 import 'package:transportia/widgets/nearby_departures_section.dart';
 import 'package:transportia/widgets/time_selection_overlay.dart';
+
+import '../support/phone_zone.dart';
 
 /// Saturday evening.
 final DateTime _now = DateTime(2026, 12, 26, 17, 5);
@@ -63,28 +66,33 @@ class _Asked {
   };
 
   /// Buses leaving [at], each headed for the time it leaves.
-  void answer(List<DateTime> at, {String? earlier, String? later}) =>
-      response.complete(
-        _json({
-          'stopTimes': [
-            for (final time in at)
-              {
-                'place': {
-                  'name': 'Alexanderplatz',
-                  'lat': 52.52,
-                  'lon': 13.41,
-                  'departure': time.toUtc().toIso8601String(),
-                },
-                'mode': 'BUS',
-                'headsign': 'the ${formatTime(time)}',
-                'displayName': '100',
-                'tripId': 'trip-$time',
-              },
-          ],
-          'previousPageCursor': ?earlier,
-          'nextPageCursor': ?later,
-        }),
-      );
+  void answer(
+    List<DateTime> at, {
+    String? earlier,
+    String? later,
+    String? tz,
+  }) => response.complete(
+    _json({
+      'stopTimes': [
+        for (final time in at)
+          {
+            'place': {
+              'name': 'Alexanderplatz',
+              'lat': 52.52,
+              'lon': 13.41,
+              'tz': ?tz,
+              'departure': time.toUtc().toIso8601String(),
+            },
+            'mode': 'BUS',
+            'headsign': 'the ${formatTime(time, tz: null)}',
+            'displayName': '100',
+            'tripId': 'trip-$time',
+          },
+      ],
+      'previousPageCursor': ?earlier,
+      'nextPageCursor': ?later,
+    }),
+  );
 
   void fail() => response.complete(http.Response('upstream is down', 502));
 }
@@ -102,6 +110,9 @@ late List<_Asked> _asked;
 
 /// What the geocoder knows, by name.
 late List<Map<String, Object?>> _geocoded;
+
+/// What leaves next, where that is asked for the time zone alone.
+late List<Map<String, Object?>> _zoned;
 
 Future<void> _pump(
   WidgetTester tester, {
@@ -184,9 +195,15 @@ void main() {
     FavoritesService.favoritesListenable.value = const [];
     _asked = [];
     _geocoded = const [];
+    _zoned = const [];
+    PlaceZoneService.forgetAsked();
     TransitousClient.instance = TransitousClient(
       httpClient: MockClient((request) async {
         if (request.url.path.contains('geocode')) return _json(_geocoded);
+        // Which time zone the stop is in, for one that came without.
+        if (request.url.queryParameters['n'] == '1') {
+          return _json({'stopTimes': _zoned});
+        }
         final asked = _Asked(request.url);
         _asked.add(asked);
         return asked.response.future;
@@ -569,5 +586,45 @@ void main() {
       matchesSemantics(label: 'Clear stop', isButton: true, hasTapAction: true),
     );
     semantics.dispose();
+  });
+
+  group('a stop in New York that came without a time zone, on a phone in '
+      'Germany', () {
+    usePhoneZone('Europe/Berlin');
+
+    const newYork = 'America/New_York';
+    final noonInGermany = DateTime.utc(2026, 12, 26, 11);
+
+    testWidgets('has it from its first departures', (tester) async {
+      await _pump(tester, stop: _stop('Penn Station', 'us-Amtrak_NYP'));
+      _asked.single.answer([_now], tz: newYork);
+      await _settle(tester);
+
+      await tester.tap(find.text('Now'));
+      await tester.pumpAndSettle();
+      expect(find.text('GMT-5'), findsOne);
+    });
+
+    testWidgets('counts a time picked before they came there, and asks for '
+        'that', (tester) async {
+      _zoned = [
+        {
+          'place': {'name': 'Penn', 'lat': 52.52, 'lon': 13.41, 'tz': newYork},
+        },
+      ];
+      await _pump(tester, stop: _stop('Penn Station', 'us-Amtrak_NYP'));
+      await _pick(
+        tester,
+        TimeSelection(dateTime: noonInGermany, isArriveBy: false),
+      );
+      await _settle(tester);
+
+      expect(find.textContaining('12:00 GMT-5'), findsOne);
+      expect(_asked.last.time, DateTime.utc(2026, 12, 26, 17).toLocal());
+      for (final asked in _asked) {
+        asked.answer([_now], tz: newYork);
+      }
+      await _settle(tester);
+    });
   });
 }

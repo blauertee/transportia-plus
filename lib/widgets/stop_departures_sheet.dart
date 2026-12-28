@@ -35,6 +35,7 @@ void showStopDeparturesSheet(
   required String? stopId,
   required String stopName,
   required DateTime referenceTime,
+  required String? tz,
 }) {
   if (stopId == null || stopId.isEmpty) return;
 
@@ -43,6 +44,7 @@ void showStopDeparturesSheet(
       stopId: stopId,
       stopName: stopName,
       referenceTime: referenceTime,
+      tz: tz,
     ),
   );
 }
@@ -57,6 +59,7 @@ class StopDeparturesSheet extends StatefulWidget with Sheet<Never> {
     required this.stopId,
     required this.stopName,
     required this.referenceTime,
+    required this.tz,
     this.clock = DateTime.now,
   });
 
@@ -65,6 +68,9 @@ class StopDeparturesSheet extends StatefulWidget with Sheet<Never> {
 
   /// The journey's time at the stop, see [departuresFrom].
   final DateTime referenceTime;
+
+  /// The stop's time zone, null where it isn't known.
+  final String? tz;
 
   /// Injected so tests can say what time it is.
   final DateTime Function() clock;
@@ -144,7 +150,7 @@ class _StopDeparturesSheetState extends State<StopDeparturesSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              GroupHeading(departuresFromText(_from, now: _now)),
+              GroupHeading(departuresFromText(_from, now: _now, tz: widget.tz)),
               const SizedBox(height: 8),
               _buildDeparturesList(),
             ],
@@ -175,7 +181,7 @@ class _StopDeparturesSheetState extends State<StopDeparturesSheet> {
               case final day?)
             Padding(
               padding: EdgeInsets.only(top: i == 0 ? 0 : 8, bottom: 4),
-              child: DateLabel(day),
+              child: DateLabel(day.at, tz: day.tz),
             ),
           _DepartureTile(
             stopTime: stopTime,
@@ -242,6 +248,7 @@ class _DepartureTile extends StatelessWidget {
       place.departure,
       place.scheduledDeparture,
       isLive: stopTime.realTime,
+      tz: place.tz,
     );
 
     return PressableHighlight(

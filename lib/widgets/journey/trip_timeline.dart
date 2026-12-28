@@ -16,6 +16,7 @@ typedef StopTapCallback =
       required String? stopId,
       required String stopName,
       required DateTime referenceTime,
+      required String? tz,
     });
 
 /// Diameter of the dot marking a first or last stop.
@@ -85,6 +86,7 @@ class TripTimeline extends StatelessWidget {
           stopId: stop.stopId,
           stopName: stop.name,
           referenceTime: stop.timeAtStop ?? DateTime.now().toUtc(),
+          tz: stop.tz,
         );
 
   @override
@@ -236,11 +238,13 @@ class _StopContents extends StatelessWidget {
       stop.arrival,
       stop.scheduledArrival,
       isLive: isLive,
+      tz: stop.tz,
     );
     final departure = ReportedTime.from(
       stop.departure,
       stop.scheduledDeparture,
       isLive: isLive,
+      tz: stop.tz,
     );
     final arrivalRow = arrival == null
         ? null

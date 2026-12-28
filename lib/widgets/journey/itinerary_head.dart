@@ -10,6 +10,7 @@ import '../../utils/duration_formatter.dart';
 import '../../utils/journey_line.dart';
 import '../../utils/line_branches.dart';
 import '../../utils/line_words.dart';
+import '../../utils/place_clock.dart';
 import '../../utils/time_utils.dart';
 import '../custom_app_bar.dart';
 import 'itinerary_strip.dart';
@@ -69,8 +70,8 @@ class ItineraryBar extends StatelessWidget {
   /// The journey broke: nobody takes that long, or pays that, any more.
   final bool isLost;
 
-  /// When the way that still works gets in, once this one doesn't.
-  final DateTime? arrives;
+  /// When and where the way that still works gets in, once this one doesn't.
+  final PlaceTime? arrives;
 
   /// What it costs, after the duration.
   final Widget? fare;
@@ -78,8 +79,14 @@ class ItineraryBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final duration = formatDuration(itinerary.duration);
+    final end = arrives ?? (at: itinerary.endTime, tz: itinerary.endTz);
     return CustomAppBar(
-      title: formatDateRange(itinerary.startTime, arrives ?? itinerary.endTime),
+      title: formatDateRange(
+        itinerary.startTime,
+        end.at,
+        startTz: itinerary.startTz,
+        endTz: end.tz,
+      ),
       subtitle: isLost
           ? null
           : Row(
@@ -194,6 +201,11 @@ class ItineraryPinned extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final itinerary = line.itinerary;
+    final Itinerary(:startTime, :startTz, :endTime, :endTz) = itinerary;
+    final hasZone =
+        zoneSign(startTime, tz: startTz) != null ||
+        zoneSign(endTime, tz: endTz) != null;
+    final bars = JourneyBarSize.of(context).height;
     return ColoredBox(
       color: AppColors.white,
       child: Column(
@@ -211,17 +223,34 @@ class ItineraryPinned extends StatelessWidget {
             child: Row(
               spacing: kJourneyTimeGap,
               children: [
-                if (tabs == null) JourneyTime(itinerary.startTime),
                 Expanded(
-                  child: ItineraryStrip(
-                    line,
-                    branches: branches,
-                    isNarrow: actions != null,
-                    isNamed: tabs == null,
+                  child: Row(
+                    spacing: kJourneyTimeGap,
+                    // A zone hangs under its time, which stays with the bars.
+                    crossAxisAlignment: hasZone
+                        ? CrossAxisAlignment.start
+                        : CrossAxisAlignment.center,
+                    children: [
+                      if (tabs == null)
+                        JourneyTime(startTime, tz: startTz, besideBars: bars),
+                      Expanded(
+                        child: ItineraryStrip(
+                          line,
+                          branches: branches,
+                          isNarrow: actions != null,
+                          isNamed: tabs == null,
+                        ),
+                      ),
+                      if (tabs == null)
+                        JourneyTime(
+                          endTime,
+                          tz: endTz,
+                          isMissed: line.isOff,
+                          besideBars: bars,
+                        ),
+                    ],
                   ),
                 ),
-                if (tabs == null)
-                  JourneyTime(itinerary.endTime, isMissed: line.isOff),
                 ?actions,
               ],
             ),

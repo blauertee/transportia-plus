@@ -3,6 +3,7 @@ import 'planner_place.dart';
 import 'time_selection.dart';
 import '../utils/geo_utils.dart';
 import '../utils/itinerary_leg_utils.dart';
+import '../utils/leg_zones.dart';
 import '../utils/ride_match.dart';
 import '../utils/time_utils.dart';
 import '../utils/walk_times.dart';
@@ -201,6 +202,18 @@ class SavedTrip {
   final DateTime departureTime;
   final DateTime arrivalTime;
 
+  /// The time zones of where it starts and ends, which [departureTime] and
+  /// [arrivalTime] are shown in. Read from the snapshot, which has them for
+  /// every place, and like those times without parsing all of it.
+  String? get departureTz => _zones.from;
+  String? get arrivalTz => _zones.to;
+
+  late final LegZones _zones = () {
+    final legs = itineraryJson['legs'];
+    final zones = legs is List ? zonesOfLegs(legs) : const <LegZones>[];
+    return (from: zones.firstOrNull?.from, to: zones.lastOrNull?.to);
+  }();
+
   final DateTime savedAt;
   final bool isDirect;
 
@@ -234,8 +247,9 @@ class SavedTrip {
       label?.trim().isNotEmpty == true ? label!.trim() : defaultLabel;
 
   String get defaultLabel =>
-      '$fromName → $toName · ${formatRelativeDay(departureTime)} '
-      '${formatTime(departureTime)}';
+      '$fromName → $toName · '
+      '${formatRelativeDay(departureTime, tz: departureTz)} '
+      '${formatTime(departureTime, tz: departureTz)}';
 
   /// Identity of a saved connection: the same departure, on the same rides,
   /// between the same two points. Re-saving one replaces it rather than

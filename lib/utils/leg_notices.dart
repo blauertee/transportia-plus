@@ -37,10 +37,11 @@ String? changeGoneMessage(
   final departing = _shortRideName(change.departing);
   if (arriving == null || departing == null) return null;
   final gotIn = arrives.isAfter(now) ? 'gets in' : 'got in';
-  final into = '$arriving $gotIn at ${formatTime(arrives)}';
+  final tz = change.place.tz;
+  final into = '$arriving $gotIn at ${formatTime(arrives, tz: tz)}';
   final left =
       '$departing left${station == null ? '' : ' $station'} '
-      'at ${formatTime(departs)}';
+      'at ${formatTime(departs, tz: tz)}';
   final inFirst = !arrives.isAfter(departs);
   return '${inFirst ? '$into, $left' : '$left, $into'}.';
 }

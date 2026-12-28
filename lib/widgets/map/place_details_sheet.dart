@@ -9,7 +9,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_text.dart';
 import '../../utils/color_utils.dart';
 import '../../utils/nearby_stops.dart';
-import '../../utils/time_utils.dart';
+import '../time_text.dart';
 import '../date_label.dart';
 import '../route_badge_pill.dart';
 import '../skeletons/skeleton_shimmer.dart';
@@ -67,7 +67,7 @@ class PlaceDetailsBody extends StatelessWidget {
              if (dayStartedBy(departures, i) case final day?)
                Padding(
                  padding: EdgeInsets.only(top: i == 0 ? 0 : 6, bottom: 4),
-                 child: DateLabel(day),
+                 child: DateLabel(day.at, tz: day.tz),
                ),
              _DepartureRow(d),
            ],
@@ -417,15 +417,21 @@ class _DepartureRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Text(
-            formatTime(departs),
-            style: TextFormats.body.copyWith(
-              color: stopTime.cancelled ? AppColors.cancelled : AppColors.black,
-              decoration: stopTime.cancelled
-                  ? TextDecoration.lineThrough
-                  : null,
-            ),
-          ),
+          if (departs != null)
+            TimeText(
+              departs,
+              tz: stopTime.place.tz,
+              style: TextFormats.body.copyWith(
+                color: stopTime.cancelled
+                    ? AppColors.cancelled
+                    : AppColors.black,
+                decoration: stopTime.cancelled
+                    ? TextDecoration.lineThrough
+                    : null,
+              ),
+            )
+          else
+            Text('-', style: AppText.body),
         ],
       ),
     );

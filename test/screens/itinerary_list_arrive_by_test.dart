@@ -176,17 +176,20 @@ void main() {
         for (final row in find.byType(DateLabel).evaluate())
           (
             topOf(tester, find.byWidget(row.widget)),
-            formatDate((row.widget as DateLabel).start),
+            formatDate((row.widget as DateLabel).start, tz: null),
           ),
         for (final row in find.byType(TooLateDivider).evaluate())
           (
             topOf(tester, find.byWidget(row.widget)),
-            'after ${formatTime((row.widget as TooLateDivider).by)}',
+            'after ${formatTime((row.widget as TooLateDivider).by, tz: null)}',
           ),
         for (final row in find.byType(ItineraryCard).evaluate())
           (
             topOf(tester, find.byWidget(row.widget)),
-            formatTime((row.widget as ItineraryCard).itinerary.startTime),
+            formatTime(
+              (row.widget as ItineraryCard).itinerary.startTime,
+              tz: null,
+            ),
           ),
       ]..sort((a, b) => a.$1.compareTo(b.$1));
       return [for (final (_, text) in rows) text];
@@ -406,7 +409,7 @@ void main() {
     ) async {
       await pumpResults(tester, view: ResultsView.graph);
 
-      expect(formatTime(selected(tester).startTime), '07:40');
+      expect(formatTime(selected(tester).startTime, tz: null), '07:40');
       // Nothing is late yet, and so nothing marked.
       expect(lateFrom(), isNull);
       expect(late(tester), everyElement(isFalse));
@@ -424,7 +427,7 @@ void main() {
 
       expect(yOf(tester, _nine), closeTo(at, 1));
       expect(lateFrom(), _nine);
-      expect(formatTime(selected(tester).startTime), '07:40');
+      expect(formatTime(selected(tester).startTime, tz: null), '07:40');
       expect(late(tester), [
         for (var i = 0; i < 5; i++) false,
         for (var i = 0; i < 4; i++) true,
@@ -441,7 +444,7 @@ void main() {
       await tester.tap(find.text('Mesh'));
       await answer(tester);
 
-      expect(formatTime(selected(tester).startTime), '07:40');
+      expect(formatTime(selected(tester).startTime, tz: null), '07:40');
       final view = tester.getRect(find.byType(JourneyGraphView));
       expect(yOf(tester, _nine), inInclusiveRange(view.top, view.bottom));
     });
@@ -477,7 +480,7 @@ void main() {
 
       expect(lateFrom(), isNull);
       expect(late(tester), [true, true]);
-      expect(formatTime(selected(tester).endTime), '10:00');
+      expect(formatTime(selected(tester).endTime, tz: null), '10:00');
     });
 
     testWidgets('takes a walk alone, and trips after it', (tester) async {
@@ -492,7 +495,7 @@ void main() {
       await answer(tester);
       await tester.tap(find.text('Mesh'));
       await answer(tester);
-      expect(formatTime(selected(tester).endTime), '09:05');
+      expect(formatTime(selected(tester).endTime, tz: null), '09:05');
     });
 
     testWidgets('opens a search by departure on its first, unmarked', (
@@ -505,7 +508,7 @@ void main() {
       );
       await loadLater(tester);
 
-      expect(formatTime(selected(tester).startTime), '07:00');
+      expect(formatTime(selected(tester).startTime, tz: null), '07:00');
       expect(lateFrom(), isNull);
       expect(late(tester), everyElement(isFalse));
     });

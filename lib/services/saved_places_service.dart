@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/prefs_keys.dart';
 import '../models/saved_place.dart';
 import '../models/transitous/enums.dart';
+import '../utils/geo_utils.dart';
 import '../utils/stored_list.dart';
 import 'transitous_geocode_service.dart';
 import '../utils/app_log.dart';
@@ -83,6 +84,7 @@ class SavedPlacesService {
             // A pick from the recents list itself carries what was stored; a
             // geocoder answer can say nothing for a stop that has modes.
             modes: selected.modes.isNotEmpty ? selected.modes : place.modes,
+            tz: selected.tz ?? place.tz,
           ),
         );
       } else {
@@ -125,32 +127,61 @@ class SavedPlacesService {
       city: suggestion.defaultArea,
       countryCode: suggestion.country,
       modes: suggestion.modes,
+      tz: suggestion.tz,
     );
     return _update(bucket, (places) => applySelection(places, selected));
   }
 
-  /// Records what serves the stop with [stopId], wherever it is remembered.
+  /// Records what serves the stop with [stopId], and its time zone, wherever it
+  /// is remembered.
   ///
-  /// A departure board says which modes call at its stop, so opening one fills
-  /// in a recent that was stored before modes were, or picked from the recents
+  /// A departure board says both of its stop, so opening one fills in a recent
+  /// that was stored before they were, or picked from the recents
   /// list, which never asks the geocoder again. Nothing is written when no
   /// recent is that stop or it already says the same.
-  static Future<void> recordModes({
+  static Future<void> recordStop({
     required SavedPlacesBucket bucket,
     required String stopId,
     required List<TransitMode> modes,
+    required String? tz,
   }) async {
-    if (modes.isEmpty) return;
-    bool lacksModes(SavedPlace place) =>
-        place.stopId == stopId && !listEquals(place.modes, modes);
-    await _update(bucket, (places) {
-      if (!places.any(lacksModes)) return null;
-      return [
-        for (final place in places)
-          lacksModes(place) ? place.copyWith(modes: modes) : place,
-      ];
+    if (modes.isEmpty && tz == null) return;
+    await _fill(bucket, (place) {
+      if (place.stopId != stopId) return null;
+      final isKnown =
+          (modes.isEmpty || listEquals(place.modes, modes)) &&
+          (tz == null || place.tz == tz);
+      if (isKnown) return null;
+      return place.copyWith(modes: modes.isEmpty ? null : modes, tz: tz);
     });
   }
+
+  /// Gives the recents at [lat], [lon] the time zone [tz], where they were
+  /// stored without one: a journey found from there says it.
+  static Future<void> recordZone(double lat, double lon, String tz) async {
+    String keyOf(double lat, double lon) =>
+        coordKey(lat, lon, decimals: SavedPlace.keyPrecision);
+    final key = keyOf(lat, lon);
+    for (final bucket in SavedPlacesBucket.values) {
+      await _fill(
+        bucket,
+        (place) => place.tz == null && keyOf(place.lat, place.lon) == key
+            ? place.copyWith(tz: tz)
+            : null,
+      );
+    }
+  }
+
+  /// Puts what [filled] answers in the place of each of [bucket] it answers
+  /// for; writes nothing where that is none.
+  static Future<void> _fill(
+    SavedPlacesBucket bucket,
+    SavedPlace? Function(SavedPlace place) filled,
+  ) => _update(bucket, (places) {
+    final updated = [for (final place in places) filled(place)];
+    if (updated.every((place) => place == null)) return null;
+    return [for (final (i, place) in places.indexed) updated[i] ?? place];
+  });
 
   /// The last change queued on the saved places, which the next one waits
   /// for, and the zone it was queued in.

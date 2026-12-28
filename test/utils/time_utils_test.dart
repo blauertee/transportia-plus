@@ -99,12 +99,18 @@ void main() {
 
   group('the date of a trip', () {
     test('names the weekday, the day and the month', () {
-      expect(formatDate(DateTime(2026, 12, 28, 5, 12)), 'Mon 28 Dec');
+      expect(formatDate(DateTime(2026, 12, 28, 5, 12), tz: null), 'Mon 28 Dec');
     });
 
     test('is the day on the rider’s clock, not in UTC', () {
-      expect(formatDate(DateTime(2026, 12, 28, 0, 0).toUtc()), 'Mon 28 Dec');
-      expect(formatDate(DateTime(2026, 12, 28, 23, 59).toUtc()), 'Mon 28 Dec');
+      expect(
+        formatDate(DateTime(2026, 12, 28, 0, 0).toUtc(), tz: null),
+        'Mon 28 Dec',
+      );
+      expect(
+        formatDate(DateTime(2026, 12, 28, 23, 59).toUtc(), tz: null),
+        'Mon 28 Dec',
+      );
     });
 
     test('is one day for a trip within it', () {
@@ -112,6 +118,8 @@ void main() {
         formatDateRange(
           DateTime(2026, 12, 28, 0, 0),
           DateTime(2026, 12, 28, 23, 59),
+          endTz: null,
+          startTz: null,
         ),
         'Mon 28 Dec',
       );
@@ -119,7 +127,12 @@ void main() {
 
     test('is both days for a trip over midnight', () {
       expect(
-        formatDateRange(DateTime(2026, 12, 28, 23, 59), DateTime(2026, 12, 29)),
+        formatDateRange(
+          DateTime(2026, 12, 28, 23, 59),
+          DateTime(2026, 12, 29),
+          endTz: null,
+          startTz: null,
+        ),
         'Mon 28 – Tue 29 Dec',
       );
     });
@@ -129,6 +142,8 @@ void main() {
         formatDateRange(
           DateTime(2026, 12, 31, 23, 30),
           DateTime(2027, 1, 1, 1, 5),
+          endTz: null,
+          startTz: null,
         ),
         'Thu 31 Dec – Fri 1 Jan',
       );
@@ -139,7 +154,7 @@ void main() {
     final now = DateTime(2026, 12, 24, 23, 59);
 
     test('always comes with the date', () {
-      String day(DateTime time) => formatRelativeDay(time, now: now);
+      String day(DateTime time) => formatRelativeDay(time, now: now, tz: null);
 
       expect(day(DateTime(2026, 12, 23, 23, 59)), 'Yesterday, Wed 23 Dec');
       expect(day(DateTime(2026, 12, 24)), 'Today, Thu 24 Dec');
@@ -150,7 +165,7 @@ void main() {
 
     test('names both days of a trip over midnight', () {
       String days(DateTime start, DateTime end) =>
-          formatRelativeDay(start, end: end, now: now);
+          formatRelativeDay(start, end: end, now: now, tz: null);
 
       expect(
         days(DateTime(2026, 12, 24, 23), DateTime(2026, 12, 25, 1)),
@@ -167,9 +182,9 @@ void main() {
     });
 
     test('counts days, not hours', () {
-      expect(calendarDaysFrom(now, DateTime(2026, 12, 25)), 1);
-      expect(calendarDaysFrom(now, DateTime(2026, 12, 24)), 0);
-      expect(calendarDaysFrom(DateTime(2026, 12, 25), now), -1);
+      expect(calendarDaysFrom(now, DateTime(2026, 12, 25), tz: null), 1);
+      expect(calendarDaysFrom(now, DateTime(2026, 12, 24), tz: null), 0);
+      expect(calendarDaysFrom(DateTime(2026, 12, 25), now, tz: null), -1);
     });
 
     test('a day the clocks change is one day', () {
@@ -177,28 +192,33 @@ void main() {
       // Europe: 23 and 25 hours long there.
       for (final sunday in [DateTime(2026, 3, 29), DateTime(2026, 10, 25)]) {
         final monday = DateTime(sunday.year, sunday.month, sunday.day + 1);
-        expect(calendarDaysFrom(sunday, monday), 1);
-        expect(isSameDay(sunday, monday), isFalse);
+        expect(calendarDaysFrom(sunday, monday, tz: null), 1);
+        expect(isSameDay(sunday, monday, tz: null), isFalse);
       }
     });
   });
 
   group('startsDay', () {
+    PlaceTime at(DateTime time) => (at: time, tz: null);
+
     test('is the first entry, and the first on another day', () {
-      final late = DateTime(2026, 12, 27, 23, 59);
-      final midnight = DateTime(2026, 12, 28);
+      final late = at(DateTime(2026, 12, 27, 23, 59));
+      final midnight = at(DateTime(2026, 12, 28));
 
       expect(startsDay(late, before: null), isTrue);
-      expect(startsDay(late, before: DateTime(2026, 12, 27)), isFalse);
+      expect(startsDay(late, before: at(DateTime(2026, 12, 27))), isFalse);
       expect(startsDay(midnight, before: late), isTrue);
       // The other way round too, as a walk listed over earlier trains is.
       expect(startsDay(late, before: midnight), isTrue);
     });
 
     test('goes by the rider’s clock, whatever the times are in', () {
-      final late = DateTime(2026, 12, 27, 23, 59);
+      final late = at(DateTime(2026, 12, 27, 23, 59));
 
-      expect(startsDay(late.toUtc(), before: DateTime(2026, 12, 27)), isFalse);
+      expect(
+        startsDay(at(late.at.toUtc()), before: at(DateTime(2026, 12, 27))),
+        isFalse,
+      );
     });
   });
 

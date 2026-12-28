@@ -359,4 +359,62 @@ void main() {
       expect(await FavoritesService.getFavorites(), isEmpty);
     });
   });
+
+  group('the time zone of a favourite', () {
+    const london = 'Europe/London';
+
+    test('is kept with it, and goes into the search with it', () async {
+      final kept = await FavoritesService.toggleAt(
+        name: 'St Pancras',
+        lat: 51.53,
+        lon: -0.13,
+        tz: london,
+      );
+      expect(kept!.tz, london);
+
+      final read = (await FavoritesService.getFavorites()).single;
+      expect(read.toSuggestion().tz, london);
+      expect(read.copyWith(label: 'Eurostar').tz, london);
+    });
+
+    test('is none in what earlier versions stored, which reads as before, and '
+        'writes no key', () async {
+      // Literal, as a released build wrote it.
+      const old = {
+        'id': 'fav_1',
+        'name': 'St Pancras',
+        'label': 'Eurostar',
+        'type': 'STOP',
+        'stopId': 'stop:1',
+        'lat': 51.53,
+        'lon': -0.13,
+        'addedAt': '2026-01-01T00:00:00.000Z',
+        'iconName': 'mapPin',
+      };
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.withData({
+            'favorite_places': jsonEncode([old]),
+          });
+
+      final place = (await FavoritesService.getFavorites()).single;
+      expect(place.tz, isNull);
+      expect(place.toJson(), old);
+    });
+
+    test('is filled in where there is none, and nowhere else', () async {
+      await FavoritesService.addAll([
+        _place(id: 'here'),
+        _place(id: 'there', lat: 52.6),
+      ]);
+      Map<String, String?> zones() => {
+        for (final f in FavoritesService.favoritesListenable.value) f.id: f.tz,
+      };
+
+      await FavoritesService.recordZone(52.525, 13.369, london);
+      expect(zones(), {'here': london, 'there': null});
+
+      await FavoritesService.recordZone(52.525, 13.369, 'Europe/Paris');
+      expect(zones(), {'here': london, 'there': null});
+    });
+  });
 }

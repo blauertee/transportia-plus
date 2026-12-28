@@ -38,6 +38,8 @@ class CalendarService {
         // is what CalendarContract reads.
         'beginTime': event.start.millisecondsSinceEpoch,
         'endTime': event.end.millisecondsSinceEpoch,
+        'eventTimezone': ?event.startTz,
+        'eventEndTimezone': ?event.endTz,
         'availability': _kAvailabilityBusy,
       },
     );

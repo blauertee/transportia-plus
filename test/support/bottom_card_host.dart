@@ -99,6 +99,7 @@ class BottomCardHostState extends State<BottomCardHost> {
             timeSelection: widget.timeSelection ?? TimeSelection.now(),
             recentTrips: widget.recentTrips,
             onRecentTripTap: widget.onRecentTripTap ?? (_) {},
+            timeTz: null,
           ),
         ),
       ),

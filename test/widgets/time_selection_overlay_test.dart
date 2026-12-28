@@ -6,6 +6,8 @@ import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/widgets/time_selection_overlay.dart';
 
+import '../support/phone_zone.dart';
+
 /// Thursday afternoon; tomorrow is Friday the 25th.
 final DateTime _now = DateTime(2026, 9, 24, 14, 7);
 
@@ -14,6 +16,8 @@ Future<List<TimeSelection>> _pumpOverlay(
   required TimeSelection selection,
   bool showDepartArriveToggle = true,
   DateTime? now,
+  String? startTz,
+  String? endTz,
 }) async {
   final confirmed = <TimeSelection>[];
   tester.view.physicalSize = const Size(400, 800);
@@ -29,6 +33,8 @@ Future<List<TimeSelection>> _pumpOverlay(
             currentSelection: selection,
             showDepartArriveToggle: showDepartArriveToggle,
             now: now ?? _now,
+            startTz: startTz,
+            endTz: endTz,
           ),
         )
         .then((picked) {
@@ -68,7 +74,7 @@ void main() {
 
     await _tap(tester, 'Confirm');
 
-    expect(confirmed.single.dateTime, DateTime(2026, 9, 24, 14, 7));
+    expect(confirmed.single.dateTime.toLocal(), DateTime(2026, 9, 24, 14, 7));
     expect(confirmed.single.isNow, isFalse);
   });
 
@@ -83,7 +89,7 @@ void main() {
 
     await _tap(tester, 'Confirm');
 
-    expect(confirmed.single.dateTime, local);
+    expect(confirmed.single.dateTime.toLocal(), local);
   });
 
   testWidgets('offers the next four days by name, then the calendar', (
@@ -132,7 +138,7 @@ void main() {
     await _tap(tester, 'Tmrw');
     await _tap(tester, 'Confirm');
 
-    expect(confirmed.single.dateTime, DateTime(2026, 9, 25, 9, 15));
+    expect(confirmed.single.dateTime.toLocal(), DateTime(2026, 9, 25, 9, 15));
   });
 
   testWidgets('the wheels loop, so minutes run from 58 on to 01', (
@@ -150,7 +156,7 @@ void main() {
     await _spin(tester, 'hourWheel', -2);
     await _tap(tester, 'Confirm');
 
-    expect(confirmed.single.dateTime, DateTime(2026, 9, 24, 21, 1));
+    expect(confirmed.single.dateTime.toLocal(), DateTime(2026, 9, 24, 21, 1));
   });
 
   testWidgets('a shortcut sets the time from now, whatever was selected', (
@@ -167,7 +173,7 @@ void main() {
     await _tap(tester, 'In 1 h');
     await _tap(tester, 'Confirm');
 
-    expect(confirmed.single.dateTime, DateTime(2026, 9, 24, 15, 7));
+    expect(confirmed.single.dateTime.toLocal(), DateTime(2026, 9, 24, 15, 7));
   });
 
   testWidgets('a shortcut past midnight moves on to the next day', (
@@ -182,7 +188,7 @@ void main() {
     await _tap(tester, 'In 30 min');
     await _tap(tester, 'Confirm');
 
-    expect(confirmed.single.dateTime, DateTime(2026, 9, 25, 0, 20));
+    expect(confirmed.single.dateTime.toLocal(), DateTime(2026, 9, 25, 0, 20));
   });
 
   testWidgets('arrive-by is carried into the confirmed selection', (
@@ -238,7 +244,7 @@ void main() {
 
     expect(find.text('22 Sep'), findsOneWidget);
     await _tap(tester, 'Confirm');
-    expect(confirmed.single.dateTime, DateTime(2026, 9, 22, 8, 0));
+    expect(confirmed.single.dateTime.toLocal(), DateTime(2026, 9, 22, 8, 0));
   });
 
   group('calendar', () {
@@ -275,7 +281,10 @@ void main() {
       expect(find.byKey(const ValueKey('hourWheel')), findsOneWidget);
 
       await _tap(tester, 'Confirm');
-      expect(confirmed.single.dateTime, DateTime(2026, 10, 29, 9, 15));
+      expect(
+        confirmed.single.dateTime.toLocal(),
+        DateTime(2026, 10, 29, 9, 15),
+      );
     });
 
     testWidgets('days before today cannot be picked', (tester) async {
@@ -293,7 +302,7 @@ void main() {
 
       expect(find.byKey(const ValueKey('monthCalendar')), findsOneWidget);
       await _tap(tester, 'Confirm');
-      expect(confirmed.single.dateTime, DateTime(2026, 9, 24, 9, 15));
+      expect(confirmed.single.dateTime.toLocal(), DateTime(2026, 9, 24, 9, 15));
     });
 
     testWidgets('does not page back before the current month', (tester) async {
@@ -339,7 +348,10 @@ void main() {
 
       expect(find.text('20 Nov'), findsOneWidget);
       await _tap(tester, 'Confirm');
-      expect(confirmed.single.dateTime, DateTime(2026, 11, 20, 9, 15));
+      expect(
+        confirmed.single.dateTime.toLocal(),
+        DateTime(2026, 11, 20, 9, 15),
+      );
     });
 
     testWidgets('the calendar button closes it again', (tester) async {
@@ -350,6 +362,92 @@ void main() {
 
       expect(find.byKey(const ValueKey('monthCalendar')), findsNothing);
       expect(find.byKey(const ValueKey('minuteWheel')), findsOneWidget);
+    });
+  });
+
+  group('for a journey from London to Paris, on a phone in Germany', () {
+    usePhoneZone('Europe/Berlin');
+
+    // 12:10 in Germany and France, 11:10 in London.
+    final now = DateTime.utc(2026, 12, 29, 11, 10);
+    Future<List<TimeSelection>> pump(
+      WidgetTester tester,
+      TimeSelection selection,
+    ) => _pumpOverlay(
+      tester,
+      selection: selection,
+      now: now,
+      startTz: 'Europe/London',
+      endTz: 'Europe/Paris',
+    );
+
+    testWidgets('a time to leave at counts in London', (tester) async {
+      final confirmed = await pump(
+        tester,
+        TimeSelection(
+          dateTime: DateTime.utc(2026, 12, 29, 11, 30),
+          isArriveBy: false,
+        ),
+      );
+      expect(find.text('GMT'), findsOneWidget);
+
+      await _spin(tester, 'hourWheel', 1);
+      await _tap(tester, 'Confirm');
+
+      expect(confirmed.single.dateTime, DateTime.utc(2026, 12, 29, 12, 30));
+    });
+
+    testWidgets('turned to arrive by, the same time counts in Paris', (
+      tester,
+    ) async {
+      final confirmed = await pump(
+        tester,
+        TimeSelection(
+          dateTime: DateTime.utc(2026, 12, 29, 11, 30),
+          isArriveBy: false,
+        ),
+      );
+
+      await _tap(tester, 'Arrive by');
+      expect(find.text('GMT'), findsNothing);
+      await _tap(tester, 'Confirm');
+
+      // 11:30 there.
+      expect(confirmed.single.dateTime, DateTime.utc(2026, 12, 29, 10, 30));
+    });
+
+    testWidgets('nothing chosen yet, it is the time it is at either end', (
+      tester,
+    ) async {
+      final confirmed = await pump(tester, TimeSelection.now());
+
+      await _tap(tester, 'Arrive by');
+      await _tap(tester, 'Confirm');
+
+      expect(confirmed.single.dateTime, now);
+    });
+
+    testWidgets('a shortcut goes on from now', (tester) async {
+      final confirmed = await pump(tester, TimeSelection.now());
+
+      await _tap(tester, 'In 30 min');
+      await _tap(tester, 'Confirm');
+
+      expect(confirmed.single.dateTime, now.add(const Duration(minutes: 30)));
+    });
+
+    testWidgets('today is the day it is there', (tester) async {
+      // 00:20 on the 30th in Germany, and still the 29th in London.
+      final confirmed = await _pumpOverlay(
+        tester,
+        selection: TimeSelection.now(),
+        now: DateTime.utc(2026, 12, 29, 23, 20),
+        startTz: 'Europe/London',
+      );
+
+      expect(find.text('29 Dec'), findsOneWidget);
+      await _tap(tester, 'Confirm');
+      expect(confirmed.single.dateTime, DateTime.utc(2026, 12, 29, 23, 20));
     });
   });
 }

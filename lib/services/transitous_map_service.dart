@@ -24,12 +24,16 @@ class MapStop {
     required this.lon,
     this.stopId,
     this.importance,
+    this.tz,
   });
 
   final String id;
   final String name;
   final double lat;
   final double lon;
+
+  /// See [TransitPlace.tz].
+  final String? tz;
   final String? stopId;
   final double? importance;
 
@@ -49,6 +53,7 @@ class MapStop {
       lon: place.lon,
       stopId: stopId,
       importance: place.importance,
+      tz: place.tz,
     );
   }
 }

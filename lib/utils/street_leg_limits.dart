@@ -256,9 +256,10 @@ String formatGap(Duration gap) {
       '${_phrase(o.mode).gerund} ${o.lengthMinutes} min ${_towards(o.end)}, '
           '${o.overMinutes} over your limit',
   ].join(', and ');
+  final sooner = formatTime(fast.endTime, tz: fast.endTz);
+  final later = formatTime(beaten.endTime, tz: beaten.endTz);
   final body =
-      '${_capitalised(how)}, gets you there at ${formatTime(fast.endTime)} '
-      'instead of ${formatTime(beaten.endTime)}.';
+      '${_capitalised(how)}, gets you there at $sooner instead of $later.';
   return (title: title, body: body);
 }
 

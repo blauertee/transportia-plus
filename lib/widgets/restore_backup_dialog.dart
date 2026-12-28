@@ -5,6 +5,7 @@ import '../models/backup_summary.dart';
 import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text.dart';
+import '../utils/place_clock.dart';
 import '../utils/time_utils.dart';
 import 'overlay_dialog.dart';
 
@@ -27,8 +28,9 @@ class RestoreBackupDialog extends StatelessWidget with Dialog<bool> {
   String get routeLabel => 'Restore a backup';
 
   String? get _madeLine {
-    final madeAt = inBackup.madeAt?.toLocal();
-    if (madeAt == null) return null;
+    final made = inBackup.madeAt;
+    if (made == null) return null;
+    final madeAt = clockAt(made, tz: null);
     final when = '${formatDayMonth(madeAt)} ${madeAt.year}';
     final version = inBackup.appVersion;
     return version == null ? 'Made $when' : 'Made $when · $version';

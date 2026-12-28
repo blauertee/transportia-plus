@@ -115,6 +115,21 @@ void main() {
       expect(archive.files.map((file) => file.name), ['doc.kml']);
     });
 
+    test('without the time zone, which is this app’s own affair', () {
+      final withZones = [
+        for (final place in _saved) place.copyWith(tz: 'Europe/Berlin'),
+      ];
+      for (final format in [GeoFileFormat.kml, GeoFileFormat.gpx]) {
+        expect(
+          utf8.decode(encodePlaces(withZones, format)),
+          utf8.decode(encodePlaces(_saved, format)),
+        );
+      }
+      final file = encodePlaces(withZones, GeoFileFormat.geoJson);
+      expect(utf8.decode(file), isNot(contains('Europe/Berlin')));
+      expect(decodePlaces(file, now: _now).first.tz, isNull);
+    });
+
     test('nothing saved makes a file with no pins', () {
       for (final format in GeoFileFormat.values) {
         expect(decodePlaces(encodePlaces(const [], format), now: _now), []);

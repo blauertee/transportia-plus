@@ -4,7 +4,9 @@ import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/models/time_selection.dart';
 import 'package:transportia/utils/itinerary_calendar_event.dart';
 
+import '../support/phone_zone.dart';
 import '../support/plan_fixtures.dart';
+import '../support/zone_fixtures.dart';
 
 /// Local, so the written-out times do not depend on the machine's zone.
 final _departure = DateTime(2026, 10, 2, 16, 20);
@@ -138,6 +140,26 @@ void main() {
       expect(
         savedTripEventTitle(saved(label: '   '), fallback: 'Route'),
         'Route',
+      );
+    });
+  });
+
+  group('a trip from London to Paris', () {
+    usePhoneZone('Europe/Berlin');
+
+    test('is at its real times, with the zones of both ends', () {
+      final event = itineraryAsCalendarEvent(londonToParis());
+
+      expect(event.start, DateTime.utc(2026, 12, 29, 11, 31));
+      expect(event.end, DateTime.utc(2026, 12, 29, 13, 49));
+      expect(event.startTz, 'Europe/London');
+      expect(event.endTz, 'Europe/Paris');
+    });
+
+    test('is written out by the clocks of the stations', () {
+      expect(
+        itineraryAsCalendarEvent(londonToParis()).description,
+        startsWith('Tue 29 Dec · 11:31 GMT–14:49 GMT+1 · 2h 18m · direct'),
       );
     });
   });

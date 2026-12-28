@@ -9,6 +9,7 @@ import '../utils/duration_formatter.dart';
 import '../utils/time_utils.dart';
 import '../utils/trip_plan_edits.dart';
 import '../utils/trip_match.dart';
+import '../utils/trip_plan_summary.dart';
 import 'overlay_dialog.dart';
 import 'plan_letter_tag.dart';
 import 'replace_trip.dart';
@@ -67,7 +68,6 @@ class ExtendTripDialog extends StatelessWidget with Dialog<ExtendTripChoice> {
     final accent = AppColors.accentOf(context);
     final place = _onward ? candidate.toName : candidate.fromName;
     final trip = group.label ?? group.main.toName;
-    final departure = candidate.departureTime.toLocal();
     final several = group.hasPlans;
     final String title;
     final String text;
@@ -97,9 +97,7 @@ class ExtendTripDialog extends StatelessWidget with Dialog<ExtendTripChoice> {
       header: OverlayDialogHeader(
         icon: UiIcons.extendTrip,
         title: title,
-        subtitle:
-            '${formatRelativeDay(departure)} ${formatTime(departure)}'
-            ' – ${formatTime(candidate.arrivalTime)}',
+        subtitle: tripWhen(candidate),
       ),
       body: [
         OverlayDialogText(text),
@@ -170,10 +168,12 @@ class ExtendTripDialog extends StatelessWidget with Dialog<ExtendTripChoice> {
       for (final plan in _unfit)
         if (_onward && candidate.departureTime.isBefore(plan.arrivalTime))
           ' Plan ${plan.letter ?? ''} gets in at '
-              '${formatTime(plan.arrivalTime)}, after this leaves.'
+              '${formatTime(plan.arrivalTime, tz: plan.arrivalTz)}, '
+              'after this leaves.'
         else if (!_onward && plan.departureTime.isBefore(candidate.arrivalTime))
           ' Plan ${plan.letter ?? ''} leaves at '
-              '${formatTime(plan.departureTime)}, before this gets there.',
+              '${formatTime(plan.departureTime, tz: plan.departureTz)}, '
+              'before this gets there.',
     ];
     return reasons.join();
   }
@@ -192,8 +192,10 @@ class ExtendTripDialog extends StatelessWidget with Dialog<ExtendTripChoice> {
     final plan = stitch.plan;
     final wait = formatDuration(stitch.gap.inSeconds);
     return _onward
-        ? 'Arrives ${formatTime(plan.arrivalTime)} · $wait to wait'
-        : 'Leaves ${formatTime(plan.departureTime)} · $wait to wait';
+        ? 'Arrives ${formatTime(plan.arrivalTime, tz: plan.arrivalTz)} · '
+              '$wait to wait'
+        : 'Leaves ${formatTime(plan.departureTime, tz: plan.departureTz)} · '
+              '$wait to wait';
   }
 }
 
@@ -330,7 +332,6 @@ class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
     final accent = AppColors.accentOf(context);
     final plan = 'Plan ${stitch.plan.letter ?? 'A'}';
     final trip = group.label ?? group.main.toName;
-    final departure = candidate.departureTime.toLocal();
     final off = stitch.fit == PlanFit.branchesOff;
     final place =
         (off ? stitch.ride?.to.name : stitch.ride?.from.name) ?? 'the change';
@@ -350,9 +351,7 @@ class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
         icon: UiIcons.backup,
         turnIcon: true,
         title: 'Add as Plan $letter?',
-        subtitle:
-            '${formatRelativeDay(departure)} ${formatTime(departure)}'
-            ' – ${formatTime(candidate.arrivalTime)}',
+        subtitle: tripWhen(candidate),
       ),
       body: [
         OverlayDialogText(text),

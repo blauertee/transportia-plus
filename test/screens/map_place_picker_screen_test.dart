@@ -194,6 +194,30 @@ void main() {
     expect(find.text('Save'), findsOneWidget);
   });
 
+  testWidgets('a picked point has the time zone of what is found there', (
+    tester,
+  ) async {
+    TransitousClient.instance = TransitousClient(
+      httpClient: MockClient(
+        (_) async => http.Response.bytes(
+          File(
+            'test/fixtures/transitous/reverse_geocode.json',
+          ).readAsBytesSync(),
+          200,
+        ),
+      ),
+    );
+    addTearDown(() => TransitousClient.instance = TransitousClient());
+    final popped = await _pump(tester, const MapPlacePickerScreen.favourite());
+
+    await _tapMap(tester, const LatLng(52.52, 13.405));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(popped.single!.tz, 'Europe/Berlin');
+    expect((await FavoritesService.getFavorites()).single.tz, 'Europe/Berlin');
+  });
+
   testWidgets('a picked point comes back as a place at that point', (
     tester,
   ) async {

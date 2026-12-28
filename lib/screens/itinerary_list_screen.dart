@@ -26,6 +26,7 @@ import '../models/saved_journey.dart';
 import '../models/saved_trip.dart';
 import '../navigation/back_step.dart';
 import '../navigation/tabs.dart';
+import '../services/place_zone_service.dart';
 import '../services/saved_trips_service.dart';
 import '../providers/theme_provider.dart';
 import '../services/location_service.dart';
@@ -184,6 +185,7 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
         name: trip.fromName,
         lat: trip.fromLat,
         lon: trip.fromLon,
+        tz: trip.departureTz,
         type: trip.fromStopId == null ? 'PLACE' : 'STOP',
       );
 
@@ -194,6 +196,7 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
         name: trip.toName,
         lat: trip.toLat,
         lon: trip.toLon,
+        tz: trip.arrivalTz,
         type: trip.toStopId == null ? 'PLACE' : 'STOP',
       );
 
@@ -544,6 +547,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
           ? _searchWider()
           : null;
       final own = await _search();
+      _rememberZones(own);
       // The rider can go back before the planner answers.
       if (!mounted) return;
       if (!_hasTransit(own.itineraries) && canWiden) {
@@ -590,6 +594,21 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       );
       if (!mounted) return;
       setState(() => _isLoading = false);
+    }
+  }
+
+  /// Gives the ends of the search the time zones the planner says they are in,
+  /// where the recents or favourites they were picked from have none.
+  void _rememberZones(ItineraryResponse found) {
+    final journey = found.itineraries.firstOrNull;
+    if (journey == null) return;
+    for (final (place, tz) in [
+      (widget.params.from, journey.startTz),
+      (widget.params.to, journey.endTz),
+    ]) {
+      if (place == null || tz == null) continue;
+      if (!PlaceZoneService.isUnknown(place)) continue;
+      unawaited(PlaceZoneService.remember(place, tz));
     }
   }
 
@@ -739,11 +758,15 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       for (final route in _shown)
         // Walking the whole way goes on any day: it is no trip on this one.
         if (!route.isDirect) asked.isArriveBy ? route.endTime : route.startTime,
-    ]);
+    ], tz: widget.params.timeTz);
     if (nearest == null) return null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-      child: OtherDayNotice(asked: asked, nearest: nearest),
+      child: OtherDayNotice(
+        asked: asked,
+        nearest: nearest,
+        tz: widget.params.timeTz,
+      ),
     );
   }
 
@@ -975,6 +998,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       markResults: widget.plans == null,
       opening: widget.opening,
       arriveBy: _arriveBy,
+      arriveByTz: widget.params.timeTz,
       fromName: widget.params.fromName,
       toName: widget.params.toName,
       onRideDetails: (leg) {
@@ -1036,7 +1060,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       // Not after a search that failed: there may well be trips that day.
       subtitle: _own == null || widget.plans != null
           ? null
-          : '${nothingOnDayText(widget.params.time)}.',
+          : '${nothingOnDayText(widget.params.time, tz: widget.params.timeTz)}.',
     ),
   );
 
@@ -1050,11 +1074,15 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
   /// by arrival as well: that is the day the rider has to be there. Under the
   /// marker, as it is about the routes below alone.
   Widget? _dividers(List<Itinerary> routes, int index, {required int center}) {
-    final leaves = routes[index].startTime;
-    final before = index == 0 ? null : routes[index - 1].startTime;
+    PlaceTime leaving(Itinerary route) =>
+        (at: route.startTime, tz: route.startTz);
+    final leaves = leaving(routes[index]);
+    final before = index == 0 ? null : leaving(routes[index - 1]);
     final dividers = [
-      if (_arriveBy case final by? when index == center) TooLateDivider(by: by),
-      if (startsDay(leaves, before: before)) DateLabel.divider(leaves),
+      if (_arriveBy case final by? when index == center)
+        TooLateDivider(by: by, tz: widget.params.timeTz),
+      if (startsDay(leaves, before: before))
+        DateLabel.divider(leaves.at, tz: leaves.tz),
     ];
     if (dividers.isEmpty) return null;
     return Padding(
@@ -1479,13 +1507,13 @@ class _SearchLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
-    final time = params.time.localDateTime;
+    final (time, tz) = (params.time.dateTime, params.timeTz);
     final end = fixed == RouteFieldKind.from
         ? 'From ${params.fromName ?? 'your trip'}'
         : 'To ${params.toName ?? 'your trip'}';
     final when =
         '${params.time.isArriveBy ? 'by' : 'after'} '
-        '${formatDate(time)} ${formatTime(time)}';
+        '${formatDate(time, tz: tz)} ${formatTime(time, tz: tz)}';
     final options =
         params.options == null ||
             params.options == RoutingOptionsService.optionsListenable.value

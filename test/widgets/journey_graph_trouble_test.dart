@@ -117,12 +117,18 @@ void main() {
       expect(_isStruck(tester, _on(_bar('ICE 597'), '597')), isTrue);
       expect(_isLost(tester, _bar('ICE 597')), isFalse);
       expect(_isLost(tester, _bar('RE50')), isTrue);
-      expect(_isStruck(tester, find.text(formatTime(at(11, 35)))), isTrue);
+      expect(
+        _isStruck(tester, find.text(formatTime(at(11, 35), tz: null))),
+        isTrue,
+      );
       // What still runs is as it was.
       expect(_isLost(tester, _bar('S5')), isFalse);
       expect(_isStruck(tester, _on(_bar('ICE 91'), '91')), isFalse);
       expect(_isLost(tester, _bar('IC 2447')), isFalse);
-      expect(_isStruck(tester, find.text(formatTime(at(11, 45)))), isFalse);
+      expect(
+        _isStruck(tester, find.text(formatTime(at(11, 45), tz: null))),
+        isFalse,
+      );
       expect(_marks(tester), isEmpty);
     });
 
@@ -131,7 +137,10 @@ void main() {
 
       expect(_isStruck(tester, _on(_bar('ICE 597'), '597')), isTrue);
       expect(_isLost(tester, _bar('RE50')), isTrue);
-      expect(_isStruck(tester, find.text(formatTime(at(11, 35)))), isTrue);
+      expect(
+        _isStruck(tester, find.text(formatTime(at(11, 35), tz: null))),
+        isTrue,
+      );
     });
 
     /// Every fill the bar of [name] is drawn with.
@@ -189,7 +198,9 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.bySemanticsLabel('${formatTime(at(11, 35))}, likely missed'),
+        find.bySemanticsLabel(
+          '${formatTime(at(11, 35), tz: null)}, likely missed',
+        ),
         findsOneWidget,
       );
     });
@@ -199,7 +210,10 @@ void main() {
 
       expect(_isStruck(tester, _on(_bar('ICE 597'), '597')), isTrue);
       expect(_isLost(tester, _bar('RE50')), isFalse);
-      expect(_isStruck(tester, find.text(formatTime(at(11, 35)))), isFalse);
+      expect(
+        _isStruck(tester, find.text(formatTime(at(11, 35), tz: null))),
+        isFalse,
+      );
     });
   });
 
@@ -215,11 +229,17 @@ void main() {
       expect(_marks(tester), [true]);
       expect(_isLost(tester, _bar('ICE 597')), isTrue);
       expect(_isLost(tester, _bar('RE50')), isTrue);
-      expect(_isStruck(tester, find.text(formatTime(at(11, 35)))), isTrue);
+      expect(
+        _isStruck(tester, find.text(formatTime(at(11, 35), tz: null))),
+        isTrue,
+      );
       // The other plan, off the same S5, gets its train.
       expect(_isLost(tester, _bar('S5')), isFalse);
       expect(_isLost(tester, _bar('ICE 91')), isFalse);
-      expect(_isStruck(tester, find.text(formatTime(at(11, 45)))), isFalse);
+      expect(
+        _isStruck(tester, find.text(formatTime(at(11, 45), tz: null))),
+        isFalse,
+      );
       expect(
         find.bySemanticsLabel(RegExp('S5 is 24 min late: .* miss ICE 597')),
         findsOneWidget,
@@ -294,7 +314,10 @@ void main() {
       expect(_marks(tester), [true]);
       expect(_isLost(tester, _bar('ICE 597')), isFalse);
       expect(_isLost(tester, _bar('RE50')), isFalse);
-      expect(_isStruck(tester, find.text(formatTime(at(11, 35)))), isFalse);
+      expect(
+        _isStruck(tester, find.text(formatTime(at(11, 35), tz: null))),
+        isFalse,
+      );
     });
   });
 
@@ -303,7 +326,10 @@ void main() {
 
     expect(_marks(tester), [false]);
     expect(_isLost(tester, _bar('ICE 597')), isFalse);
-    expect(_isStruck(tester, find.text(formatTime(at(11, 35)))), isFalse);
+    expect(
+      _isStruck(tester, find.text(formatTime(at(11, 35), tz: null))),
+      isFalse,
+    );
     expect(find.bySemanticsLabel('Tight change'), findsOneWidget);
     expect(
       find.bySemanticsLabel(RegExp('min left to change at Berlin Hbf')),
@@ -323,12 +349,18 @@ void main() {
 
     expect(_isLost(tester, _bar('ICE 597')), isFalse);
     expect(_isLost(tester, _bar('RE50')), isFalse);
-    expect(_isStruck(tester, find.text(formatTime(at(11, 35)))), isFalse);
+    expect(
+      _isStruck(tester, find.text(formatTime(at(11, 35), tz: null))),
+      isFalse,
+    );
 
     // Two journeys nobody saved together are no trip.
     await _pump(tester, journeys);
     expect(_isLost(tester, _bar('RE50')), isTrue);
-    expect(_isStruck(tester, find.text(formatTime(at(11, 35)))), isTrue);
+    expect(
+      _isStruck(tester, find.text(formatTime(at(11, 35), tz: null))),
+      isTrue,
+    );
   });
 
   testWidgets('all is drawn as before where all is well', (tester) async {
@@ -337,6 +369,9 @@ void main() {
     expect(find.byType(ChangeMark), findsNothing);
     expect(_isLost(tester, _bar('RE50')), isFalse);
     expect(find.byType(JourneyColumnHeader), findsNWidgets(2));
-    expect(_isStruck(tester, find.text(formatTime(at(11, 35)))), isFalse);
+    expect(
+      _isStruck(tester, find.text(formatTime(at(11, 35), tz: null))),
+      isFalse,
+    );
   });
 }

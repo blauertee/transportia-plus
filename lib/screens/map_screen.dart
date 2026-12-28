@@ -43,6 +43,7 @@ import '../models/routing_params.dart';
 import '../services/recent_trips_service.dart';
 import '../services/backend_reload_service.dart';
 import '../services/favorites_service.dart';
+import '../services/place_zone_service.dart';
 import '../services/quick_access_service.dart';
 import '../services/rental_providers_service.dart';
 import '../services/routing_options_service.dart';
@@ -1800,7 +1801,11 @@ class _MapScreenState extends State<MapScreen>
   Future<void> _pickTime() async {
     _unfocusInputs();
     final picked = await context.open(
-      TimeSelectionOverlay(currentSelection: _timeSelection),
+      TimeSelectionOverlay(
+        currentSelection: _timeSelection,
+        startTz: _fromSelection?.tz,
+        endTz: _toSelection?.tz,
+      ),
     );
     if (picked != null && mounted) setState(() => _timeSelection = picked);
   }
@@ -2230,6 +2235,7 @@ class _MapScreenState extends State<MapScreen>
       timeSelectionLayerLink: _timeSelectionLayerLink,
       onTimeSelectionTap: () => unawaited(_pickTime()),
       timeSelection: _timeSelection,
+      timeTz: _timeTz,
       recentTrips: _recentTrips,
       onRecentTripTap: _onRecentTripTap,
       onSearchBottomMeasured: drag == null ? null : _onSearchBottomMeasured,
@@ -2299,22 +2305,21 @@ class _MapScreenState extends State<MapScreen>
       if (!mounted || here == null) return;
     }
 
+    final params = await PlaceZoneService.settled(
+      RoutingParams(
+        from: resolvedFrom,
+        to: resolvedTo,
+        time: timeSelection,
+        options: _options,
+      ),
+    );
+    if (!mounted) return;
+
     // Taken before the results open, not cleared once they close: a trip
     // made longer from inside them sets the next one while they close.
     final task = _nextTask ?? PlanTrip();
     _nextTask = null;
-    await context.start(
-      task,
-      ItineraryListScreen(
-        params: RoutingParams(
-          from: resolvedFrom,
-          to: resolvedTo,
-          time: timeSelection,
-          options: _options,
-        ),
-        here: here,
-      ),
-    );
+    await context.start(task, ItineraryListScreen(params: params, here: here));
     // The map may have gone while the results were open.
     if (!mounted) return;
     _unfocusInputs();
@@ -2561,14 +2566,41 @@ class _MapScreenState extends State<MapScreen>
       if (notify && mounted) setState(() {});
       return;
     }
+    final tz = _timeTz;
     if (kind == RouteFieldKind.from) {
       _fromSelection = value;
     } else {
       _toSelection = value;
     }
+    _timeSelection = _timeSelection.movedTo(from: tz, to: _timeTz);
+    unawaited(_findZone(value));
     if (notify && mounted) setState(() {});
     unawaited(_refreshRouteMarkers());
   }
+
+  /// Finds the time zone of [place] where it came without one. Nothing waits
+  /// for it, and it says nothing once another place is picked.
+  Future<void> _findZone(TransitousLocationSuggestion? place) async {
+    if (place == null || !PlaceZoneService.isUnknown(place)) return;
+    final tz = await PlaceZoneService.zoneOf(place);
+    if (tz == null || !mounted) return;
+    final search = RoutingParams(
+      from: _fromSelection,
+      to: _toSelection,
+      time: _timeSelection,
+    ).withZone(place, tz);
+    setState(() {
+      _fromSelection = search.from;
+      _toSelection = search.to;
+      _timeSelection = search.time;
+    });
+  }
+
+  String? get _timeTz => RoutingParams(
+    from: _fromSelection,
+    to: _toSelection,
+    time: _timeSelection,
+  ).timeTz;
 
   TransitousLocationSuggestion? _selectionFor(RouteFieldKind kind) {
     return kind == RouteFieldKind.from ? _fromSelection : _toSelection;
@@ -2723,9 +2755,11 @@ class _MapScreenState extends State<MapScreen>
     _setControllerText(RouteFieldKind.from, _toCtrl.text);
     _setControllerText(RouteFieldKind.to, fromText);
     setState(() {
+      final tz = _timeTz;
       final from = _fromSelection;
       _fromSelection = _toSelection;
       _toSelection = from;
+      _timeSelection = _timeSelection.movedTo(from: tz, to: _timeTz);
     });
     unawaited(_refreshRouteMarkers());
     _maybeFitSelectionsOnCollapsed();
@@ -3598,7 +3632,8 @@ class _MapScreenState extends State<MapScreen>
   Map<String, MapStop> _buildFocusedStops(Itinerary itinerary) {
     final deduped = <String, MapStop>{};
 
-    void addStop(String name, double lat, double lon, String? stopId) {
+    void addStop(TransitPlace place, {String? stopId}) {
+      final TransitPlace(:name, :lat, :lon, :tz) = place;
       if (name.trim().isEmpty) return;
       if (lat == 0.0 && lon == 0.0) return;
       final key = (stopId != null && stopId.isNotEmpty)
@@ -3610,16 +3645,17 @@ class _MapScreenState extends State<MapScreen>
         name: name,
         lat: lat,
         lon: lon,
+        tz: tz,
         stopId: stopId,
       );
     }
 
     for (final leg in itinerary.legs) {
-      addStop(leg.fromName, leg.fromLat, leg.fromLon, null);
+      addStop(leg.from);
       for (final stop in leg.intermediateStops) {
-        addStop(stop.name, stop.lat, stop.lon, stop.stopId);
+        addStop(stop, stopId: stop.stopId);
       }
-      addStop(leg.toName, leg.toLat, leg.toLon, null);
+      addStop(leg.to);
     }
     return deduped;
   }
@@ -3886,6 +3922,7 @@ class _MapScreenState extends State<MapScreen>
           name: favourite.displayName,
           lat: favourite.lat,
           lon: favourite.lon,
+          tz: favourite.tz,
         ),
       );
       return;
@@ -3982,11 +4019,13 @@ class _MapScreenState extends State<MapScreen>
     required String? stopId,
     required String stopName,
     required DateTime referenceTime,
+    required String? tz,
   }) => showStopDeparturesSheet(
     context,
     stopId: stopId,
     stopName: stopName,
     referenceTime: referenceTime,
+    tz: tz,
   );
 
   void _openQuickSettings() {
@@ -4213,6 +4252,7 @@ class _MapScreenState extends State<MapScreen>
       name: stop.name,
       lat: stop.lat,
       lon: stop.lon,
+      tz: stop.tz,
       type: 'STOP',
     );
   }

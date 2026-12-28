@@ -273,7 +273,9 @@ class _SavedTripCardState extends State<SavedTripCard> {
   Widget _metaRow(BuildContext context, {required bool isPast, String? note}) {
     final day = formatRelativeDay(
       _trip.departureTime,
+      tz: _trip.departureTz,
       end: _trip.arrivalTime,
+      endTz: _trip.arrivalTz,
       now: _now,
     );
     return Row(
@@ -748,9 +750,6 @@ class _Plans extends StatelessWidget {
   }
 }
 
-/// To the minute shown: a plan leaving 30 s after Plan A leaves with it.
-bool _sameMinute(DateTime a, DateTime b) => formatTime(a) == formatTime(b);
-
 const double _kLetter = 18;
 
 /// One plan's row, and what it says.
@@ -801,17 +800,18 @@ class _Line {
   /// No longer works, on the day: the row faint.
   final bool lost;
 
-  /// Whether it leaves, or gets in, when the plan right above does.
+  /// Whether it leaves, or gets in, when the plan right above does, to the
+  /// minute shown: one leaving 30 s after Plan A leaves with it.
   /// A time somewhere else is another one.
   bool get leavesAsAbove => switch (_above.lastOrNull) {
     final above? =>
-      _sameMinute(plan.departureTime, above.departureTime) &&
+      isSameMinute(plan.departureTime, above.departureTime) &&
           !startsElsewhere(above, plan),
     null => false,
   };
   bool get arrivesAsAbove => switch (_above.lastOrNull) {
     final above? =>
-      _sameMinute(plan.arrivalTime, above.arrivalTime) &&
+      isSameMinute(plan.arrivalTime, above.arrivalTime) &&
           !endsElsewhere(above, plan),
     null => false,
   };
@@ -827,19 +827,19 @@ class _Line {
 
   /// The row read out as one: which plan, what for, when, and its rides.
   String get semanticsLabel {
-    final arrives = formatTime(plan.arrivalTime);
+    final arrives = formatTime(plan.arrivalTime, tz: plan.arrivalTz);
     final instead = this.instead;
+    final insteadAt = instead == null
+        ? null
+        : formatTime(instead.arrives, tz: instead.way.itinerary.endTz);
     final missedArrival = !arrivalMissed
         ? ''
         : instead == null
         ? ', likely missed'
         : switch (instead.way.plan) {
             final plan? =>
-              ', likely missed, Plan ${plan.letter} arrives '
-                  '${formatTime(instead.arrives)}',
-            null =>
-              ', likely missed, still possible '
-                  '${formatTime(instead.arrives)}',
+              ', likely missed, Plan ${plan.letter} arrives $insteadAt',
+            null => ', likely missed, still possible $insteadAt',
           };
     final rides = plan.itinerary.legs.where((leg) => leg.isRide);
     final letter = plan.letter;
@@ -848,7 +848,7 @@ class _Line {
       ?purpose,
       if (startsAt case final place?) 'starts at $place',
       '${letter == null ? 'Leaves' : 'leaves'} '
-          '${formatTime(plan.departureTime)}',
+          '${formatTime(plan.departureTime, tz: plan.departureTz)}',
       if (endsAt case final place?) 'ends at $place',
       'arrives $arrives$missedArrival',
       ?cost,
@@ -882,7 +882,12 @@ class _Grid {
       ],
       {for (final line in lines) ...line.look.marked},
       JourneyBarSize.of(context),
-      JourneyTime.widthIn(context),
+      JourneyTime.widthIn(context, [
+        for (final _Line(:plan) in lines) ...[
+          (at: plan.departureTime, tz: plan.departureTz),
+          (at: plan.arrivalTime, tz: plan.arrivalTz),
+        ],
+      ]),
       isStacked: isTextLarge(context),
     );
   }
@@ -1030,12 +1035,17 @@ class _PlanRow extends StatelessWidget {
         const SizedBox(width: kPlanLetterGap),
       ],
     ];
-    final departure = SizedBox(
-      width: grid.timeWidth,
-      child: JourneyTime(line.plan.departureTime, isFaint: line.leavesAsAbove),
+    final besideBars = grid.isStacked ? null : grid.barHeight;
+    final departure = JourneyTime(
+      line.plan.departureTime,
+      tz: line.plan.departureTz,
+      isFaint: line.leavesAsAbove,
+      besideBars: besideBars,
     );
     final arrival = JourneyTime(
       line.plan.arrivalTime,
+      tz: line.plan.arrivalTz,
+      besideBars: besideBars,
       isFaint: line.arrivesAsAbove,
       isMissed: line.arrivalMissed,
     );
@@ -1043,22 +1053,34 @@ class _PlanRow extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(children: [...letter, departure, const Spacer(), arrival]),
+          JourneyTimesRow(
+            leading: letter,
+            departure: departure,
+            arrival: arrival,
+          ),
           const SizedBox(height: 4),
           _bars(),
         ],
       );
     }
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ...letter,
-        departure,
+        for (final piece in letter)
+          SizedBox(
+            height: grid.barHeight,
+            child: Center(widthFactor: 1, child: piece),
+          ),
+        SizedBox(
+          width: grid.timeWidth,
+          child: Align(alignment: Alignment.topLeft, child: departure),
+        ),
         const SizedBox(width: kJourneyTimeGap),
         Expanded(child: _bars()),
         const SizedBox(width: kJourneyTimeGap),
         SizedBox(
           width: grid.timeWidth,
-          child: Align(alignment: Alignment.centerRight, child: arrival),
+          child: Align(alignment: Alignment.topRight, child: arrival),
         ),
       ],
     );

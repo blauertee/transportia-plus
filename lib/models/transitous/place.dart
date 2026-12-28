@@ -57,7 +57,8 @@ class TransitPlace {
   /// Indoor level, for stations mapped in 3D.
   final double? level;
 
-  /// IANA timezone of the stop.
+  /// IANA time zone, which the times here are shown in. Null where neither
+  /// the place nor one next to it on the journey names any.
   final String? tz;
 
   final DateTime? arrival;
@@ -192,7 +193,8 @@ class TransitPlace {
     });
   }
 
-  factory TransitPlace.fromJson(Map<String, dynamic> json) {
+  /// [near] is the time zone of the place next to it, for one that names none.
+  factory TransitPlace.fromJson(Map<String, dynamic> json, {String? near}) {
     return TransitPlace(
       name: asString(json['name']) ?? '',
       lat: asDouble(json['lat']) ?? 0.0,
@@ -201,7 +203,7 @@ class TransitPlace {
       parentId: asString(json['parentId']),
       importance: asDouble(json['importance']),
       level: asDouble(json['level']),
-      tz: asString(json['tz']),
+      tz: asString(json['tz']) ?? near,
       arrival: asDateTime(json['arrival']),
       departure: asDateTime(json['departure']),
       scheduledArrival: asDateTime(json['scheduledArrival']),

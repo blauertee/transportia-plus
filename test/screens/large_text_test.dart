@@ -286,6 +286,8 @@ void main() {
               isArriveBy: false,
             ),
             now: DateTime(2026, 9, 24, 14, 7),
+            endTz: null,
+            startTz: null,
           ),
         );
       });

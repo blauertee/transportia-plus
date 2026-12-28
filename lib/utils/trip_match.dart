@@ -5,6 +5,7 @@ import '../models/transit_mode_group.dart';
 import '../models/trip_group.dart';
 import 'geo_utils.dart';
 import 'journey_graph.dart' show kChangeMargin, kStopoverMeters, meetsAtStation;
+import 'time_utils.dart';
 
 /// Ends of two journeys this close count as the same place.
 const double kSameEndMeters = 1000;
@@ -31,10 +32,11 @@ bool isAnotherWay(SavedTrip candidate, SavedTrip plan) {
       _near(candidate.fromLat, candidate.fromLon, plan.fromLat, plan.fromLon) &&
       _near(candidate.toLat, candidate.toLon, plan.toLat, plan.toLon);
   if (sameEnds) {
-    final a = candidate.departureTime.toLocal();
-    final b = plan.departureTime.toLocal();
-    final sameDay = a.year == b.year && a.month == b.month && a.day == b.day;
-    if (sameDay && a.difference(b).abs() <= kSameJourneyWindow) return true;
+    final (a, b) = (candidate.departureTime, plan.departureTime);
+    if (isSameDay(a, b, tz: plan.departureTz) &&
+        a.difference(b).abs() <= kSameJourneyWindow) {
+      return true;
+    }
   }
   return _getsToEndOf(candidate, plan) &&
       candidate.departureTime.isBefore(plan.arrivalTime) &&

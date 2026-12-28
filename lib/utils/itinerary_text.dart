@@ -2,6 +2,7 @@ import '../models/itinerary.dart';
 import 'duration_formatter.dart';
 import 'itinerary_leg_utils.dart';
 import 'leg_helper.dart';
+import 'place_clock.dart';
 import 'planned_times.dart';
 import 'time_utils.dart';
 
@@ -17,6 +18,9 @@ const String _kIndent = '       ';
 ///
 /// [planned] writes the timetable instead of what the snapshot last heard:
 /// planned times and platforms, and no cancellations. See [plannedLegTimes].
+///
+/// Every time is by the clock of its place. Whoever reads it may be in another
+/// zone than this phone: once one of them needs its zone, all of them say it.
 String itineraryAsText(
   Itinerary itinerary, {
   String? fromName,
@@ -39,11 +43,25 @@ String itineraryAsText(
       ? arrives.difference(departs).inSeconds
       : itinerary.duration;
 
+  final sayZones = [
+    (departs, itinerary.startTz),
+    (arrives, itinerary.endTz),
+    for (final (i, leg) in legs.indexed) ...[
+      (times[i].start, leg.from.tz),
+      (times[i].end, leg.to.tz),
+    ],
+  ].any((it) => zoneSign(it.$1, tz: it.$2) != null);
+  String clock(DateTime time, String? tz) => [
+    clockDigits(time, tz: tz),
+    if (sayZones) zoneName(clockOffset(time, tz: tz)),
+  ].join(' ');
+  final arrival = clock(arrives, itinerary.endTz);
+
   final lines = <String>[
     '$from → $to',
     [
-      formatDate(departs),
-      '${formatTime(departs)}–${formatTime(arrives)}',
+      formatDate(departs, tz: itinerary.startTz),
+      '${clock(departs, itinerary.startTz)}–$arrival',
       formatDuration(duration),
       itinerary.transfers == 0 ? 'direct' : changesText(itinerary.transfers),
     ].join(' · '),
@@ -52,11 +70,12 @@ String itineraryAsText(
       ..._legLines(
         legs[i],
         times[i],
+        clock: clock,
         isLast: i == legs.length - 1,
         to: to,
         planned: planned,
       ),
-    '${formatTime(arrives)}  Arrive at $to',
+    '$arrival  Arrive at $to',
   ];
   return lines.join('\n');
 }
@@ -78,12 +97,13 @@ String changesText(int transfers) =>
 List<String> _legLines(
   Leg leg,
   PlannedTimes times, {
+  required String Function(DateTime time, String? tz) clock,
   required bool isLast,
   required String to,
   required bool planned,
 }) {
   if (leg.duration <= 0) return const [];
-  final time = formatTime(times.start);
+  final time = clock(times.start, leg.from.tz);
   final cancelled = leg.cancelled && !planned ? ' (cancelled)' : '';
   final fromTrack = planned
       ? leg.fromScheduledTrack ?? leg.fromTrack
@@ -110,7 +130,7 @@ List<String> _legLines(
     '$time  $service${headsign == null ? '' : ' towards $headsign'}$cancelled',
     '${_kIndent}from ${_stop(leg.fromName, fromTrack)}',
     '${_kIndent}to ${_stop(leg.toName, toTrack)}, '
-        'arrives ${formatTime(times.end)}',
+        'arrives ${clock(times.end, leg.to.tz)}',
     '$_kIndent${_rideSize(leg, rideSeconds)}',
   ];
 }

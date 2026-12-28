@@ -14,6 +14,8 @@ class CalendarEvent {
     required this.location,
     required this.start,
     required this.end,
+    this.startTz,
+    this.endTz,
   });
 
   final String title;
@@ -21,6 +23,11 @@ class CalendarEvent {
   final String location;
   final DateTime start;
   final DateTime end;
+
+  /// The time zones of where it starts and ends. They move nothing, but a
+  /// calendar shows the times there too, as it does for a flight.
+  final String? startTz;
+  final String? endTz;
 }
 
 /// [itinerary] as one calendar entry, from its first departure to its last
@@ -54,6 +61,8 @@ CalendarEvent itineraryAsCalendarEvent(
     location: itineraryOriginName(itinerary, fromName: fromName),
     start: times.isEmpty ? itinerary.startTime : times.first.start,
     end: times.isEmpty ? itinerary.endTime : times.last.end,
+    startTz: itinerary.startTz,
+    endTz: itinerary.endTz,
   );
 }
 
@@ -72,6 +81,8 @@ CalendarEvent savedTripAsCalendarEvent(SavedTrip trip, {Uri? link}) {
     location: event.location,
     start: event.start,
     end: event.end,
+    startTz: event.startTz,
+    endTz: event.endTz,
   );
 }
 

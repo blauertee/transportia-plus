@@ -1,3 +1,4 @@
+import 'package:transportia/utils/place_clock.dart';
 import 'package:transportia/models/itinerary.dart';
 
 import 'evening_plans_fixture.dart';
@@ -19,7 +20,8 @@ const re50 = 're50';
 const ic2447 = 'ic 2447';
 
 /// [hour]:[minute] on the morning the plans below travel, local time.
-DateTime morning(int hour, int minute) => DateTime(2030, 6, 1, hour, minute);
+DateTime morning(int hour, int minute) =>
+    momentOf(DateTime(2030, 6), hour: hour, minute: minute, tz: null);
 
 /// Alexanderplatz 10:20 → Dresden Hbf 13:39: S5 (in at 10:26), ICE 597 from
 /// Berlin Hbf 10:36 to Leipzig Hbf 11:51, RE50 at 12:01.

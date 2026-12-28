@@ -9,6 +9,10 @@ import 'time_utils.dart';
 /// platform, not two numbers and a subtraction.
 class ReportedTime {
   final DateTime shown;
+
+  /// The time zone of the place it is at, whose clock it is shown by; null
+  /// where that isn't known. See [formatTime].
+  final String? tz;
   final Duration? delay;
 
   /// True when the operator is actually reporting this service, so [shown] is
@@ -21,6 +25,7 @@ class ReportedTime {
 
   const ReportedTime({
     required this.shown,
+    required this.tz,
     required this.delay,
     required this.isLive,
   });
@@ -30,6 +35,7 @@ class ReportedTime {
     DateTime? actual,
     DateTime? scheduled, {
     required bool isLive,
+    required String? tz,
   }) {
     if (actual == null && scheduled == null) return null;
     // Real-time wins outright. Where only one exists it is both the promise
@@ -38,6 +44,6 @@ class ReportedTime {
     final delay = (actual != null && scheduled != null)
         ? computeDelay(scheduled, actual)
         : null;
-    return ReportedTime(shown: shown, delay: delay, isLive: isLive);
+    return ReportedTime(shown: shown, tz: tz, delay: delay, isLive: isLive);
   }
 }

@@ -11,6 +11,7 @@ import '../../utils/leg_helper.dart';
 import '../../utils/plan_names.dart';
 import '../../utils/plan_tab_widths.dart';
 import '../../utils/time_utils.dart';
+import '../time_text.dart';
 import 'line/line_taps.dart' show kLineTarget;
 import 'line/plan_sign.dart';
 
@@ -115,8 +116,11 @@ class _PlanTabsState extends State<PlanTabs> {
     _scroll.jumpTo((before - _peek).clamp(0, _scroll.position.maxScrollExtent));
   });
 
-  static String _times(PlanTab tab) =>
-      '${formatTime(tab.journey.startTime)}–${formatTime(tab.journey.endTime)}';
+  static String _times(PlanTab tab) => '${_leaves(tab)}–${_arrives(tab)}';
+  static String _leaves(PlanTab tab) =>
+      formatTime(tab.journey.startTime, tz: tab.journey.startTz);
+  static String _arrives(PlanTab tab) =>
+      formatTime(tab.journey.endTime, tz: tab.journey.endTz);
 
   double _measure(String text, TextStyle style) {
     final painter = TextPainter(
@@ -223,7 +227,6 @@ class _PlanTabsState extends State<PlanTabs> {
   }
 
   static String _spoken(PlanTab tab) {
-    final journey = tab.journey;
     final ride = tab.name.unclearRide;
     final letter = tab.plan?.letter;
     return [
@@ -232,7 +235,7 @@ class _PlanTabsState extends State<PlanTabs> {
         '${getTransitModeName(ride.mode)} ${tab.name.text}'
       else
         tab.name.text,
-      '${formatTime(journey.startTime)} to ${formatTime(journey.endTime)}',
+      '${_leaves(tab)} to ${_arrives(tab)}',
       if (tab.isOff) 'out of reach',
     ].join(', ');
   }
@@ -284,9 +287,11 @@ class _PlanTabsState extends State<PlanTabs> {
               Text.rich(
                 TextSpan(
                   children: [
-                    TextSpan(text: '${formatTime(tab.journey.startTime)}–'),
-                    TextSpan(
-                      text: formatTime(tab.journey.endTime),
+                    timeSpan(tab.journey.startTime, tz: tab.journey.startTz),
+                    const TextSpan(text: '–'),
+                    timeSpan(
+                      tab.journey.endTime,
+                      tz: tab.journey.endTz,
                       style: tab.isOff
                           ? TextStyle(
                               color: lost,

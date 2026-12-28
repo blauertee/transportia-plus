@@ -16,6 +16,7 @@ SavedPlace _place({
   double lon = 13.4,
   int? importance,
   List<TransitMode> modes = const [],
+  String? tz,
 }) => SavedPlace(
   name: name,
   type: type,
@@ -24,6 +25,7 @@ SavedPlace _place({
   stopId: stopId,
   importance: importance ?? SavedPlacesService.initialImportance,
   modes: modes,
+  tz: tz,
 );
 
 TransitousLocationSuggestion _suggestion({
@@ -32,6 +34,7 @@ TransitousLocationSuggestion _suggestion({
   double lat = 52.5,
   double lon = 13.4,
   List<TransitMode> modes = const [],
+  String? tz,
 }) => TransitousLocationSuggestion(
   id: 'geocoded-$name',
   stopId: stopId,
@@ -40,6 +43,7 @@ TransitousLocationSuggestion _suggestion({
   lon: lon,
   type: 'STOP',
   modes: modes,
+  tz: tz,
 );
 
 const _rail = [TransitMode.regionalRail, TransitMode.suburban];
@@ -172,10 +176,11 @@ void main() {
           bucket: SavedPlacesBucket.search,
           suggestion: _suggestion(name: 'Alexanderplatz', lat: 52.521),
         ),
-        SavedPlacesService.recordModes(
+        SavedPlacesService.recordStop(
           bucket: SavedPlacesBucket.search,
           stopId: 'stop:1',
           modes: _rail,
+          tz: null,
         ),
         SavedPlacesService.recordSelection(
           bucket: SavedPlacesBucket.search,
@@ -374,10 +379,11 @@ void main() {
         ],
       );
 
-      await SavedPlacesService.recordModes(
+      await SavedPlacesService.recordStop(
         bucket: SavedPlacesBucket.timetable,
         stopId: 'stop:1',
         modes: _rail,
+        tz: null,
       );
 
       final loaded = await load();
@@ -394,10 +400,11 @@ void main() {
         ],
       );
 
-      await SavedPlacesService.recordModes(
+      await SavedPlacesService.recordStop(
         bucket: SavedPlacesBucket.timetable,
         stopId: 'stop:2',
         modes: _rail,
+        tz: null,
       );
 
       final loaded = await load();
@@ -411,20 +418,22 @@ void main() {
         places: [_place(name: 'Ostkreuz', stopId: 'stop:1', modes: _rail)],
       );
 
-      await SavedPlacesService.recordModes(
+      await SavedPlacesService.recordStop(
         bucket: SavedPlacesBucket.timetable,
         stopId: 'stop:1',
         modes: const [],
+        tz: null,
       );
 
       expect((await load()).single.modes, _rail);
     });
 
     test('a stop that is not remembered is not added', () async {
-      await SavedPlacesService.recordModes(
+      await SavedPlacesService.recordStop(
         bucket: SavedPlacesBucket.timetable,
         stopId: 'stop:9',
         modes: _rail,
+        tz: null,
       );
 
       expect(await load(), isEmpty);
@@ -465,5 +474,82 @@ void main() {
         expect(places, isEmpty);
       },
     );
+  });
+
+  group('the time zone of a remembered place', () {
+    const london = 'Europe/London';
+    Future<SavedPlace> stored() async => (await SavedPlacesService.loadPlaces(
+      bucket: SavedPlacesBucket.search,
+    )).single;
+    Future<void> store(SavedPlace place) => SavedPlacesService.savePlaces(
+      bucket: SavedPlacesBucket.search,
+      places: [place],
+    );
+    Future<void> pick({String? tz}) => SavedPlacesService.recordSelection(
+      bucket: SavedPlacesBucket.search,
+      suggestion: _suggestion(name: 'St Pancras', tz: tz),
+    );
+
+    test('is kept with it', () async {
+      await pick(tz: london);
+      expect((await stored()).tz, london);
+    });
+
+    test('is none in what earlier versions stored, which reads as before, and '
+        'writes no key', () async {
+      // Literal, as a released build wrote it.
+      const old = {
+        'name': 'St Pancras',
+        'type': 'STOP',
+        'lat': 52.5,
+        'lon': 13.4,
+        'importance': 15,
+        'stopId': 'stop:1',
+        'city': 'London',
+        'countryCode': 'GB',
+        'modes': ['HIGHSPEED_RAIL'],
+      };
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.withData({
+            'saved_places_search': jsonEncode([old]),
+          });
+
+      final place = await stored();
+      expect(place.tz, isNull);
+      expect(place.toJson(), old);
+    });
+
+    test('comes with the place found again, and stays when picked from the '
+        'recents of before', () async {
+      await store(_place(name: 'St Pancras'));
+      await pick(tz: london);
+      expect((await stored()).tz, london);
+      await pick();
+      expect((await stored()).tz, london);
+    });
+
+    test('is filled in from a journey, where there is none', () async {
+      await store(_place(name: 'St Pancras'));
+      await SavedPlacesService.recordZone(52.6, 13.4, london);
+      expect((await stored()).tz, isNull);
+
+      await SavedPlacesService.recordZone(52.5, 13.4, london);
+      expect((await stored()).tz, london);
+
+      await SavedPlacesService.recordZone(52.5, 13.4, 'Europe/Paris');
+      expect((await stored()).tz, london);
+    });
+
+    test('is filled in from a board, though it names no modes', () async {
+      await store(_place(name: 'St Pancras', stopId: 'stop:1', modes: _rail));
+      await SavedPlacesService.recordStop(
+        bucket: SavedPlacesBucket.search,
+        stopId: 'stop:1',
+        modes: const [],
+        tz: london,
+      );
+      expect((await stored()).tz, london);
+      expect((await stored()).modes, _rail);
+    });
   });
 }

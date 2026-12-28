@@ -66,22 +66,29 @@ DateTime? departureKey(StopTime stopTime) {
       place.scheduledArrival;
 }
 
-/// The day the departure at [index] is on, where it is the first of
-/// [departures] on it: a list names each day once, over its first departure.
-/// Null for the others.
+/// When the departure at [index] leaves, where it is the first of
+/// [departures] on its day: a list names each day once, over its first
+/// departure. Null for the others. The day is that of the stop.
 ///
 /// [headedBy] is a time on the day the list's own heading already says, so
 /// the first departure only names its day where that is another one.
-DateTime? dayStartedBy(
+PlaceTime? dayStartedBy(
   List<StopTime> departures,
   int index, {
   DateTime? headedBy,
 }) {
-  final time = departureKey(departures[index]);
-  if (time == null) return null;
+  final leaves = departureKey(departures[index]);
+  if (leaves == null) return null;
+  final tz = departures[index].place.tz;
+  final time = (at: leaves, tz: tz);
   // Past any without a time, which is on no day and starts none.
-  final before = departures.take(index).map(departureKey).nonNulls.lastOrNull;
-  return startsDay(time, before: before ?? headedBy) ? time : null;
+  final before =
+      departures.take(index).map(departureKey).nonNulls.lastOrNull ?? headedBy;
+  final startsOne = startsDay(
+    time,
+    before: before == null ? null : (at: before, tz: tz),
+  );
+  return startsOne ? time : null;
 }
 
 /// What the stops would show, as one string per stop: its name and the trips

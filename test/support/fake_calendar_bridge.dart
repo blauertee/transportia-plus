@@ -93,6 +93,8 @@ class FakeCalendarBridge implements CalendarBridge {
     required String location,
     required DateTime start,
     required DateTime end,
+    String? startTz,
+    String? endTz,
   }) async {
     _check('insertEvent');
     final id = _nextEventId++;

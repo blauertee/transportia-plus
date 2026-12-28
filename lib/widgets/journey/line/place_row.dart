@@ -91,9 +91,11 @@ class PlaceRow extends StatelessWidget {
       spokenTap: departures,
       spokenHint: 'see departures here',
       onSpokenTap: onTap,
-      minHeight: LineTime.hasNote(time, isLost: _isLost, insteadOf: _insteadOf)
-          ? JourneyMetrics.ring + _noteRoom * (isStacked ? 2 : 1)
-          : JourneyMetrics.ring,
+      minHeight:
+          (LineTime.hasNote(time, isLost: _isLost, insteadOf: _insteadOf)
+              ? JourneyMetrics.ring + _noteRoom * (isStacked ? 2 : 1)
+              : JourneyMetrics.ring) +
+          ClockZone.heightOf(context, time),
       middle: JourneyMetrics.ring / 2,
       bodyTop: math.max(
         0,

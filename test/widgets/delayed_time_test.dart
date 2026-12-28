@@ -10,6 +10,7 @@ ReportedTime _late(int minutes, {bool isLive = true}) => ReportedTime.from(
   _planned.add(Duration(minutes: minutes)),
   _planned,
   isLive: isLive,
+  tz: null,
 )!;
 
 Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(

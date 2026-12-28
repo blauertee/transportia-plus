@@ -80,6 +80,8 @@ void main() {
           'München Hbf → ZOB': 'ZOB',
           'Flughafen Köln/Bonn Bf → Cologne - Airport Bus Station':
               'Cologne - Airport Bus Station',
+          'Pittsburgh Intermodal Station → Pittsburgh Amtrak Station':
+              'Pittsburgh Amtrak Station',
         },
       );
     });

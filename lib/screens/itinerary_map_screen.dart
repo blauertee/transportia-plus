@@ -381,6 +381,7 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
       stopId: stop.stopId,
       stopName: stop.name?.isNotEmpty == true ? stop.name! : 'Stop',
       referenceTime: referenceTime,
+      tz: stop.tz,
     );
   }
 
@@ -463,19 +464,17 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
     int order = 0;
 
     void addStop(
-      double lat,
-      double lon,
+      TransitPlace place,
       Color color,
       bool isWalk, {
       bool isTransfer = false,
-      String? name,
-      String? stopId,
       DateTime? arrival,
       DateTime? departure,
       DateTime? scheduledArrival,
       DateTime? scheduledDeparture,
       bool isLive = false,
     }) {
+      final TransitPlace(:lat, :lon, :name, :stopId, :tz) = place;
       final key = '${lat.toStringAsFixed(5)},${lon.toStringAsFixed(5)}';
       final existing = deduped[key];
       if (existing == null) {
@@ -487,6 +486,7 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
           isTransfer: isTransfer,
           name: name,
           stopId: stopId,
+          tz: tz,
           arrival: arrival,
           departure: departure,
           scheduledArrival: scheduledArrival,
@@ -504,6 +504,7 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
         isTransfer: existing.isTransfer || isTransfer,
         name: existing.name ?? name,
         stopId: existing.stopId ?? stopId,
+        tz: existing.tz ?? tz,
         arrival: existing.arrival ?? arrival,
         departure: existing.departure ?? departure,
         scheduledArrival: existing.scheduledArrival ?? scheduledArrival,
@@ -524,26 +525,20 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
       final isWalk = leg.mode == 'WALK';
       final color = _getLegColorFromLeg(leg, i);
       addStop(
-        leg.fromLat,
-        leg.fromLon,
+        leg.from,
         color,
         isWalk,
         isTransfer: entry.isTransfer,
-        name: leg.fromName,
-        stopId: leg.fromStopId,
         departure: leg.startTime,
         scheduledDeparture: leg.scheduledStartTime,
         isLive: leg.realTime,
       );
       for (final stop in leg.intermediateStops) {
         addStop(
-          stop.lat,
-          stop.lon,
+          stop,
           color,
           isWalk,
           isTransfer: entry.isTransfer,
-          name: stop.name,
-          stopId: stop.stopId,
           arrival: stop.arrival,
           departure: stop.departure,
           scheduledArrival: stop.scheduledArrival,
@@ -552,13 +547,10 @@ class _ItineraryMapScreenState extends State<ItineraryMapScreen> {
         );
       }
       addStop(
-        leg.toLat,
-        leg.toLon,
+        leg.to,
         color,
         isWalk,
         isTransfer: entry.isTransfer,
-        name: leg.toName,
-        stopId: leg.toStopId,
         arrival: leg.endTime,
         scheduledArrival: leg.scheduledEndTime,
         isLive: leg.realTime,
@@ -838,6 +830,7 @@ class _JourneySummaryCard extends StatelessWidget {
                     firstLeg?.startTime ?? itinerary.startTime,
                     firstLeg?.scheduledStartTime,
                     isLive: rides.firstOrNull?.realTime ?? false,
+                    tz: itinerary.startTz,
                   ),
                 ),
               ),
@@ -862,6 +855,7 @@ class _JourneySummaryCard extends StatelessWidget {
                       lastLeg?.endTime ?? itinerary.endTime,
                       lastLeg?.scheduledEndTime,
                       isLive: rides.lastOrNull?.realTime ?? false,
+                      tz: itinerary.endTz,
                     ),
                     alignEnd: true,
                   ),
@@ -996,6 +990,7 @@ class _RouteStop {
     required this.isTransfer,
     this.name,
     this.stopId,
+    this.tz,
     this.arrival,
     this.departure,
     this.scheduledArrival,
@@ -1011,6 +1006,9 @@ class _RouteStop {
   final bool isTransfer;
   final String? name;
   final String? stopId;
+
+  /// See [TransitPlace.tz].
+  final String? tz;
   final DateTime? arrival;
   final DateTime? departure;
   final DateTime? scheduledArrival;
@@ -1018,10 +1016,18 @@ class _RouteStop {
   final bool arrivalIsLive;
   final bool departureIsLive;
 
-  ReportedTime? get arrivalTime =>
-      ReportedTime.from(arrival, scheduledArrival, isLive: arrivalIsLive);
-  ReportedTime? get departureTime =>
-      ReportedTime.from(departure, scheduledDeparture, isLive: departureIsLive);
+  ReportedTime? get arrivalTime => ReportedTime.from(
+    arrival,
+    scheduledArrival,
+    isLive: arrivalIsLive,
+    tz: tz,
+  );
+  ReportedTime? get departureTime => ReportedTime.from(
+    departure,
+    scheduledDeparture,
+    isLive: departureIsLive,
+    tz: tz,
+  );
 
   /// The one time that matters at this stop: when the vehicle leaves, or
   /// when it arrives if it never leaves again.
@@ -1076,6 +1082,7 @@ class _LegCarouselCard extends StatelessWidget {
               leg.startTime,
               leg.scheduledStartTime,
               isLive: leg.realTime,
+              tz: leg.from.tz,
             ),
             label: leg.fromName,
           ),
@@ -1086,6 +1093,7 @@ class _LegCarouselCard extends StatelessWidget {
               leg.endTime,
               leg.scheduledEndTime,
               isLive: leg.realTime,
+              tz: leg.to.tz,
             ),
             label: leg.toName,
           ),
@@ -1147,11 +1155,13 @@ class _TransferCarouselCard extends StatelessWidget {
       changeover.arrivesAt,
       leg.from.scheduledArrival ?? changeover.arriving?.scheduledEndTime,
       isLive: isLive,
+      tz: leg.from.tz,
     );
     final walked = ReportedTime.from(
       leg.endTime,
       leg.scheduledEndTime,
       isLive: isLive,
+      tz: leg.to.tz,
     );
     return _CarouselCard(
       child: Column(
@@ -1234,7 +1244,7 @@ class _JourneyTimeTile extends StatelessWidget {
         if (time case final time?) ...[
           const SizedBox(height: 2),
           Text(
-            formatDate(time.shown),
+            formatDate(time.shown, tz: time.tz),
             textAlign: alignEnd ? TextAlign.end : TextAlign.start,
             style: AppText.body,
           ),

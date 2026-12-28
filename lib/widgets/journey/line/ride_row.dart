@@ -118,9 +118,11 @@ class RideRow extends StatelessWidget {
           ? 'hide its stops'
           : 'see its stops',
       onSpokenTap: onTap,
-      minHeight: LineTime.hasNote(time, isLost: isTimeLost)
-          ? JourneyMetrics.ring + _noteRoom
-          : JourneyMetrics.ring,
+      minHeight:
+          (LineTime.hasNote(time, isLost: isTimeLost)
+              ? JourneyMetrics.ring + _noteRoom
+              : JourneyMetrics.ring) +
+          ClockZone.heightOf(context, time),
       middle: JourneyMetrics.ring / 2,
       bodyTop: (JourneyMetrics.ring - headingHeight) / 2,
       time: LineTime(

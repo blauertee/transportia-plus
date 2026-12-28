@@ -181,13 +181,18 @@ class CalendarBridge private constructor(
             put(Events.EVENT_LOCATION, call.argument<String>("location"))
             put(Events.DTSTART, call.long("start"))
             put(Events.DTEND, call.long("end"))
-            put(Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
+            put(Events.EVENT_TIMEZONE, zone(call.argument<String>("startZone")))
+            put(Events.EVENT_END_TIMEZONE, zone(call.argument<String>("endZone")))
             put(Events.AVAILABILITY, Events.AVAILABILITY_BUSY)
         }
         val created = context.contentResolver.insert(Events.CONTENT_URI, values)
             ?: throw IllegalStateException("The calendar provider made no event")
         return ContentUris.parseId(created)
     }
+
+    /// [id] where Android has a zone by that name, else the phone's own.
+    private fun zone(id: String?): String =
+        if (id != null && id in TimeZone.getAvailableIDs()) id else TimeZone.getDefault().id
 
     private fun readEvent(id: Long): Map<String, Any?>? {
         context.contentResolver.query(

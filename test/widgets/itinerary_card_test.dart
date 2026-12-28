@@ -16,6 +16,7 @@ import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/widgets/journey/journey_bars.dart';
 import 'package:transportia/widgets/plan_letter_tag.dart';
 
+import '../support/phone_zone.dart';
 import '../support/trip_plans_fixture.dart';
 
 Future<void> _pump(
@@ -44,6 +45,8 @@ Future<void> _pump(
 );
 
 void main() {
+  usePhoneZoneHere('Europe/Berlin');
+
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
@@ -56,8 +59,12 @@ void main() {
     await _pump(tester, itinerary);
 
     final bars = tester.getRect(find.byType(JourneyBars));
-    final start = tester.getRect(find.text(formatTime(itinerary.startTime)));
-    final end = tester.getRect(find.text(formatTime(itinerary.endTime)));
+    final start = tester.getRect(
+      find.text(formatTime(itinerary.startTime, tz: null)),
+    );
+    final end = tester.getRect(
+      find.text(formatTime(itinerary.endTime, tz: null)),
+    );
     expect(start.right, lessThan(bars.left));
     expect(end.left, greaterThan(bars.right));
     expect(start.center.dy, closeTo(bars.center.dy, 1));
@@ -81,7 +88,7 @@ void main() {
     Color? colorOf(String text) =>
         tester.widget<Text>(find.text(text)).style!.color;
     final duration = formatDuration(itinerary.duration);
-    final arrival = formatTime(itinerary.endTime);
+    final arrival = formatTime(itinerary.endTime, tz: null);
 
     await _pump(tester, itinerary);
     final accent = AppColors.accentOf(
@@ -146,7 +153,7 @@ void main() {
       // Large text has the times over the bars, which get the whole width.
       final bars = tester.getRect(find.byType(JourneyBars));
       final start = tester.getRect(
-        find.text(formatTime(tripPlanB().startTime)),
+        find.text(formatTime(tripPlanB().startTime, tz: null)),
       );
       expect(start.bottom <= bars.top, textScale > 1.35);
     }
@@ -172,7 +179,9 @@ void main() {
 
       expect(find.bySemanticsLabel('Plan B'), findsOne);
       final letter = tester.getRect(find.byType(PlanLetterTag));
-      final start = tester.getRect(find.text(formatTime(itinerary.startTime)));
+      final start = tester.getRect(
+        find.text(formatTime(itinerary.startTime, tz: null)),
+      );
       expect(letter.right, lessThan(start.left));
       expect(letter.center.dy, closeTo(start.center.dy, 1));
     });

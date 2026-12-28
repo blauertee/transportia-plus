@@ -11,8 +11,10 @@ import '../../utils/color_utils.dart';
 import '../../utils/journey_bars.dart';
 import '../../utils/journey_colors.dart';
 import '../../utils/leg_helper.dart';
+import '../../utils/place_clock.dart';
 import '../../utils/time_utils.dart';
 import '../plan_letter_tag.dart';
+import '../time_text.dart';
 import 'place_pin.dart';
 
 /// The Mesh's corners, which a bar shares.
@@ -92,12 +94,24 @@ class JourneyTime extends StatelessWidget {
   const JourneyTime(
     this.time, {
     super.key,
+    required this.tz,
     this.isFaint = false,
     this.isMissed = false,
     this.isMarked = false,
+    this.besideBars,
   });
 
   final DateTime time;
+
+  /// The time zone of the place, null where it isn't known.
+  final String? tz;
+
+  /// The height of the bars it stands beside: it is on their middle, and its
+  /// zone hangs under both. Null in a row of its own: [JourneyTimesRow].
+  final double? besideBars;
+
+  /// Whether its zone stands under it.
+  bool get hasZone => zoneSign(time, tz: tz) != null;
   final bool isFaint;
   final bool isMissed;
   final bool isMarked;
@@ -106,22 +120,28 @@ class JourneyTime extends StatelessWidget {
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
-  /// The width any time fits in.
-  static double widthIn(BuildContext context) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: '00:00',
-        style: DefaultTextStyle.of(
-          context,
-        ).style.merge(TextFormats.caption).merge(_format),
-      ),
-      textDirection: TextDirection.ltr,
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 1,
-    )..layout();
-    final width = painter.width.ceilToDouble() + 1;
-    painter.dispose();
-    return width;
+  /// The width any time fits in, and the zones of [times] under them.
+  static double widthIn(BuildContext context, Iterable<PlaceTime> times) {
+    double widthOf(String text, TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: DefaultTextStyle.of(context).style.merge(style),
+        ),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final width = painter.width.ceilToDouble() + 1;
+      painter.dispose();
+      return width;
+    }
+
+    final signs = {for (final time in times) ?zoneSign(time.at, tz: time.tz)};
+    return [
+      widthOf('00:00', TextFormats.caption.merge(_format)),
+      for (final sign in signs) widthOf(sign, zoneSignStyle()),
+    ].reduce(math.max);
   }
 
   @override
@@ -129,19 +149,58 @@ class JourneyTime extends StatelessWidget {
     final color = isMarked
         ? AppColors.accentOf(context)
         : AppColors.black.withValues(alpha: isFaint || isMissed ? 0.4 : 0.85);
-    return Text(
-      formatTime(time),
+    final style = TextFormats.caption
+        .merge(_format)
+        .copyWith(
+          color: color,
+          decoration: isMissed ? TextDecoration.lineThrough : null,
+          decorationColor: color,
+        );
+    final height = besideBars;
+    final text = Text(
+      clockDigits(time, tz: tz),
       maxLines: 1,
       softWrap: false,
-      style: TextFormats.caption
-          .merge(_format)
-          .copyWith(
-            color: color,
-            decoration: isMissed ? TextDecoration.lineThrough : null,
-            decorationColor: color,
-          ),
+      style: style,
+    );
+    final digits = height == null
+        ? text
+        : SizedBox(
+            height: height,
+            child: Center(widthFactor: 1, child: text),
+          );
+    final sign = zoneSign(time, tz: tz);
+    if (sign == null) return digits;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [digits, ZoneSign(sign)],
     );
   }
+}
+
+/// When a journey leaves and gets in, above its bars for large text; the plan's
+/// letter is [leading].
+class JourneyTimesRow extends StatelessWidget {
+  const JourneyTimesRow({
+    super.key,
+    required this.leading,
+    required this.departure,
+    required this.arrival,
+  });
+
+  final List<Widget> leading;
+  final JourneyTime departure;
+  final JourneyTime arrival;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    // With a zone under one of the times, both stay level all the same.
+    crossAxisAlignment: departure.hasZone || arrival.hasZone
+        ? CrossAxisAlignment.baseline
+        : CrossAxisAlignment.center,
+    textBaseline: TextBaseline.alphabetic,
+    children: [...leading, departure, const Spacer(), arrival],
+  );
 }
 
 /// A journey as [JourneyBars] between when it leaves and when it gets in,
@@ -171,14 +230,29 @@ class TimedJourneyBars extends StatelessWidget {
         const SizedBox(width: kPlanLetterGap),
       ],
     ];
-    final departure = JourneyTime(itinerary.startTime);
-    final arrival = JourneyTime(itinerary.endTime, isMarked: isFirstToArrive);
+    final isStacked = isTextLarge(context);
+    final height = JourneyBarSize.of(context).height;
+    final departure = JourneyTime(
+      itinerary.startTime,
+      tz: itinerary.startTz,
+      besideBars: isStacked ? null : height,
+    );
+    final arrival = JourneyTime(
+      itinerary.endTime,
+      tz: itinerary.endTz,
+      isMarked: isFirstToArrive,
+      besideBars: isStacked ? null : height,
+    );
     final bars = JourneyBars(itinerary: itinerary);
-    if (isTextLarge(context)) {
+    if (isStacked) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(children: [...plan, departure, const Spacer(), arrival]),
+          JourneyTimesRow(
+            leading: plan,
+            departure: departure,
+            arrival: arrival,
+          ),
           const SizedBox(height: 4),
           bars,
         ],
@@ -186,17 +260,28 @@ class TimedJourneyBars extends StatelessWidget {
     }
     // Columns of one width, so that the bars of cards under each other
     // start and end alike.
-    final width = JourneyTime.widthIn(context);
+    final width = JourneyTime.widthIn(context, [
+      (at: itinerary.startTime, tz: itinerary.startTz),
+      (at: itinerary.endTime, tz: itinerary.endTz),
+    ]);
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ...plan,
-        SizedBox(width: width, child: departure),
+        for (final piece in plan)
+          SizedBox(
+            height: height,
+            child: Center(widthFactor: 1, child: piece),
+          ),
+        SizedBox(
+          width: width,
+          child: Align(alignment: Alignment.topLeft, child: departure),
+        ),
         const SizedBox(width: kJourneyTimeGap),
         Expanded(child: bars),
         const SizedBox(width: kJourneyTimeGap),
         SizedBox(
           width: width,
-          child: Align(alignment: Alignment.centerRight, child: arrival),
+          child: Align(alignment: Alignment.topRight, child: arrival),
         ),
       ],
     );
