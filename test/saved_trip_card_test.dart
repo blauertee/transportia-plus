@@ -26,6 +26,7 @@ import 'support/evening_plans_fixture.dart';
 import 'support/plan_fixtures.dart';
 import 'support/shared_train_plans_fixture.dart';
 import 'support/trip_plans_fixture.dart';
+import 'support/trip_ways_fixture.dart' as ways;
 
 SavedTrip _trip({
   required DateTime departure,
@@ -370,6 +371,36 @@ void main() {
     );
   });
 
+  testWidgets('a change the rider makes all the same is none to warn of', (
+    tester,
+  ) async {
+    final plans = _plans([tripPlanALate(6), tripPlanB()]).plans;
+    final iceOfA = tripPlanA().legs[3].tripId;
+    final now = tripPlanA().startTime.add(const Duration(minutes: 8));
+    Future<void> show(String? ride) => _pump(
+      tester,
+      SavedTripCard.plans(
+        group: TripGroup.fromTrips([
+          plans.first.takingAnyway(ride),
+          plans.last,
+        ]).single,
+        now: now,
+      ),
+    );
+
+    await show(iceOfA);
+    expect(find.textContaining('likely miss'), findsNothing);
+    expect(find.text('STILL WORKS'), findsNothing);
+    expect(find.byType(ChangeMark), findsNothing);
+    expect(_isStruck(tester, formatTime(plans.first.arrivalTime)), isFalse);
+    expect(_lost(_row(tester, 0)), isEmpty);
+
+    // Another train than the one it now breaks at.
+    await show('another');
+    expect(find.textContaining('likely miss ICE 597'), findsOneWidget);
+    expect(find.text('STILL WORKS'), findsOneWidget);
+  });
+
   testWidgets('a plan leaving before a broken Plan A is the one to take', (
     tester,
   ) async {
@@ -501,10 +532,15 @@ void main() {
   testWidgets('a plan broken before a shared train works from after it', (
     tester,
   ) async {
+    // Plan C, with another train from Leipzig Hbf, which doesn't run.
+    final own = ownTrainPlan(cancelled: {ic2447}).sourceJson!;
+    (own['legs'] as List).last
+      ..['tripId'] = 're51'
+      ..['displayName'] = 'RE51';
     final group = _plans([
       sharedTrainPlanA(cancelled: {re50}),
       sharedTrainPlanB(cancelled: {re1}),
-      ownTrainPlan(cancelled: {ic2447}),
+      Itinerary.fromJson(own),
     ]);
     await _pump(tester, SavedTripCard.plans(group: group, now: morning(11, 0)));
 
@@ -520,8 +556,83 @@ void main() {
     );
     expect(
       find.bySemanticsLabel(
-        RegExp('^Plan C, No longer works · IC 2447 is cancelled'),
+        RegExp('^Plan C, No longer works · RE51 is cancelled'),
       ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a cancelled train another plan has a way round', (tester) async {
+    final a = ways.timed([ways.s5, ways.ice597, ways.re50], cancelled: {'s5'});
+    final group = _plans([
+      a,
+      ways.timed([ways.re1, ways.ice597, ways.ic2447]),
+    ]);
+    await _pump(tester, SavedTripCard.plans(group: group, now: ways.at(7, 30)));
+
+    expect(
+      find.text(
+        'S5 is cancelled. With Plan B to ICE 597, then Plan A, you arrive '
+        'at 11:35.',
+      ),
+      findsOneWidget,
+    );
+    // From the ICE 597 on Plan A holds, and so does its arrival.
+    expect(_lost(_row(tester, 0)), isEmpty);
+    expect(_isStruck(tester, '11:35'), isFalse);
+    expect(find.bySemanticsLabel(RegExp('likely missed')), findsNothing);
+    expect(find.text('STILL WORKS'), findsOneWidget);
+  });
+
+  testWidgets('a plan that walks on from the train both take still works', (
+    tester,
+  ) async {
+    const late = {'ice 597': Duration(minutes: 10)};
+    final group = _plans([
+      ways.timed([ways.s5, ways.ice597, ways.tram11], late: late),
+      ways.timed([ways.s5, ways.ice597], end: ways.augustusplatz, late: late),
+    ]);
+    await _pump(tester, SavedTripCard.plans(group: group, now: ways.at(9, 0)));
+
+    expect(find.text('STILL WORKS'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('^Plan B, From Leipzig Hbf, 5 min walk')),
+      findsOneWidget,
+    );
+    // Its arrival is the one still made.
+    expect(
+      find.bySemanticsLabel(RegExp('likely missed, Plan B arrives 10:00')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('one plan’s way there with another’s on, a little later', (
+    tester,
+  ) async {
+    // Plan C goes on sooner than B, but only from the train they share.
+    final group = _plans([
+      ways.timed([ways.s5, ways.ice597, ways.re50], cancelled: {'s5', 're50'}),
+      ways.timed([ways.re1, ways.ice597, ways.ic2447]),
+      ways.timed(
+        [
+          ways.s5,
+          ways.ice597,
+          const ways.Timed('re3', leipzig, (9, 58), ways.dresden, (11, 40)),
+        ],
+        cancelled: {'s5'},
+      ),
+    ]);
+    await _pump(tester, SavedTripCard.plans(group: group, now: ways.at(7, 30)));
+
+    expect(
+      find.textContaining(
+        'With Plan B to ICE 597, then Plan C, you arrive at 11:40.',
+      ),
+      findsOneWidget,
+    );
+    expect(_isStruck(tester, '11:35'), isTrue);
+    expect(
+      find.bySemanticsLabel(RegExp('likely missed, still possible 11:40')),
       findsOneWidget,
     );
   });
@@ -556,10 +667,10 @@ void main() {
       tester.getTopLeft(find.text('NO LONGER WORKS')).dy,
       greaterThan(tester.getTopLeft(find.text('B')).dy),
     );
-    // B's other place to board it, worded as the detail words it.
+    // A's S5 has left Alexanderplatz, where B's S3 is yet to.
     expect(
-      find.bySemanticsLabel(RegExp('^Plan B, .*, or from Alexanderplatz ')),
-      findsOneWidget,
+      find.bySemanticsLabel(RegExp('^Plan B, .*Alexanderplatz')),
+      findsNothing,
     );
     // Its row drawn faint, all of it.
     expect(_isFaint(tester, find.byType(JourneyBarRow).at(2)), isTrue);

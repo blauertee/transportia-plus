@@ -22,6 +22,7 @@ import '../utils/duration_formatter.dart';
 import '../utils/time_utils.dart';
 import '../utils/trip_plan_edits.dart';
 import '../utils/trip_plan_summary.dart';
+import '../utils/trip_ways.dart';
 import 'custom_card.dart';
 import 'draggable_rows.dart';
 import 'group_heading.dart';
@@ -166,10 +167,9 @@ class _SavedTripCardState extends State<SavedTripCard> {
   /// The dot's colour for a trip with plans on the day, from Plan A's stored
   /// live times; null when nothing is wrong.
   static Color? _dayTint(TripGroup group) {
-    final main = group.main.itinerary;
-    if (PlanBreak.of(main) != null) return kMissedChangeColor;
+    if (PlanBreak.ofPlan(group.main) != null) return kMissedChangeColor;
     final atRisk = changeoversOf(
-      buildDisplayLegs(main.legs),
+      buildDisplayLegs(group.main.itinerary.legs),
     ).any((c) => c.isAtRisk);
     return atRisk ? AppColors.alertIcon : null;
   }
@@ -355,7 +355,7 @@ class _SavedTripCardState extends State<SavedTripCard> {
 
     // Beside a broken Plan A, the accent would read as all is well.
     final broken = switch (_group) {
-      final group? => PlanBreak.of(group.main.itinerary) != null,
+      final group? => PlanBreak.ofPlan(group.main) != null,
       null => false,
     };
     return Text(
@@ -464,7 +464,7 @@ class _Plans extends StatelessWidget {
       ]);
     }
     // From the stored live times: what the last check found.
-    if (PlanBreak.of(main.itinerary) case final broken?) {
+    if (PlanBreak.ofPlan(main) case final broken?) {
       return _broken(context, broken, others);
     }
     final risky = changeoversOf(
@@ -515,17 +515,16 @@ class _Plans extends StatelessWidget {
     PlanBreak broken,
     List<SavedTrip> others,
   ) {
-    final working = plansThatStillWork(main.itinerary, others, now: now)
+    final trip = TripWays(group.plans, open: main.itinerary, openAs: main);
+    final working = plansThatStillWork(trip, now: now)
       ..sort((a, b) => TripGroup.compareLetters(a.plan, b.plan));
     final workingIds = {for (final option in working) option.plan.id};
+    final stillMade = soonestArrival(trip, now: now);
     final recovery = this.recovery;
     return _table(
       context,
       [
-        _mainLine(
-          broken: broken,
-          instead: soonestArriving(working, base: group.main),
-        ),
+        _mainLine(broken: broken, instead: stillMade),
         for (final (i, option) in working.indexed)
           _workingLine(
             option,
@@ -536,10 +535,16 @@ class _Plans extends StatelessWidget {
       // a heading of its own once others still work.
       more: [
         for (final plan in others)
-          if (!workingIds.contains(plan.id)) _lostLine(plan),
+          if (!workingIds.contains(plan.id)) _lostLine(plan, trip),
       ],
       moreLabel: working.isEmpty ? null : 'NO LONGER WORKS',
-      warning: (text: breakMessage(broken, now: now), atRisk: false),
+      warning: (
+        text: [
+          breakMessage(broken, now: now),
+          ?stillMadeMessage(stillMade),
+        ].join(' '),
+        atRisk: false,
+      ),
       label: working.isEmpty ? 'NO OTHER PLAN STILL WORKS' : 'STILL WORKS',
       footer: recovery == null
           ? null
@@ -562,34 +567,46 @@ class _Plans extends StatelessWidget {
   /// Plan A's row, a [risky] change marked on it. Once it broke on the day,
   /// what comes after the break is faint: the rides after a cancelled one,
   /// which is red of itself, or from the one likely missed, the change to it
-  /// marked. Its arrival is struck through: the plan that still gets in
-  /// soonest says when instead.
-  _Line _mainLine({
-    PlanBreak? broken,
-    WorkingPlan? instead,
-    Changeover? risky,
-  }) {
+  /// marked. Its arrival is struck through: the way that still gets in
+  /// soonest says when instead. Where that comes back on to Plan A, the
+  /// rides from there on, and the arrival, hold.
+  _Line _mainLine({PlanBreak? broken, WorkingWay? instead, Changeover? risky}) {
     final legs = main.itinerary.legs;
     final keys = legKeys(legs);
     int indexOf(Leg? leg) => leg == null ? -1 : legs.indexOf(leg);
     final cancelled = indexOf(broken?.cancelled);
     final missed = indexOf(broken?.change?.departing);
     final atRisk = indexOf(risky?.departing);
+    final holds = instead?.keepsArrivalOf(main.itinerary) ?? false;
+    final lost = cancelled >= 0
+        ? keys.skip(cancelled + 1)
+        : missed >= 0
+        ? keys.skip(missed)
+        : const <String>[];
     return _Line(
       plan: main,
       look: JourneyBarLook(
-        lost: cancelled >= 0
-            ? keys.skip(cancelled + 1).toSet()
-            : missed >= 0
-            ? keys.skip(missed).toSet()
-            : const {},
+        lost: {
+          for (final key in lost)
+            if (!holds || !_isKept(instead!.way, legs[keys.indexOf(key)])) key,
+        },
         missed: missed < 0 ? null : keys[missed],
         atRisk: atRisk < 0 ? null : keys[atRisk],
       ),
-      arrivalMissed: broken != null,
+      arrivalMissed: broken != null && !holds,
       instead: instead,
     );
   }
+
+  /// Whether [way] takes [leg] of Plan A too: its train, or the walk after.
+  static bool _isKept(TripWay way, Leg leg) => leg.isRide
+      ? way.rides.any((ride) => ride.tripId == leg.tripId)
+      : way.itinerary.legs.any(
+          (other) =>
+              !other.isRide &&
+              other.startTime.isAtSameMomentAs(leg.startTime) &&
+              other.endTime.isAtSameMomentAs(leg.endTime),
+        );
 
   /// [plans] in rows under each other, the first under those of [above].
   List<_Line> _plannedLines(
@@ -629,7 +646,9 @@ class _Plans extends StatelessWidget {
   }) {
     final places = option.places;
     final place = places.first;
-    final first = 'From ${place.boardingName} ${boardingTime(place)}';
+    final where = boardingText(place);
+    final isWhole = place.leavesAnyTime && !place.onArrival;
+    final first = isWhole ? where : 'From $where';
     // Worded as the detail's banner words it.
     final also = alsoBoardedText(option);
     final plan = option.plan;
@@ -648,16 +667,14 @@ class _Plans extends StatelessWidget {
   }
 
   /// A plan that no longer works, on the day: faint, and why read out.
-  _Line _lostLine(SavedTrip plan) {
-    final why =
-        'No longer works · '
-        '${whyNoLongerWorks(main.itinerary, plan, now: now)}';
+  _Line _lostLine(SavedTrip plan, TripWays trip) {
+    final why = whyNoLongerWorks(trip, plan, now: now);
     return _Line(
       plan: plan,
       startsAt: _startOf(plan),
       endsAt: _endOf(plan),
       lost: true,
-      purpose: why,
+      purpose: 'No longer works · $why',
       onTap: _opener(plan),
     );
   }
@@ -830,8 +847,8 @@ class _Line {
   /// Plan A's arrival, once Plan A broke: struck through.
   final bool arrivalMissed;
 
-  /// Once Plan A broke, the plan still getting in soonest.
-  final WorkingPlan? instead;
+  /// Once Plan A broke, the way still getting in soonest.
+  final WorkingWay? instead;
 
   /// Opens the plan; null for Plan A, which the card itself opens.
   final VoidCallback? onTap;
@@ -844,8 +861,14 @@ class _Line {
         ? ''
         : instead == null
         ? ', likely missed'
-        : ', likely missed, Plan ${instead.plan.letter} arrives '
-              '${formatTime(instead.plan.arrivalTime)}';
+        : switch (instead.way.plan) {
+            final plan? =>
+              ', likely missed, Plan ${plan.letter} arrives '
+                  '${formatTime(instead.arrives)}',
+            null =>
+              ', likely missed, still possible '
+                  '${formatTime(instead.arrives)}',
+          };
     final rides = plan.itinerary.legs.where((leg) => leg.isRide);
     return [
       'Plan ${plan.letter}',

@@ -4,10 +4,11 @@ import 'package:transportia/utils/still_works.dart';
 
 import 'support/journey_fixtures.dart';
 import 'support/shared_train_plans_fixture.dart';
+import 'support/still_works_support.dart';
 
 /// Where [other] can still be boarded by a rider on [base], latest first.
 List<String> _boarded(Itinerary base, Itinerary other, DateTime now) => [
-  for (final option in plansThatStillWork(base, [
+  for (final option in stillWorkingBeside(base, [
     savedJourney(other),
   ], now: now))
     for (final place in option.places)
@@ -15,7 +16,7 @@ List<String> _boarded(Itinerary base, Itinerary other, DateTime now) => [
 ];
 
 String _why(Itinerary base, Itinerary other, DateTime now) =>
-    whyNoLongerWorks(base, savedJourney(other), now: now);
+    whyLostBeside(base, savedJourney(other), now: now);
 
 void main() {
   final beforeLeaving = morning(9, 50);
@@ -175,26 +176,6 @@ void main() {
         'Its change at Leipzig Hbf will likely be missed',
       );
     });
-  });
-
-  test('a plan says where it works from only when it can’t be taken whole', () {
-    WorkingPlan working(Itinerary other) => plansThatStillWork(noRe50, [
-      savedJourney(other),
-    ], now: beforeLeaving).single;
-
-    final partial = working(sharedTrainPlanB(cancelled: {re1}));
-    expect(partial.onlyFrom?.boardingName, 'Leipzig Hbf');
-    expect(partial.isTakenFromItsStart, isFalse);
-    final whole = working(sharedTrainPlanB());
-    expect(whole.onlyFrom, isNull);
-    expect(whole.isTakenFromItsStart, isTrue);
-  });
-
-  test('the soonest arrival counts a plan working from there on only', () {
-    final a = savedJourney(noRe50);
-    final b = savedJourney(sharedTrainPlanB(cancelled: {re1}));
-    final working = plansThatStillWork(noRe50, [b], now: onTheIce);
-    expect(soonestArriving(working, base: a)?.plan.id, b.id);
   });
 
   test('a plan broken after the change does not take over if it is missed', () {

@@ -27,7 +27,7 @@ const Map<String, List<String>> _kAllowed = {
     '(t) => t.id == trip.id',
   ],
   // Which of a trip's plans is on screen.
-  'lib/widgets/journey/plan_branch.dart': ['(plan) => plan.id == selectedId'],
+  'lib/screens/itinerary_detail_screen.dart': ['(plan) => plan.id == openId'],
 };
 
 /// [source] with its comments blanked out.

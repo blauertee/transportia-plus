@@ -2,8 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:transportia/theme/journey_metrics.dart';
-import 'package:transportia/theme/readable_text_scaler.dart';
-import 'package:transportia/widgets/journey/plan_branch.dart';
+import 'package:transportia/utils/app_icons.dart';
 import 'package:transportia/widgets/journey/spine_node.dart';
 import 'package:transportia/widgets/journey/spine_row.dart';
 
@@ -23,36 +22,32 @@ Widget _run() => Column(
   children: [
     SpineRow(
       firstLineHeight: _lineHeight,
-      node: const SpineNode(icon: LucideIcons.footprints, color: _c),
+      node: const SpineNode(icon: GlyphIcon(LucideIcons.footprints), color: _c),
       railColor: _c,
       railDashed: true,
       railTopInset: JourneyMetrics.ring,
-      time: const Text('14:22', key: Key('t0')),
       body: const Text('Chaus', key: Key('b0')),
       meta: const Text('map', key: Key('m0')),
     ),
     SpineRow(
       firstLineHeight: _lineHeight,
-      node: const SpineNode(icon: LucideIcons.trainFront, color: _c),
+      node: const SpineNode(icon: GlyphIcon(LucideIcons.trainFront), color: _c),
       railColor: _c,
       railTopInset: JourneyMetrics.ring,
-      time: const Text('14:28', key: Key('t1')),
       body: const Text('Natur', key: Key('b1')),
       meta: const Text('Track 2', key: Key('m1')),
     ),
     SpineRow(
       firstLineHeight: _lineHeight,
-      node: const SpineDot(color: _c),
+      node: const SizedBox.square(dimension: 11, key: Key('dot')),
       nodeCenter: 12,
       railColor: _c,
-      time: const Text('14:37', key: Key('t2')),
       body: const Text('Ost', key: Key('b2')),
       meta: const Text('Track 9', key: Key('m2')),
     ),
     SpineRow(
       firstLineHeight: _lineHeight,
-      node: const SpineNode(icon: LucideIcons.flag, color: _c, filled: true),
-      time: const Text('15:24', key: Key('t3')),
+      node: const SpineNode(icon: GlyphIcon(LucideIcons.flag), color: _c),
       body: const Text('Term', key: Key('b3')),
       meta: const Text('Track 3', key: Key('m3')),
     ),
@@ -91,16 +86,6 @@ Set<double> _edges(
 }
 
 void main() {
-  testWidgets('every time ends on one edge', (tester) async {
-    await _pump(tester);
-    // Asserted by rect, not by presence: "aligned" is the whole request, and a
-    // row could render all four columns and still put them anywhere.
-    expect(
-      _edges(tester, ['t0', 't1', 't2', 't3'], (r) => r.right),
-      hasLength(1),
-    );
-  });
-
   testWidgets('every name starts on one edge', (tester) async {
     await _pump(tester);
     expect(
@@ -138,59 +123,8 @@ void main() {
   testWidgets('a minor stop keeps the same columns as a ring', (tester) async {
     await _pump(tester);
     // The dot is smaller and sits higher, but nothing in the text moves.
-    final dot = tester.getRect(find.byType(SpineDot));
+    final dot = tester.getRect(find.byKey(const Key('dot')));
     final node = tester.getRect(find.byType(SpineNode).first);
     expect(dot.center.dx, closeTo(node.center.dx, 0.5));
-  });
-
-  testWidgets('larger text widens the times column, so a time stays whole', (
-    tester,
-  ) async {
-    // As wide as the column has room for at the normal size: the test font
-    // gives each of the three a full em of 14.
-    const time = Text(
-      '111',
-      key: Key('time'),
-      maxLines: 1,
-      softWrap: false,
-      style: TextStyle(fontSize: 14),
-    );
-    for (final (scale, width) in [
-      (0.8, 33.6),
-      (1.0, 42.0),
-      (1.3, 50.4),
-      (2.0, 70.0),
-    ]) {
-      late double spineCentre;
-      await tester.pumpWidget(
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: MediaQuery(
-            data: MediaQueryData(
-              textScaler: ReadableTextScaler(TextScaler.linear(scale)),
-            ),
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: Builder(
-                builder: (context) {
-                  spineCentre = spineCentreOf(context);
-                  return const SpineRow(
-                    node: SpineDot(color: _c),
-                    time: time,
-                    body: SizedBox(),
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
-      );
-      final box = tester.getRect(find.byKey(const Key('time')));
-      expect(box.width, closeTo(width, 0.1), reason: '$scale');
-      // The branches to other plans leave the rail where it now runs.
-      final dot = tester.getRect(find.byType(SpineDot));
-      expect(dot.center.dx, closeTo(spineCentre, 0.1), reason: '$scale');
-      expect(box.right, lessThan(dot.left), reason: '$scale');
-    }
   });
 }

@@ -7,6 +7,15 @@ String formatTime(DateTime? dateTime, {String nullPlaceholder = '-'}) {
   return '$hour:$minute';
 }
 
+/// The start of the minute the clock shows at [time].
+DateTime minuteOf(DateTime time) => time.subtract(
+  Duration(
+    seconds: time.second,
+    milliseconds: time.millisecond,
+    microseconds: time.microsecond,
+  ),
+);
+
 /// Whether [a] and [b] fall in the same local wall-clock minute.
 bool isSameMinute(DateTime a, DateTime b) {
   final aLocal = a.toLocal();

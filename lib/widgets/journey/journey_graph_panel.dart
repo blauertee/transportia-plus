@@ -47,6 +47,7 @@ class JourneyGraphPanel extends StatefulWidget {
     required this.results,
     required this.onOpen,
     this.markResults = true,
+    this.opening,
     this.arriveBy,
     this.now,
     this.onLoadEarlier,
@@ -77,6 +78,9 @@ class JourneyGraphPanel extends StatefulWidget {
   /// Whether [results] are a search's, and so have what each is best at
   /// marked. What a lock finds always has.
   final bool markResults;
+
+  /// The one of [results] selected first; the best of them when null.
+  final Itinerary? opening;
 
   /// See [JourneyGraphView.arriveBy].
   final DateTime? arriveBy;
@@ -176,10 +180,11 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
     final columns = _graph.itineraries;
     final opening = _controller.catching != null
         ? shown.firstOrNull
-        : switch (widget.arriveBy) {
-            final by? => bestFit(columns, by: by),
-            null => null,
-          };
+        : widget.opening ??
+              switch (widget.arriveBy) {
+                final by? => bestFit(columns, by: by),
+                null => null,
+              };
     final column = opening == null ? 0 : columns.indexOf(opening);
     return column < 0 ? 0 : column;
   }

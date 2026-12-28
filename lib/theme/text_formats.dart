@@ -64,6 +64,10 @@ abstract final class TextFormats {
     fontWeight: FontWeight.w500,
   );
 
+  /// The one thing in a line of [body] that needs doing something about: a
+  /// change that is tight, a ride that is missed.
+  static const bodyBold = TextStyle(fontSize: 14, fontWeight: FontWeight.w700);
+
   static const footnote = TextStyle(fontSize: 13);
   static const footnoteMedium = TextStyle(
     fontSize: 13,

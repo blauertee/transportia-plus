@@ -82,9 +82,7 @@ class JourneySegment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SpineRow(
-      timeColumn: 0,
-      padding: EdgeInsets.zero,
-      node: SpineNode.app(icon: icon, color: color, semanticLabel: headline),
+      node: SpineNode(icon: icon, color: color, semanticLabel: headline),
       railColor: color,
       railDashed: dashed,
       railTopInset: JourneyMetrics.ring,

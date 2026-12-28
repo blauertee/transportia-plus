@@ -11,6 +11,10 @@ bool _globalToastOpen = false;
 /// How long a toast stays up.
 const Duration _kToastShown = Duration(milliseconds: 2400);
 
+/// How long one stays up that takes a moment to read: it says why, too.
+const Duration _kLongToastShown = Duration(seconds: 5);
+const int _kLongToastLength = 60;
+
 /// How long a toast with an action stays up: long enough to read it and
 /// reach the action.
 const Duration _kActionToastShown = Duration(seconds: 5);
@@ -110,7 +114,8 @@ void _showToast(
   );
 
   final shown = switch ((actionLabel != null, screenReaderOn)) {
-    (false, _) => _kToastShown,
+    (false, _) =>
+      message.length > _kLongToastLength ? _kLongToastShown : _kToastShown,
     (true, false) => _kActionToastShown,
     (true, true) => _kAccessibleActionToastShown,
   };

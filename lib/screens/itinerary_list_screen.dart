@@ -115,7 +115,8 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
     this.lockedUpTo,
     this.catching,
     this.fixedEnd,
-  }) : assert(
+  }) : opening = null,
+       assert(
          lockedUpTo == null || catching == null,
          'A ride is locked or caught, not both',
        ),
@@ -126,13 +127,18 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
   /// trip whose every plan was just joined on to a further destination or
   /// an earlier start is shown. What is locked there is searched with
   /// [options], null for the stored defaults.
+  ///
+  /// It opens on the plan [opening], the one the rider comes from; on the first
+  /// to leave when null.
   ItineraryListScreen.plansOf(
     TripGroup group, {
+    SavedTrip? opening,
     RoutingOptions? options,
     Key? key,
   }) : this._saved(
          group.main,
          [for (final plan in group.plans) plan.itinerary],
+         opening: opening?.itinerary,
          options: options,
          key: key,
        );
@@ -148,6 +154,7 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
   ItineraryListScreen._saved(
     SavedTrip main,
     List<Itinerary> this.plans, {
+    this.opening,
     RoutingOptions? options,
     super.key,
   }) : params = RoutingParams(
@@ -165,6 +172,9 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
   /// Shown instead of a search's results: a saved trip's plans. Null for a
   /// search.
   final List<Itinerary>? plans;
+
+  /// The one of [plans] the Mesh opens on; null for the first.
+  final Itinerary? opening;
 
   /// Where [trip] was searched from, by its stop where that was one.
   static TransitousLocationSuggestion _startOf(SavedTrip trip) =>
@@ -195,8 +205,15 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
     BuildContext context,
     TripGroup group,
     DateTime now,
-  ) {
-    final main = group.main;
+  ) => waysOutOf(context, group.main, now, task: AddPlan.to(group.id));
+
+  /// [recoveryFor] a journey of one plan, [main]; saves go where [task] says.
+  static ({String label, VoidCallback onTap}) waysOutOf(
+    BuildContext context,
+    SavedTrip main,
+    DateTime now, {
+    required TripTask task,
+  }) {
     if (recoversFromHere(main.departureTime, now)) {
       return (
         label: 'Other ways from where you are',
@@ -208,7 +225,7 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
               to: _endOf(main),
               time: TimeSelection(dateTime: now, isArriveBy: false),
             ),
-            task: AddPlan.to(group.id),
+            task: task,
           ),
         ),
       );
@@ -216,12 +233,7 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
     return (
       label: 'Search this trip again',
       onTap: () => unawaited(
-        searchAgain(
-          context,
-          main,
-          time: main.timeSelection,
-          task: AddPlan.to(group.id),
-        ),
+        searchAgain(context, main, time: main.timeSelection, task: task),
       ),
     );
   }
@@ -961,6 +973,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       results: _shown,
       onOpen: _openItinerary,
       markResults: widget.plans == null,
+      opening: widget.opening,
       arriveBy: _arriveBy,
       fromName: widget.params.fromName,
       toName: widget.params.toName,

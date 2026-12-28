@@ -3,6 +3,7 @@ import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/utils/changeover.dart';
 import 'package:transportia/utils/itinerary_leg_utils.dart';
 import 'package:transportia/utils/leg_notices.dart';
+
 import 'package:transportia/utils/time_utils.dart';
 
 final DateTime _t0 = DateTime(2026, 6, 1, 10, 0);

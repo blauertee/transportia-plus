@@ -1,12 +1,6 @@
 import '../models/itinerary.dart';
 import 'itinerary_leg_utils.dart';
 
-/// How long before the search a replanned journey should leave.
-///
-/// A search departing this second answers with trains you are already running
-/// for. Ten minutes is room to read the screen and walk.
-const Duration kReplanHeadStart = Duration(minutes: 10);
-
 /// Walking pace for the walk a change physically takes: 4.2 km/h. The
 /// planner's transfer time pads the walk with a safety margin; this is the
 /// walk itself, the line under which a change is really lost.
@@ -15,6 +9,9 @@ const double kChangeWalkMetresPerMinute = 70;
 /// A change whose live gap has shrunk below the planner's transfer time plus
 /// this is at risk: still makeable, but only just.
 const Duration kAtRiskSlack = Duration(minutes: 2);
+
+/// Less than a minute is no time to change, also where that was the plan.
+const Duration _kLeastGap = Duration(minutes: 1);
 
 /// What live data says about one change.
 enum ChangeState {
@@ -52,11 +49,14 @@ class Changeover {
 
   /// When you really get here — the operator's figure where there is one.
   ///
-  /// The transfer leg's own `from` place carries the arriving service's
-  /// real-time; the walk's `startTime` does not. Where the feed leaves the
-  /// place empty the arriving leg's own end is the next best thing.
+  /// The arriving ride says so itself. The place the walk starts at says it
+  /// too, as of when the walk was planned, and stands in where no ride is
+  /// known; the walk's own start is padded, and says when to set off.
   DateTime? get arrivesAt =>
-      transfer.from.arrival ?? arriving?.endTime ?? transfer.startTime;
+      arriving?.to.arrival ??
+      arriving?.endTime ??
+      transfer.from.arrival ??
+      transfer.startTime;
 
   /// When the onward service really leaves.
   DateTime? get departsAt =>
@@ -98,8 +98,8 @@ class Changeover {
   /// The gap the timetable planned: what "shorter than planned" is against.
   Duration? get plannedGap {
     final from =
-        transfer.from.scheduledArrival ??
         arriving?.scheduledEndTime ??
+        transfer.from.scheduledArrival ??
         arriving?.endTime;
     final to =
         departing?.from.scheduledDeparture ??
@@ -128,6 +128,8 @@ class Changeover {
     final gap = this.gap;
     if (gap == null) return ChangeState.fine;
     if (gap < walk) return ChangeState.likelyMissed;
+    // Said as "0 min to change", which is never fine.
+    if (gap < _kLeastGap) return ChangeState.atRisk;
     final planned = plannedGap;
     final shrank = planned == null || gap < planned;
     if (shrank && gap < needs + kAtRiskSlack) return ChangeState.atRisk;
@@ -211,58 +213,4 @@ List<Changeover> changeoversOf(List<DisplayLegInfo> displayLegs) {
     );
   }
   return changes;
-}
-
-/// A search to hand the routing screen: where from, where to, and when.
-class Replan {
-  const Replan({required this.from, required this.to, required this.departAt});
-
-  final TransitPlace from;
-  final TransitPlace to;
-  final DateTime departAt;
-}
-
-/// The journey to offer when this one breaks.
-///
-/// Where you leave from is not the change that broke: by the time it breaks
-/// you may be past it, or not yet aboard. Before the journey has started it is
-/// the origin — the whole journey again, because a different first train is
-/// still open to you. Once under way it is the first place the itinerary
-/// reaches at or after [now], which is the next point at which you can
-/// actually act; you cannot get off between stations.
-///
-/// The time is the later of [now] plus [kReplanHeadStart] and the moment you
-/// reach that place. The head start is breathing room; the second term is what
-/// keeps the answer usable, since a search leaving a station long before you
-/// get there returns services you cannot board.
-Replan? replanFor(List<Leg> legs, DateTime now) {
-  if (legs.isEmpty) return null;
-
-  final origin = legs.first.from;
-  final destination = legs.last.to;
-  final earliest = now.add(kReplanHeadStart);
-  final wholeJourney = Replan(
-    from: origin,
-    to: destination,
-    departAt: earliest,
-  );
-
-  final start = origin.departure ?? legs.first.startTime;
-  if (!now.isAfter(start)) return wholeJourney;
-
-  for (final leg in legs) {
-    // A street leg ends on a doorstep or on the platform you are walking to,
-    // neither of which a search can leave from. The ride names the stop.
-    if (leg.isStreet) continue;
-    final arrival = leg.to.arrival ?? leg.endTime;
-    if (arrival.isBefore(now)) continue;
-    return Replan(
-      from: leg.to,
-      to: destination,
-      departAt: arrival.isAfter(earliest) ? arrival : earliest,
-    );
-  }
-
-  // Every stop is behind you, so there is nothing ahead to leave from.
-  return wholeJourney;
 }

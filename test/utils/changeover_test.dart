@@ -343,6 +343,42 @@ void main() {
       expect(change.isMissed, isFalse);
     });
 
+    test('the ride says when it gets in, not a walk planned before', () {
+      final change = _single([
+        _ride(
+          departs: const Duration(minutes: -300),
+          arrives: const Duration(minutes: 33),
+          scheduledArrival: const Duration(minutes: 24),
+        ),
+        _walk(
+          arrives: const Duration(minutes: 24),
+          departs: const Duration(minutes: 27),
+          takes: const Duration(minutes: 3),
+          distance: 56,
+        ),
+        _onward(departs: const Duration(minutes: 27)),
+      ]);
+      expect(change.gap, const Duration(minutes: -6));
+      expect(change.isMissed, isTrue);
+    });
+
+    test('no minute left is never fine, though it was planned so', () {
+      final change = _single([
+        _ride(
+          departs: const Duration(minutes: -300),
+          arrives: const Duration(minutes: 24),
+          scheduledArrival: const Duration(minutes: 24),
+        ),
+        _walk(
+          arrives: const Duration(minutes: 24),
+          departs: const Duration(minutes: 24),
+          takes: Duration.zero,
+        ),
+        _onward(departs: const Duration(minutes: 24)),
+      ]);
+      expect(change.state, ChangeState.atRisk);
+    });
+
     test('a walk off the end of the journey is not a change', () {
       // Nothing to catch, so nothing to miss. The last walk is the way home.
       final legs = [
@@ -396,104 +432,6 @@ void main() {
       expect(changes.map((c) => c.placeName), ['S Südkreuz', 'S Westend']);
       expect(changes.first.isMissed, isTrue);
       expect(changes.last.isMissed, isFalse);
-    });
-  });
-
-  group('the journey to offer instead', () {
-    List<Leg> journey() => [
-      _ride(
-        departs: const Duration(minutes: 0),
-        arrives: const Duration(minutes: 24),
-        from: 'München Hbf',
-        to: 'S Südkreuz',
-      ),
-      _walk(
-        arrives: const Duration(minutes: 24),
-        departs: const Duration(minutes: 26),
-        takes: const Duration(minutes: 2),
-      ),
-      _onward(
-        departs: const Duration(minutes: 23),
-        from: 'S Südkreuz',
-        to: 'S Westend',
-      ),
-    ];
-
-    test('before it starts, the whole journey again', () {
-      // A different first train is still open to you.
-      final replan = replanFor(
-        journey(),
-        _t0.subtract(const Duration(hours: 1)),
-      )!;
-
-      expect(replan.from.name, 'München Hbf');
-      expect(replan.to.name, 'S Westend');
-    });
-
-    test('the head start keeps the search off this very minute', () {
-      final now = _t0.subtract(const Duration(hours: 1));
-      final replan = replanFor(journey(), now)!;
-
-      expect(replan.departAt, now.add(kReplanHeadStart));
-    });
-
-    test('under way, it leaves from the station ahead', () {
-      // Mid-ride there is nowhere else to get off, so the search starts where
-      // the train is actually going.
-      final replan = replanFor(
-        journey(),
-        _t0.add(const Duration(minutes: 10)),
-      )!;
-
-      expect(replan.from.name, 'S Südkreuz');
-      expect(replan.to.name, 'S Westend');
-    });
-
-    test('and never before you get there', () {
-      // Ten minutes from now is forty minutes before the train pulls in;
-      // searching then answers with services you cannot board.
-      final now = _t0.add(const Duration(minutes: 10));
-      final replan = replanFor(journey(), now)!;
-
-      expect(replan.departAt.isAfter(now.add(kReplanHeadStart)), isTrue);
-      expect(
-        replan.departAt.toUtc(),
-        _t0.add(const Duration(minutes: 24)).toUtc(),
-      );
-    });
-
-    test('the head start wins once you are standing there', () {
-      // Arrived, so the constraint is you rather than the train.
-      final now = _t0.add(const Duration(minutes: 24));
-      final replan = replanFor(journey(), now)!;
-
-      expect(replan.departAt, now.add(kReplanHeadStart));
-    });
-
-    test('it never offers to travel from the destination to itself', () {
-      // The last leg is the walk home, and its end is a doorstep rather than
-      // somewhere a search can leave from.
-      final legs = [
-        _ride(
-          departs: const Duration(minutes: 0),
-          arrives: const Duration(minutes: 24),
-          from: 'München Hbf',
-          to: 'S Südkreuz',
-        ),
-        _walk(
-          arrives: const Duration(minutes: 24),
-          departs: const Duration(minutes: 40),
-          takes: const Duration(minutes: 16),
-          at: 'Home',
-        ),
-      ];
-      final replan = replanFor(legs, _t0.add(const Duration(minutes: 30)))!;
-
-      expect(replan.from.name, isNot(replan.to.name));
-    });
-
-    test('a journey with no legs has nothing to offer', () {
-      expect(replanFor(const [], _t0), isNull);
     });
   });
 

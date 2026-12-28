@@ -187,6 +187,15 @@ class SavedTripsService {
     if (main case final trip?) listener.renamed(trip);
   }
 
+  /// Shows the plan [id] past [ride], which it breaks at, from now on; null
+  /// folds what comes after that again.
+  static Future<void> takeAnyway(String id, String? ride) => _update((trips) {
+    final index = trips.indexWhere((t) => t.id == id);
+    if (index == -1 || trips[index].takenAnyway == ride) return false;
+    trips[index] = trips[index].takingAnyway(ride);
+    return true;
+  });
+
   /// Runs [edit] in the storage queue and tells the listener what it did to
   /// the trips' Plan A's.
   ///

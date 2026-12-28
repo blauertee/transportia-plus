@@ -3,8 +3,7 @@ import 'changeover.dart';
 import 'itinerary_leg_utils.dart';
 import 'time_utils.dart';
 
-/// Said on the change itself and, naming the station, at the head of the
-/// journey, so the banner and the row it points at read as one statement.
+/// Said of a change that won't be made.
 const String kMissedChangeMessage = 'You’ll likely miss this change.';
 
 /// [kMissedChangeMessage] once the ride on from the change has left, where

@@ -1449,7 +1449,8 @@ enum NotPlanned {
 }
 
 /// A journey as the planner planned it whole, or why there is none: one of
-/// the two is null.
+/// the two is null, but for a way of a trip kept without the
+/// planner (`JourneyGraphService.wayToKeep`), which has both.
 typedef WholeJourney = ({Itinerary? journey, NotPlanned? problem});
 
 /// What stands for [journey], put together in the app, once the planner
@@ -1519,14 +1520,16 @@ bool everyChangeFits(Itinerary journey) {
       walks.add(leg);
       continue;
     }
-    if (lastRide != null && !_changeFits(lastRide, walks, leg)) return false;
+    if (lastRide != null && !changeFits(lastRide, walks, leg)) return false;
     lastRide = leg;
     walks.clear();
   }
   return true;
 }
 
-bool _changeFits(Leg off, List<Leg> walks, Leg on) {
+/// Whether the ride [on] can be boarded after [off] and the [walks] between,
+/// as [everyChangeFits] asks of each change.
+bool changeFits(Leg off, List<Leg> walks, Leg on) {
   if (off.tripId == on.tripId) return true;
   if (walks.any((walk) => walk.cancelled)) return false;
   final walking = Duration(
@@ -1619,6 +1622,13 @@ bool _sameStop(TransitPlace a, TransitPlace b) =>
   final legs = [...lock.itinerary.legs.sublist(0, end), ride, ...onward];
   return (_concat(legs, _jsonOf(legs)), ride);
 }
+
+/// [legs] as one journey put together in the app: with no planner's id and
+/// no fare, which said the journeys they come from. It is planned to leave
+/// when [planned], the journey it starts as, is, whatever a delay has done to
+/// its first leg since, so that it is saved as the connection it is.
+Itinerary journeyOfLegs(List<Leg> legs, {required Itinerary planned}) =>
+    _concat(legs, _jsonOf(legs)).plannedToLeave(planned.plannedStartTime);
 
 /// Each of [legs]' own planner JSON, or null when one was built in code.
 List<Object?>? _jsonOf(List<Leg> legs) {

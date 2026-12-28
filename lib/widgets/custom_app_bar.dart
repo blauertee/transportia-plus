@@ -12,6 +12,9 @@ const Duration _kTitleFade = Duration(milliseconds: 150);
 class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String title;
 
+  /// A line under the title; none where null.
+  final Widget? subtitle;
+
   /// Optional action pinned to the right of the bar, opposite the back
   /// button.
   final Widget? trailing;
@@ -23,18 +26,23 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// shown twice; it fades in once that title scrolls away.
   final bool titleVisible;
 
+  /// Around the bar: less at the end for buttons with room of their own.
+  final EdgeInsets padding;
+
   const CustomAppBar({
     super.key,
     required this.title,
+    this.subtitle,
     this.trailing,
     this.showBack = true,
     this.titleVisible = true,
+    this.padding = const EdgeInsets.all(12),
   });
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(12.0),
+      padding: padding,
       child: SizedBox(
         height: preferredSize.height,
         width: double.infinity,
@@ -76,10 +84,18 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
             duration: _kTitleFade,
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(
-                title,
-                textAlign: TextAlign.center,
-                style: TextFormats.headline.copyWith(color: AppColors.black),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: TextFormats.headline.copyWith(
+                      color: AppColors.black,
+                    ),
+                  ),
+                  ?subtitle,
+                ],
               ),
             ),
           ),

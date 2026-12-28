@@ -7,7 +7,8 @@ verdict from live times, shared by its row and the notices:
   distance at `kChangeWalkMetresPerMinute` (70 m/min, 4.2 km/h), capped at
   the planner's transfer time.
 - **At risk**: the gap is shorter than planned and shorter than the
-  planner's transfer time plus `kAtRiskSlack` (2 min).
+  planner's transfer time plus `kAtRiskSlack` (2 min), or under a minute:
+  "0 min to change" never stands without a warning.
 - **Fine** otherwise, and always without real-time data.
 
 Once the ride on from a likely missed change has left, the app still cannot
@@ -16,6 +17,20 @@ give both live times in the order they happened, "S5 got in at 10:05,
 ICE 597 left at 10:04.", rather than "you missed". Where a ride's name is
 longer than `kGoneRideNameLength` (8), they say "You most likely missed this
 change." (`changeGoneMessage`, `lib/utils/leg_notices.dart`).
+
+## When the rider gets there
+
+The gap runs from when the arriving ride itself gets in, by live times
+(`Changeover.arrivesAt`), not from the walk's start, which the planner may put
+minutes later. The place the walk starts at has that arrival too, but as of when
+the walk was planned: a refresh that asks for the rides one by one brings no
+walks. So the ride decides, and the place only stands in where no ride is known.
+
+The walk itself is moved with its ride (`withWalksAfterRides`,
+`lib/utils/walk_times.dart`) after every refresh, whole or per trip, when a
+stored trip is read, and where a plan takes over how another's ride runs. Its
+start, its end and the arrival at its first place then agree with the ride, and
+the last walk moves the arrival at the end of the journey.
 
 ## Why not the planner's transfer time for "missed"
 
