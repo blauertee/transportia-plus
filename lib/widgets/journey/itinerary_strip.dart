@@ -221,26 +221,6 @@ class _ClockPainter extends CustomPainter {
   bool get _isPastBreak =>
       line.isFolded && line.progress.hasPassed(line.breaksAt!);
 
-  /// As far along the bar of the ride it is in, or between two.
-  double _xOf(DateTime now) {
-    for (final step in line.ownSteps) {
-      if (now.isBefore(step.starts) || !now.isBefore(step.ends)) continue;
-      final passed = line.progress.fractionBetween(step.starts, step.ends);
-      final own = bars
-          .where((bar) => identical(bar.bar.leg, step.ride))
-          .firstOrNull;
-      if (own != null) return own.left + own.width * passed;
-      final next = bars.indexWhere(
-        (bar) => !bar.bar.leg.startTime.isBefore(step.ends),
-      );
-      if (next == 0) return bars.first.left;
-      final from = next < 0 ? bars.last.right : bars[next - 1].right;
-      final to = next < 0 ? bars.last.right : bars[next].left;
-      return from + (to - from) * passed;
-    }
-    return bars.last.right;
-  }
-
   /// Where the bars end that anybody still gets to.
   double get _reach {
     if (!line.isFolded) return bars.last.right;
@@ -253,7 +233,7 @@ class _ClockPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (bars.isEmpty || line.now.isBefore(line.steps.first.starts)) return;
-    final x = _xOf(line.now);
+    final x = clockOnStrip(line, bars);
     canvas.drawRect(
       Rect.fromLTRB(
         -_bleed,

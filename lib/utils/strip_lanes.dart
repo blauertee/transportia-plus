@@ -1,4 +1,5 @@
 import '../models/itinerary.dart';
+import 'journey_bars.dart' show PlacedBar;
 import 'journey_graph.dart' show GraphRide;
 import 'journey_line.dart';
 import 'line_branches.dart';
@@ -59,4 +60,34 @@ List<Leg> _ridesOf(LineBranch branch) {
     for (final leg in legs.skip(branch.way.place.rideIndex))
       if (leg.isRide) leg,
   ].takeWhile((leg) => GraphRide.trainOf(leg) != train).toList();
+}
+
+/// Where the clock is on [bars] of [line]'s own journey: as far along the bar of
+/// the ride or the walk it is in, or between two.
+double clockOnStrip(JourneyLine line, List<PlacedBar> bars) {
+  final now = line.now;
+  for (final step in line.ownSteps) {
+    if (now.isBefore(step.starts) || !now.isBefore(step.ends)) continue;
+    final leg = step.ride ?? step.walk;
+    final own = bars.where((bar) => identical(bar.bar.leg, leg)).firstOrNull;
+    // A walk is over before the ride after it leaves.
+    final until = own == null
+        ? step.starts
+        : step.isPlace && leg!.endTime.isBefore(step.ends)
+        ? leg.endTime
+        : step.ends;
+    if (own != null && now.isBefore(until)) {
+      final passed = line.progress.fractionBetween(step.starts, until);
+      return own.left + own.width * passed;
+    }
+    final next = bars.indexWhere(
+      (bar) => !bar.bar.leg.startTime.isBefore(step.ends),
+    );
+    if (next == 0) return bars.first.left;
+    final before = next < 0 ? bars.last : bars[next - 1];
+    final from = (own ?? before).right;
+    final to = next < 0 ? bars.last.right : bars[next].left;
+    return from + (to - from) * line.progress.fractionBetween(until, step.ends);
+  }
+  return bars.last.right;
 }
