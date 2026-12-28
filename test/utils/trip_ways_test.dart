@@ -99,6 +99,32 @@ void main() {
     );
   });
 
+  test('a way can change plan twice', () {
+    const ice12 = Timed('ice 12', leipzig, (10, 10), erfurt, (10, 55));
+    const re2 = Timed('re2', hauptbahnhof, (8, 40), leipzig, (10, 0));
+    const rb3 = Timed('rb3', erfurt, (11, 10), dresden, (12, 40));
+    const re7 = Timed('re7', erfurt, (11, 20), dresden, (12, 45));
+    // A shares a train with B only, and B another with C.
+    final trip = TripWays(
+      plansOf([
+        a,
+        timed([re1, ice597, ice12, rb3]),
+        timed([s7, re2, ice12, re7]),
+      ]),
+    );
+
+    // Three ways to the ICE 12 and two on; two to the RE50.
+    expect(trip.all, hasLength(8));
+    final way = _way(trip, 'S5 ICE 597 ICE 12 RE7');
+    expect(way.parts.map((part) => part.plan?.letter), ['A', 'B', 'C']);
+    expect(
+      wayInWords(way),
+      'Plan A to ICE 597, then Plan B to ICE 12, then Plan C',
+    );
+    expect(way.itinerary.endTime, at(12, 45).toUtc());
+    expect(everyChangeFits(way.itinerary), isTrue);
+  });
+
   test('of very many, the plans and the simplest ways are kept', () {
     // Five ways to each of three trains in a row, all on one another's.
     final hops = [
