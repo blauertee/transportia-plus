@@ -527,8 +527,14 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     }
   }
 
-  /// Whether the trip can be made longer: it is one that can be saved.
-  bool get _canExtend => _savedId != null && _itinerary.legs.isNotEmpty;
+  /// Whether the trip can be made longer: it is one that can be saved. A way its
+  /// plans make together has to be saved first, or it would go on as another
+  /// trip.
+  bool get _canExtend {
+    if (_savedId == null || _itinerary.legs.isEmpty) return false;
+    final trip = _trip;
+    return trip == null || trip.plan != null;
+  }
 
   /// Somewhere to come from is planned only while there is time to get
   /// there ([_kGetHereLead]), and not from where the rider already is

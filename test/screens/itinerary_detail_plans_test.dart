@@ -547,6 +547,8 @@ void main() {
       expect(_tab('B'), findsOneWidget);
       expect(find.text('S5'), findsOneWidget);
       expect(find.text('IC 2447'), findsOneWidget);
+      // Longer only once it is a plan.
+      expect(find.bySemanticsLabel(RegExp('^Plan to get')), findsNothing);
       // And back to the plan the stretch was taken from.
       expect(_said(tester, _way('Or take RE50, ')), endsWith('Plan A'));
     });
