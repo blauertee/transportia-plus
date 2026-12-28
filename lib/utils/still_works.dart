@@ -136,14 +136,6 @@ class WorkingWay {
   /// plan getting in at the same minute has a letter to say so by.
   bool keepsArrivalOf(Itinerary open) =>
       !way.isSaved && isSameMinute(arrives, open.endTime);
-
-  /// When the rider sets off for it from the start of [open]: sooner than
-  /// on [open] when it leaves there first. Boarded on the way only, it is
-  /// [open] they set off on.
-  DateTime leavesFrom(Itinerary open) {
-    final own = way.itinerary.startTime;
-    return isFromStart && own.isBefore(open.startTime) ? own : open.startTime;
-  }
 }
 
 /// The ways of [trip] a rider on its open journey can still take, the ones

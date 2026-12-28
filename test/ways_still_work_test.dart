@@ -80,7 +80,6 @@ void main() {
     // The saved one says it.
     expect(working.first.way.plan?.letter, 'B');
     expect(working.first.isFromStart, isFalse);
-    expect(working.first.leavesFrom(noRe50), noRe50.startTime);
     expect(stillMadeMessage(working.first), isNull);
   });
 
