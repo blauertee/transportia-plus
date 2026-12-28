@@ -46,10 +46,7 @@ void main() {
     // Alone, Plan B gets in ten minutes later.
     final plans = plansOf([noS5, b]);
     final alone = plansThatStillWork(noS5, plans.skip(1), now: before);
-    expect(
-      soonestArriving(alone, base: plans.first)?.plan.arrivalTime,
-      at(11, 45).toUtc(),
-    );
+    expect(alone.single.plan.arrivalTime, at(11, 45).toUtc());
   });
 
   test('also when no other plan works by itself', () {
@@ -144,10 +141,8 @@ void main() {
             containsAll(plans.map((option) => option.plan.id)),
             reason: reason,
           );
-          final alone = soonestArriving(plans, base: saved.first);
-          if (alone == null) continue;
           expect(
-            ways.first.arrives.isAfter(alone.plan.arrivalTime),
+            plans.any((it) => it.plan.arrivalTime.isBefore(ways.first.arrives)),
             isFalse,
             reason: reason,
           );

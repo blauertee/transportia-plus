@@ -1,6 +1,5 @@
 import '../models/itinerary.dart';
 import 'changeover.dart';
-import 'itinerary_leg_utils.dart';
 import 'journey_graph.dart';
 import 'station_names.dart';
 
@@ -379,49 +378,6 @@ Duration walkBetween(List<Leg> legs, int from, int to) => legs
     .map((leg) => Changeover(transfer: leg).walk)
     .fold(Duration.zero, (sum, walk) => sum + walk);
 
-/// Where [other] comes back on to [base]'s way: the first station along
-/// [other], after its start, that [base] passes too, at [base]'s place
-/// there. Neither [base]'s start nor its destination counts: plans that
-/// meet only there never left each other on the way. The point's ride is
-/// the one [other] goes on with from there, or the one it gets there on
-/// when it walks the rest.
-///
-/// Where the routes meet, not when: a later plan reaches the station after
-/// [base] has left it.
-JoiningPoint? rejoinPoint(Itinerary base, Itinerary other) {
-  final baseRides = _rides(base);
-  final otherRides = _rides(other);
-  final presence = _presence(baseRides);
-  if (presence.length < 3) return null;
-  final along = presence.sublist(1, presence.length - 1);
-  for (final (i, ride) in otherRides.indexed) {
-    final stations = [
-      if (i > 0) GraphStation.of(ride.leg, arriving: false).key,
-      GraphStation.of(ride.leg, arriving: true).key,
-    ];
-    for (final key in stations) {
-      final place = along.where((p) => p.key == key).firstOrNull;
-      if (place == null) continue;
-      final onward = otherRides
-          .skip(i)
-          .where(
-            (r) => GraphStation.of(r.leg, arriving: false).key == place.key,
-          )
-          .firstOrNull;
-      final at = onward ?? ride;
-      return JoiningPoint(
-        stationKey: place.key,
-        stationName: shortStationName(place.name),
-        legIndex: place.index,
-        onArrival: place.arrival,
-        ride: at.leg,
-        rideIndex: at.index,
-      );
-    }
-  }
-  return null;
-}
-
 /// A station [other] changes at that [base] never passes, else a line
 /// [base] doesn't take; null when nothing tells them apart.
 ({String name, bool isLine})? _via(List<_Ride> base, List<_Ride> other) {
@@ -443,21 +399,4 @@ JoiningPoint? rejoinPoint(Itinerary base, Itinerary other) {
     if (!baseLines.contains(name)) return (name: name, isLine: true);
   }
   return null;
-}
-
-/// Where a branch card for [point] goes among the [display]ed legs of the
-/// base plan: after the returned index, or before the first leg for -1.
-///
-/// A plan boarded on arriving somewhere sits under that change (the walk
-/// row after the ride), or under the ride when another ride follows
-/// straight on. One boarded where the base plan boards a ride sits above
-/// that ride. Without a point, a plan sits at the start.
-int branchSlot(List<DisplayLegInfo> display, JoiningPoint? point) {
-  if (point == null)
-    return display.isNotEmpty && !display.first.leg.isRide ? 0 : -1;
-  final at = point.legIndex;
-  if (at < 0 || at >= display.length) return -1;
-  if (!point.onArrival) return at - 1;
-  final next = at + 1;
-  return next < display.length && display[next].isTransfer ? next : at;
 }

@@ -200,8 +200,6 @@ class _JourneySpineState extends State<JourneySpine> {
           // off the spine, the dotted rail from the origin marker stopped
           // short of the first stage's ring by the height of this strip.
           SpineRow(
-            timeColumn: 0,
-            padding: EdgeInsets.zero,
             node: const SizedBox.shrink(),
             nodeCenter: 0,
             railColor: kStreetLegColor,

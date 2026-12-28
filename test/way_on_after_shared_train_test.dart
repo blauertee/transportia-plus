@@ -177,26 +177,6 @@ void main() {
     });
   });
 
-  test('a plan says where it works from only when it can’t be taken whole', () {
-    WorkingPlan working(Itinerary other) => plansThatStillWork(noRe50, [
-      savedJourney(other),
-    ], now: beforeLeaving).single;
-
-    final partial = working(sharedTrainPlanB(cancelled: {re1}));
-    expect(partial.onlyFrom?.boardingName, 'Leipzig Hbf');
-    expect(partial.isTakenFromItsStart, isFalse);
-    final whole = working(sharedTrainPlanB());
-    expect(whole.onlyFrom, isNull);
-    expect(whole.isTakenFromItsStart, isTrue);
-  });
-
-  test('the soonest arrival counts a plan working from there on only', () {
-    final a = savedJourney(noRe50);
-    final b = savedJourney(sharedTrainPlanB(cancelled: {re1}));
-    final working = plansThatStillWork(noRe50, [b], now: onTheIce);
-    expect(soonestArriving(working, base: a)?.plan.id, b.id);
-  });
-
   test('a plan broken after the change does not take over if it is missed', () {
     // Both on the ICE 597, eight minutes late: 2 min left for the RE50.
     const late = {ice597: Duration(minutes: 8)};

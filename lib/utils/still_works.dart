@@ -57,26 +57,10 @@ class PlanBreak {
 /// they can still board it, latest first: the rider knows where they are,
 /// so every place is named and none is guessed.
 class WorkingPlan {
-  const WorkingPlan(this.plan, this.places, {Itinerary? asItRuns})
-    : _asItRuns = asItRuns;
+  const WorkingPlan(this.plan, this.places);
 
   final SavedTrip plan;
   final List<JoiningPoint> places;
-
-  /// The plan with the open one's times for the rides both take; null for
-  /// its own.
-  final Itinerary? _asItRuns;
-
-  /// Where the plan works from, when it breaks before that: it can't be
-  /// taken whole any more, only from there on. Null when it can.
-  JoiningPoint? get onlyFrom =>
-      PlanBreak.of(_asItRuns ?? plan.itinerary) == null ? null : places.first;
-
-  /// Whether the plan can be taken from its own first ride.
-  bool get isTakenFromItsStart {
-    final first = plan.itinerary.legs.indexWhere((leg) => leg.isRide);
-    return places.any((place) => place.rideIndex == first);
-  }
 }
 
 /// The plans among [others] a rider on [base] can still switch to, by when
@@ -126,7 +110,7 @@ List<WorkingPlan> plansThatStillWork(
             (places.isEmpty || !_takes(base, start.ride)) &&
             rides.add(start.rideIndex))
           start,
-      ], asItRuns: plan),
+      ]),
     );
   }
   working.sort(
@@ -134,24 +118,6 @@ List<WorkingPlan> plansThatStillWork(
         a.places.first.ride.startTime.compareTo(b.places.first.ride.startTime),
   );
   return working;
-}
-
-/// Of [working], the plan that gets in first where [base] does, taken whole:
-/// what the itinerary's head shows. [soonestArrival] goes by every way the
-/// plans make together, and never gets in later. A plan ending somewhere
-/// else makes no arrival there. Null when nothing still works.
-WorkingPlan? soonestArriving(
-  List<WorkingPlan> working, {
-  required SavedTrip base,
-}) {
-  final arriving = [
-    for (final option in working)
-      if (!endsElsewhere(base, option.plan)) option,
-  ];
-  if (arriving.isEmpty) return null;
-  return arriving.reduce(
-    (a, b) => b.plan.arrivalTime.isBefore(a.plan.arrivalTime) ? b : a,
-  );
 }
 
 /// A way through the trip that still works for the rider on the open one.
@@ -517,7 +483,7 @@ WorkingPlan? planIfMissed(
     if (point == null || point.legIndex != arrivingLegIndex) continue;
     if (!point.onArrival || !_getsThereInTime(base, point)) continue;
     if (_breakAfter(plan, point) != null) continue;
-    return WorkingPlan(other, [point], asItRuns: plan);
+    return WorkingPlan(other, [point]);
   }
   return null;
 }

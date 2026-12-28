@@ -332,7 +332,7 @@ void main() {
 
       expect(_summary('Walk, own bike', '15 min'), findsOneWidget);
       final ring = tester.widget<SpineNode>(find.byType(SpineNode).first);
-      expect(ring.appIcon, const GlyphIcon(LucideIcons.bike));
+      expect(ring.icon, const GlyphIcon(LucideIcons.bike));
     });
   });
 
@@ -1018,8 +1018,7 @@ void main() {
       // Its ring shows how the rider will travel.
       expect(
         find.byWidgetPredicate(
-          (w) =>
-              w is SpineNode && w.appIcon == const GlyphIcon(LucideIcons.bike),
+          (w) => w is SpineNode && w.icon == const GlyphIcon(LucideIcons.bike),
         ),
         findsNWidgets(2),
       );

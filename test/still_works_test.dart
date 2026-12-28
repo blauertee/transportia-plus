@@ -3,6 +3,7 @@ import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/utils/still_works.dart';
 import 'package:transportia/utils/time_utils.dart';
+import 'package:transportia/utils/trip_ways.dart';
 
 import 'support/evening_plans_fixture.dart';
 import 'support/journey_fixtures.dart';
@@ -12,6 +13,12 @@ SavedTrip _plan(Itinerary itinerary) =>
     SavedTrip.fromItinerary(itinerary: itinerary);
 
 String _ride(Leg leg) => leg.displayName ?? '';
+
+/// The plan that is there first once [plans].first, the open one, breaks.
+String? _soonest(List<SavedTrip> plans, DateTime now) => soonestArrival(
+  TripWays(plans, open: plans.first.itinerary, openAs: plans.first),
+  now: now,
+)?.way.plan?.id;
 
 void main() {
   final broken = _plan(tripPlanALate(6));
@@ -34,13 +41,8 @@ void main() {
   });
 
   test('the arrival still made is the working plan that gets in first', () {
-    final working = plansThatStillWork(broken.itinerary, [b, c], now: now);
-
-    expect(
-      soonestArriving(working.reversed.toList(), base: broken)?.plan.id,
-      c.id,
-    );
-    expect(soonestArriving(const [], base: broken), isNull);
+    expect(_soonest([broken, b, c], now), c.id);
+    expect(_soonest([broken], now), isNull);
   });
 
   test('a plan ending somewhere else makes no arrival instead', () {
@@ -57,7 +59,7 @@ void main() {
     ], now: now);
 
     expect(working.map((w) => w.plan.id), contains(toPotsdam.id));
-    expect(soonestArriving(working, base: broken)?.plan.id, b.id);
+    expect(_soonest([broken, b, toPotsdam], now), b.id);
   });
 
   test('each with every place it can still be boarded, latest first', () {
@@ -187,7 +189,7 @@ void main() {
       final working = plansThatStillWork(a.itinerary, [e, c], now: now);
 
       expect(working.map((w) => w.plan.id), [c.id, e.id]);
-      expect(soonestArriving(working, base: a)?.plan.id, c.id);
+      expect(_soonest([a, e, c], now), c.id);
       // Boarded at its own start, on its first ride.
       final place = working.first.places.single;
       expect(_ride(place.ride), 'S7');
