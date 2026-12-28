@@ -1162,7 +1162,8 @@ const Duration kCatchComfort = Duration(minutes: 5);
 ///
 /// The default way to it is the latest one leaving at least [margin] plus
 /// [kCatchComfort] at the boarding stop, else the latest. It comes first,
-/// so the screen opens on it.
+/// so the Mesh opens on it, and a trip started earlier takes it. The list of
+/// results puts them in order of departure itself.
 List<Itinerary> catchRide({
   required Itinerary journey,
   required Leg ride,

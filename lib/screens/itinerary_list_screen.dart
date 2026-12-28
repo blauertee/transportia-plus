@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:transportia/services/transitous_geocode_service.dart';
 import 'package:transportia/navigation/routes.dart';
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/widgets.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 import 'package:provider/provider.dart';
@@ -896,11 +897,7 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
     final notice = _locks.isLocked ? null : _streetLegNotice();
     return Column(
       children: [
-        if (_locks.isLocked)
-          _LockedJourneyHint(
-            controller: _locks,
-            originName: widget.params.fromName,
-          ),
+        if (_locks.isLocked) _LockedJourneyHint(controller: _locks),
         if (notice != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
@@ -1029,7 +1026,10 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
           ? _buildLoadingSkeleton()
           : const SizedBox.shrink();
     }
-    final found = _locks.results!;
+    // Ways to catch a ride come with the default one first, for the Mesh.
+    final found = _locks.catching == null
+        ? _locks.results!
+        : _byDeparture(_locks.results!);
     final (results: locked, firstTooLate: center) = switch (_arriveBy) {
       final by? => byArrival(found, by: by),
       null => (results: found, firstTooLate: _locks.resultsCenter),
@@ -1051,6 +1051,12 @@ class _ItineraryListScreenState extends State<ItineraryListScreen> {
       onLoadNext: _locks.loadLater,
       trailingExtent: _kListBottomSpacing,
     );
+  }
+
+  static List<Itinerary> _byDeparture(List<Itinerary> results) {
+    final sorted = [...results];
+    mergeSort(sorted, compare: (a, b) => a.startTime.compareTo(b.startTime));
+    return sorted;
   }
 
   Widget _buildEmpty() => Center(
@@ -1407,15 +1413,11 @@ class _Fact extends StatelessWidget {
 }
 
 /// Above the list while something is locked: what is, and the way back to
-/// searching the whole journey again.
+/// all the results of the search.
 class _LockedJourneyHint extends StatelessWidget {
-  const _LockedJourneyHint({required this.controller, this.originName});
+  const _LockedJourneyHint({required this.controller});
 
   final JourneyLocksController controller;
-
-  /// Where the search started, when it was a named place rather than the
-  /// rider's position.
-  final String? originName;
 
   @override
   Widget build(BuildContext context) {
@@ -1476,9 +1478,7 @@ class _LockedJourneyHint extends StatelessWidget {
                   Icon(UiIcons.reset, size: 14, color: accent),
                   const SizedBox(width: 6),
                   Text(
-                    originName == null
-                        ? 'Search from the start'
-                        : 'Search from $originName',
+                    'Show all results again',
                     style: TextFormats.footnote.copyWith(color: accent),
                   ),
                 ],
