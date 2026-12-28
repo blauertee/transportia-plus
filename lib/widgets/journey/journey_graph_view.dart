@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' show PathMetric;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals, setEquals;
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -17,11 +17,13 @@ import '../../utils/arrive_by.dart';
 import '../../utils/journey_colors.dart';
 import '../../utils/hyphenation.dart';
 import '../../utils/journey_graph.dart';
+import '../../utils/journey_trouble.dart';
 import '../../utils/leg_helper.dart';
 import '../../utils/result_marks.dart';
 import '../../utils/station_names.dart';
 import '../../utils/time_utils.dart';
 import '../../theme/text_formats.dart';
+import 'journey_bars.dart' show ChangeMark, kLostOpacity, rideInWords;
 import 'journey_column_header.dart';
 
 /// Room left of the first column for the hour labels.
@@ -118,6 +120,10 @@ const List<int> _kLabelMinutes = [10, 15, 30, 60, 120, 180, 360];
 /// compared.
 const double _kPaleOpacity = 0.2;
 
+/// How much is left of a cancelled ride's wash and outline where the selected
+/// result is not on it. Its name keeps its red.
+const double _kPaleCancelled = 0.7;
+
 /// How far the lines and nodes that join the rides off the selected result
 /// fade: at full strength they would stand out more than the pale bars.
 const double _kUnselectedOpacity = 0.35;
@@ -133,8 +139,16 @@ const double _kEdgeOut = 3;
 const double _kPullToLoad = 64;
 
 /// Every change is drawn in this one colour: a change is no service, and a
-/// spline in a line's colour would read as more of that line.
+/// spline in a line's colour would read as more of that line. Only one that is
+/// missed or tight has the colour of that.
 const Color _kChangeColor = kStreetLegColor;
+
+/// Kept clear around the mark of a change that is missed or tight.
+const double _kMarkGap = 3;
+
+/// How wide a train is stood clear of the one that gets in after it has left:
+/// so that the mark of the change between has its place.
+const double _kLeastAside = _kBarWidth + ChangeMark.size + 2 * _kMarkGap;
 
 /// The results of one search as a graph: a column per result, ordered by
 /// departure, time running down. A ride several results side by side share
@@ -154,6 +168,12 @@ const Color _kChangeColor = kStreetLegColor;
 /// In a search by arrival it opens at the best fit instead, see
 /// [openingSpan], and a line runs across at the time asked for once there are
 /// results past it, which are marked as too late.
+///
+/// What live data says is wrong is drawn with the signs of the trip's card: a
+/// cancelled ride red and struck, the mark of a missed or tight change on its
+/// spline, faint what nobody gets to any more. A change nobody makes stops at
+/// its mark: a train that has left before the one to it gets in stands beside
+/// that, as nothing leads back in time.
 ///
 /// Pulled past its left edge it asks for earlier results with
 /// [onLoadEarlier], and past its right edge for later ones with
@@ -176,6 +196,7 @@ class JourneyGraphView extends StatefulWidget {
     this.showCopyData = false,
     this.planLetters = const {},
     this.marks = ResultMarks.none,
+    this.troubles = const {},
     this.arriveBy,
   });
 
@@ -189,6 +210,9 @@ class JourneyGraphView extends StatefulWidget {
   /// Which results stand out among the others: said in their headers, and
   /// on the duration or the arrival it is about.
   final ResultMarks marks;
+
+  /// What is wrong with the results, by column; nothing for one left out.
+  final Map<int, JourneyTrouble> troubles;
 
   /// The time the results were asked to arrive by; null for a search by
   /// departure, and for anything that is no search.
@@ -256,7 +280,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
 
   /// The last spacing worked out, and what it was worked out for.
   (double, RideBadges, String)? _spacedFor;
-  ({List<double> xs, double width}) _columns = (xs: const [], width: 0);
+  _Columns _columns = (xs: const [], width: 0, aside: const {});
 
   /// The room it was last laid out in, and whether the copy button has
   /// just been tapped.
@@ -494,7 +518,11 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         );
         _scale = GraphScale(graph, zoom, badges: badges, line: lateLine);
         final columns = _spaceColumns(context, badges);
-        final geometry = _Geometry(graph, columns.xs, _scale);
+        final geometry = _Geometry(graph, columns, _scale);
+        final links = {
+          for (final change in graph.changes)
+            change: _linkOf(geometry, change, badges.keys),
+        };
         // Never narrower than the screen: the graph keeps to the left, and
         // the grid runs on to the edge.
         final width = math.max(columns.width, constraints.maxWidth);
@@ -532,12 +560,19 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
                     accent: accent,
                     selected: selected,
                     lateFrom: lateLine?.time,
+                    links: links,
+                    lostEnds: {
+                      for (final arrival in graph.arrivals)
+                        if (_isArrivalLost(arrival)) arrival,
+                    },
                   ),
                 ),
               ),
               ..._layer(geometry, badges.keys, implicit, onSelected: false),
+              ..._changeMarks(links, onSelected: false),
               ..._streetTimes(geometry, badges.keys),
               ..._layer(geometry, badges.keys, implicit, onSelected: true),
+              ..._changeMarks(links, onSelected: true),
             ],
           ),
         );
@@ -761,7 +796,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   /// was laid out at, and where each ride went. Enough to draw it again.
   @visibleForTesting
   Map<String, dynamic> get canvasData {
-    final g = _Geometry(graph, _columns.xs, _scale);
+    final g = _Geometry(graph, _columns, _scale);
     return {
       'view': {
         'width': _size.width,
@@ -848,6 +883,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
           isSelected: i == selected,
           planLetter: widget.planLetters[i],
           isTooLate: _isTooLate(i),
+          trouble: _troubleOf(i).inWords(now: widget.now ?? DateTime.now()),
         ),
     ];
     _headerHeight =
@@ -870,10 +906,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   /// Worked out at the zoom the graph opened at, and kept while zooming in,
   /// where things only move further apart; zooming out past it, where they
   /// can come side by side, spaces them again.
-  ({List<double> xs, double width}) _spaceColumns(
-    BuildContext context,
-    RideBadges badges,
-  ) {
+  _Columns _spaceColumns(BuildContext context, RideBadges badges) {
     final zoom = math.min(_pxPerMinute!, _fittedPxPerMinute ?? _pxPerMinute!);
     final scaler = MediaQuery.textScalerOf(context);
     final headers = [
@@ -1010,6 +1043,19 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       );
     }
 
+    final aside = _setAside(boxes);
+    for (final (i, box) in boxes.indexed) {
+      final by = aside[box.span];
+      if (by == null) continue;
+      boxes[i] = GraphBox(
+        box.span,
+        left: box.left - by,
+        right: box.right + by,
+        top: box.top,
+        bottom: box.bottom,
+      );
+    }
+
     final xs = packColumns(
       graph.columnCount,
       boxes,
@@ -1038,8 +1084,167 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     return _columns = (
       xs: [for (final x in xs) x + shift],
       width: rightmost + shift + _kRightPad,
+      aside: aside,
     );
   }
+
+  /// How far right of its columns' centre each ride stands that would lie on
+  /// the one before it, having left before that gets in, and what follows it
+  /// there: as far as [boxes] need. Where another change turns back in time on
+  /// the way, back in the middle.
+  Map<GraphSpan, double> _setAside(List<GraphBox> boxes) {
+    final rides = <GraphRide>{};
+    for (final change in graph.changes) {
+      if (change.from.slot != change.to.slot) continue;
+      if (_runsBack(change) != rides.contains(change.from)) {
+        rides.add(change.to);
+      }
+    }
+    if (rides.isEmpty) return const {};
+    bool isAside(GraphSpan span) => switch (span) {
+      GraphEnd(:final ride, :final slot) =>
+        rides.contains(ride) && slot == ride.slot,
+      _ => rides.contains(span),
+    };
+    final bySlot = <double, double>{};
+    for (final box in boxes.where((box) => isAside(box.span))) {
+      final slot = box.span.slot;
+      for (final other in boxes) {
+        if (other.span.slot != slot || isAside(other.span)) continue;
+        if (!box.overlapsInTime(other)) continue;
+        bySlot[slot] = math.max(
+          bySlot[slot] ?? _kLeastAside,
+          other.right + box.left + _kSideMargin,
+        );
+      }
+    }
+    return {
+      for (final span in <GraphSpan>[
+        ...rides,
+        ...graph.departures,
+        ...graph.arrivals,
+      ])
+        if (isAside(span)) span: bySlot[span.slot] ?? _kLeastAside,
+    };
+  }
+
+  JourneyTrouble _troubleOf(int column) =>
+      widget.troubles[column] ?? JourneyTrouble.none;
+
+  /// Whether what several [columns] share is drawn as it [isIn] one of them: as
+  /// in the selected one, or where that is none of them, when it is so in all.
+  bool _isSo(List<int> columns, bool Function(int column) isIn) =>
+      columns.contains(selected) ? isIn(selected) : columns.every(isIn);
+
+  bool _isArrivalLost(GraphArrival arrival) =>
+      _isSo(arrival.itineraries, (i) => _troubleOf(i).isArrivalLost);
+
+  /// Whether nobody gets on [ride] any more or, not [boarding], off it.
+  bool _isPlaceLost(GraphRide ride, {required bool boarding}) =>
+      _isSo(ride.itineraries, (i) {
+        final trouble = _troubleOf(i);
+        final leg = ride.legOf(i);
+        return trouble.lost.contains(leg) ||
+            !boarding && trouble.broken?.cancelled == leg;
+      });
+
+  /// How [ride] is drawn for those of its results in [columns].
+  _RideLook _lookOf(GraphRide ride, Iterable<int> columns) {
+    final isCancelled = columns.any((i) => ride.legOf(i).cancelled);
+    return (
+      isCancelled: isCancelled,
+      // A cancelled ride is red, and that says it.
+      isLost:
+          !isCancelled &&
+          columns.every((i) => _troubleOf(i).lost.contains(ride.legOf(i))),
+    );
+  }
+
+  _ChangeState _stateFor(GraphChange change, int column) {
+    final trouble = _troubleOf(column);
+    final onto = change.to.legOf(column);
+    if (trouble.missed == onto) return _ChangeState.missed;
+    if (trouble.caught.contains(onto) ||
+        trouble.tight.any((tight) => tight.departing == onto)) {
+      return _ChangeState.tight;
+    }
+    // Nobody changes to a train that doesn't run.
+    return trouble.lost.contains(onto) || trouble.broken?.cancelled == onto
+        ? _ChangeState.lost
+        : _ChangeState.fine;
+  }
+
+  /// As the selected result has it; of several others, the worst.
+  _ChangeState _stateOf(GraphChange change) {
+    if (change.itineraries.contains(selected)) {
+      return _stateFor(change, selected);
+    }
+    final states = {for (final i in change.itineraries) _stateFor(change, i)};
+    return [
+          _ChangeState.missed,
+          _ChangeState.tight,
+          _ChangeState.fine,
+        ].where(states.contains).firstOrNull ??
+        _ChangeState.lost;
+  }
+
+  /// The changes with a mark on them, whichever result is selected.
+  Set<GraphChange> get _markedChanges => {
+    for (final change in graph.changes)
+      if (change.itineraries.any((i) => _stateFor(change, i).isMarked)) change,
+  };
+
+  /// Whether [change] is to a ride that leaves before the one to it gets in.
+  /// Where both are at one moment, there is no room for its mark between them.
+  bool _runsBack(GraphChange change) {
+    final off = change.off.endTime, on = change.on.startTime;
+    return on.isBefore(off) ||
+        on.isAtSameMomentAs(off) && _markedChanges.contains(change);
+  }
+
+  _Link _linkOf(_Geometry g, GraphChange change, Set<String> badged) {
+    final state = _stateOf(change);
+    if (_runsBack(change)) {
+      return (state: state, mark: g.besideBoth(change), runsBack: true);
+    }
+    const name = _StationMarker.labelHeight + 1;
+    final isNamedOver = _namedAtBoarding(change);
+    final top =
+        g.y(change.off.endTime) +
+        (isNamedOver ? 0 : name) +
+        (badged.contains(change.from.key) ? _LockBadge.overhang : 0);
+    final bottom =
+        g.y(change.on.startTime) -
+        (isNamedOver || change.changesStation ? name : 0);
+    return (
+      state: state,
+      mark: g.onCurve(change, (top + bottom) / 2),
+      runsBack: false,
+    );
+  }
+
+  /// The marks of the card on the changes that are missed or tight.
+  List<Widget> _changeMarks(
+    Map<GraphChange, _Link> links, {
+    required bool onSelected,
+  }) => [
+    for (final MapEntry(key: change, value: link) in links.entries)
+      if (link.state.isMarked &&
+          _isOnSelected(change.itineraries) == onSelected)
+        Positioned(
+          left: link.mark.dx - ChangeMark.size / 2,
+          top: link.mark.dy - ChangeMark.size / 2,
+          child: IgnorePointer(
+            child: Semantics(
+              label: link.state == _ChangeState.missed
+                  ? 'Change likely missed'
+                  : 'Tight change',
+              excludeSemantics: true,
+              child: ChangeMark(isMissed: link.state == _ChangeState.missed),
+            ),
+          ),
+        ),
+  ];
 
   /// Rides fixed along with a locked one on the same results: a backup
   /// keeps the journey up to the locked ride, so everything before it;
@@ -1165,6 +1370,8 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     rideHeight: _kLockedRideHeight,
     overhang: _LockBadge.overhang,
     heights: _nameHeights,
+    marked: _markedChanges,
+    markRoom: ChangeMark.size + 2 * _kMarkGap,
   );
 
   /// What each ride's bar says, in lines that fit, by [GraphRide.key].
@@ -1241,6 +1448,22 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       background: AppColors.white,
       accent: accent,
     );
+    final all = ride.itineraries;
+    final others = [
+      for (final i in all)
+        if (i != selected) i,
+    ];
+    final look = _lookOf(ride, all.contains(selected) ? [selected] : all);
+    final bar = _RideBar(
+      ride: ride,
+      name: _names[ride.key]!,
+      color: color,
+      height: height,
+      badged: badged,
+      ridden: _ridden(g, ride),
+      look: look,
+      othersLook: _lookOf(ride, others),
+    );
     return Positioned(
       left: g.x(ride) - _kBarWidth / 2,
       top: top,
@@ -1251,14 +1474,13 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
           ride.itineraries,
           onRideTap == null ? null : () => onRideTap!(ride),
         ),
-        child: _RideBar(
-          ride: ride,
-          name: _names[ride.key]!,
-          color: color,
-          height: height,
-          badged: badged,
-          ridden: _ridden(g, ride),
-        ),
+        child: look.isCancelled
+            ? Semantics(
+                label: rideInWords(ride.leg.withCancelled()),
+                excludeSemantics: true,
+                child: bar,
+              )
+            : bar,
       ),
     );
   }
@@ -1301,6 +1523,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         ),
         width: _stationWidth(context, station),
         above: above,
+        isLost: _isPlaceLost(ride, boarding: above),
       ));
     }
 
@@ -1330,6 +1553,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         center: name.center,
         width: name.width,
         above: name.above,
+        isLost: name.isLost,
         locked: locks.stationKeys.contains(name.station.key),
         accent: accent,
         onTap: _tap(
@@ -1394,11 +1618,17 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
 
   /// When the results leave or get in, clear of the line of the time asked
   /// for where that runs behind it.
-  Widget _endTime(GraphEnd end, Color color) {
+  Widget _endTime(GraphEnd end, Color color, {bool isLost = false}) {
+    final said = formatTime(end.time);
     final time = Text(
-      formatTime(end.time),
+      said,
       textAlign: TextAlign.center,
-      style: TextFormats.caption.copyWith(color: color),
+      semanticsLabel: isLost ? '$said, likely missed' : null,
+      style: TextFormats.caption.copyWith(
+        color: color,
+        decoration: isLost ? TextDecoration.lineThrough : null,
+        decorationColor: color,
+      ),
     );
     if (_lateFrom == null) return time;
     return DecoratedBox(decoration: _plate, child: time);
@@ -1409,7 +1639,8 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   Widget _endNode(_Geometry g, GraphEnd end) {
     // Faded into the page rather than see-through, so the line that ends
     // here does not show in it.
-    final color = end.itineraries.contains(selected)
+    final isLost = end is GraphArrival && _isArrivalLost(end);
+    final color = end.itineraries.contains(selected) && !isLost
         ? kStreetLegColor
         : Color.lerp(AppColors.white, kStreetLegColor, _kUnselectedOpacity)!;
     return Positioned(
@@ -1485,7 +1716,8 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       );
       if (taken.any(box.overlaps)) continue;
       taken.add(box);
-      shown.add(_streetTime(text, box));
+      final isLost = end is GraphArrival && _isArrivalLost(end);
+      shown.add(_streetTime(text, box, isLost: isLost));
     }
     return shown;
   }
@@ -1534,15 +1766,20 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   ];
 
   /// The time a street leg takes, [text], in [box]: beside it halfway along.
-  Widget _streetTime(String text, Rect box) {
+  Widget _streetTime(String text, Rect box, {required bool isLost}) {
+    final style = isLost
+        ? _streetTimeStyle.copyWith(color: AppColors.faint)
+        : _streetTimeStyle;
     return Positioned(
       left: box.left,
       top: box.top,
-      child: IgnorePointer(child: Text(text, style: _streetTimeStyle)),
+      child: IgnorePointer(child: Text(text, style: style)),
     );
   }
 
   Widget _arrivalLabel(_Geometry g, GraphArrival arrival) {
+    final isLost = _isArrivalLost(arrival);
+    final color = isLost ? AppColors.faint : AppColors.black;
     return Positioned(
       left: g.x(arrival) - _kArrivalWidth / 2,
       top:
@@ -1554,8 +1791,12 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         children: [
           // Where the result ends in a node, the node marks the place.
           if (!arrival.hasStreetLeg)
-            Icon(UiIcons.expand, size: _kArrivalArrow, color: AppColors.black),
-          _endTime(arrival, _arrivalColor(arrival)),
+            Icon(UiIcons.expand, size: _kArrivalArrow, color: color),
+          _endTime(
+            arrival,
+            isLost ? color : _arrivalColor(arrival),
+            isLost: isLost,
+          ),
         ],
       ),
     );
@@ -1580,24 +1821,111 @@ typedef _StationName = ({
   Offset center,
   double width,
   bool above,
+  bool isLost,
 });
 
 /// Where things go: columns across, time down at the current zoom.
 class _Geometry {
-  const _Geometry(this.graph, this.columns, this.scale);
+  _Geometry(this.graph, _Columns placed, this.scale)
+    : columns = placed.xs,
+      aside = placed.aside;
 
   final JourneyGraph graph;
 
   /// The centre of each result's column.
   final List<double> columns;
+
+  /// See [_JourneyGraphViewState._setAside].
+  final Map<GraphSpan, double> aside;
   final GraphScale scale;
 
   /// The centre of [span]: a ride's bar across every result that takes it,
   /// an end across the results that end there.
   double x(GraphSpan span) =>
-      (columns[span.firstColumn] + columns[span.lastColumn]) / 2;
+      (columns[span.firstColumn] + columns[span.lastColumn]) / 2 +
+      (aside[span] ?? 0);
   double y(DateTime time) => _kTopPad + scale.yOf(time);
+
+  /// Where [change] gets off, and on again.
+  Offset _offOf(GraphChange change) =>
+      Offset(x(change.from), y(change.off.endTime));
+  Offset _onOf(GraphChange change) =>
+      Offset(x(change.to), y(change.on.startTime));
+
+  /// The way from getting off to getting on.
+  Path curve(GraphChange change) {
+    final from = _offOf(change), to = _onOf(change);
+    final bend = (to.dy - from.dy) / 2;
+    return Path()
+      ..moveTo(from.dx, from.dy)
+      ..cubicTo(from.dx, from.dy + bend, to.dx, to.dy - bend, to.dx, to.dy);
+  }
+
+  /// Where [curve] is at height [y]: it only ever goes down.
+  Offset onCurve(GraphChange change, double y) {
+    final from = _offOf(change), to = _onOf(change);
+    if (to.dy <= from.dy) return Offset((from.dx + to.dx) / 2, y);
+    var low = 0.0, high = 1.0;
+    for (var i = 0; i < 16; i++) {
+      final t = (low + high) / 2;
+      final down = 1.5 * t * (1 - t) + t * t * t;
+      if (from.dy + (to.dy - from.dy) * down < y) {
+        low = t;
+      } else {
+        high = t;
+      }
+    }
+    final across = low * low * (3 - 2 * low);
+    return Offset(from.dx + (to.dx - from.dx) * across, y);
+  }
+
+  /// Between the bars of a [change] back in time, right beside the first: as
+  /// far down as both stand next to each other, and there clear of the name
+  /// under the first.
+  Offset besideBoth(GraphChange change) {
+    const inside = ChangeMark.size / 2;
+    final from = _offOf(change), to = _onOf(change);
+    final gone = math.min(from.dy, y(change.on.endTime)) - inside;
+    final isBeside = gone >= math.max(y(change.off.startTime), to.dy) + inside;
+    const near = _kLeastAside / 2;
+    return Offset(
+      from.dx + ((to.dx - from.dx) / 2).clamp(-near, near),
+      isBeside ? gone : from.dy - inside,
+    );
+  }
+
+  /// Whether the ride [change] gets on is there at height [y].
+  bool isOnwardAt(GraphChange change, double y) =>
+      y >= this.y(change.on.startTime) && y <= this.y(change.on.endTime);
 }
+
+/// Where the columns stand, how wide all of them are, and how far right of
+/// their middle what is set aside stands.
+typedef _Columns = ({
+  List<double> xs,
+  double width,
+  Map<GraphSpan, double> aside,
+});
+
+/// What live data says of a change, for how it is drawn.
+enum _ChangeState {
+  fine,
+  tight,
+  missed,
+
+  /// Nobody gets to it any more.
+  lost;
+
+  bool get isMarked => this == tight || this == missed;
+}
+
+/// How a change is drawn: where its mark stands, or would, and whether it is to
+/// a ride that has left by then.
+typedef _Link = ({_ChangeState state, Offset mark, bool runsBack});
+
+/// How a ride is drawn: red where it doesn't run, faint where nobody gets to it
+/// any more.
+typedef _RideLook = ({bool isCancelled, bool isLost});
 
 /// Part of a bar, by the distance from its top.
 typedef _Stretch = ({double from, double to});
@@ -1611,10 +1939,17 @@ class _RideBar extends StatelessWidget {
     required this.color,
     required this.height,
     required this.ridden,
+    required this.look,
+    required this.othersLook,
     this.badged = false,
   });
 
   final GraphRide ride;
+
+  /// How it is drawn where the selected result is on it, or all of it where
+  /// that is not; and where only others are.
+  final _RideLook look;
+  final _RideLook othersLook;
 
   /// Whether a lock badge sits on its bottom corner, which the time must
   /// stay clear of.
@@ -1636,8 +1971,8 @@ class _RideBar extends StatelessWidget {
       children: switch (ridden) {
         null => _pale(scaler),
         (:final from, :final to) when from <= 0 && to >= height => [
-          Positioned.fill(child: _fill(color)),
-          Positioned.fill(child: _text(_onColor, height, scaler)),
+          Positioned.fill(child: _fill()),
+          Positioned.fill(child: _text(look, _onColor, height, scaler)),
         ],
         final ridden => _partlyRidden(ridden, scaler),
       },
@@ -1649,16 +1984,34 @@ class _RideBar extends StatelessWidget {
   Color get _onColor =>
       onLineColorOrAccent(ride.leg.routeColor, ride.leg.routeTextColor);
 
-  List<Widget> _pale(TextScaler scaler) => [
-    Positioned.fill(
-      left: -_kEdgeOut,
-      child: _paleFill(width: _kBarWidth + _kEdgeOut),
-    ),
-    Positioned.fill(
-      left: _kEdgeWidth - _kEdgeOut,
-      child: _text(AppColors.black, height, scaler),
-    ),
-  ];
+  /// [fill] faint where nobody gets there. Over the page, so the grid does not
+  /// run through it.
+  static Widget _faint(_RideLook look, Widget fill) => !look.isLost
+      ? fill
+      : DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.white,
+            borderRadius: BorderRadius.circular(_kBarRadius),
+          ),
+          child: Opacity(opacity: kLostOpacity, child: fill),
+        );
+
+  List<Widget> _pale(TextScaler scaler) {
+    // A cancelled ride has no edge to make room for.
+    final (out, inside) = look.isCancelled
+        ? (0.0, 0.0)
+        : (_kEdgeOut, _kEdgeWidth - _kEdgeOut);
+    return [
+      Positioned.fill(
+        left: -out,
+        child: _paleFill(look, width: _kBarWidth + out),
+      ),
+      Positioned.fill(
+        left: inside,
+        child: _text(look, AppColors.black, height, scaler),
+      ),
+    ];
+  }
 
   /// On a train others get on before or off after. The edge stays within
   /// the bar, whose sides are in line all the way down.
@@ -1670,15 +2023,15 @@ class _RideBar extends StatelessWidget {
     ];
     return [
       for (final stretch in others)
-        _part(stretch, _paleFill(width: _kBarWidth)),
-      _part(ridden, _fill(color)),
+        _part(stretch, _paleFill(othersLook, width: _kBarWidth)),
+      _part(ridden, _fill()),
       if (to - from >= heightFor(name, scaler))
         Positioned(
           left: 0,
           right: 0,
           top: from,
           height: to - from,
-          child: _text(_onColor, to - from, scaler),
+          child: _text(look, _onColor, to - from, scaler),
         )
       // Too short a way to be named on: the name runs over the edge, in
       // the colour that reads on either side of it.
@@ -1686,9 +2039,11 @@ class _RideBar extends StatelessWidget {
         for (final stretch in others)
           _part(
             stretch,
-            ExcludeSemantics(child: _text(AppColors.black, height, scaler)),
+            ExcludeSemantics(
+              child: _text(othersLook, AppColors.black, height, scaler),
+            ),
           ),
-        _part(ridden, _text(_onColor, height, scaler)),
+        _part(ridden, _text(look, _onColor, height, scaler)),
       ],
     ];
   }
@@ -1698,31 +2053,74 @@ class _RideBar extends StatelessWidget {
     child: ClipRect(clipper: _StretchClipper(stretch), child: bar),
   );
 
-  static Widget _fill(Color color) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(_kBarRadius),
-    ),
-  );
+  /// A cancelled ride: the wash and the outline it has on the trip's card,
+  /// whether the selected result is on it or not. The edge of a pale bar would
+  /// make it a train of a red line, as regional ones are.
+  static Widget _cancelledFill({bool isPale = false}) {
+    final (:ink, :wash) = cancelledRideColors();
+    final strength = isPale ? _kPaleCancelled : 1.0;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(
+          wash.withValues(alpha: wash.a * strength),
+          AppColors.white,
+        ),
+        borderRadius: BorderRadius.circular(_kBarRadius),
+        border: Border.all(color: ink.withValues(alpha: 0.5 * strength)),
+      ),
+    );
+  }
+
+  Widget _fill() {
+    if (look.isCancelled) return _cancelledFill();
+    return _faint(
+      look,
+      DecoratedBox(
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(_kBarRadius),
+        ),
+      ),
+    );
+  }
 
   /// Mixed into the page rather than see-through, so the grid does not run
   /// through what is written on it.
-  Widget _paleFill({required double width}) => DecoratedBox(
-    decoration: BoxDecoration(
-      gradient: LinearGradient(
-        colors: [
-          color,
-          color,
-          Color.lerp(AppColors.white, color, _kPaleOpacity)!,
-        ],
-        stops: [0, _kEdgeWidth / width, _kEdgeWidth / width],
+  Widget _paleFill(_RideLook look, {required double width}) {
+    if (look.isCancelled) return _cancelledFill(isPale: true);
+    return _faint(
+      look,
+      DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              color,
+              color,
+              Color.lerp(AppColors.white, color, _kPaleOpacity)!,
+            ],
+            stops: [0, _kEdgeWidth / width, _kEdgeWidth / width],
+          ),
+          borderRadius: BorderRadius.circular(_kBarRadius),
+        ),
       ),
-      borderRadius: BorderRadius.circular(_kBarRadius),
-    ),
-  );
+    );
+  }
 
   /// The name, and how long the ride takes when [room] has space for it.
-  Widget _text(Color color, double room, TextScaler scaler) {
+  Widget _text(_RideLook look, Color onFill, double room, TextScaler scaler) {
+    // Out of reach, it still says which train that is, as the itinerary does.
+    final color = look.isCancelled
+        ? cancelledRideColors().ink
+        : look.isLost
+        ? AppColors.faint
+        : onFill;
+    TextStyle named(TextStyle style) => look.isCancelled
+        ? style.copyWith(
+            decoration: TextDecoration.lineThrough,
+            decorationColor: color,
+            decorationThickness: 1.6,
+          )
+        : style;
     final timed =
         room >=
         heightFor(name, scaler) +
@@ -1736,8 +2134,8 @@ class _RideBar extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final line in name.main) _line(line, nameStyle(color)),
-          for (final line in name.note) _line(line, noteStyle(color)),
+          for (final line in name.main) _line(line, named(nameStyle(color))),
+          for (final line in name.note) _line(line, named(noteStyle(color))),
           if (timed)
             for (final line in name.time) _line(line, timeStyle(color)),
         ],
@@ -1814,10 +2212,14 @@ class _StationMarker extends StatelessWidget {
     required this.station,
     required this.locked,
     required this.accent,
+    this.isLost = false,
     this.onTap,
   });
 
   final GraphStation station;
+
+  /// Nobody gets there any more.
+  final bool isLost;
   final bool locked;
   final Color accent;
   final VoidCallback? onTap;
@@ -1850,6 +2252,7 @@ class _StationMarker extends StatelessWidget {
     required Offset center,
     required double width,
     required bool above,
+    required bool isLost,
     required bool locked,
     required Color accent,
     VoidCallback? onTap,
@@ -1861,6 +2264,7 @@ class _StationMarker extends StatelessWidget {
       width: width,
       child: _StationMarker(
         station: station,
+        isLost: isLost,
         locked: locked,
         accent: accent,
         onTap: onTap,
@@ -1870,7 +2274,11 @@ class _StationMarker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = locked ? accent : AppColors.black;
+    final ink = locked
+        ? accent
+        : isLost
+        ? AppColors.faint
+        : AppColors.black;
     final label = Container(
       height: labelHeight,
       padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -2010,8 +2418,15 @@ class _GraphPainter extends CustomPainter {
     required this.now,
     required this.accent,
     required this.selected,
+    required this.links,
+    required this.lostEnds,
     this.lateFrom,
   });
+
+  final Map<GraphChange, _Link> links;
+
+  /// The ends nobody gets to any more.
+  final Set<GraphEnd> lostEnds;
 
   final _Geometry g;
 
@@ -2039,27 +2454,59 @@ class _GraphPainter extends CustomPainter {
       );
     }
     _paintNow(canvas, size);
-    for (final change in g.graph.changes) {
-      final onSelected =
-          change.from.itineraries.contains(selected) &&
-          change.to.itineraries.contains(selected);
-      final paint = Paint()
-        ..color = onSelected
-            ? _kChangeColor
-            : _kChangeColor.withValues(alpha: _kUnselectedOpacity)
-        ..strokeWidth = 2
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round;
-      final from = Offset(g.x(change.from), g.y(change.off.endTime));
-      final to = Offset(g.x(change.to), g.y(change.on.startTime));
-      final bend = (to.dy - from.dy) / 2;
-      final path = Path()
-        ..moveTo(from.dx, from.dy)
-        ..cubicTo(from.dx, from.dy + bend, to.dx, to.dy - bend, to.dx, to.dy);
-      canvas.drawPath(change.changesStation ? _dashed(path) : path, paint);
-    }
+    links.forEach((change, link) => _paintChange(canvas, change, link));
     for (final end in [...g.graph.departures, ...g.graph.arrivals]) {
       _paintStreetLeg(canvas, end);
+    }
+  }
+
+  /// A spline from getting off to getting on; level where that is back in time.
+  /// It has the colour of what is wrong up to the mark, and past one that is
+  /// missed it is what nobody goes any more.
+  void _paintChange(Canvas canvas, GraphChange change, _Link link) {
+    final (:state, :mark, :runsBack) = link;
+    final onSelected = change.itineraries.contains(selected);
+    Paint pen(Color color, {bool isLost = false}) => Paint()
+      ..color = onSelected && !isLost
+          ? color
+          : color.withValues(alpha: _kUnselectedOpacity)
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    void draw(Path path, Paint paint) =>
+        canvas.drawPath(change.changesStation ? _dashed(path) : path, paint);
+
+    final before = switch (state) {
+      _ChangeState.fine => pen(_kChangeColor),
+      _ChangeState.tight => pen(AppColors.alertIcon),
+      _ChangeState.missed => pen(AppColors.destructive),
+      _ChangeState.lost => pen(_kChangeColor, isLost: true),
+    };
+    final after = state == _ChangeState.missed
+        ? pen(_kChangeColor, isLost: true)
+        : before;
+    if (runsBack) {
+      Path level(double from, double to) => Path()
+        ..moveTo(from, mark.dy)
+        ..lineTo(to, mark.dy);
+      draw(level(g.x(change.from), mark.dx), before);
+      if (g.isOnwardAt(change, mark.dy)) {
+        draw(level(mark.dx, g.x(change.to)), after);
+      }
+      return;
+    }
+    final path = g.curve(change);
+    if (state != _ChangeState.missed) return draw(path, before);
+    final around = path.getBounds().inflate(4);
+    for (final (from, to, paint) in [
+      (around.top, mark.dy, before),
+      (mark.dy, around.bottom, after),
+    ]) {
+      canvas
+        ..save()
+        ..clipRect(Rect.fromLTRB(around.left, from, around.right, to));
+      draw(path, paint);
+      canvas.restore();
     }
   }
 
@@ -2074,7 +2521,8 @@ class _GraphPainter extends CustomPainter {
     final path = Path()
       ..moveTo(at.dx, at.dy)
       ..cubicTo(at.dx, at.dy + bend, ride.dx, ride.dy - bend, ride.dx, ride.dy);
-    final onSelected = end.itineraries.contains(selected);
+    final onSelected =
+        end.itineraries.contains(selected) && !lostEnds.contains(end);
     canvas.drawPath(
       _dashed(path, dash: 6, gap: 4),
       Paint()
@@ -2096,7 +2544,7 @@ class _GraphPainter extends CustomPainter {
       Offset(g.x(end), y),
       Offset(g.x(end.ride), y),
       Paint()
-        ..color = end.itineraries.contains(selected)
+        ..color = end.itineraries.contains(selected) && !lostEnds.contains(end)
             ? _kChangeColor
             : _kChangeColor.withValues(alpha: _kUnselectedOpacity)
         ..strokeWidth = 2
@@ -2145,6 +2593,9 @@ class _GraphPainter extends CustomPainter {
       old.g.graph != g.graph ||
       old.g.scale != g.scale ||
       !listEquals(old.g.columns, g.columns) ||
+      !mapEquals(old.g.aside, g.aside) ||
+      !mapEquals(old.links, links) ||
+      !setEquals(old.lostEnds, lostEnds) ||
       old.now != now ||
       old.accent != accent ||
       old.lateFrom != lateFrom ||

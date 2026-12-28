@@ -14,6 +14,7 @@ import '../utils/station_names.dart';
 import '../utils/still_works.dart';
 import '../utils/journey_bars.dart';
 import '../utils/journey_colors.dart';
+import '../utils/journey_trouble.dart';
 import '../utils/itinerary_leg_utils.dart';
 import '../utils/list_reorder.dart';
 import '../utils/changeover.dart';
@@ -435,12 +436,14 @@ class _Plans extends StatelessWidget {
       ]);
     }
     // From the stored live times: what the last check found.
-    if (PlanBreak.ofPlan(main) case final broken?) {
+    final trouble = JourneyTrouble.of(
+      main.itinerary,
+      takenAnyway: main.ridesTakenAnyway,
+    );
+    if (trouble.broken case final broken?) {
       return _broken(context, broken, others);
     }
-    final risky = changeoversOf(
-      buildDisplayLegs(main.itinerary.legs),
-    ).where((c) => c.isAtRisk).firstOrNull;
+    final risky = trouble.tight.firstOrNull;
     final warning = risky == null
         ? null
         : (text: atRiskMessage(risky), atRisk: true);
@@ -454,7 +457,7 @@ class _Plans extends StatelessWidget {
     if (ifMissed != null) {
       return _table(
         context,
-        [_mainLine(risky: risky), _workingLine(ifMissed, withCost: true)],
+        [_mainLine(trouble), _workingLine(ifMissed, withCost: true)],
         warning: warning,
         label: 'IF YOU MISS IT',
         more: _plannedLines(
@@ -470,7 +473,7 @@ class _Plans extends StatelessWidget {
     return _table(
       context,
       [
-        _mainLine(risky: risky),
+        _mainLine(trouble),
         // Under a warning, the first has no row to be compared with.
         ..._plannedLines(others, above: [if (warning == null) main]),
       ],
@@ -495,7 +498,14 @@ class _Plans extends StatelessWidget {
     return _table(
       context,
       [
-        _mainLine(broken: broken, instead: stillMade),
+        _mainLine(
+          JourneyTrouble.of(
+            main.itinerary,
+            takenAnyway: main.ridesTakenAnyway,
+            instead: stillMade,
+          ),
+          stillMade,
+        ),
         for (final (i, option) in working.indexed)
           _workingLine(
             option,
@@ -539,49 +549,36 @@ class _Plans extends StatelessWidget {
     );
   }
 
-  /// Plan A's row, a [risky] change marked on it. Once it broke on the day,
+  /// Plan A's row, with its [trouble] marked on it. Once it broke on the day,
   /// what comes after the break is faint: the rides after a cancelled one,
   /// which is red of itself, or from the one likely missed, the change to it
-  /// marked. Its arrival is struck through: the way that still gets in
-  /// soonest says when instead. Where that comes back on to Plan A, the
+  /// marked. Its arrival is struck through: the way that still gets in soonest
+  /// ([instead]) says when instead. Where that comes back on to Plan A, the
   /// rides from there on, and the arrival, hold.
-  _Line _mainLine({PlanBreak? broken, WorkingWay? instead, Changeover? risky}) {
+  _Line _mainLine([
+    JourneyTrouble trouble = JourneyTrouble.none,
+    WorkingWay? instead,
+  ]) {
     final legs = main.itinerary.legs;
     final keys = legKeys(legs);
-    int indexOf(Leg? leg) => leg == null ? -1 : legs.indexOf(leg);
-    final cancelled = indexOf(broken?.cancelled);
-    final missed = indexOf(broken?.change?.departing);
-    final atRisk = indexOf(risky?.departing);
-    final holds = instead?.keepsArrivalOf(main.itinerary) ?? false;
-    final lost = cancelled >= 0
-        ? keys.skip(cancelled + 1)
-        : missed >= 0
-        ? keys.skip(missed)
-        : const <String>[];
+    String? keyOf(Leg? leg) => leg == null ? null : keys[legs.indexOf(leg)];
+    final broken = trouble.broken;
     return _Line(
       plan: main,
       look: JourneyBarLook(
         lost: {
-          for (final key in lost)
-            if (!holds || !_isKept(instead!.way, legs[keys.indexOf(key)])) key,
+          for (final (i, leg) in legs.indexed)
+            if (trouble.lost.contains(leg)) keys[i],
         },
-        missed: missed < 0 ? null : keys[missed],
-        atRisk: atRisk < 0 ? null : keys[atRisk],
+        missed: keyOf(broken?.change?.departing),
+        atRisk: broken == null
+            ? keyOf(trouble.tight.firstOrNull?.departing)
+            : null,
       ),
-      arrivalMissed: broken != null && !holds,
+      arrivalMissed: trouble.isArrivalLost,
       instead: instead,
     );
   }
-
-  /// Whether [way] takes [leg] of Plan A too: its train, or the walk after.
-  static bool _isKept(TripWay way, Leg leg) => leg.isRide
-      ? way.rides.any((ride) => ride.tripId == leg.tripId)
-      : way.itinerary.legs.any(
-          (other) =>
-              !other.isRide &&
-              other.startTime.isAtSameMomentAs(leg.startTime) &&
-              other.endTime.isAtSameMomentAs(leg.endTime),
-        );
 
   /// [plans] in rows under each other, the first under those of [above].
   List<_Line> _plannedLines(
