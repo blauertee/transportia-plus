@@ -20,6 +20,8 @@ import 'package:transportia/screens/itinerary_detail_screen.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/saved_trips_service.dart';
 import 'package:transportia/utils/time_utils.dart';
+import 'package:transportia/widgets/journey/itinerary_head.dart';
+import 'package:transportia/widgets/journey/journey_graph_view.dart';
 import 'package:transportia/widgets/plan_actions_sheet.dart';
 import 'package:transportia/widgets/share_trip_sheet.dart';
 
@@ -275,6 +277,42 @@ void main() {
     expect(tester.getTopLeft(place.first).dy, closeTo(before, 1));
   });
 
+  testWidgets('switching never leaves the bar on top cut in two', (
+    tester,
+  ) async {
+    final plans = await _saveTrip();
+    for (final by in [15.0, 30.0, 50.0, 65.0]) {
+      await _open(tester, plans.firstWhere((p) => p.letter == 'A'));
+      tester.view.physicalSize = const Size(400, 900);
+      await _settle(tester);
+      ScrollPosition position() => tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(CustomScrollView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      position().jumpTo(by);
+      await _settle(tester);
+      final bar = tester.getSize(find.byType(ItineraryBar)).height;
+      expect(by, lessThan(bar));
+
+      await tester.tap(_way('Or take ICE 91, '));
+      await _settle(tester);
+      expect(_onScreen(tester)?.letter, 'C');
+      expect(
+        position().pixels,
+        anyOf(0, greaterThanOrEqualTo(bar)),
+        reason: 'from $by',
+      );
+      // As little as that allows.
+      expect((position().pixels - by).abs(), lessThanOrEqualTo(bar / 2 + 6));
+    }
+  });
+
   testWidgets('the Mesh button shows the whole trip in the Mesh', (
     tester,
   ) async {
@@ -286,6 +324,68 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
     expect(find.text('Trip Mesh View'), findsOneWidget);
+  });
+
+  testWidgets('the Mesh opens on the plan the rider comes from', (
+    tester,
+  ) async {
+    final plans = await _saveTrip();
+    for (final plan in plans) {
+      await _open(tester, plan);
+      await tester.tap(
+        find.bySemanticsLabel('View the whole trip in the Mesh'),
+      );
+      await _settle(tester);
+      final view = tester.widget<JourneyGraphView>(
+        find.byType(JourneyGraphView),
+      );
+      expect(
+        SavedTrip.idOf(view.graph.itineraries[view.selected]),
+        plan.id,
+        reason: plan.letter,
+      );
+    }
+  });
+
+  testWidgets('too late for the first train, the next from there carries on', (
+    tester,
+  ) async {
+    final a = SavedTrip.fromItinerary(itinerary: sharedTrainPlanA());
+    await SavedTripsService.saveTrip(a);
+    await SavedTripsService.saveTrip(
+      SavedTrip.fromItinerary(itinerary: sharedTrainPlanB()),
+      into: a.group,
+    );
+    final plans = await SavedTripsService.getSavedTrips();
+    // Plan B's RE1 leaves first, and now it leaves six minutes early.
+    final json = sharedTrainPlanB(
+      late: const {re1: Duration(minutes: -6)},
+    ).sourceJson!;
+    final legs = json['legs'] as List;
+    final walk = {
+      'mode': 'WALK',
+      'startTime': morning(10, 8).toUtc().toIso8601String(),
+      'endTime': morning(10, 15).toUtc().toIso8601String(),
+      'duration': 420,
+      'distance': 480.0,
+      'from': {'name': 'START', 'lat': 52.5250, 'lon': 13.4100},
+      'to': (legs.first as Map)['from'],
+    };
+    await _openAsItRuns(
+      tester,
+      Itinerary.fromJson({
+        ...json,
+        'startTime': walk['startTime'],
+        'legs': [walk, ...legs],
+      }),
+      plan: plans.firstWhere((p) => p.letter == 'B'),
+      now: morning(10, 10),
+    );
+
+    expect(find.textContaining('for a 7'), findsOneWidget);
+    expect(_way('Plan A carries on'), findsOneWidget);
+    expect(_way('Next, with Plan A, 10:20'), findsOneWidget);
+    expect(_said(tester, _tab('A')), isNot(endsWith('out of reach')));
   });
 
   group('a trip of one plan in the Mesh, to look round it for others:', () {
@@ -567,7 +667,7 @@ void main() {
       await _letToastExpire(tester);
     });
 
-    testWidgets('is asked of the planner whole, and has its id then', (
+    testWidgets('is not kept when the planner turns it down, and says why', (
       tester,
     ) async {
       final asked = <String>[];
@@ -587,7 +687,10 @@ void main() {
       // One it turns down would open in no other app: it isn't kept.
       expect(asked, isNotEmpty);
       expect(SavedTripsService.savedTripsListenable.value, hasLength(2));
-      expect(find.textContaining('can’t be saved'), findsOneWidget);
+      expect(
+        find.textContaining('the planner doesn’t take it as one trip'),
+        findsOneWidget,
+      );
       await _letToastExpire(tester);
     });
 

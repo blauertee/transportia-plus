@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:transportia/widgets/share_trip_sheet.dart';
 import 'package:flutter/cupertino.dart' show CupertinoSliverRefreshControl;
@@ -89,6 +90,36 @@ const int _kOpenAtTries = 4;
 /// A trip of several plans, and which of them is on screen; null for a way
 /// they make together that nobody has saved.
 typedef _Trip = ({SavedTrip? plan, TripGroup group});
+
+/// What a [_Drawn] was worked out from.
+typedef _DrawnFrom = ({
+  Itinerary journey,
+  List<SavedTrip> plans,
+  String? takenAnyway,
+  int minute,
+});
+
+/// The line of a journey, the trip's other ways off it and the tabs of its
+/// plans.
+class _Drawn {
+  const _Drawn(
+    this._of, {
+    required this.line,
+    required this.branches,
+    required this.tabs,
+  });
+
+  final _DrawnFrom _of;
+  final JourneyLine line;
+  final List<LineBranch> branches;
+  final List<PlanTab> tabs;
+
+  bool isOf(_DrawnFrom of) =>
+      identical(_of.journey, of.journey) &&
+      identical(_of.plans, of.plans) &&
+      _of.takenAnyway == of.takenAnyway &&
+      _of.minute == of.minute;
+}
 
 class ItineraryDetailScreen extends StatefulWidget with Screen<Never> {
   final Itinerary itinerary;
@@ -297,9 +328,13 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       final position = _scroll.position;
       final to = position.pixels + top - wanted;
       final bar = _bar.currentContext?.size?.height ?? 0;
-      // Not worth cutting the bar on top in two.
-      final isAtTop = widget.openAtTop == null && to < bar;
-      position.jumpTo(isAtTop ? 0 : to.clamp(0, position.maxScrollExtent));
+      // Never with the bar on top cut in two. Opened on the clock, or on a leg,
+      // there is no reason to hide it for less than itself; standing where the
+      // rider tapped, whichever is nearer.
+      final showsBar = widget.openAtTop == null ? to < bar : to < bar / 2;
+      final settled = showsBar ? 0.0 : math.max(to, bar);
+      final end = position.maxScrollExtent;
+      position.jumpTo(end < bar ? 0 : settled.clamp(0, end));
       if (tries > 1) _scrollToOpening(tries - 1);
     });
   }
@@ -473,7 +508,11 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     if (_savedAs?.group ?? _trip?.group case final group?) {
       return (
         task: AddPlan.to(group.id),
-        screen: ItineraryListScreen.plansOf(group, options: widget.options),
+        screen: ItineraryListScreen.plansOf(
+          group,
+          opening: _savedAs?.plan,
+          options: widget.options,
+        ),
       );
     }
     final journey = _asTrip();
@@ -862,7 +901,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       if (!mounted) return;
       if (journey == null) {
         AppLog.info(_kLog, 'The planner turned the way down: ${problem?.name}');
-        showValidationToast(context, 'This way can\u2019t be saved.');
+        showValidationToast(context, cantKeepMessage(problem));
         return;
       }
       final plan = SavedTrip.fromItinerary(
@@ -949,21 +988,24 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
 
   /// The tabs of [trip]'s plans, and one more for the way on screen when that
   /// is none of them.
-  Widget _tabs(_Trip trip, TripWays ways, JourneyLine line) {
+  List<PlanTab> _tabsOf(_Trip trip, TripWays ways, JourneyLine line) {
     final plans = trip.group.plans;
     final names = planNames([for (final plan in plans) plan.itinerary]);
-    final working = line.isOver
-        ? null
-        : {
-            for (final option in waysThatStillWork(ways, now: _now))
-              ?option.way.plan?.id,
-          };
-    final openId = trip.plan?.id;
+    final now = line.now;
+    final atFirstStop = line.atFirstStop;
+    final working = {
+      for (final option in waysThatStillWork(ways, now: now))
+        ?option.way.plan?.id,
+      if (atFirstStop != null)
+        for (final way in ways.all)
+          if (isBoardableAtFirstStop(ways, way, thereAt: atFirstStop, now: now))
+            ?way.plan?.id,
+    };
     PlanTab tabOf(SavedTrip plan, PlanName name) {
-      final isOpen = plan.id == openId;
+      final isOpen = plan.id == trip.plan?.id;
       final isOff = isOpen
           ? line.isOff
-          : working != null && !working.contains(plan.id);
+          : !line.isOver && !working.contains(plan.id);
       return PlanTab(
         plan: plan,
         name: name,
@@ -979,26 +1021,56 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       );
     }
 
-    return PlanTabs(
-      tabs: [
-        for (final (i, plan) in plans.indexed) tabOf(plan, names[i]!),
-        if (openId == null)
-          PlanTab(
-            plan: null,
-            name: nameOfWay(
-              _itinerary,
-              beside: [for (final plan in plans) plan.itinerary],
-            ),
-            journey: _itinerary,
-            isOff: line.isOff,
+    return [
+      for (final (i, plan) in plans.indexed) tabOf(plan, names[i]!),
+      if (trip.plan == null)
+        PlanTab(
+          plan: null,
+          name: nameOfWay(
+            _itinerary,
+            beside: [for (final plan in plans) plan.itinerary],
           ),
-      ],
+          journey: _itinerary,
+          isOff: line.isOff,
+        ),
+    ];
+  }
+
+  Widget _tabs(_Trip trip, List<PlanTab> tabs) {
+    final openId = trip.plan?.id;
+    return PlanTabs(
+      tabs: tabs,
       open: openId == null
-          ? plans.length
-          : plans.indexWhere((plan) => plan.id == openId),
+          ? trip.group.plans.length
+          : trip.group.plans.indexWhere((plan) => plan.id == openId),
       onOpen: _openPlan,
       onHold: (plan) => unawaited(_openPlanActions(trip, plan)),
       onSave: () => unawaited(_saveWay(trip)),
+    );
+  }
+
+  _Drawn? _drawn;
+
+  /// What the screen draws, worked out again only when the plans, the live
+  /// times, what the rider asked to see or the minute changed: with several
+  /// shared trains the ways of a trip are many, and the screen is built anew
+  /// for every ride opened.
+  _Drawn _draw(_Trip? trip) {
+    final now = _now;
+    final of = (
+      journey: _itinerary,
+      plans: SavedTripsService.savedTripsListenable.value,
+      takenAnyway: _takenAnyway,
+      minute: now.millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute,
+    );
+    if (_drawn case final drawn? when drawn.isOf(of)) return drawn;
+    final ways = trip == null ? null : _waysOf(trip);
+    final line = _lineAt(now, trip?.group, ways);
+    return _drawn = _Drawn(
+      of,
+      line: line,
+      branches: ways == null ? const [] : lineBranchesOf(line, ways),
+      tabs: trip == null ? const [] : _tabsOf(trip, ways!, line),
     );
   }
 
@@ -1028,7 +1100,12 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       _logDayState('Shown past where it breaks');
       return draw(showsAnyway: true);
     }
-    final on = ways == null ? null : wayOnOf(ways, now: now);
+    final on = ways == null
+        ? null
+        : switch (line.atFirstStop) {
+            final at? => wayOnFromFirstStop(ways, thereAt: at, now: now),
+            null => wayOnOf(ways, now: now),
+          };
     _logDayState(
       '${line.missed == null ? 'A ride is cancelled' : 'A change is missed'}: '
       '${on == null ? 'nothing carries on' : 'another way carries on'}',
@@ -1047,12 +1124,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
 
   Widget _buildScreen(BuildContext context) {
     final trip = _trip;
-    final now = _now;
-    final ways = trip == null ? null : _waysOf(trip);
-    final line = _lineAt(now, trip?.group, ways);
-    final branches = ways == null
-        ? const <LineBranch>[]
-        : lineBranchesOf(line, ways);
+    final _Drawn(:line, :branches, :tabs) = _draw(trip);
     final isEmpty = _itinerary.legs.isEmpty;
 
     return ColoredBox(
@@ -1087,7 +1159,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
                   key: _pinned,
                   line: line,
                   branches: branches,
-                  tabs: trip == null ? null : _tabs(trip, ways!, line),
+                  tabs: trip == null ? null : _tabs(trip, tabs),
                   actions: _isBarGone ? _actions() : null,
                 ),
               ),

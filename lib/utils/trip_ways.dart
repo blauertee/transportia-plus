@@ -3,7 +3,7 @@ import '../models/saved_trip.dart';
 import 'geo_utils.dart';
 import 'journey_bars.dart' show barNamesOf;
 import 'journey_graph.dart'
-    show GraphRide, GraphStation, changeFits, journeyOfLegs;
+    show GraphRide, GraphStation, NotPlanned, changeFits, journeyOfLegs;
 import 'trip_plan_summary.dart' show kSameStartMeters;
 import 'walk_times.dart';
 
@@ -465,6 +465,22 @@ Parting? partingOf(TripWay open, TripWay way) {
     ride: there[shared],
     at: legs.indexOf(there[shared]),
   );
+}
+
+/// Why a way nobody saved can't be kept as a plan, by what the planner made of
+/// it.
+String cantKeepMessage(NotPlanned? problem) {
+  const what = 'This way can’t be saved';
+  return switch (problem) {
+    NotPlanned.otherRides => '$what: the planner has another train there now.',
+    NotPlanned.changeDoesNotFit =>
+      '$what: one of its changes has too little time now.',
+    NotPlanned.refused ||
+    NotPlanned.noId => '$what: the planner doesn’t take it as one trip.',
+    NotPlanned.unreachable =>
+      '$what: the planner can’t be reached. Try again later.',
+    null => '$what.',
+  };
 }
 
 /// Which plans [way] takes, and to which train each is taken before the
