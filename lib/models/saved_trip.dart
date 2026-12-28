@@ -60,6 +60,7 @@ class SavedTrip {
     String? group,
     this.letter,
     this.parts = const [],
+    this.takenAnyway,
   }) : group = group ?? id;
 
   final String id;
@@ -99,6 +100,11 @@ class SavedTrip {
   /// Its rides may go by other trip ids there.
   bool _hasOwnEnds(String id) =>
       id.split('#').first == this.id.split('#').first;
+
+  /// The trip id of the ride this connection breaks at that the rider asked to
+  /// see it past all the same: they may well be on it. Null until they do, and
+  /// no longer meant once it breaks at another.
+  final String? takenAnyway;
 
   /// The rides of this connection that [id] names, where it takes them one
   /// after the other. Null where it doesn't, or can't be told by their ids:
@@ -420,6 +426,7 @@ class SavedTrip {
       group: group,
       letter: letter,
       parts: parts,
+      takenAnyway: takenAnyway,
     );
   }
 
@@ -447,6 +454,35 @@ class SavedTrip {
       group: group,
       letter: letter,
       parts: parts,
+      takenAnyway: takenAnyway,
+    );
+  }
+
+  /// The same connection, shown past [ride] although that is likely missed or
+  /// cancelled; null folds the rest again. See [takenAnyway].
+  SavedTrip takingAnyway(String? ride) {
+    return SavedTrip(
+      id: id,
+      label: label,
+      fromName: fromName,
+      fromLat: fromLat,
+      fromLon: fromLon,
+      fromStopId: fromStopId,
+      toName: toName,
+      toLat: toLat,
+      toLon: toLon,
+      toStopId: toStopId,
+      timeSelection: timeSelection,
+      departureTime: departureTime,
+      arrivalTime: arrivalTime,
+      savedAt: savedAt,
+      isDirect: isDirect,
+      itineraryJson: itineraryJson,
+      liveUpdatedAt: liveUpdatedAt,
+      group: group,
+      letter: letter,
+      parts: parts,
+      takenAnyway: ride,
     );
   }
 
@@ -484,6 +520,7 @@ class SavedTrip {
       group: group,
       letter: letter,
       parts: parts,
+      takenAnyway: takenAnyway,
     );
   }
 
@@ -532,6 +569,7 @@ class SavedTrip {
       group: group,
       letter: letter,
       parts: covered,
+      takenAnyway: renumbered[takenAnyway] ?? takenAnyway,
     );
   }
 
@@ -557,6 +595,7 @@ class SavedTrip {
     if (liveUpdatedAt != null)
       'liveUpdatedAt': liveUpdatedAt!.toIso8601String(),
     if (parts.isNotEmpty) 'parts': parts,
+    if (takenAnyway != null) 'takenAnyway': takenAnyway,
   };
 
   factory SavedTrip.fromJson(Map<String, dynamic> json) {
@@ -627,6 +666,11 @@ class SavedTrip {
       parts: switch (json['parts']) {
         final List<dynamic> ids => [...ids.whereType<String>()],
         _ => const [],
+      },
+      // Absent until the rider asks for it.
+      takenAnyway: switch (json['takenAnyway']) {
+        final String ride => ride,
+        _ => null,
       },
     );
   }
