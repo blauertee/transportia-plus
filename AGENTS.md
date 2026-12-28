@@ -28,9 +28,9 @@ on the way.
 | Mesh | the view with journeys side by side on a time axis |
 
 ## Before You Change Something
-- Read why it is so: `git log -S`, `git blame`, the PR and its issue. Much that
-  looks odd was asked for. If you undo something done on purpose, keep what it
-  solved and say how in the PR.
+- Read why it is so: `git log -S`, `git blame`, the PR and its issue. Most
+  details here were decided for a reason you can look up. If you undo one, keep
+  what it solved and say how in the PR.
 - Reproduce a bug with a failing test, then fix the cause, not the one screen
   it showed on.
 - A product question the request doesn't answer is the owner's: finish the
