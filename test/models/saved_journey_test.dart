@@ -192,8 +192,8 @@ void main() {
     expect(_find([staysOn], before)!.endsPlan, isFalse);
   });
 
-  test('a journey joined on to a stretch back to where it ends is a part, '
-      'though the plan leaves when it does and goes where it goes', () {
+  test('a journey the plan leaves before its end is not in the trip, though '
+      'the plan goes to the same place by another ride', () {
     final picked = iceToAugustusplatz(_day, 8, 29);
     final joined = journey(
       departure: picked.startTime,
@@ -212,8 +212,43 @@ void main() {
       itinerary: joined,
       parts: [SavedTrip.idOf(picked)!],
     );
-    expect(_find([plan], picked)!.isWhole, isFalse);
+    expect(_find([plan], picked), isNull);
     expect(_find([plan], joined)!.isWhole, isTrue);
+    // The ICE alone is taken all its way.
+    final ice = iceToLeipzigHbf(_day, 8, 29);
+    final ofIce = SavedTrip.fromItinerary(
+      itinerary: joined,
+      parts: [SavedTrip.idOf(ice)!],
+    );
+    expect(_find([ofIce], ice)!.isWhole, isFalse);
+  });
+
+  test('nor is one that starts with a way the plan does not take', () {
+    Itinerary from(FixturePlace start) => journey(
+      departure: onward[2].startTime.subtract(const Duration(minutes: 5)),
+      rides: const [
+        FixtureRide(
+          leipzig,
+          nuernberg,
+          tripId: 'ice602',
+          length: Duration(minutes: 110),
+        ),
+      ],
+      start: start,
+    );
+    bool isIn(Itinerary part) =>
+        _find([
+          SavedTrip.fromItinerary(
+            itinerary: c.itinerary,
+            parts: [SavedTrip.idOf(part)!],
+          ),
+        ], part) !=
+        null;
+
+    expect(isIn(from(leipzig.north(190, 'Hotel'))), isTrue);
+    expect(isIn(from(leipzig.north(600, 'Hotel'))), isFalse);
+    // A stop nearby is passed through on the change.
+    expect(isIn(from(leipzigTram)), isTrue);
   });
 
   test('a journey joined on ends its plan, and does not start it', () {

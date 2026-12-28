@@ -170,9 +170,9 @@ void main() {
     await _open(tester, _search(ResultsView.graph));
     await _save(tester, 'Add to your trip to');
     await _select(tester, 1);
-    await _save(tester, 'Join with Plan A');
+    await _save(tester, 'Add as Plan B');
     await _select(tester, 2);
-    await _save(tester, 'Join with Plan A');
+    await _save(tester, 'Add as Plan C');
 
     final trip = _savedTrip();
     expect(trip.plans.map((p) => p.letter), ['A', 'B', 'C']);
@@ -180,9 +180,7 @@ void main() {
       tester
           .widget<JourneyGraphView>(find.byType(JourneyGraphView))
           .planLetters,
-      // Saved, but none of them is a plan by itself: each plan comes from
-      // Berlin first.
-      {0: '', 1: '', 2: ''},
+      {0: 'A', 1: 'B', 2: 'C'},
     );
 
     for (final (column, plan) in trip.plans.indexed) {

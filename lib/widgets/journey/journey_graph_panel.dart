@@ -387,13 +387,14 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
   SavedJourney? _savedAs(List<SavedTrip> saved, int i) =>
       SavedJourney.find(saved, _ids[i], _graph.itineraries[i]);
 
-  /// Saved results by column: their letter, or '' for a trip on its own and
-  /// for one saved only as a part of a plan, as on the save button.
+  /// Saved results by column: their letter, or '' for a trip on its own. One
+  /// saved joined on to a plan goes by that plan, as on the save button.
   Map<int, String> _planLetters(List<SavedTrip> saved) {
     if (saved.isEmpty) return const {};
     return {
       for (var i = 0; i < _graph.itineraries.length; i++)
-        if (_savedAs(saved, i) case final journey?) i: journey.letter ?? '',
+        if (_savedAs(saved, i) case final journey?)
+          i: journey.plan.letter ?? '',
     };
   }
 

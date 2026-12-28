@@ -1,4 +1,5 @@
 import '../models/itinerary.dart';
+import '../models/saved_journey.dart';
 import '../models/saved_trip.dart';
 import '../models/transit_mode_group.dart';
 import '../models/trip_group.dart';
@@ -62,10 +63,15 @@ List<TripGroup> matchingTrips(
 }) => [
   for (final group in groups)
     if (!group.isPastAt(now) &&
-        !group.plans.any((plan) => plan.covers(candidate.id)) &&
+        !_isIn(group, candidate) &&
         group.plans.any((plan) => like(candidate, plan)))
       group,
 ];
+
+/// Whether [candidate] is saved in [group] already, as a plan or a part of
+/// one.
+bool _isIn(TripGroup group, SavedTrip candidate) =>
+    SavedJourney.find(group.plans, candidate.id, candidate.itinerary) != null;
 
 /// The trip a save that goes with [matches] may take the place of: the only
 /// one, and only while it has no other plans. Choosing between trips, or
@@ -75,16 +81,6 @@ TripGroup? replaceableTrip(List<TripGroup> matches) =>
 
 bool _near(double lat1, double lon1, double lat2, double lon2) =>
     coordinateDistanceInMeters(lat1, lon1, lat2, lon2) <= kSameEndMeters;
-
-/// Whether [place] is nearer to [other] than to [than]: which of two places
-/// within [kSameEndMeters] of it a journey really goes to.
-bool _isNearer(
-  (double, double) place,
-  (double, double) other, {
-  required (double, double) than,
-}) =>
-    coordinateDistanceInMeters(place.$1, place.$2, other.$1, other.$2) <
-    coordinateDistanceInMeters(place.$1, place.$2, than.$1, than.$2);
 
 /// A long-distance train both take is the journey, whatever the way to it. A
 /// shared S-Bahn alone is not.
@@ -242,8 +238,7 @@ List<TripStitches> stitchableTrips(
 }) {
   final found = [
     for (final group in groups)
-      if (!group.isPastAt(now) &&
-          !group.plans.any((plan) => plan.covers(candidate.id)))
+      if (!group.isPastAt(now) && !_isIn(group, candidate))
         if (stitchesInto(candidate, group) case final stitches
             when stitches.isNotEmpty)
           TripStitches(group, stitches),
@@ -330,7 +325,7 @@ PlanStitch? stitchWith(
         continue;
       }
       if (_leavesStartOf(candidate, plan) &&
-          !_isNearer(
+          !isNearer(
             (candidate.fromLat, candidate.fromLon),
             (ride.to.lat, ride.to.lon),
             than: (plan.fromLat, plan.fromLon),
@@ -362,7 +357,7 @@ PlanStitch? stitchWith(
         continue;
       }
       if (_getsToEndOf(candidate, plan) &&
-          !_isNearer(
+          !isNearer(
             (candidate.toLat, candidate.toLon),
             (ride.from.lat, ride.from.lon),
             than: (plan.toLat, plan.toLon),

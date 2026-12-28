@@ -112,9 +112,10 @@ Future<JoinOutcome> joinOnSave(
       null => const JoinDone(),
       BranchTripChoice.newTrip => const JoinAsNewTrip(),
       BranchTripChoice.asPicked => SaveAsPicked(AddAsPlan(match.group.id)),
-      BranchTripChoice.replaceTrip when worksAlone => SaveAsPicked(
-        ReplaceTrip(match.group),
-      ),
+      // What the dialog's first row adds.
+      BranchTripChoice.replaceTrip
+          when worksAlone && branch.fit == PlanFit.joinsIn =>
+        SaveAsPicked(ReplaceTrip(match.group)),
       BranchTripChoice.join => _branch(context, candidate, match.group, branch),
       BranchTripChoice.replaceTrip => _branch(
         context,

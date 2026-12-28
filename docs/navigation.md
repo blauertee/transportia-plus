@@ -142,8 +142,8 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
         a change of a saved plan while it is under way, or gets to one after
         it left; where it also gets to the trip's destination by itself, it
         can be added as it is or joined) — back cancels and saves nothing
-        - The new plan (joined, or Replace trip with it joined) — *replaces
-          this screen at once*
+        - The new plan (joined, or in the trip's place) — *replaces this
+          screen at once*
       - Trip Mesh View (the Mesh button, on any trip that can be saved):
         the trip's plans in the Mesh, or the journey alone, as Itinerary
         list → … ; a save there is another plan of the trip (for a journey

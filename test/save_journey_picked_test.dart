@@ -12,6 +12,7 @@ import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/providers/trip_task.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/saved_trips_service.dart';
+import 'package:transportia/theme/ui_icons.dart';
 import 'package:transportia/widgets/plan_letter_tag.dart';
 import 'package:transportia/widgets/save_trip_button.dart';
 
@@ -124,27 +125,27 @@ void main() {
     // To Leipzig Hbf, where Plan A changes to the tram.
     final toTheChange = iceToLeipzigHbf(_day, 8, 29);
 
-    testWidgets('the journey as picked first', (tester) async {
+    void expectInOrder(WidgetTester tester, List<String> rows) {
+      final tops = [
+        for (final row in rows) tester.getTopLeft(find.text(row)).dy,
+      ];
+      expect(tops, [...tops]..sort());
+    }
+
+    testWidgets('leaving from the change, with Plan A up to it first', (
+      tester,
+    ) async {
       await _save(tester, fromTheChange);
 
       expect(find.text('Add as Plan B?'), findsOneWidget);
-      expect(
-        find.text('As you picked it, from Berlin Hauptbahnhof'),
-        findsOneWidget,
-      );
-      expect(
-        tester.getTopLeft(find.text('Add as Plan B')).dy,
-        lessThan(tester.getTopLeft(find.text('Join with Plan A')).dy),
-      );
+      expectInOrder(tester, [
+        'Add as Plan B',
+        'With Plan A up to Berlin Hauptbahnhof',
+        'Add without Plan A',
+        'As you picked it, from Berlin Hauptbahnhof',
+        'Replace trip',
+      ]);
       await _pick(tester, 'Add as Plan B');
-
-      expect(_ridesOf(_planB), ['ice505']);
-      await _letToastExpire(tester);
-    });
-
-    testWidgets('or with Plan A up to the change', (tester) async {
-      await _save(tester, fromTheChange);
-      await _pick(tester, 'Join with Plan A');
 
       expect(_ridesOf(_planB), ['s5', 'ice505']);
       expect(_planB.itinerary.id, isNotNull);
@@ -155,11 +156,23 @@ void main() {
       await _letToastExpire(tester);
     });
 
-    testWidgets('or with Plan A from the change on, and says so', (
-      tester,
-    ) async {
+    testWidgets('or without it, as picked', (tester) async {
+      await _save(tester, fromTheChange);
+      await _pick(tester, 'Add without Plan A');
+
+      expect(_ridesOf(_planB), ['ice505']);
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('ending near the change, as picked first, or with Plan A '
+        'from there on, and says so', (tester) async {
       await _save(tester, toTheChange);
-      expect(find.text('As you picked it, to Leipzig Hbf'), findsOneWidget);
+      expectInOrder(tester, [
+        'Add as Plan B',
+        'As you picked it, to Leipzig Hbf',
+        'Join with Plan A',
+        'Replace trip',
+      ]);
       await _pick(tester, 'Join with Plan A');
 
       expect(_ridesOf(_planB), ['ice505', 'tram11']);
@@ -174,11 +187,20 @@ void main() {
       await _letToastExpire(tester);
     });
 
-    testWidgets('and replacing the trip puts the journey as picked in its '
-        'place', (tester) async {
+    testWidgets('and replacing the trip does what the first row does', (
+      tester,
+    ) async {
       await _save(tester, fromTheChange);
       await _pick(tester, 'Replace trip');
+      expect(_ridesOf(_saved.single), ['s5', 'ice505']);
+      expect(_saved.single.group, planA.group);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      await _letToastExpire(tester);
 
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _save(tester, toTheChange);
+      await _pick(tester, 'Replace trip');
       expect(_ridesOf(_saved.single), ['ice505']);
       expect(_saved.single.group, planA.group);
       await _letToastExpire(tester);
@@ -202,9 +224,8 @@ void main() {
     await _letToastExpire(tester);
   });
 
-  testWidgets('a result is lettered as a plan only when it is that plan', (
-    tester,
-  ) async {
+  testWidgets('a plan by the same train that does not take a result to its '
+      'end leaves it unmarked, to be saved', (tester) async {
     final picked = iceToAugustusplatz(_day, 8, 29);
     final joined = SavedTrip.fromItinerary(
       itinerary: journey(
@@ -230,6 +251,13 @@ void main() {
 
     await _pump(tester, ItineraryCard(itinerary: picked));
     expect(find.byType(PlanLetterTag), findsNothing);
+    expect(find.byIcon(UiIcons.saved), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
+
+    await _save(tester, picked);
+    await _pick(tester, 'Add as Plan C');
+    expect(_saved.map((t) => t.letter).toSet(), {'A', 'B', 'C'});
+    expect(_ridesOf(_saved.firstWhere((t) => t.letter == 'C')), ['ice505']);
+    await _letToastExpire(tester);
   });
 }

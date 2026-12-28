@@ -21,6 +21,9 @@ class SavedJourney {
   /// A plan it is wholly saved as goes before one it is a part of, and among
   /// those, one that really rides the journey goes first: plans stored
   /// before 1.0.7 may name parts of the plan they branch off.
+  ///
+  /// A plan that takes its rides but not all of its way was joined to it
+  /// where the journey itself went on: that journey is not in the trip.
   static SavedJourney? find(
     Iterable<SavedTrip> saved,
     String? id,
@@ -29,7 +32,10 @@ class SavedJourney {
     if (id == null) return null;
     final covering = [
       for (final plan in saved)
-        if (plan.covers(id)) plan,
+        if (plan.covers(id) &&
+            (plan.isWholly(id, journey) ||
+                !leavesOutAnEnd(plan.itinerary, journey)))
+          plan,
     ];
     if (covering.isEmpty) return null;
     final plan =
@@ -49,10 +55,6 @@ class SavedJourney {
 
   /// The journey is [plan] itself, not only a part of it.
   final bool isWhole;
-
-  /// The letter it goes by as a plan of its trip. Null for a part of a plan,
-  /// which is another journey than that plan, and for a trip on its own.
-  String? get letter => isWhole ? plan.letter : null;
 
   /// The leg of [plan] the journey starts with; null when [plan] does not
   /// take its rides.

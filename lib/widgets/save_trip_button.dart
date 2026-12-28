@@ -211,7 +211,11 @@ class _SaveTripButtonState extends State<SaveTripButton> {
       ]),
       builder: (context, _) {
         final savedTrips = SavedTripsService.savedTripsListenable.value;
-        final saved = SavedJourney.find(savedTrips, trip.id, trip.itinerary);
+        final saved = SavedJourney.find(
+          savedTrips,
+          trip.id,
+          trip.itinerary,
+        )?.plan;
         final isSaved = saved != null;
         final accent = AppColors.accentOf(context);
         if (widget.labelled) {
@@ -258,7 +262,7 @@ class _SaveLabel extends StatelessWidget {
     this.joinsOn = false,
   });
 
-  final SavedJourney? saved;
+  final SavedTrip? saved;
   final String? nextLetter;
 
   /// A save joins on to the journey these results were searched from.
