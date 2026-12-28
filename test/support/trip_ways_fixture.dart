@@ -137,6 +137,57 @@ const hbfOfTrains = FixturePlace(
   stopId: 'de-DELFI_de:11000:900003200',
 );
 
+/// From the ICE 597 at Leipzig Hbf on to Augustusplatz: by tram, or on foot to
+/// [augustusplatz], which is no stop.
+const _leipzigTram = FixturePlace(
+  'Leipzig, Hauptbahnhof (Tram/Bus)',
+  51.3436,
+  12.3806,
+  stopId: 'leipzig-tram',
+);
+const tram11 = Timed(
+  '11',
+  _leipzigTram,
+  (9, 50),
+  FixturePlace(
+    'Leipzig, Augustusplatz',
+    51.3387,
+    12.3809,
+    stopId: 'augustusplatz',
+  ),
+  (9, 53),
+);
+const augustusplatz = FixturePlace('Augustusplatz', 51.3387, 12.3809);
+
+/// The way from [from] to [to] by [mode] alone, leaving at [leaves].
+Itinerary underOwnSteam(
+  FixturePlace from,
+  FixturePlace to, {
+  required DateTime leaves,
+  required int minutes,
+  String mode = 'WALK',
+}) {
+  final arrives = leaves.add(Duration(minutes: minutes));
+  String time(DateTime t) => t.toUtc().toIso8601String();
+  return Itinerary.fromJson({
+    'duration': minutes * 60,
+    'startTime': time(leaves),
+    'endTime': time(arrives),
+    'transfers': 0,
+    'legs': [
+      {
+        'mode': mode,
+        'startTime': time(leaves),
+        'endTime': time(arrives),
+        'duration': minutes * 60,
+        'distance': minutes * 70.0,
+        'from': from.json(as: from.stopId == null ? 'START' : null),
+        'to': to.json(as: to.stopId == null ? 'END' : null),
+      },
+    ],
+  });
+}
+
 /// [journeys] as the plans A, B, C… of one trip.
 List<SavedTrip> plansOf(List<Itinerary> journeys) => [
   for (final (i, journey) in journeys.indexed)

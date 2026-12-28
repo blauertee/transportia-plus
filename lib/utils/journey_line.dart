@@ -638,10 +638,27 @@ class JourneyLine {
       fromName: fromName,
       toName: toName,
     );
-    final boards = way.itinerary.legs[way.boards];
-    var first = other.indexWhere((step) => identical(step.ride, boards));
-    if (first < 1) return;
-    if (other[first - 1].kind == LineStepKind.board) first--;
+    final legs = way.itinerary.legs;
+    // The place the way on leaves in [other], and the first thing after it.
+    int at;
+    int first;
+    if (way.boards case final boards?) {
+      first = other.indexWhere((step) => identical(step.ride, legs[boards]));
+      if (first < 1) return;
+      if (other[first - 1].kind == LineStepKind.board) first--;
+      at = first - 1;
+    } else {
+      at = way.goesOnAfter == null
+          ? 0
+          : other.indexWhere(
+              (step) =>
+                  step.isPlace &&
+                  identical(step.arriving, legs[way.goesOnAfter!]),
+            );
+      if (at < 0) return;
+      // Where it ends right there, that is all there is left.
+      first = math.min(at + 1, other.length - 1);
+    }
     final off = way.offLeg == null ? null : itinerary.legs[way.offLeg!];
     var fork = way.isFromFirstStop
         ? lostFrom! - 1
@@ -655,16 +672,16 @@ class JourneyLine {
     final LineStep goOn;
     if (way.staysOnTo case final leg?) {
       // On the train both take, and off it somewhere else.
-      first--;
+      first = at;
       fork = own.indexWhere((step) => identical(step.ride, off));
       goOn = LineStep._(
         kind: LineStepKind.goOn,
         starts: own[fork].starts,
-        arriving: way.itinerary.legs[leg],
+        arriving: legs[leg],
       ).._staysSeated = true;
     } else {
       // Under way already it is this journey's own way there.
-      final from = way.isFromFirstStop ? own[fork] : other[first - 1];
+      final from = way.isFromFirstStop ? own[fork] : other[at];
       final knowsWay = way.walk == null;
       goOn = LineStep._(
         kind: LineStepKind.goOn,

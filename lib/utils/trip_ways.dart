@@ -442,16 +442,11 @@ typedef Parting = ({int offOpen, int off, Leg ride, int at});
 
 /// Where [way] leaves [open]: after the rides both start with, at the stop
 /// [way] gets off the last of them. Null when they share no first ride, or
-/// [way] boards nothing after.
+/// [way] boards nothing after: see [ownEndOf].
 Parting? partingOf(TripWay open, TripWay way) {
   final here = open.rides;
   final there = way.rides;
-  var shared = 0;
-  while (shared < here.length &&
-      shared < there.length &&
-      GraphRide.trainOf(here[shared]) == GraphRide.trainOf(there[shared])) {
-    shared++;
-  }
+  final shared = _sharedRides(open, way);
   if (shared == 0 || shared == there.length) return null;
   final legs = way.itinerary.legs;
   return (
@@ -460,6 +455,31 @@ Parting? partingOf(TripWay open, TripWay way) {
     ride: there[shared],
     at: legs.indexOf(there[shared]),
   );
+}
+
+/// Where [way] leaves [open] for the rest of it that has no ride any more:
+/// after the last ride both take, among the legs of each. Null when it boards
+/// another first.
+({int offOpen, int off})? ownEndOf(TripWay open, TripWay way) {
+  final shared = _sharedRides(open, way);
+  if (shared == 0 || shared < way.rides.length) return null;
+  return (
+    offOpen: open.itinerary.legs.indexOf(open.rides[shared - 1]),
+    off: way.itinerary.legs.indexOf(way.rides[shared - 1]),
+  );
+}
+
+/// How many rides [open] and [way] start with together.
+int _sharedRides(TripWay open, TripWay way) {
+  final here = open.rides;
+  final there = way.rides;
+  var shared = 0;
+  while (shared < here.length &&
+      shared < there.length &&
+      GraphRide.trainOf(here[shared]) == GraphRide.trainOf(there[shared])) {
+    shared++;
+  }
+  return shared;
 }
 
 /// Why a way nobody saved can't be kept as a plan, by what the planner made of

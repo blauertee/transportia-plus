@@ -549,6 +549,28 @@ void main() {
     expect(find.text('STILL WORKS'), findsOneWidget);
   });
 
+  testWidgets('a plan that walks on from the train both take still works', (
+    tester,
+  ) async {
+    const late = {'ice 597': Duration(minutes: 10)};
+    final group = _plans([
+      ways.timed([ways.s5, ways.ice597, ways.tram11], late: late),
+      ways.timed([ways.s5, ways.ice597], end: ways.augustusplatz, late: late),
+    ]);
+    await _pump(tester, SavedTripCard.plans(group: group, now: ways.at(9, 0)));
+
+    expect(find.text('STILL WORKS'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('^Plan B, From Leipzig Hbf, 5 min walk')),
+      findsOneWidget,
+    );
+    // Its arrival is the one still made.
+    expect(
+      find.bySemanticsLabel(RegExp('likely missed, Plan B arrives 10:00')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('one plan’s way there with another’s on, a little later', (
     tester,
   ) async {
@@ -610,10 +632,10 @@ void main() {
       tester.getTopLeft(find.text('NO LONGER WORKS')).dy,
       greaterThan(tester.getTopLeft(find.text('B')).dy),
     );
-    // B's other place to board it, worded as the detail words it.
+    // A's S5 has left Alexanderplatz, where B's S3 is yet to.
     expect(
-      find.bySemanticsLabel(RegExp('^Plan B, .*, or from Alexanderplatz ')),
-      findsOneWidget,
+      find.bySemanticsLabel(RegExp('^Plan B, .*Alexanderplatz')),
+      findsNothing,
     );
     // Its row drawn faint, all of it.
     expect(_isFaint(tester, find.byType(JourneyBarRow).at(2)), isTrue);

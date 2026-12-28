@@ -1,7 +1,9 @@
 import '../models/itinerary.dart';
 import 'changeover.dart';
+import 'geo_utils.dart';
 import 'journey_graph.dart';
 import 'station_names.dart';
+import 'trip_plan_summary.dart' show kSameStartMeters;
 import 'walk_target.dart';
 
 /// How far apart two plans' departures may be and still count as leaving
@@ -19,6 +21,8 @@ class JoiningPoint {
     required this.ride,
     required this.rideIndex,
     this.walk = Duration.zero,
+    this.leavesAnyTime = false,
+    this.onItsOwn = const [],
   });
 
   /// Where the first plan passes, as its own feed has it.
@@ -27,13 +31,21 @@ class JoiningPoint {
 
   /// Where [ride] leaves from: [stationName], unless the other plan walks
   /// to another station for it.
-  String get boardingName => isOneStation(station, ride.from)
+  String get boardingName => leavesAnyTime || isOneStation(station, ride.from)
       ? stationName
       : shortStationName(ride.from.name);
 
   /// The other plan's walk from its ride before to [ride], where both plans
   /// get off that ride here. Zero where no walk is known.
   final Duration walk;
+
+  /// There is no ride to catch here: the other plan goes on to its end on foot
+  /// or by the rider's own bike, or ends right here. [ride] is then the one
+  /// both plans get off, or for a plan without any ride, its way itself.
+  final bool leavesAnyTime;
+
+  /// With [leavesAnyTime], the way to the end; none where it ends right here.
+  final List<Leg> onItsOwn;
 
   /// Index into the first plan's legs of its ride at this place: the one
   /// arriving there when [onArrival], else the one boarded there.
@@ -66,6 +78,23 @@ JoiningPoint startPoint({
   onArrival: false,
   ride: ride,
   rideIndex: rideIndex,
+);
+
+/// The start a plan shares with [way], which has no ride at all.
+JoiningPoint startOnItsOwn(Itinerary way) => JoiningPoint(
+  station: way.legs.first.from,
+  legIndex: 0,
+  onArrival: false,
+  ride: way.legs.first,
+  rideIndex: 0,
+  onItsOwn: way.legs,
+  leavesAnyTime: true,
+);
+
+/// How long [legs] take on foot, by bike or by car, without the waiting.
+Duration ownWay(Iterable<Leg> legs) => legs.fold(
+  Duration.zero,
+  (sum, leg) => sum + Duration(seconds: leg.duration),
 );
 
 /// What a plan is for, worked out from the timetable alone.
@@ -152,8 +181,9 @@ class PlanRelation {
   JoiningPoint? get branchPoint {
     final main = mainRideIndex;
     if (main == null) return null;
-    return joiningPoints.where((p) => p.rideIndex <= main).lastOrNull ??
-        joiningPoints.where((p) => p.rideIndex == partingRideIndex).firstOrNull;
+    final rides = joiningPoints.where((p) => !p.leavesAnyTime);
+    return rides.where((p) => p.rideIndex <= main).lastOrNull ??
+        rides.where((p) => p.rideIndex == partingRideIndex).firstOrNull;
   }
 
   /// The role in full, as the card and the detail say it. When the plan
@@ -188,7 +218,10 @@ PlanRelation relatePlans(
 }) {
   final baseRides = _rides(base);
   final otherRides = _rides(other);
-  final joiningPoints = _joiningPoints(baseRides, otherRides, other.legs);
+  final joiningPoints = [
+    ..._joiningPoints(baseRides, otherRides, other.legs),
+    ?_onItsOwn(base, other),
+  ]..sort((a, b) => a.along.compareTo(b.along));
   final mainRide = otherRides.isEmpty
       ? null
       : otherRides
@@ -357,7 +390,44 @@ List<JoiningPoint> _joiningPoints(
       break;
     }
   }
-  return points..sort((a, b) => a.along.compareTo(b.along));
+  return points;
+}
+
+/// Where a rider on [base] gets off for the rest of [other] that has no ride
+/// any more: after the last one, where [base] takes that too. Null where the
+/// rest of [base] is the same.
+JoiningPoint? _onItsOwn(Itinerary base, Itinerary other) {
+  final baseRides = _rides(base);
+  final otherRides = _rides(other);
+  final last = otherRides.lastOrNull;
+  if (last == null) return null;
+  final off = baseRides
+      .where((r) => GraphRide.keyOf(r.leg) == GraphRide.keyOf(last.leg))
+      .firstOrNull;
+  if (off == null) return null;
+  if (off.index == baseRides.last.index && _endTogether(base, other)) {
+    return null;
+  }
+  return JoiningPoint(
+    station: off.leg.to,
+    legIndex: off.index,
+    onArrival: true,
+    ride: last.leg,
+    rideIndex: last.index,
+    onItsOwn: other.legs.sublist(last.index + 1),
+    leavesAnyTime: true,
+  );
+}
+
+bool _endTogether(Itinerary a, Itinerary b) {
+  final (one, other) = (a.legs.last, b.legs.last);
+  return coordinateDistanceInMeters(
+        one.toLat,
+        one.toLon,
+        other.toLat,
+        other.toLon,
+      ) <=
+      kSameStartMeters;
 }
 
 /// The walk itself between the rides at [from] and [to] in [legs], judged as

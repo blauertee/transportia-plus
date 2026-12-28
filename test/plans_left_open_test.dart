@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
@@ -6,6 +8,7 @@ import 'package:transportia/utils/line_branches.dart';
 import 'package:transportia/utils/line_words.dart';
 import 'package:transportia/utils/still_works.dart';
 import 'package:transportia/utils/trip_ways.dart';
+import 'package:transportia/utils/walk_times.dart';
 import 'package:transportia/utils/way_on.dart';
 
 import 'support/evening_plans_fixture.dart' show leipzig;
@@ -74,6 +77,186 @@ void main() {
       expect(rideLabel(line.steps[line.goesOnAt! + 1].ride!), 'ICE 91');
       // Nothing says the S9 is missed.
       expect(branches, isEmpty);
+    });
+  });
+
+  group('a plan that ends on foot from the train both take', () {
+    const late = {'ice 597': Duration(minutes: 10)};
+    final byTram = timed([s5, ice597, tram11], late: late);
+    final onFoot = timed([s5, ice597], end: augustusplatz, late: late);
+    final onTheIce = at(9, 0);
+
+    test('is not lost once the trip has started', () {
+      final noDelay = [
+        timed([s5, ice597, tram11]),
+        timed([s5, ice597], end: augustusplatz),
+      ];
+      for (final now in [at(8, 1), onTheIce, at(9, 52)]) {
+        expect(_open(noDelay, now), {'A', 'B'}, reason: '$now');
+        expect(_open(noDelay.reversed.toList(), now), contains('A'));
+      }
+    });
+
+    test('nor where the way to the train was another', () {
+      final viaRe1 = timed([re1, ice597], end: augustusplatz);
+      final open = timed([s5, ice597, tram11]);
+      expect(_open([open, viaRe1], onTheIce), {'A', 'B'});
+      expect(_open([byTram, viaRe1], onTheIce), {'B'});
+      expect(_line([byTram, viaRe1], onTheIce).line.wayOn?.plan?.letter, 'B');
+      // On the train both take to the very end, that way has just left.
+      final toTheEnd = timed([s5, ice597], end: augustusplatz);
+      expect(_open([toTheEnd, viaRe1], onTheIce), {'A'});
+      expect(_open([toTheEnd, viaRe1], at(8, 0)), {'A'});
+      expect(_open([toTheEnd, viaRe1], at(7, 59)), {'A', 'B'});
+    });
+
+    test('but where the train itself doesn’t run', () {
+      const off = {'ice 597'};
+      final journeys = [
+        timed([s5, ice597, tram11], cancelled: off),
+        timed([s5, ice597], end: augustusplatz, cancelled: off),
+      ];
+      expect(_open(journeys, at(8, 1)), isEmpty);
+      expect(_line(journeys, at(8, 1)).line.wayOn, isNull);
+    });
+
+    test('or where the open plan has gone on from there', () {
+      // Off the S5 on foot, while the ICE 597 has left with the rider.
+      final fromHbf = timed([s5], end: augustusplatz);
+      final broken = timed([s5, ice597, tram11], cancelled: {'11'});
+      expect(_open([broken, fromHbf], at(8, 29)), {'B'});
+      expect(_open([broken, fromHbf], at(8, 30)), isEmpty);
+    });
+
+    test('ends at the station, or goes on by bike', () {
+      final there = timed([s5, ice597], late: late);
+      expect(_open([byTram, there], onTheIce), {'B'});
+      expect(_onCard([byTram, there], onTheIce), ['B: Leipzig Hbf']);
+      final (:line, branches: _) = _line([byTram, there], onTheIce);
+      expect(line.steps.last.name, 'Leipzig Hbf');
+      expect(line.steps.last.kind, LineStepKind.finish);
+      expect(line.steps[line.goesOnAt! + 1], same(line.steps.last));
+
+      final json =
+          jsonDecode(jsonEncode(onFoot.sourceJson)) as Map<String, dynamic>;
+      (json['legs'] as List).last['mode'] = 'BIKE';
+      final byBike = Itinerary.fromJson(json);
+      expect(_onCard([byTram, byBike], onTheIce), [
+        'B: Leipzig Hbf, 5 min by bike',
+      ]);
+      final bike = _line([byTram, byBike], onTheIce).line;
+      expect(bike.steps[bike.goesOnAt! + 1].ride?.mode, 'BIKE');
+    });
+
+    test('takes over where the tram may be missed', () {
+      final plans = plansOf([byTram, onFoot]);
+      final ice = byTram.legs.indexWhere((leg) => leg.tripId == 'ice 597');
+      final option = planIfMissed(byTram, plans.skip(1), ice);
+      expect(boardingText(option!.places.single), 'Leipzig Hbf, 5 min walk');
+      expect(planIfMissed(byTram, plans.skip(1), 0), isNull);
+    });
+
+    test('carries on where the tram is missed', () {
+      expect(_open([byTram, onFoot], onTheIce), {'B'});
+      expect(_onCard([byTram, onFoot], onTheIce), [
+        'B: Leipzig Hbf, 5 min walk',
+      ]);
+      final (:line, :branches) = _line([byTram, onFoot], onTheIce);
+      expect(line.wayOn?.plan?.letter, 'B');
+      expect(line.steps[line.fork!].name, 'Leipzig Hbf');
+      expect(
+        spokenWords(stretchWordsOf(line, line.goesOnAt!)!.whole),
+        '5 min walk',
+      );
+      expect(line.steps.last.kind, LineStepKind.finish);
+      expect(line.steps.last.starts, onFoot.endTime);
+      expect(branches, isEmpty);
+    });
+  });
+
+  group('a plan that starts on foot', () {
+    const home = FixturePlace('Home', 52.5174, 13.4132);
+    const there = FixturePlace('There', 52.5251, 13.3700);
+    final walk = underOwnSteam(home, there, leaves: at(8, 0), minutes: 40);
+    // Five minutes to the S5 at 08:05.
+    const s5 = Timed('s5', alexanderplatz, (8, 5), hauptbahnhof, (8, 13));
+    final byTrain = timed([s5], start: home, end: there);
+
+    test('and never rides can be taken until the trip is over', () {
+      for (final now in [at(8, 1), at(8, 4), at(8, 30)]) {
+        expect(_open([byTrain, walk], now), contains('B'), reason: '$now');
+      }
+    });
+
+    test('and never rides goes when the rider does', () {
+      final noTrain = timed([s5], start: home, end: there, cancelled: {'s5'});
+      // The S5 never ran: from the start, now, not when it was planned.
+      final now = at(8, 10).add(const Duration(seconds: 40));
+      final (:line, branches: _) = _line([noTrain, walk], now);
+      expect(line.wayOn?.plan?.letter, 'B');
+      expect(line.steps.first.starts, at(8, 10).toUtc());
+      expect(line.steps.last.starts, at(8, 50).toUtc());
+      expect(stretchWordsOf(line, line.goesOnAt!)?.walk, startsWith('40m'));
+      expect(_onCard([noTrain, walk], now), ['B: 40 min walk']);
+      // Before its time, as planned.
+      expect(setOffBy(walk, now: at(7, 50)), same(walk));
+      expect(setOffBy(walk, now: at(8, 0)), same(walk));
+      expect(setOffBy(byTrain, now: at(8, 30)), same(byTrain));
+    });
+
+    test('and never rides is no way on from where a train went', () {
+      final broken = timed([s5, ice597], start: home, cancelled: {'ice 597'});
+      final toLeipzig = underOwnSteam(
+        home,
+        leipzig,
+        leaves: at(8, 0),
+        minutes: 600,
+      );
+      expect(_open([broken, toLeipzig], at(8, 6)), {'B'});
+      expect(_line([broken, toLeipzig], at(8, 4)).line.wayOn, isNotNull);
+      expect(_line([broken, toLeipzig], at(8, 5)).line.wayOn, isNull);
+    });
+
+    test('is not lost to one on foot while its train can be reached', () {
+      const s7 = Timed('s7', alexanderplatz, (8, 10), hauptbahnhof, (8, 18));
+      final later = timed([s7], start: home, end: there);
+      expect(later.startTime, at(8, 5).toUtc());
+      expect(_open([walk, later], at(8, 2)), {'A', 'B'});
+      expect(_open([walk, later], at(8, 5)), {'A', 'B'});
+      final last = at(8, 5).add(const Duration(seconds: 59));
+      expect(_open([walk, later], last), {'A', 'B'});
+      expect(_open([walk, later], at(8, 6)), {'A'});
+    });
+
+    test('is open in the tabs too when the first train goes early', () {
+      const s7 = Timed('s7', alexanderplatz, (8, 10), hauptbahnhof, (8, 18));
+      final early = timed(
+        [s5],
+        start: home,
+        end: there,
+        late: {'s5': const Duration(minutes: -3)},
+      );
+      final journeys = [
+        early,
+        timed([s7], start: home, end: there),
+        walk,
+      ];
+      final plans = plansOf(journeys);
+      Set<String?> openAt(DateTime now) {
+        final trip = _trip(plans);
+        final line = JourneyLine(early, now: now);
+        expect(line.atFirstStop, isNotNull);
+        final open = openPlansOf(line, trip);
+        return {
+          for (final plan in plans)
+            if (open.contains(plan.id)) plan.letter,
+        };
+      }
+
+      expect(openAt(at(8, 1)), {'B', 'C'});
+      expect(openAt(at(8, 9)), {'B', 'C'});
+      // The S7 has left. One can still walk.
+      expect(openAt(at(8, 10)), {'C'});
     });
   });
 }

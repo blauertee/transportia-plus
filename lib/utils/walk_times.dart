@@ -1,4 +1,5 @@
 import '../models/itinerary.dart';
+import 'time_utils.dart';
 
 /// Moves the way after a ride with that ride.
 ///
@@ -36,6 +37,15 @@ List<Leg> walksAfterRides(List<Leg> legs) {
   }
   final isMoved = moved.indexed.any((leg) => !identical(leg.$2, legs[leg.$1]));
   return isMoved ? moved : legs;
+}
+
+/// [journey] as whoever leaves at [now] makes it, where it has no ride to be in
+/// time for and was planned for earlier; else [journey] itself.
+Itinerary setOffBy(Itinerary journey, {required DateTime now}) {
+  if (journey.legs.any((leg) => leg.isRide)) return journey;
+  final late = minuteOf(now).difference(journey.startTime);
+  if (late <= Duration.zero) return journey;
+  return journey.withLegs([for (final leg in journey.legs) leg.movedBy(late)]);
 }
 
 DateTime _gotIn(Leg ride) => ride.to.arrival ?? ride.endTime;

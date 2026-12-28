@@ -256,8 +256,8 @@ void main() {
       );
     });
 
-    test('starting with a walk, leaves when the walk does', () {
-      // 22:50 on foot, for the S7 at 22:55.
+    test('starting with a walk, is lost once that takes too long', () {
+      // Five minutes on foot, for the S7 at 22:55.
       final walking = _plan(
         eveningPlanC(start: alexanderplatz.north(300, 'Berlin Weltzeituhr')),
       );
@@ -266,7 +266,10 @@ void main() {
       ], now: evening(22, 49)).single.places.single;
       expect(boardingText(place), 'Alexanderplatz 22:55');
 
-      expect(idsAt(evening(22, 50), [walking]), isEmpty);
+      // In the minute the clock shows, not a second later.
+      final last = evening(22, 50).add(const Duration(seconds: 59));
+      expect(idsAt(last, [walking]), [walking.id]);
+      expect(idsAt(evening(22, 51), [walking]), isEmpty);
       expect(
         whyNoLongerWorks(a.itinerary, walking, now: evening(22, 52)),
         'You won’t get to Alexanderplatz in time',

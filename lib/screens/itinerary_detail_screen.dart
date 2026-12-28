@@ -36,7 +36,6 @@ import '../widgets/journey/legend/signs_sheet.dart';
 import '../widgets/journey/line/plan_sign.dart';
 import '../widgets/journey/plan_tabs.dart';
 import '../widgets/plan_actions_sheet.dart';
-import '../utils/still_works.dart';
 import '../utils/way_on.dart';
 import '../utils/haptics.dart';
 import '../services/routing_options_service.dart';
@@ -991,18 +990,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   List<PlanTab> _tabsOf(_Trip trip, TripWays ways, JourneyLine line) {
     final plans = trip.group.plans;
     final names = planNames([for (final plan in plans) plan.itinerary]);
-    final now = line.now;
-    final atFirstStop = line.atFirstStop;
-    final working = {
-      if (atFirstStop == null)
-        for (final option in waysThatStillWork(ways, now: now))
-          ?option.way.plan?.id
-      else
-        // Too late for the first ride, only what else leaves there is left.
-        for (final way in ways.all)
-          if (isBoardableAtFirstStop(ways, way, thereAt: atFirstStop, now: now))
-            ?way.plan?.id,
-    };
+    final working = openPlansOf(line, ways);
     PlanTab tabOf(SavedTrip plan, PlanName name) {
       final isOpen = plan.id == trip.plan?.id;
       final isOff = isOpen

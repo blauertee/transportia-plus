@@ -242,6 +242,7 @@ Iterable<_Candidate> _atTightChanges(TripWays trip, DateTime now) sync* {
     if (!way.isSaved || identical(way, open)) continue;
     for (final place in relatePlans(base, way.itinerary).joiningPoints) {
       if (!place.onArrival || !tight.contains(place.legIndex)) continue;
+      if (place.leavesAnyTime) continue;
       yield _Candidate(
         way,
         place,

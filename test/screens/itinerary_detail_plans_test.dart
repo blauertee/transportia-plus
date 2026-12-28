@@ -26,8 +26,10 @@ import 'package:transportia/widgets/plan_actions_sheet.dart';
 import 'package:transportia/widgets/share_trip_sheet.dart';
 
 import '../support/evening_plans_fixture.dart';
+import '../support/journey_fixtures.dart';
 import '../support/shared_train_plans_fixture.dart';
 import '../support/trip_plans_fixture.dart';
+import '../support/trip_ways_fixture.dart' as ways;
 
 const _backupLink = 'Backup from here: other ways on from this change';
 
@@ -626,6 +628,68 @@ void main() {
         cancelledOfB: const {ic2447},
       );
       expect(_way('Plan A carries on'), findsOneWidget);
+    });
+  });
+
+  group('a plan that has no ride to miss', () {
+    Future<void> open(
+      WidgetTester tester,
+      List<Itinerary> journeys, {
+      required DateTime now,
+      String letter = 'A',
+    }) async {
+      final a = SavedTrip.fromItinerary(itinerary: journeys.first);
+      await SavedTripsService.saveTrip(a);
+      for (final plan in journeys.skip(1)) {
+        await SavedTripsService.saveTrip(
+          SavedTrip.fromItinerary(itinerary: plan),
+          into: a.group,
+        );
+      }
+      final plans = await SavedTripsService.getSavedTrips();
+      await _open(
+        tester,
+        plans.firstWhere((p) => p.letter == letter),
+        now: now,
+      );
+    }
+
+    bool isTabStruck(WidgetTester tester, String letter) =>
+        _said(tester, _tab(letter)).contains('out of reach');
+
+    testWidgets('from the shared train on carries on', (tester) async {
+      const late = {'ice 597': Duration(minutes: 10)};
+      await open(tester, [
+        ways.timed([ways.s5, ways.ice597, ways.tram11], late: late),
+        ways.timed([ways.s5, ways.ice597], end: ways.augustusplatz, late: late),
+      ], now: ways.at(9, 0));
+
+      expect(_way('Plan B carries on, 5 min walk'), findsOneWidget);
+      expect(isTabStruck(tester, 'A'), isTrue);
+      expect(isTabStruck(tester, 'B'), isFalse);
+      expect(find.text('Backup from here'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('and one with a train leave each other open', (tester) async {
+      const home = FixturePlace('Home', 52.5174, 13.4132);
+      const there = FixturePlace('There', 52.5251, 13.3700);
+      const s7 = ways.Timed(
+        's7',
+        alexanderplatz,
+        (8, 10),
+        hauptbahnhof,
+        (8, 18),
+      );
+      final journeys = [
+        ways.underOwnSteam(home, there, leaves: ways.at(8, 0), minutes: 40),
+        ways.timed([s7], start: home, end: there),
+      ];
+      for (final letter in ['A', 'B']) {
+        await open(tester, journeys, now: ways.at(8, 2), letter: letter);
+        expect(isTabStruck(tester, 'A'), isFalse, reason: 'on Plan $letter');
+        expect(isTabStruck(tester, 'B'), isFalse, reason: 'on Plan $letter');
+      }
     });
   });
 

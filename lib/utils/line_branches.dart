@@ -85,7 +85,7 @@ List<LineBranch> lineBranchesOf(JourneyLine line, TripWays trip) {
     if (at == null || isOnWayOn && branch.place.onArrival) {
       return branch.isWorking;
     }
-    return isBoardableAtFirstStop(trip, branch.way, thereAt: at, now: line.now);
+    return isOpenPastFirstRide(trip, branch.way, thereAt: at, now: line.now);
   }
 
   final working = [
@@ -117,6 +117,19 @@ List<LineBranch> lineBranchesOf(JourneyLine line, TripWays trip) {
   ];
   return [...lost, ...working]
     ..sort((a, b) => a.ride.startTime.compareTo(b.ride.startTime));
+}
+
+/// The plans of [trip] a rider on what [line] shows can still take, by their
+/// ids; the one on [line] itself while it works.
+Set<String> openPlansOf(JourneyLine line, TripWays trip) {
+  final now = line.now;
+  final at = line.atFirstStop;
+  final open = at == null
+      ? [for (final it in waysThatStillWork(trip, now: now)) it.way]
+      : trip.all.where(
+          (way) => isOpenPastFirstRide(trip, way, thereAt: at, now: now),
+        );
+  return {for (final way in open) ?way.plan?.id};
 }
 
 /// [way] off [along], the journey shown where that is null. Null where the line

@@ -649,7 +649,9 @@ class _Plans extends StatelessWidget {
   }) {
     final places = option.places;
     final place = places.first;
-    final first = 'From ${place.boardingName} ${boardingTime(place)}';
+    final where = boardingText(place);
+    final isWhole = place.leavesAnyTime && !place.onArrival;
+    final first = isWhole ? where : 'From $where';
     // Worded as the detail's banner words it.
     final also = alsoBoardedText(option);
     final plan = option.plan;
