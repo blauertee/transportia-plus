@@ -28,7 +28,7 @@ void main() {
       final trouble = _of(journey);
       expect(trouble.broken, isNull);
       expect(trouble.tight, isEmpty);
-      expect(trouble.missed, isEmpty);
+      expect(trouble.missed, isNull);
       expect(trouble.lost, isEmpty);
       expect(trouble.isArrivalLost, isFalse);
       expect(trouble.inWords(now: at(7, 0)), isNull);
@@ -38,7 +38,7 @@ void main() {
   test('loses what comes after a cancelled ride, not that ride', () {
     final trouble = _of(timed(_rides, cancelled: {'ice 597'}));
     expect(_named(trouble.lost), ['RE50']);
-    expect(trouble.missed, isEmpty);
+    expect(trouble.missed, isNull);
     expect(trouble.isArrivalLost, isTrue);
     expect(trouble.inWords(now: at(7, 0)), 'ICE 597 is cancelled.');
   });
@@ -47,7 +47,7 @@ void main() {
     final trouble = _of(
       timed(_rides, late: {'s5': const Duration(minutes: 24)}),
     );
-    expect(_named(trouble.missed), ['ICE 597']);
+    expect(trouble.missed?.displayName, 'ICE 597');
     expect(_named(trouble.lost), ['ICE 597', 'RE50']);
     expect(trouble.isArrivalLost, isTrue);
   });
@@ -57,10 +57,36 @@ void main() {
       timed(_rides, late: {'s5': const Duration(minutes: 24)}),
       takenAnyway: {'ice 597'},
     );
-    expect(_named(trouble.missed), ['ICE 597']);
+    expect(trouble.missed?.displayName, 'ICE 597');
     expect(trouble.lost, isEmpty);
     expect(trouble.isArrivalLost, isFalse);
     expect(trouble.inWords(now: at(7, 0)), isNull);
+  });
+
+  test('is missed at the last of several, those before it caught', () {
+    // Off the S5 at 08:56 for the ICE at 08:42, and off that at 09:57 for the
+    // RE50 at 09:55.
+    final journey = timed(
+      _rides,
+      late: {
+        's5': const Duration(minutes: 48),
+        'ice 597': const Duration(minutes: 12),
+      },
+    );
+    final first = _of(journey);
+    expect(first.missed?.displayName, 'ICE 597');
+    expect(first.caught, isEmpty);
+
+    final onTheIce = _of(journey, takenAnyway: {'ice 597'});
+    expect(onTheIce.missed?.displayName, 'RE50');
+    expect(_named(onTheIce.caught), ['ICE 597']);
+    expect(_named(onTheIce.lost), ['RE50']);
+    expect(onTheIce.tight, isEmpty);
+
+    final onBoth = _of(journey, takenAnyway: {'re50'});
+    expect(onBoth.missed?.displayName, 'RE50');
+    expect(_named(onBoth.caught), ['ICE 597']);
+    expect(onBoth.lost, isEmpty);
   });
 
   test('says which changes are tight, up to where it breaks', () {

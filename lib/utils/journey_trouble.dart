@@ -10,7 +10,8 @@ class JourneyTrouble {
   const JourneyTrouble._({
     this.broken,
     this.tight = const [],
-    this.missed = const {},
+    this.missed,
+    this.caught = const {},
     this.lost = const {},
     this.isArrivalLost = false,
   });
@@ -19,8 +20,8 @@ class JourneyTrouble {
   /// longer matters then.
   static const none = JourneyTrouble._();
 
-  /// [itinerary]'s, whose rider gets the rides of [takenAnyway] whatever the
-  /// times say. Once it breaks, [instead] is the way that still gets in
+  /// [itinerary]'s, whose rider gets a ride of [takenAnyway], and those before
+  /// it, whatever the times say. Once it breaks, [instead] is the way that still gets in
   /// soonest: where that comes back on to this journey, the rest of it holds.
   factory JourneyTrouble.of(
     Itinerary itinerary, {
@@ -35,6 +36,15 @@ class JourneyTrouble {
         : legs.indexOf(nobodyGets);
     int boards(Changeover change) => legs.indexOf(change.departing!);
     final changes = changeoversOf(buildDisplayLegs(legs));
+    final caught = [
+      for (final change in changes)
+        if (change.isMissed && boards(change) < brokenAt) change.departing!,
+    ];
+    // As the itinerary shows it: the last change missed is the one it breaks
+    // at, also where the rider goes on all the same.
+    final missed =
+        broken?.change?.departing ??
+        (broken == null ? caught.lastOrNull : null);
     final holds = instead?.keepsArrivalOf(itinerary) ?? false;
     return JourneyTrouble._(
       broken: broken,
@@ -42,11 +52,8 @@ class JourneyTrouble {
         for (final change in changes)
           if (change.isAtRisk && boards(change) < brokenAt) change,
       ],
-      missed: {
-        for (final change in changes)
-          if (change.isMissed && boards(change) < brokenAt) change.departing!,
-        ?broken?.change?.departing,
-      },
+      missed: missed,
+      caught: {...caught}..remove(missed),
       lost: {
         // A cancelled ride is red of itself, not faint.
         for (final leg in legs.skip(
@@ -64,9 +71,13 @@ class JourneyTrouble {
   /// The changes on the way there is that are makeable, but only just.
   final List<Changeover> tight;
 
-  /// The rides the change to is likely missed: the one it breaks at, and those
-  /// before it the rider gets all the same.
-  final Set<Leg> missed;
+  /// The ride the change to is likely missed, also where the rider goes on past
+  /// it all the same.
+  final Leg? missed;
+
+  /// The rides before that the rider gets though the times say they miss them:
+  /// drawn as tight.
+  final Set<Leg> caught;
 
   /// What nobody gets to any more.
   final Set<Leg> lost;

@@ -1159,8 +1159,9 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   _ChangeState _stateFor(GraphChange change, int column) {
     final trouble = _troubleOf(column);
     final onto = change.to.legOf(column);
-    if (trouble.missed.contains(onto)) return _ChangeState.missed;
-    if (trouble.tight.any((tight) => tight.departing == onto)) {
+    if (trouble.missed == onto) return _ChangeState.missed;
+    if (trouble.caught.contains(onto) ||
+        trouble.tight.any((tight) => tight.departing == onto)) {
       return _ChangeState.tight;
     }
     // Nobody changes to a train that doesn't run.
