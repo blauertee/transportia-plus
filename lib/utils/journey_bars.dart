@@ -26,6 +26,10 @@ const double kChangeMarkGap = 18;
 /// when null.
 typedef BarWidth = double Function(String? name);
 
+/// How much of its room a strip needs to spare past its icons for a long ride
+/// to look longer than a short one: a tenth.
+const double _kShapeShare = 0.1;
+
 /// Rounding between a name's measured width and a bar's.
 const double _kTolerance = 0.5;
 
@@ -333,6 +337,54 @@ List<PlacedRow> layOutToScale(
     );
   }
   return placed;
+}
+
+/// Whether [room] has every bar of the first of [rows] at least as wide as its
+/// icon, and enough to spare to tell a long ride from a short one.
+bool showsShapeIn(
+  List<List<JourneyBar>> rows,
+  double room,
+  BarWidth widthOf, {
+  Set<String> marked = const {},
+}) {
+  final placed = layOutPlans(
+    [
+      for (final bars in rows) [for (final bar in bars) bar.unnamed],
+    ],
+    room * (1 - _kShapeShare),
+    widthOf,
+    marked: marked,
+  );
+  final least = widthOf(null) - _kTolerance;
+  return placed.first.bars.every((bar) => bar.width >= least);
+}
+
+/// [rows] with as many of their walks as [room] has next to the rides, by
+/// [showsShapeIn]: the shortest go first.
+List<List<JourneyBar>> withWalksThatFit(
+  List<List<JourneyBar>> rows,
+  double room,
+  BarWidth widthOf, {
+  Set<String> marked = const {},
+}) {
+  if (showsShapeIn(rows, room, widthOf, marked: marked)) return rows;
+  final walks = [
+    for (final row in rows) ...row.where((bar) => bar.isWalk && !bar.stretches),
+  ];
+  if (walks.isEmpty) return rows;
+  final shortest = walks.reduce((a, b) => b.minutes < a.minutes ? b : a);
+  return withWalksThatFit(
+    [
+      for (final row in rows)
+        [
+          for (final bar in row)
+            if (bar.key != shortest.key) bar,
+        ],
+    ],
+    room,
+    widthOf,
+    marked: marked,
+  );
 }
 
 /// Each bar's name, by key, as far as [fits] allows: first the shortest one

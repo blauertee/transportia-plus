@@ -4,6 +4,7 @@ import '../../models/itinerary.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text.dart';
 import '../../theme/journey_metrics.dart';
+import '../../theme/readable_text_scaler.dart' show isTextLarge;
 import '../../theme/text_formats.dart';
 import '../../theme/ui_icons.dart';
 import '../../utils/duration_formatter.dart';
@@ -176,7 +177,8 @@ class FareText extends StatelessWidget {
 
 /// What stays while the rows scroll: the trip's plans, and the whole journey on
 /// one line with the other ways under it; and the bar's buttons beside that once
-/// the bar is gone.
+/// the bar is gone. Where that leaves the journey too little room, it has a row
+/// of its own, under the times or the plans.
 class ItineraryPinned extends StatelessWidget {
   const ItineraryPinned({
     super.key,
@@ -198,66 +200,141 @@ class ItineraryPinned extends StatelessWidget {
 
   static const double _edge = JourneyMetrics.screenPadding;
 
+  /// The bar's buttons, never more than three.
+  static const double _actionsWidth = 3 * kLineTarget;
+
+  /// The gap at the end of a row that ends in [actions], whose buttons have
+  /// room of their own.
+  static const double _edgeAtActions = 4;
+
   @override
-  Widget build(BuildContext context) {
-    final itinerary = line.itinerary;
-    final Itinerary(:startTime, :startTz, :endTime, :endTz) = itinerary;
-    final hasZone =
-        zoneSign(startTime, tz: startTz) != null ||
-        zoneSign(endTime, tz: endTz) != null;
-    final bars = JourneyBarSize.of(context).height;
-    return ColoredBox(
-      color: AppColors.white,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (actions != null) const SizedBox(height: 4),
-          ?tabs,
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              _edge,
-              8,
-              actions == null ? _edge : 4,
-              8,
-            ),
-            child: Row(
-              spacing: kJourneyTimeGap,
-              children: [
-                Expanded(
-                  child: Row(
-                    spacing: kJourneyTimeGap,
-                    // A zone hangs under its time, which stays with the bars.
-                    crossAxisAlignment: hasZone
-                        ? CrossAxisAlignment.start
-                        : CrossAxisAlignment.center,
-                    children: [
-                      if (tabs == null)
-                        JourneyTime(startTime, tz: startTz, besideBars: bars),
-                      Expanded(
-                        child: ItineraryStrip(
-                          line,
-                          branches: branches,
-                          isNarrow: actions != null,
-                          isNamed: tabs == null,
-                        ),
-                      ),
-                      if (tabs == null)
-                        JourneyTime(
-                          endTime,
-                          tz: endTz,
-                          isMissed: line.isOff,
-                          besideBars: bars,
-                        ),
-                    ],
+  Widget build(BuildContext context) => ColoredBox(
+    color: AppColors.white,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (actions != null) const SizedBox(height: 4),
+        LayoutBuilder(
+          builder: (context, constraints) =>
+              _isApart(context, constraints.maxWidth)
+              ? _apart(context)
+              : _inOneRow(context),
+        ),
+        Container(height: 1, color: AppColors.hairline),
+      ],
+    ),
+  );
+
+  /// Whether the strip leaves the row it shares with the times and [actions].
+  bool _isApart(BuildContext context, double width) {
+    final actions = this.actions;
+    if (tabs != null && actions == null) return false;
+    // As on the cards, large times stand above the bars.
+    if (tabs == null && isTextLarge(context)) return true;
+    final Itinerary(:startTime, :startTz, :endTime, :endTz) = line.itinerary;
+    final times = tabs != null
+        ? 0
+        : 2 * kJourneyTimeGap +
+              JourneyTime.widthIn(context, [(at: startTime, tz: startTz)]) +
+              JourneyTime.widthIn(context, [(at: endTime, tz: endTz)]);
+    final room =
+        width -
+        _edge -
+        times -
+        (actions == null
+            ? _edge
+            : kJourneyTimeGap + _actionsWidth + _edgeAtActions);
+    return !_strip(isNarrow: actions != null).fitsIn(context, room);
+  }
+
+  ItineraryStrip _strip({required bool isNarrow}) => ItineraryStrip(
+    line,
+    branches: branches,
+    isNarrow: isNarrow,
+    isNamed: tabs == null,
+  );
+
+  JourneyTime _departure({double? besideBars}) => JourneyTime(
+    line.itinerary.startTime,
+    tz: line.itinerary.startTz,
+    besideBars: besideBars,
+  );
+
+  JourneyTime _arrival({double? besideBars}) => JourneyTime(
+    line.itinerary.endTime,
+    tz: line.itinerary.endTz,
+    isMissed: line.isOff,
+    besideBars: besideBars,
+  );
+
+  Widget _apart(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: EdgeInsets.fromLTRB(
+          tabs == null ? _edge : 0,
+          actions == null ? 8 : 0,
+          actions == null ? _edge : _edgeAtActions,
+          0,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child:
+                  tabs ??
+                  JourneyTimesRow(
+                    leading: const [],
+                    departure: _departure(),
+                    arrival: _arrival(),
                   ),
-                ),
-                ?actions,
-              ],
             ),
-          ),
-          Container(height: 1, color: AppColors.hairline),
-        ],
+            ?actions,
+          ],
+        ),
       ),
+      Padding(
+        padding: EdgeInsets.fromLTRB(_edge, tabs == null ? 4 : 8, _edge, 8),
+        child: _strip(isNarrow: false),
+      ),
+    ],
+  );
+
+  Widget _inOneRow(BuildContext context) {
+    final bars = JourneyBarSize.of(context).height;
+    final departure = _departure(besideBars: bars);
+    final arrival = _arrival(besideBars: bars);
+    return Column(
+      children: [
+        ?tabs,
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            _edge,
+            8,
+            actions == null ? _edge : _edgeAtActions,
+            8,
+          ),
+          child: Row(
+            spacing: kJourneyTimeGap,
+            children: [
+              Expanded(
+                child: Row(
+                  spacing: kJourneyTimeGap,
+                  // A zone hangs under its time, which stays with the bars.
+                  crossAxisAlignment: departure.hasZone || arrival.hasZone
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.center,
+                  children: [
+                    if (tabs == null) departure,
+                    Expanded(child: _strip(isNarrow: actions != null)),
+                    if (tabs == null) arrival,
+                  ],
+                ),
+              ),
+              ?actions,
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
