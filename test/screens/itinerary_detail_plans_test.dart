@@ -19,7 +19,6 @@ import 'package:transportia/providers/trip_task.dart';
 import 'package:transportia/screens/itinerary_detail_screen.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/saved_trips_service.dart';
-import 'package:transportia/utils/duration_formatter.dart';
 import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/widgets/plan_actions_sheet.dart';
 import 'package:transportia/widgets/share_trip_sheet.dart';
@@ -72,7 +71,8 @@ Future<void> _open(
             itinerary: plan.itinerary,
             savedTrip: saved ? plan : null,
             options: options,
-            now: now,
+            // The day before, whatever day the tests run on.
+            now: now ?? plan.departureTime.subtract(const Duration(days: 1)),
           ),
         ),
   );
@@ -100,15 +100,56 @@ Future<void> _letToastExpire(WidgetTester tester) async {
   await tester.pump();
 }
 
-/// [letter]'s segment in the switcher.
+/// [letter]'s tab.
 Finder _tab(String letter) =>
-    find.bySemanticsLabel(RegExp('^Plan $letter, \\d'));
+    find.bySemanticsLabel(RegExp('^Plan $letter, .* to \\d\\d:\\d\\d'));
+
+/// The row of another way, by what it says first.
+Finder _way(String says) => find.bySemanticsLabel(RegExp('^$says'));
+
+String _said(WidgetTester tester, Finder finder) =>
+    tester.getSemantics(finder).label;
+
+bool _isStruck(WidgetTester tester, String text) => tester
+    .widgetList<Text>(find.text(text))
+    .every((it) => it.style!.decoration == TextDecoration.lineThrough);
+
+/// [itinerary] on screen as [plan] now runs.
+Future<void> _openAsItRuns(
+  WidgetTester tester,
+  Itinerary itinerary, {
+  required SavedTrip plan,
+  required DateTime now,
+}) async {
+  tester.view.physicalSize = const Size(400, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    ChangeNotifierProvider<ThemeProvider>(
+      create: (_) => ThemeProvider(),
+      child: CupertinoApp(
+        home: ItineraryDetailScreen(
+          itinerary: itinerary,
+          savedTrip: plan,
+          now: now,
+        ),
+      ),
+    ),
+  );
+  await tester.pump(const Duration(milliseconds: 200));
+}
 
 /// [title]'s row in the plan's sheet.
 Finder _sheetOption(String title) => find.descendant(
   of: find.byType(PlanActionsSheet),
   matching: find.text(title),
 );
+
+/// When Plan C's own train leaves.
+final DateTime _ice91Leaves = tripPlanC().legs
+    .firstWhere((leg) => leg.displayName == 'ICE 91')
+    .startTime;
 
 final _shareSheet = find.byType(ShareTripSheet);
 
@@ -192,35 +233,46 @@ void main() {
     );
   });
 
-  testWidgets('Plan A shows its other plans where they part', (tester) async {
+  testWidgets('Plan A shows where another leaves it, and what for', (
+    tester,
+  ) async {
     final plans = await _saveTrip();
     await _open(tester, plans.firstWhere((p) => p.letter == 'A'));
 
-    expect(find.text('Plan C, if you miss this change'), findsOneWidget);
-    expect(
-      find.text('Plan B also leaves from here, via Halle Hbf'),
-      findsOneWidget,
-    );
-    // Both part at Berlin Hbf, so that change has no link of its own; the
+    final c = _way('Or take ICE 91, ');
+    expect(c, findsOneWidget);
+    expect(_said(tester, c), endsWith('Plan C'));
+    // Plan B has no train in common: it is a trip of its own, and in its tab.
+    expect(find.bySemanticsLabel(RegExp('Plan B\$')), findsNothing);
+    expect(_tab('B'), findsOneWidget);
+    // At Berlin Hbf another leaves, so that change has no link of its own; the
     // change at Leipzig keeps its.
     expect(find.bySemanticsLabel(_backupLink), findsOneWidget);
+
+    await tester.tap(c);
+    await _settle(tester);
+    expect(_onScreen(tester)?.letter, 'C');
+    // The other way round, and sooner: the way back is a tap too.
+    expect(_said(tester, _way('Or take ICE 597, ')), endsWith('Plan A'));
   });
 
-  testWidgets('a plan leaving the start at another time shows where the '
-      'other rejoins it, not that it leaves from the start', (tester) async {
+  testWidgets('switching keeps the place both leave where it stands', (
+    tester,
+  ) async {
     final plans = await _saveTrip();
-    await _open(tester, plans.firstWhere((p) => p.letter == 'B'));
+    await _open(tester, plans.firstWhere((p) => p.letter == 'A'));
+    // A phone, so that there is something to scroll.
+    tester.view.physicalSize = const Size(400, 700);
+    await _settle(tester);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -260));
+    await _settle(tester);
+    final place = find.text('Berlin Hbf');
+    final before = tester.getTopLeft(place.first).dy;
 
-    expect(find.textContaining('also leaves from here'), findsNothing);
-    // A comes back on to B's way at Berlin Hbf, where it changes; never at
-    // Leipzig, where both end.
-    expect(find.text('Plan A rejoins here'), findsOneWidget);
-    // A's ICE 597 left Berlin Hbf long before B gets there: the card says
-    // so, not as a switch still to make.
-    expect(
-      find.textContaining(RegExp(r'· arr .* · .* earlier$')),
-      findsWidgets,
-    );
+    await tester.tap(_way('Or take ICE 91, '));
+    await _settle(tester);
+    expect(_onScreen(tester)?.letter, 'C');
+    expect(tester.getTopLeft(place.first).dy, closeTo(before, 1));
   });
 
   testWidgets('the Mesh button shows the whole trip in the Mesh', (
@@ -280,140 +332,87 @@ void main() {
     });
   });
 
-  testWidgets('the switcher names every plan, by letter', (tester) async {
+  testWidgets('the tabs name every plan, by letter', (tester) async {
     final plans = await _saveTrip();
     await _open(tester, plans.firstWhere((p) => p.letter == 'A'));
-
-    final segments = find.bySemanticsLabel(RegExp(r'^Plan [ABC], \d'));
-    expect(segments, findsNWidgets(3));
-    final labels = [
-      for (final e in segments.evaluate())
-        tester.getSemantics(find.byWidget(e.widget)).label,
-    ];
-    expect(labels.map((l) => l.substring(0, 6)), [
-      'Plan A',
-      'Plan B',
-      'Plan C',
-    ]);
+    for (final letter in ['A', 'B', 'C']) {
+      expect(_tab(letter), findsOneWidget);
+    }
+    expect(_said(tester, _tab('A')), contains('ICE 597'));
+    expect(_said(tester, _tab('C')), contains('ICE 91'));
   });
 
-  testWidgets('Plan C says what it is for and where Plan A goes on', (
+  testWidgets('once a plan breaks, the one that is there first carries on', (
     tester,
   ) async {
     final plans = await _saveTrip();
-    await _open(tester, plans.firstWhere((p) => p.letter == 'C'));
-
-    expect(find.text('If you miss the change at Berlin Hbf'), findsOneWidget);
-    expect(find.text('Same as Plan A until Berlin Hbf'), findsOneWidget);
-    expect(find.text('Plan A goes on from here'), findsOneWidget);
-  });
-
-  testWidgets('a broken plan says so, and lists what still works', (
-    tester,
-  ) async {
-    final plans = await _saveTrip();
-    final a = plans.firstWhere((p) => p.letter == 'A');
     final late = tripPlanALate(6);
-    tester.view.physicalSize = const Size(400, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      ChangeNotifierProvider<ThemeProvider>(
-        create: (_) => ThemeProvider(),
-        child: CupertinoApp(
-          home: ItineraryDetailScreen(
-            itinerary: late,
-            savedTrip: a,
-            // On the S5, before Berlin Hbf: Plan C's ICE 91 hasn't left.
-            now: tripPlanA().startTime.add(const Duration(minutes: 8)),
-          ),
-        ),
-      ),
+    await _openAsItRuns(
+      tester,
+      late,
+      plan: plans.firstWhere((p) => p.letter == 'A'),
+      // On the S5, before Berlin Hbf: Plan C's ICE 91 hasn't left.
+      now: tripPlanA().startTime.add(const Duration(minutes: 8)),
     );
-    await tester.pump(const Duration(milliseconds: 200));
 
-    expect(
-      find.textContaining(
-        'S5 is 6 min late: you’ll likely miss ICE 597 at Berlin Hbf.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.textContaining('no longer works'), findsNothing);
-    // The other plans in a sentence, not as cards: their branch cards in
-    // the timeline say where and when.
-    expect(
-      find.textContaining(
-        RegExp(
-          r'(Plan [A-Z] still works|Plans [A-Z, ]+ and [A-Z] still work)\.$',
-        ),
-      ),
-      findsOneWidget,
-    );
-    // The generic banner doesn't say it a second time.
-    expect(find.textContaining('likely miss the change at'), findsNothing);
-    // And the arrival it was going to make is struck through.
-    expect(
-      find.bySemanticsLabel(
-        RegExp('^Arrival ${formatTime(late.endTime)}, likely missed'),
-      ),
-      findsOneWidget,
-    );
-    // So is how long it takes, with how long Plan C's way takes.
-    final c = plans.firstWhere((p) => p.letter == 'C');
-    expect(
-      find.bySemanticsLabel(
-        'Plan C takes '
-        '${formatDuration(c.arrivalTime.difference(late.startTime).inSeconds)}',
-      ),
-      findsOneWidget,
-    );
+    expect(find.textContaining('too late'), findsOneWidget);
+    expect(_way('Plan C carries on'), findsOneWidget);
+    expect(_way('Next, with Plan C'), findsOneWidget);
+    // Said where it is, and in no box above.
+    expect(find.textContaining('likely miss'), findsNothing);
+    // The arrival it was going to make is struck, here and in its tab.
+    expect(_isStruck(tester, formatTime(late.endTime)), isTrue);
+    expect(_said(tester, _tab('A')), endsWith('out of reach'));
+    expect(_said(tester, _tab('C')), isNot(endsWith('out of reach')));
   });
 
-  testWidgets('a cancelled train is struck through, and said once above', (
+  testWidgets('a missed ride taken all the same stays on screen, and is kept '
+      'with the plan', (tester) async {
+    final plans = await _saveTrip();
+    final a = plans.firstWhere((p) => p.letter == 'A');
+    final now = tripPlanA().startTime.add(const Duration(minutes: 8));
+    await _openAsItRuns(tester, tripPlanALate(6), plan: a, now: now);
+
+    await tester.tap(find.textContaining('too late'));
+    await _settle(tester);
+    expect(_way('Plan C carries on'), findsNothing);
+    expect(_isStruck(tester, formatTime(tripPlanALate(6).endTime)), isFalse);
+    final stored = SavedTripsService.savedTripsListenable.value.firstWhere(
+      (p) => p.id == a.id,
+    );
+    expect(stored.takenAnyway, tripPlanA().legs[3].tripId);
+
+    // The next time it opens as it was left.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _openAsItRuns(tester, tripPlanALate(6), plan: stored, now: now);
+    expect(_way('Plan C carries on'), findsNothing);
+  });
+
+  testWidgets('a cancelled train is struck through, and said once', (
     tester,
   ) async {
     final plans = await _saveTrip();
-    final a = plans.firstWhere((p) => p.letter == 'A');
     final json = tripPlanA().sourceJson!;
     final ice = (json['legs'] as List)[3] as Map<String, dynamic>;
     ice['cancelled'] = true;
     ice['realTime'] = true;
     final cancelled = Itinerary.fromJson(json);
-    tester.view.physicalSize = const Size(400, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      ChangeNotifierProvider<ThemeProvider>(
-        create: (_) => ThemeProvider(),
-        child: CupertinoApp(
-          home: ItineraryDetailScreen(
-            itinerary: cancelled,
-            savedTrip: a,
-            now: tripPlanA().startTime.subtract(const Duration(minutes: 40)),
-          ),
-        ),
-      ),
+    await _openAsItRuns(
+      tester,
+      cancelled,
+      plan: plans.firstWhere((p) => p.letter == 'A'),
+      now: tripPlanA().startTime.subtract(const Duration(minutes: 40)),
     );
-    await tester.pump(const Duration(milliseconds: 200));
 
-    bool isStruck(String text) =>
-        tester.widget<Text>(find.text(text)).style!.decoration ==
-        TextDecoration.lineThrough;
-    expect(isStruck('ICE 597'), isTrue);
-    expect(isStruck('S5'), isFalse);
+    expect(_isStruck(tester, 'ICE 597'), isTrue);
+    expect(_isStruck(tester, 'S5'), isFalse);
     // When it would have left, and got in.
-    expect(isStruck(formatTime(cancelled.legs[3].startTime)), isTrue);
-    expect(isStruck(formatTime(cancelled.legs[3].endTime)), isTrue);
-    expect(isStruck(formatTime(cancelled.legs[1].endTime)), isFalse);
-    expect(find.bySemanticsLabel(RegExp(', cancelled')), findsOneWidget);
-
-    expect(find.textContaining('ICE 597 is cancelled.'), findsOneWidget);
+    expect(_isStruck(tester, formatTime(cancelled.legs[3].startTime)), isTrue);
+    expect(_isStruck(tester, formatTime(cancelled.legs[3].endTime)), isTrue);
+    expect(_isStruck(tester, formatTime(cancelled.legs[1].endTime)), isFalse);
+    expect(find.textContaining('Cancelled'), findsOneWidget);
     expect(find.text('This connection has changed.'), findsNothing);
-    // There is no change to miss any more.
-    expect(find.text('Plan C goes on from here'), findsOneWidget);
-    expect(find.textContaining('if you miss this change'), findsNothing);
+    expect(_way('Plan C carries on'), findsOneWidget);
   });
 
   testWidgets('a plan leaving before a broken one still works', (tester) async {
@@ -432,20 +431,11 @@ void main() {
       now: evening(22, 20),
     );
 
-    expect(
-      find.textContaining('ICE 373 is cancelled. Plans B and C still work.'),
-      findsOneWidget,
-    );
+    expect(_way('Plan B carries on'), findsOneWidget);
     expect(find.textContaining('no longer works'), findsNothing);
-    expect(
-      find.bySemanticsLabel(RegExp('Plan B arrives 00:22')),
-      findsOneWidget,
-    );
-    // From when it leaves itself, 22:55, not from when Plan A would.
-    expect(
-      find.bySemanticsLabel('Plan B takes ${formatDuration(87 * 60)}'),
-      findsOneWidget,
-    );
+    // From when it leaves itself, not from when Plan A would.
+    expect(find.text('22:55'), findsWidgets);
+    expect(_way('00:22, .*Arrive at'), findsOneWidget);
   });
 
   group('a plan whose way to a shared train is cancelled', () {
@@ -484,36 +474,15 @@ void main() {
       ) async {
         await open(tester, letter: 'A', now: now);
 
-        expect(
-          find.textContaining(
-            'RE50 is cancelled. Plan B still works from Leipzig Hbf.',
-          ),
-          findsOneWidget,
-        );
-        expect(find.textContaining('no longer works'), findsNothing);
         // At Leipzig Hbf with its IC, not at the start with its RE1.
-        expect(find.text('Plan B goes on from here'), findsOneWidget);
-        expect(find.textContaining('12:16 · arr 13:26'), findsOneWidget);
-        expect(find.textContaining('rejoins here'), findsNothing);
-        expect(
-          find.bySemanticsLabel(RegExp('Plan B arrives 13:26')),
-          findsOneWidget,
-        );
-        // From when Plan A leaves, 10:20: Plan B's 10:15 doesn't run.
-        expect(
-          find.bySemanticsLabel('Plan B takes ${formatDuration(186 * 60)}'),
-          findsOneWidget,
-        );
+        expect(_way('Plan B carries on, 25 min to change'), findsOneWidget);
+        expect(find.text('12:16'), findsOneWidget);
+        expect(find.text('IC 2447'), findsOneWidget);
+        expect(find.text('RE1'), findsNothing);
+        expect(_way('13:26, .*Arrive at'), findsOneWidget);
+        expect(_isStruck(tester, 'RE50'), isTrue);
       });
     }
-
-    testWidgets('is named beside one that works whole', (tester) async {
-      await open(tester, letter: 'A', now: morning(9, 50), c: ownTrainPlan());
-      expect(
-        find.textContaining('Plans B (from Leipzig Hbf) and C still work.'),
-        findsOneWidget,
-      );
-    });
 
     testWidgets('no longer works with its way on cancelled too', (
       tester,
@@ -524,12 +493,13 @@ void main() {
         now: morning(11, 0),
         cancelledOfB: const {re1, ic2447},
       );
+      expect(_way('Plan B no longer works, IC 2447 cancelled'), findsOneWidget);
+      expect(_way('Plan B carries on'), findsNothing);
+      expect(find.bySemanticsLabel(_backupLink), findsOneWidget);
       expect(
-        find.textContaining('None of the other plans still works.'),
+        find.bySemanticsLabel('Other ways from where you are'),
         findsOneWidget,
       );
-      expect(find.text('Plan B no longer works'), findsOneWidget);
-      expect(find.textContaining('IC 2447 is cancelled'), findsOneWidget);
     });
 
     testWidgets('works the same for Plan A from an open Plan B', (
@@ -542,13 +512,103 @@ void main() {
         cancelledOfA: const {s5},
         cancelledOfB: const {ic2447},
       );
+      expect(_way('Plan A carries on'), findsOneWidget);
+    });
+  });
+
+  group('a way put together from two plans', () {
+    Future<List<SavedTrip>> save() async {
+      final a = SavedTrip.fromItinerary(itinerary: sharedTrainPlanA());
+      await SavedTripsService.saveTrip(a);
+      await SavedTripsService.saveTrip(
+        SavedTrip.fromItinerary(itinerary: sharedTrainPlanB()),
+        into: a.group,
+      );
+      return SavedTripsService.getSavedTrips();
+    }
+
+    Future<List<SavedTrip>> openWay(WidgetTester tester) async {
+      final plans = await save();
+      await _open(
+        tester,
+        plans.firstWhere((p) => p.letter == 'A'),
+        now: morning(9, 50),
+      );
+      await tester.tap(_way('Or take IC 2447, '));
+      await _settle(tester);
+      return plans;
+    }
+
+    testWidgets('opens as any other, in a tab of its own', (tester) async {
+      await openWay(tester);
+      expect(_onScreen(tester), isNull);
+      expect(find.bySemanticsLabel(RegExp('^Not saved, ')), findsOneWidget);
+      expect(_tab('A'), findsOneWidget);
+      expect(_tab('B'), findsOneWidget);
+      expect(find.text('S5'), findsOneWidget);
+      expect(find.text('IC 2447'), findsOneWidget);
+      // And back to the plan the stretch was taken from.
+      expect(_said(tester, _way('Or take RE50, ')), endsWith('Plan A'));
+    });
+
+    testWidgets('is kept as the next plan by its tab, out of reach of the '
+        'planner too', (tester) async {
+      final plans = await openWay(tester);
+      await tester.tap(find.bySemanticsLabel(RegExp('^Not saved, ')));
+      await _settle(tester);
+      final stored = SavedTripsService.savedTripsListenable.value;
+      expect(stored, hasLength(3));
+      final kept = stored.firstWhere((p) => p.letter == 'C');
+      expect(kept.group, plans.first.group);
+      expect(_onScreen(tester)?.id, kept.id);
+      expect(find.bySemanticsLabel(RegExp('^Not saved, ')), findsNothing);
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('is asked of the planner whole, and has its id then', (
+      tester,
+    ) async {
+      final asked = <String>[];
+      TransitousClient.instance = TransitousClient(
+        httpClient: MockClient((request) async {
+          asked.add(request.url.path);
+          if (!request.url.path.contains('refresh')) {
+            throw http.ClientException('offline');
+          }
+          return http.Response('{}', 422);
+        }),
+      );
+      await openWay(tester);
+      asked.clear();
+      await tester.tap(find.bySemanticsLabel('Save as another plan'));
+      await _settle(tester);
+      // One it turns down would open in no other app: it isn't kept.
+      expect(asked, isNotEmpty);
+      expect(SavedTripsService.savedTripsListenable.value, hasLength(2));
+      expect(find.textContaining('can’t be saved'), findsOneWidget);
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('the sign of the way back says what it means', (tester) async {
+      final plans = await save();
+      await _open(
+        tester,
+        plans.firstWhere((p) => p.letter == 'A'),
+        now: morning(9, 50),
+      );
+      await tester.tap(find.bySemanticsLabel('Gets back on ICE 597'));
+      await _settle(tester);
       expect(
         find.textContaining(
-          'IC 2447 is cancelled. Plan A still works from Leipzig Hbf.',
+          'RE1 gets to Berlin Hbf at 10:21, in time for the '
+          'same ICE 597 at 10:36.',
         ),
         findsOneWidget,
       );
-      expect(find.text('Plan A goes on from here'), findsOneWidget);
+      // The sheet's, over the one at the end of the page.
+      await tester.tap(find.text('All signs').last);
+      await _settle(tester);
+      expect(find.text('Back on your train'), findsOneWidget);
     });
   });
 
@@ -571,33 +631,22 @@ void main() {
     expect(find.text('This trip has already happened.'), findsOneWidget);
   });
 
-  testWidgets('a plan whose train has gone says so where it branches off', (
+  testWidgets('a plan whose train has gone says so where it was to be taken', (
     tester,
   ) async {
     final plans = await _saveTrip();
-    final a = plans.firstWhere((p) => p.letter == 'A');
-    tester.view.physicalSize = const Size(400, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      ChangeNotifierProvider<ThemeProvider>(
-        create: (_) => ThemeProvider(),
-        child: CupertinoApp(
-          home: ItineraryDetailScreen(
-            itinerary: tripPlanALate(6),
-            savedTrip: a,
-            // Past ICE 91's departure, before Plan B's S3.
-            now: tripPlanB().startTime.add(const Duration(minutes: -10)),
-          ),
-        ),
-      ),
+    await _openAsItRuns(
+      tester,
+      tripPlanALate(6),
+      plan: plans.firstWhere((p) => p.letter == 'A'),
+      // Past ICE 91's departure, before Plan B's S3.
+      now: tripPlanB().startTime.add(const Duration(minutes: -10)),
     );
-    await tester.pump(const Duration(milliseconds: 200));
-
-    expect(find.text('Plan C no longer works'), findsOneWidget);
-    expect(find.textContaining('ICE 91 left at'), findsOneWidget);
-    expect(find.text('Plan B no longer works'), findsNothing);
+    expect(
+      _way('Plan C no longer works, ICE 91 left ${formatTime(_ice91Leaves)}'),
+      findsOneWidget,
+    );
+    expect(_way('Plan B no longer works'), findsNothing);
   });
 
   testWidgets('a short tap on a plan\'s tab switches to it at once', (
@@ -681,6 +730,9 @@ void main() {
       await _open(tester, plans.firstWhere((p) => p.letter == 'B'));
 
       Future<void> pick(String letter, String option) async {
+        // The tabs scroll, and the last may be out of view.
+        await tester.ensureVisible(_tab(letter));
+        await _settle(tester);
         await tester.longPress(_tab(letter));
         await _settle(tester);
         await tester.tap(_sheetOption(option));

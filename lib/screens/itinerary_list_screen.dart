@@ -195,8 +195,15 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
     BuildContext context,
     TripGroup group,
     DateTime now,
-  ) {
-    final main = group.main;
+  ) => waysOutOf(context, group.main, now, task: AddPlan.to(group.id));
+
+  /// [recoveryFor] a journey of one plan, [main]; saves go where [task] says.
+  static ({String label, VoidCallback onTap}) waysOutOf(
+    BuildContext context,
+    SavedTrip main,
+    DateTime now, {
+    required TripTask task,
+  }) {
     if (recoversFromHere(main.departureTime, now)) {
       return (
         label: 'Other ways from where you are',
@@ -208,7 +215,7 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
               to: _endOf(main),
               time: TimeSelection(dateTime: now, isArriveBy: false),
             ),
-            task: AddPlan.to(group.id),
+            task: task,
           ),
         ),
       );
@@ -216,12 +223,7 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
     return (
       label: 'Search this trip again',
       onTap: () => unawaited(
-        searchAgain(
-          context,
-          main,
-          time: main.timeSelection,
-          task: AddPlan.to(group.id),
-        ),
+        searchAgain(context, main, time: main.timeSelection, task: task),
       ),
     );
   }

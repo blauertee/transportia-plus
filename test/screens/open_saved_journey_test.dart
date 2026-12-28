@@ -21,6 +21,9 @@ import 'package:transportia/services/saved_trips_service.dart';
 import 'package:transportia/services/transitous_geocode_service.dart';
 import 'package:transportia/widgets/journey/journey_graph_view.dart';
 import 'package:transportia/widgets/last_updated_footer.dart';
+import 'package:transportia/widgets/journey/itinerary_head.dart';
+import 'package:transportia/widgets/journey/line/place_row.dart';
+import 'package:transportia/widgets/journey/line/ride_row.dart';
 import 'package:transportia/widgets/save_trip_button.dart';
 import 'package:transportia/widgets/save_trip_flow.dart';
 
@@ -128,18 +131,31 @@ Future<void> _tapOpen(WidgetTester tester) async {
 ItineraryDetailScreen _detail(WidgetTester tester) => tester
     .widget<ItineraryDetailScreen>(find.byType(ItineraryDetailScreen).last);
 
-final Finder _tabs = find.bySemanticsLabel(RegExp(r'^Plan [ABC], \d'));
+final Finder _tabs = find.bySemanticsLabel(
+  RegExp(r'^Plan [ABC], .* to \d\d:\d\d'),
+);
 
 TripGroup _savedTrip() =>
     TripGroup.fromTrips(SavedTripsService.savedTripsListenable.value).single;
 
-/// Where the card of the ride [tripId] starts, below the top of the list.
+/// How far under what stays on top the row of the ride [tripId] starts.
 double _rideTop(WidgetTester tester, String tripId) {
-  final card = find.byWidgetPredicate(
-    (w) => w is LegDetailsWidget && w.leg.tripId == tripId,
+  final row = find.byWidgetPredicate(
+    (w) => w is RideRow && w.line.steps[w.step].ride?.tripId == tripId,
   );
-  return tester.getTopLeft(card).dy -
-      tester.getTopLeft(find.byType(CustomScrollView).last).dy;
+  return tester.getTopLeft(row).dy -
+      tester.getBottomLeft(find.byType(ItineraryPinned).last).dy;
+}
+
+/// The same for the station it leaves from.
+double _boardingTop(WidgetTester tester, String tripId) {
+  final row = find.byWidgetPredicate(
+    (w) =>
+        w is PlaceRow &&
+        w.line.steps.elementAtOrNull(w.step + 1)?.ride?.tripId == tripId,
+  );
+  return tester.getTopLeft(row).dy -
+      tester.getBottomLeft(find.byType(ItineraryPinned).last).dy;
 }
 
 void main() {
@@ -219,9 +235,10 @@ void main() {
       }
 
       expect(_detail(tester).savedTrip?.letter, 'C');
-      expect(_rideTop(tester, 'ice602'), inInclusiveRange(0, 60));
+      // Right under the station it leaves from.
+      expect(_boardingTop(tester, 'ice602'), inInclusiveRange(0, 40));
       // The way there is above, a scroll away.
-      expect(find.text(berlin.name), findsNothing);
+      expect(_rideTop(tester, 'ice500'), lessThan(0));
       await tester.drag(find.byType(CustomScrollView), const Offset(0, 500));
       await _settle(tester);
       expect(_rideTop(tester, 'ice500'), greaterThanOrEqualTo(0));
@@ -245,10 +262,12 @@ void main() {
     expect(
       tester
           .state<ScrollableState>(
-            find.descendant(
-              of: find.byType(CustomScrollView),
-              matching: find.byType(Scrollable),
-            ),
+            find
+                .descendant(
+                  of: find.byType(CustomScrollView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
           )
           .position
           .pixels,

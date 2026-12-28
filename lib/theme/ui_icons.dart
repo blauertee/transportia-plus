@@ -111,7 +111,6 @@ abstract final class UiIcons {
   static const IconData timeBudget = LucideIcons.timer;
   static const IconData extraTime = LucideIcons.clockPlus;
   static const IconData offSchedule = LucideIcons.clockAlert;
-  static const IconData scheduledOnly = LucideIcons.calendarClock;
   static const IconData date = LucideIcons.calendar;
   static const IconData pickDate = LucideIcons.calendarDays;
   static const IconData otherDay = LucideIcons.calendarX;

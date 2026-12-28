@@ -110,23 +110,35 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
       (`lib/models/saved_journey.dart`)
       - Itinerary map (a leg, or the whole trip)
         - Stop departures sheet → Connection info
-      - Connection info (a ride)
+      - Change sheet (a change or a walk on the line, or a way by bike or car)
+        — back closes it; an option closes it first
+        - Itinerary map (Show the way on the map)
+        - Itinerary list in the Mesh (Backup from here), or the ways out of a
+          change that can't be made, as below
+        - All signs sheet
+      - Way back sheet (the sign of another way that gets back on a later train
+        of this one) — back closes it; Switch *replaces this screen at once*
+        - All signs sheet
+      - All signs sheet (at the end of the page)
+      - Connection info (a ride, once it is open)
         - Itinerary map → …
       - Stop departures sheet → Connection info
       - Itinerary list in the Mesh from a ride → Itinerary detail → … (no end, on
-        purpose: every level may be the one the rider wants back to). The
-        changes' "Backup from here ›" opens it; saves there go into
+        purpose: every level may be the one the rider wants back to).
+        "Backup from here" at a change opens it; saves there go into
         this journey's trip. For a part of a saved plan it is that whole
         plan, from its start, that a backup is searched for
-      - Plan sheet (long press on any switcher segment, the open plan's
+      - Plan sheet (long press on any plan's tab, the open plan's
         too: the sheet a plan's ⋯ opens in the trip sheet) — back closes
         it; a change that takes away the plan shown (its Remove, or keeping
         only another) *replaces this screen at once with Plan A of what is left*
         - Another plan of the same trip (its Open)
-      - Another plan of the same trip (switcher segment, branch card, or a
-        plan sheet's Open) — *replaces this screen at once, with no slide:
-        switching plans is sideways, so back goes where this plan's detail
-        would have gone*
+      - Another plan of the same trip (its tab, Switch at its row on the
+        line, or a plan sheet's Open), or a way its plans make together that
+        nobody has saved (Switch) — *replaces this screen at once, with no
+        slide: switching is sideways, so back goes where this plan's detail
+        would have gone*. Saving such a way (its dashed tab, the bookmark)
+        *replaces it at once with the plan it now is*
       - "Add to a saved trip?" dialog (from the bookmark) — back cancels and
         saves nothing
       - "Extend plans to …?" / "Start plans from …?" dialog (from the
@@ -163,8 +175,10 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
           - Itinerary detail → … ; a save there or in the Mesh joins on to
             this trip without asking, *closes everything back to this
             itinerary, and replaces it at once with the trip as it now is*
-      - Itinerary list, find alternatives — *clears down to Routing first, so
-        back lands where the search can be changed*
+      - Itinerary list, find alternatives: Search again or Find alternatives
+        on a trip that is over or has changed, and where nothing carries on
+        Other ways from where you are or Search this trip again — *clears down
+        to Routing first, so back lands where the search can be changed*
       - Share sheet
   - Itinerary detail (a recent trip) — as above, on the journey as it was
     opened, also where that is only a part of a saved plan: its Mesh is then

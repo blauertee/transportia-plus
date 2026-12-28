@@ -95,11 +95,14 @@ void main() {
     );
 
     await open(fromMyLocation: false);
-    expect(find.text('Plan to get here'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Plan to get here')), findsOneWidget);
 
     await open(fromMyLocation: true);
-    expect(find.text('Plan to get here'), findsNothing);
-    expect(find.text('Plan to get further'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Plan to get here')), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp('^Plan to get further')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a name to save it under wins over the label', (tester) async {
