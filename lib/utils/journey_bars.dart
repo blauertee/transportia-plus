@@ -27,8 +27,12 @@ const double kChangeMarkGap = 18;
 typedef BarWidth = double Function(String? name);
 
 /// How much of its room a strip needs to spare past its icons for a long ride
-/// to look longer than a short one: a tenth.
-const double _kShapeShare = 0.1;
+/// to look longer than a short one: an eighth.
+const double _kShapeShare = 1 / 8;
+
+/// On a strip a name makes its bar no longer than this many times what the ride
+/// takes.
+const double _kNameStretch = 2;
 
 /// Rounding between a name's measured width and a bar's.
 const double _kTolerance = 0.5;
@@ -89,12 +93,15 @@ class JourneyBar {
   );
 
   /// The same bar with nothing to say, so that it asks for no room to.
-  JourneyBar get unnamed => JourneyBar(
+  JourneyBar get unnamed => saying((_) => false);
+
+  /// The same bar with those of its [names] that [isShort] enough.
+  JourneyBar saying(bool Function(String name) isShort) => JourneyBar(
     leg: leg,
     key: key,
     start: start,
     end: end,
-    names: const [],
+    names: [...names.where(isShort)],
     stretches: stretches,
   );
 }
@@ -304,8 +311,9 @@ List<PlacedRow> layOutPlans(
   (rows) => _timeAxis(rows, room, widthOf, marked, pins),
 );
 
-/// [layOutPlans], for telling a long ride from a short one. No name takes the
-/// room that needs, by [_kShapeShare]; and no ride of the first row is longer
+/// [layOutPlans], for telling a long ride from a short one. A name makes its bar
+/// longer than its time only by [_kNameStretch], and never where that takes the
+/// room for a walk or for [_kShapeShare]; and no ride of the first row is longer
 /// than one that takes longer: a short one gives up the name that made it so.
 List<PlacedRow> layOutToScale(
   List<List<JourneyBar>> rows,
@@ -313,16 +321,39 @@ List<PlacedRow> layOutToScale(
   BarWidth widthOf, {
   Set<String> marked = const {},
 }) {
-  final placed = _withWalksGivingWay(
+  final byTimeAlone = {
+    for (final row in _unnamed(rows, room, widthOf, marked))
+      for (final bar in row.bars) bar.bar.key: bar.width,
+  };
+  return _withoutLongNames(
+    [
+      for (final bars in rows)
+        [
+          for (final bar in bars)
+            bar.saying(
+              (name) => widthOf(name) <= byTimeAlone[bar.key]! * _kNameStretch,
+            ),
+        ],
+    ],
+    room,
+    widthOf,
+    marked,
+  );
+}
+
+List<PlacedRow> _withoutLongNames(
+  List<List<JourneyBar>> rows,
+  double room,
+  BarWidth widthOf,
+  Set<String> marked,
+) {
+  final placed = _timeAxis(
     rows,
-    (rows) => _timeAxis(
-      rows,
-      room,
-      widthOf,
-      marked,
-      null,
-      sparedByNames: _kShapeShare,
-    ),
+    room,
+    widthOf,
+    marked,
+    null,
+    sparedByNames: _kShapeShare,
   );
   final byTime = [
     for (final bar in placed.first.bars)
@@ -334,7 +365,7 @@ List<PlacedRow> layOutToScale(
         .skip(i + 1)
         .any((bar) => bar.width < short.width - _kTolerance);
     if (!isTooLong) continue;
-    return layOutToScale(
+    return _withoutLongNames(
       [
         for (final bars in rows)
           [
@@ -344,7 +375,7 @@ List<PlacedRow> layOutToScale(
       ],
       room,
       widthOf,
-      marked: marked,
+      marked,
     );
   }
   return placed;
@@ -358,17 +389,26 @@ bool showsShapeIn(
   BarWidth widthOf, {
   Set<String> marked = const {},
 }) {
-  final placed = layOutPlans(
-    [
-      for (final bars in rows) [for (final bar in bars) bar.unnamed],
-    ],
-    room * (1 - _kShapeShare),
-    widthOf,
-    marked: marked,
-  );
+  final placed = _unnamed(rows, room * (1 - _kShapeShare), widthOf, marked);
   final least = widthOf(null) - _kTolerance;
   return placed.first.bars.every((bar) => bar.width >= least);
 }
+
+/// [rows] with no name in the way: how long each ride is by its time alone.
+List<PlacedRow> _unnamed(
+  List<List<JourneyBar>> rows,
+  double room,
+  BarWidth widthOf,
+  Set<String> marked,
+) => _timeAxis(
+  [
+    for (final bars in rows) [for (final bar in bars) bar.unnamed],
+  ],
+  room,
+  widthOf,
+  marked,
+  null,
+);
 
 /// [rows] with as many of their walks as [room] has next to the rides, by
 /// [showsShapeIn]: the shortest go first.

@@ -308,7 +308,11 @@ class ItineraryPinned extends StatelessWidget {
       textBaseline: TextBaseline.alphabetic,
       children: [
         departure,
-        const Text('–', semanticsLabel: 'to', style: TextFormats.caption),
+        Text(
+          '–',
+          semanticsLabel: 'to',
+          style: TextFormats.caption.copyWith(color: AppColors.muted),
+        ),
         arrival,
       ],
     );
