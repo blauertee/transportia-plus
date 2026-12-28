@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 
 import '../models/itinerary.dart';
 import '../models/transitous/itinerary_id.dart';
@@ -185,7 +185,7 @@ class GraphRide implements GraphSpan {
 
 /// Getting off one ride and onto the next, in the results that do.
 class GraphChange {
-  const GraphChange(this.from, this.to, this.off, this.on);
+  GraphChange(this.from, this.to, this.off, this.on);
 
   final GraphRide from;
   final GraphRide to;
@@ -193,6 +193,9 @@ class GraphChange {
   /// The rides themselves: where [from] is got off, and [to] got on.
   final Leg off;
   final Leg on;
+
+  /// Indexes into [JourneyGraph.itineraries] of the results that make it.
+  final List<int> itineraries = [];
 
   GraphStation get alighting => GraphStation.of(off, arriving: true);
   GraphStation get boarding => GraphStation.of(on, arriving: false);
@@ -353,12 +356,15 @@ class JourneyGraph {
         onto.add(ride);
         if (previous != null) {
           final off = previous.legOf(i);
-          changes.putIfAbsent((
-            previous,
-            ride,
-            GraphRide.keyOf(off),
-            GraphRide.keyOf(leg),
-          ), () => GraphChange(previous!, ride!, off, leg));
+          changes
+              .putIfAbsent((
+                previous,
+                ride,
+                GraphRide.keyOf(off),
+                GraphRide.keyOf(leg),
+              ), () => GraphChange(previous!, ride!, off, leg))
+              .itineraries
+              .add(i);
         }
         previous = ride;
       }
@@ -570,20 +576,27 @@ List<double> packColumns(
   return xs;
 }
 
-/// Rides with a badge on the bottom corner of their bar, which the scale
-/// makes room for: a bar tall enough to hold the badge clear of its name,
-/// and the badge's [overhang] below the bar before the station name there.
+/// What the scale makes room for beside the names. Rides with a badge on the
+/// bottom corner of their bar: a bar tall enough to hold the badge clear of
+/// its name, and the badge's [overhang] below the bar before the station name
+/// there. And the mark on a change that is missed or tight, below that name.
 class RideBadges {
   const RideBadges({
     this.keys = const {},
     this.rideHeight = 0,
     this.overhang = 0,
     this.heights = const {},
+    this.marked = const {},
+    this.markRoom = 0,
   });
 
   final Set<String> keys;
   final double rideHeight;
   final double overhang;
+
+  /// The changes with a mark on them, and the room that takes.
+  final Set<GraphChange> marked;
+  final double markRoom;
 
   /// The least a ride's bar can be to hold its name, by [GraphRide.key],
   /// for any taller than the shortest bar. A badge adds to it.
@@ -595,11 +608,12 @@ class RideBadges {
       other.rideHeight == rideHeight &&
       other.overhang == overhang &&
       identical(other.heights, heights) &&
-      other.keys.length == keys.length &&
-      other.keys.containsAll(keys);
+      setEquals(other.keys, keys) &&
+      setEquals(other.marked, marked);
 
   @override
-  int get hashCode => Object.hash(rideHeight, overhang, keys.length);
+  int get hashCode =>
+      Object.hash(rideHeight, overhang, keys.length, marked.length);
 }
 
 /// A line across the graph at a time, which the scale makes room above for
@@ -651,10 +665,14 @@ class GraphScale {
     }
     for (final change in graph.changes) {
       // Only where the station name would run into the next ride: in the
-      // same column, or close enough to overlap it.
-      if ((change.from.slot - change.to.slot).abs() >= 1) continue;
+      // same column, or close enough to overlap it. A mark needs its place
+      // wherever that is.
+      final isMarked = badges.marked.contains(change);
+      final isAcross = (change.from.slot - change.to.slot).abs() >= 1;
+      if (isAcross && !isMarked) continue;
       final room =
           (change.changesStation ? 2 * _kMinChangeHeight : _kMinChangeHeight) +
+          (isMarked ? badges.markRoom : 0) +
           (badges.keys.contains(change.from.key) ? badges.overhang : 0);
       need(change.off.endTime, change.on.startTime, room);
     }

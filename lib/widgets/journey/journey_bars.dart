@@ -33,8 +33,7 @@ const double _kNameMargin = 3;
 const double _kStripHeight = 6;
 const double _kLineHeight = 1.5;
 
-/// The mark on a change that is likely missed, or at risk.
-const double _kMark = 14;
+/// The icon in the mark on a change that is likely missed.
 const double _kMarkIcon = 10;
 
 /// What the app shows of what no longer works: a plan's row, or the rides of
@@ -357,8 +356,8 @@ class JourneyBarRow extends StatelessWidget {
       final key = bars[i].bar.key;
       if (!look.marked.contains(key)) continue;
       yield Positioned(
-        left: (bars[i - 1].right + bars[i].left - _kMark) / 2,
-        top: (height - _kMark) / 2,
+        left: (bars[i - 1].right + bars[i].left - ChangeMark.size) / 2,
+        top: (height - ChangeMark.size) / 2,
         child: ChangeMark(isMissed: key == look.missed),
       );
     }
@@ -400,11 +399,13 @@ class ChangeMark extends StatelessWidget {
 
   final bool isMissed;
 
+  static const double size = 14;
+
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: _kMark,
-      height: _kMark,
+      width: size,
+      height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: isMissed ? AppColors.destructive : AppColors.alertIcon,
@@ -417,7 +418,7 @@ class ChangeMark extends StatelessWidget {
               // Part of the mark, which is no bigger with larger text.
               textScaler: TextScaler.noScaling,
               style: TextFormats.tinySemibold
-                  .onLine(_kMark)
+                  .onLine(size)
                   .copyWith(color: AppColors.onFill),
             ),
     );

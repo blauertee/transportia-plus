@@ -12,8 +12,10 @@ import '../../utils/haptics.dart';
 import '../../utils/arrive_by.dart';
 import '../../utils/journey_graph.dart';
 import '../../utils/journey_starts.dart';
+import '../../utils/journey_trouble.dart';
 import '../../utils/result_marks.dart';
 import '../../utils/station_names.dart';
+import '../../utils/still_works.dart';
 import '../buttons/app_button.dart';
 import '../empty_state.dart';
 import 'catch_from_sheet.dart';
@@ -22,6 +24,7 @@ import '../../models/saved_journey.dart';
 import '../../models/saved_trip.dart';
 import '../../services/saved_trips_service.dart';
 import '../../utils/time_utils.dart';
+import '../../utils/trip_ways.dart';
 import '../save_trip_button.dart';
 import '../buttons/retry_link.dart';
 import '../sheet_option.dart';
@@ -403,6 +406,33 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
     };
   }
 
+  /// What is wrong with each column's journey, by the clock.
+  Map<int, JourneyTrouble> _troubles(List<SavedTrip> saved) => {
+    for (final (i, journey) in _graph.itineraries.indexed)
+      i: _troubleOf(journey, saved.isEmpty ? null : _savedAs(saved, i)),
+  };
+
+  /// A plan has what its card and its itinerary have: what the rider said of
+  /// it, and what the trip's other plans still make of it. Any other journey
+  /// stands alone.
+  JourneyTrouble _troubleOf(Itinerary journey, SavedJourney? savedAs) {
+    final saved = savedAs != null && savedAs.isWhole ? savedAs : null;
+    final isOver =
+        saved?.group.isPastAt(_now) ?? journey.endTime.isBefore(_now);
+    if (isOver) return JourneyTrouble.none;
+    final taken = saved?.plan.ridesTakenAnyway ?? const <String>{};
+    final alone = JourneyTrouble.of(journey, takenAnyway: taken);
+    if (saved == null || !saved.group.hasPlans || alone.broken == null) {
+      return alone;
+    }
+    final trip = TripWays(saved.group.plans, open: journey, openAs: saved.plan);
+    return JourneyTrouble.of(
+      journey,
+      takenAnyway: taken,
+      instead: soonestArrival(trip, now: _now),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final graph = _graph;
@@ -461,9 +491,8 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
         Expanded(
           child: ValueListenableBuilder<List<SavedTrip>>(
             valueListenable: SavedTripsService.savedTripsListenable,
-            builder: (context, saved, _) => _withOverlay(
-              _buildGraphView(graph, controller, _planLetters(saved)),
-            ),
+            builder: (context, saved, _) =>
+                _withOverlay(_buildGraphView(graph, controller, saved)),
           ),
         ),
         if (controller.catching case final target?)
@@ -530,7 +559,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
   Widget _buildGraphView(
     JourneyGraph graph,
     JourneyLocksController controller,
-    Map<int, String> planLetters,
+    List<SavedTrip> saved,
   ) {
     return AnimatedOpacity(
       opacity: controller.searching ? 0.5 : 1,
@@ -559,7 +588,8 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
             ? controller.loadingLater
             : widget.loadingLater,
         showCopyData: widget.showCopyData,
-        planLetters: planLetters,
+        planLetters: _planLetters(saved),
+        troubles: _troubles(saved),
         arriveBy: widget.arriveBy,
         marks: widget.markResults || controller.results != null
             ? ResultMarks.of(graph.itineraries, now: _now)

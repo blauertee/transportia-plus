@@ -47,6 +47,7 @@ class JourneyColumnHeader extends StatelessWidget {
     this.marks = const {},
     this.planLetter,
     this.isTooLate = false,
+    this.trouble,
   });
 
   final Itinerary itinerary;
@@ -63,6 +64,10 @@ class JourneyColumnHeader extends StatelessWidget {
   /// Whether it gets in after the time asked for: marked where the flag of
   /// the first to arrive is, as both are about the arrival.
   final bool isTooLate;
+
+  /// What is wrong with the journey, only read out: the graph under it shows
+  /// where.
+  final String? trouble;
 
   static const TextStyle _format = TextFormats.tiny;
 
@@ -95,6 +100,7 @@ class JourneyColumnHeader extends StatelessWidget {
     final line = _lineHeight(MediaQuery.textScalerOf(context));
     return Semantics(
       selected: isSelected,
+      label: trouble,
       child: Stack(
         alignment: Alignment.bottomCenter,
         children: [
