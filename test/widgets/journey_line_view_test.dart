@@ -575,6 +575,20 @@ void main() {
       expect(find.byIcon(UiIcons.next), findsWidgets);
     });
 
+    testWidgets('nobody can take any more can only be looked at', (
+      tester,
+    ) async {
+      final shown = _trip([a, later], now: clock.at(9, 0));
+      final tapped = await _pumpTrip(tester, shown);
+      final row = find.bySemanticsLabel(RegExp('^Plan B no longer works'));
+      expect(
+        find.descendant(of: row, matching: find.text(kShowWord)),
+        findsOne,
+      );
+      await tester.tap(row);
+      expect(tapped.branch?.plan?.letter, 'B');
+    });
+
     testWidgets('that gets back on the same train has a sign to ask about', (
       tester,
     ) async {

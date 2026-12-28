@@ -23,6 +23,9 @@ import 'ride_heading.dart';
 /// off this screen, so an arrow to the side goes with it.
 const String kSwitchWord = 'Switch';
 
+/// The same for a plan nobody can take any more: it can only be looked at.
+const String kShowWord = 'Show';
+
 /// Another way: what to board for it and when, and under that what comes of it:
 /// the later train of this way it gets back on, or when it is there.
 class BranchRow extends StatefulWidget {
@@ -93,12 +96,14 @@ class _BranchRowState extends State<BranchRow> {
   @override
   Widget build(BuildContext context) {
     final isStacked = isTextLarge(context);
-    const link = LineLink(kSwitchWord);
+    final link = ExcludeSemantics(
+      child: LineLink(_isLost ? kShowWord : kSwitchWord),
+    );
     return Semantics(
       container: true,
       button: true,
       label: spokenWords(_spoken),
-      onTapHint: 'show this way',
+      onTapHint: _isLost ? 'look at this plan' : 'switch to this way',
       onTap: widget.onSwitch,
       child: BesideLine(
         columns,
@@ -114,14 +119,14 @@ class _BranchRowState extends State<BranchRow> {
             marks: [
               (x: columns.signs, dy: 0, child: ExcludeSemantics(child: _sign)),
             ],
-            trailing: isStacked ? null : const ExcludeSemantics(child: link),
+            trailing: isStacked ? null : link,
             body: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 5,
               children: [
                 ExcludeSemantics(child: _boarding(context)),
                 if (!_isLost) _outcome(context),
-                if (isStacked) const ExcludeSemantics(child: link),
+                if (isStacked) link,
                 const SizedBox(height: 2),
               ],
             ),

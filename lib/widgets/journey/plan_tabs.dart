@@ -136,7 +136,7 @@ class _PlanTabsState extends State<PlanTabs> {
   double _contentWidth(PlanTab tab) =>
       math.max(
         _measure(tab.name.text, _nameFormat) +
-            tab.name.rides.length.clamp(0, 1) * (_iconSize + _iconGap),
+            (tab.name.unclearRide == null ? 0 : _iconSize + _iconGap),
         _measure(_times(tab), _timeFormat),
       ) +
       PlanSign.width +
@@ -224,12 +224,11 @@ class _PlanTabsState extends State<PlanTabs> {
 
   static String _spoken(PlanTab tab) {
     final journey = tab.journey;
-    final ride = tab.name.rides.firstOrNull;
+    final ride = tab.name.unclearRide;
     final letter = tab.plan?.letter;
     return [
       if (letter == null) 'Not saved' else 'Plan $letter',
-      // A tram's number alone says little.
-      if (ride != null && tab.name.rides.length == 1)
+      if (ride != null)
         '${getTransitModeName(ride.mode)} ${tab.name.text}'
       else
         tab.name.text,
@@ -250,7 +249,7 @@ class _PlanTabsState extends State<PlanTabs> {
     final nameInk = ink(isOpen ? 1 : _nameAlpha);
     final timeInk = ink(isOpen ? _nameAlpha : _timeAlpha);
     final lost = AppColors.black.withValues(alpha: _lostAlpha);
-    final ride = tab.name.rides.firstOrNull;
+    final ride = tab.name.unclearRide;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [

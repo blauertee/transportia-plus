@@ -26,9 +26,18 @@ class PlanName {
   /// "ICE 597 09:27", or "S5 + RE50" for two rides.
   final String text;
 
-  /// The rides it names, in the order taken, for their icons: a tram's
-  /// number alone says little. Empty when it is named by where it goes.
+  /// The rides it names, in the order taken. Empty when it is named by where it
+  /// goes.
   final List<Leg> rides;
+
+  /// The ride whose name doesn't tell what it is, for an icon beside it: "4", or
+  /// the "D" of the RER. Null for "ICE 597", and for two rides.
+  Leg? get unclearRide {
+    final ride = rides.singleOrNull;
+    return ride != null && _bareLine.hasMatch(_nameOf(ride)) ? ride : null;
+  }
+
+  static final RegExp _bareLine = RegExp(r'^(\d+[A-Za-z]?|[A-Za-z])$');
 
   @override
   String toString() => text;

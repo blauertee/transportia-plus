@@ -48,6 +48,34 @@ void main() {
     ]);
   });
 
+  test('only a name that says no more than a line needs its icon', () {
+    for (final (line, isUnclear) in [
+      ('4', true),
+      ('12e', true),
+      ('d', true),
+      ('s3', false),
+      ('m10', false),
+      ('ice 91', false),
+    ]) {
+      final other = Timed(line, hauptbahnhof, (8, 55), leipzig, (10, 5));
+      final name = planNames([
+        a,
+        timed([s5, other, re50]),
+      ]).last!;
+      expect(name.rides.single.tripId, line);
+      expect(name.unclearRide != null, isUnclear, reason: line);
+    }
+    // Two of them tell enough.
+    expect(
+      planNames([
+        a,
+        b,
+        timed([re1, ice597, re50]),
+      ]).last!.unclearRide,
+      isNull,
+    );
+  });
+
   test('a trip with one plan has none', () {
     expect(_names([a]), [null]);
     expect(_names(const []), isEmpty);

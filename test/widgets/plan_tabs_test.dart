@@ -108,6 +108,13 @@ void main() {
     );
   });
 
+  testWidgets('a name that tells its train has no icon in front', (
+    tester,
+  ) async {
+    await _pump(tester, _tabs(3));
+    expect(find.byType(Icon), findsNothing);
+  });
+
   testWidgets('a tap opens another, and the open one does nothing', (
     tester,
   ) async {
