@@ -5,7 +5,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/providers/theme_provider.dart';
-import 'package:transportia/screens/itinerary_detail_screen.dart';
+import 'package:transportia/widgets/journey/ticket_fares.dart';
 
 FareLegInfo _fare({String? ticketUrl, String? fareUrl}) => FareLegInfo(
   routeBadges: [RouteBadge(name: 'RE7')],

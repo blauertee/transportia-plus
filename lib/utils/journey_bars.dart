@@ -74,6 +74,16 @@ class JourneyBar {
 
   bool get _isMainRide => leg.transitMode?.isMainRide ?? false;
 
+  /// The same bar, growing with the time it takes.
+  JourneyBar get stretched => JourneyBar(
+    leg: leg,
+    key: key,
+    start: start,
+    end: end,
+    names: names,
+    stretches: true,
+  );
+
   /// The same bar with nothing to say, so that it asks for no room to.
   JourneyBar get unnamed => JourneyBar(
     leg: leg,
@@ -289,6 +299,41 @@ List<PlacedRow> layOutPlans(
   rows,
   (rows) => _timeAxis(rows, room, widthOf, marked, pins),
 );
+
+/// [layOutPlans], with no ride of the first longer than one that takes longer:
+/// a short one gives up the name that made it so.
+List<PlacedRow> layOutToScale(
+  List<List<JourneyBar>> rows,
+  double room,
+  BarWidth widthOf, {
+  Set<String> marked = const {},
+}) {
+  final placed = layOutPlans(rows, room, widthOf, marked: marked);
+  final byTime = [
+    for (final bar in placed.first.bars)
+      if (bar.bar.stretches) bar,
+  ]..sort((a, b) => a.bar.minutes.compareTo(b.bar.minutes));
+  for (final (i, short) in byTime.indexed) {
+    if (short.name == null) continue;
+    final isTooLong = byTime
+        .skip(i + 1)
+        .any((bar) => bar.width < short.width - _kTolerance);
+    if (!isTooLong) continue;
+    return layOutToScale(
+      [
+        for (final bars in rows)
+          [
+            for (final bar in bars)
+              bar.key == short.bar.key ? bar.unnamed : bar,
+          ],
+      ],
+      room,
+      widthOf,
+      marked: marked,
+    );
+  }
+  return placed;
+}
 
 /// Each bar's name, by key, as far as [fits] allows: first the shortest one
 /// for as many rides as possible, then the whole one, the rides that matter
