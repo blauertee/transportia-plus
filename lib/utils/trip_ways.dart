@@ -5,6 +5,7 @@ import 'journey_bars.dart' show barNamesOf;
 import 'journey_graph.dart'
     show GraphRide, GraphStation, NotPlanned, changeFits, journeyOfLegs;
 import 'trip_plan_summary.dart' show kSameStartMeters;
+import 'walk_target.dart';
 import 'walk_times.dart';
 
 /// The ways of a trip: every journey its plans can be put together to.
@@ -200,13 +201,6 @@ String _trainsOf(Iterable<Leg> rides) {
   return trains.join(' ');
 }
 
-/// Two platforms of one station are one stop to a train.
-bool isSameStop(TransitPlace a, TransitPlace b) {
-  final id = a.stopId;
-  if (id != null && id.isNotEmpty && id == b.stopId) return true;
-  return GraphStation.ofPlace(a).key == GraphStation.ofPlace(b).key;
-}
-
 /// A journey ways are put together from.
 class _Source {
   _Source(this.plan, this.itinerary, this.start, this.end)
@@ -360,8 +354,8 @@ class _Joiner {
     if (source.isLast(i) || other.isLast(j)) return false;
     final (own, next) = (source.rides[i + 1], other.rides[j + 1]);
     return GraphRide.trainOf(own) == GraphRide.trainOf(next) &&
-        isSameStop(source.rides[i].to, other.rides[j].to) &&
-        isSameStop(own.from, next.from);
+        isOneStation(source.rides[i].to, other.rides[j].to) &&
+        isOneStation(own.from, next.from);
   }
 
   /// [way], having gone on by [legs] and [rides], onto [other] where that
@@ -421,13 +415,13 @@ class _Joiner {
   /// train: cut from whichever plan's ride on it has both stops. Null when
   /// none has, as when that plan gets off before this one gets on.
   Leg? _rideOn(Leg ride, {required TransitPlace to}) {
-    if (isSameStop(ride.to, to)) return ride;
+    if (isOneStation(ride.to, to)) return ride;
     final train = GraphRide.trainOf(ride);
     for (final leg in [ride, for (final source in sources) ...source.rides]) {
       if (GraphRide.trainOf(leg) != train) continue;
       final cut = leg.sliceBetween(ride.from, to);
       if (cut.sourceJson == null) continue;
-      if (isSameStop(cut.from, ride.from) && isSameStop(cut.to, to)) {
+      if (isOneStation(cut.from, ride.from) && isOneStation(cut.to, to)) {
         return cut;
       }
     }
@@ -438,7 +432,8 @@ class _Joiner {
 /// Whether [a] and [b] board the same train at the same stop, wherever each
 /// gets off.
 bool isBoardedAs(Leg a, Leg b) =>
-    GraphRide.trainOf(a) == GraphRide.trainOf(b) && isSameStop(a.from, b.from);
+    GraphRide.trainOf(a) == GraphRide.trainOf(b) &&
+    isOneStation(a.from, b.from);
 
 /// Where a way leaves the open journey for another train: [offOpen] and
 /// [off] are the last ride both take, among the legs of the open journey and

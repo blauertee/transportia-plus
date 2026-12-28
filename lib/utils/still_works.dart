@@ -10,6 +10,7 @@ import 'time_utils.dart';
 import 'trip_plan_relations.dart';
 import 'trip_plan_summary.dart';
 import 'trip_ways.dart';
+import 'walk_target.dart';
 
 /// Where a plan breaks: the first change likely missed, or the first ride
 /// cancelled, whichever comes first. Worked out from live data alone.
@@ -54,8 +55,8 @@ class PlanBreak {
 }
 
 /// A plan that still works for a rider on a broken one, and every place
-/// they can still board it, latest first: the rider knows where they are,
-/// so every place is named and none is guessed.
+/// they can still board it, latest first. One the clock is past, on a train
+/// that ran, is none of them.
 class WorkingPlan {
   const WorkingPlan(this.plan, this.places);
 
@@ -72,7 +73,7 @@ class WorkingPlan {
 /// to it, and after [now], by live times. From there on the plan must not
 /// break itself; what is wrong before is no matter to a rider who comes on
 /// [base]. A ride both take runs as [base] has it, whenever the other plan
-/// was last checked.
+/// was last checked. Nor does a place count that [base] has left by its times.
 ///
 /// Until [base] leaves, the rider is still at its start, and a plan yet to
 /// leave from there counts too, whether it leaves before [base] or after.
@@ -82,13 +83,13 @@ List<WorkingPlan> plansThatStillWork(
   Iterable<SavedTrip> others, {
   required DateTime now,
 }) {
-  final limit = PlanBreak.of(base)?.along;
+  final broken = PlanBreak.of(base);
   final working = <WorkingPlan>[];
   for (final other in others) {
     final plan = withRidesAsIn(other.itinerary, [base]);
     final places = [
       for (final point in relatePlans(base, plan).joiningPoints)
-        if ((limit == null || point.along <= limit) &&
+        if (_isOnTheWay(base, point, broken, now) &&
             _reachable(base, point, now) &&
             _breakAfter(plan, point) == null)
           point,
@@ -151,19 +152,18 @@ List<WorkingWay> waysThatStillWork(TripWays trip, {required DateTime now}) {
   if (open == null) throw ArgumentError('No open journey to go on from.');
   final base = open.itinerary;
   final broken = PlanBreak.of(base);
-  bool isReached(int along) => broken == null || along <= broken.along;
   final boardings = [
     for (final way in trip.all)
       if (way.isSaved && !identical(way, open))
         for (final point in relatePlans(base, way.itinerary).joiningPoints)
-          if (isReached(point.along) && _reachable(base, point, now))
+          if (_isOnTheWay(base, point, broken, now) &&
+              _reachable(base, point, now))
             point.ride,
   ];
 
   bool worksOnTheWay(TripWay way) {
     if (partingOf(open, way) case final parting?
-        when isReached(parting.offOpen * 2 + 1) &&
-            _worksFromParting(way, parting, now)) {
+        when canPartAt(open, way, parting, now: now)) {
       return true;
     }
     final legs = way.itinerary.legs;
@@ -194,6 +194,39 @@ List<WorkingWay> waysThatStillWork(TripWays trip, {required DateTime now}) {
   ];
 }
 
+/// Whether a rider on [base], [broken] there, still gets to [point] at [now].
+bool _isOnTheWay(
+  Itinerary base,
+  JoiningPoint point,
+  PlanBreak? broken,
+  DateTime now,
+) {
+  if (point.onArrival) return _getsOff(base, point.legIndex, broken, now);
+  return (broken == null || point.along <= broken.along) &&
+      !_hasLeft(base.legs[point.legIndex], now);
+}
+
+/// Whether a rider on [base] still gets off its ride [leg] for another way on.
+/// Once [base] is [broken] further on, not where the clock is past that, on a
+/// ride from there that runs: the way out is then from where that leads.
+bool _getsOff(Itinerary base, int leg, PlanBreak? broken, DateTime now) =>
+    broken == null ||
+    leg * 2 + 1 <= broken.along &&
+        _rideAwayFrom(base, leg, broken, now) == null;
+
+/// The ride of [base] that has left the place after its ride [leg] by [now],
+/// this side of where it is [broken].
+Leg? _rideAwayFrom(Itinerary base, int leg, PlanBreak broken, DateTime now) =>
+    base.legs
+        .take(broken.along ~/ 2 + 1)
+        .skip(leg + 1)
+        .where((ride) => ride.isRide && _hasLeft(ride, now))
+        .firstOrNull;
+
+/// Whether [ride] has left by [now], as one that doesn't run never does.
+bool _hasLeft(Leg ride, DateTime now) =>
+    !ride.cancelled && !_departure(ride).isAfter(now);
+
 /// Whether a rider on the open journey of [trip] can still board [way] at
 /// [place], one of the places it leaves the open journey at, and get through
 /// from there.
@@ -205,17 +238,42 @@ bool isStillBoardable(
 }) {
   final open = trip.open!;
   final (base, other) = (open.itinerary, way.itinerary);
-  if (!place.onArrival) {
-    return PlanBreak.of(other) == null && _atTheStart(base, other, now) != null;
+  if (!place.onArrival &&
+      PlanBreak.of(other) == null &&
+      _atTheStart(base, other, now) != null) {
+    return true;
   }
-  final broken = PlanBreak.of(base);
-  if (broken != null && place.along > broken.along) return false;
+  if (!_isOnTheWay(base, place, PlanBreak.of(base), now)) return false;
   if (partingOf(open, way) case final parting?
       when parting.at == place.rideIndex) {
     return _worksFromParting(way, parting, now);
   }
-  return _reachable(base, place, now) && _breakAfter(other, place) == null;
+  return _isBoardedOn(base, place) &&
+      _reachable(base, place, now) &&
+      _breakAfter(other, place) == null;
 }
+
+/// Whether [place] is a station of [base]: the start of another way may be a
+/// stop of its own.
+bool _isBoardedOn(Itinerary base, JoiningPoint place) =>
+    place.onArrival ||
+    isOneStation(base.legs[place.legIndex].from, place.ride.from);
+
+/// Whether a rider on [open] can leave it for [way] at [parting], and get
+/// through from there.
+bool canPartAt(
+  TripWay open,
+  TripWay way,
+  Parting parting, {
+  required DateTime now,
+}) =>
+    _getsOff(
+      open.itinerary,
+      parting.offOpen,
+      PlanBreak.of(open.itinerary),
+      now,
+    ) &&
+    _worksFromParting(way, parting, now);
 
 /// Whether [way] works for a rider getting off the train it shares with
 /// theirs: the change there, which it was planned with, and all after it.
@@ -255,13 +313,19 @@ String whyNoLongerWorks(
 }) {
   final plan = withRidesAsIn(other.itinerary, [base]);
   final points = relatePlans(base, plan).joiningPoints;
-  final limit = PlanBreak.of(base)?.along;
+  final baseBreak = PlanBreak.of(base);
   final before = [
     for (final point in points)
-      if (limit == null || point.along <= limit) point,
+      if (baseBreak == null || point.along <= baseBreak.along) point,
   ];
   final boarded =
-      before.where((point) => _reachable(base, point, now)).lastOrNull ??
+      before
+          .where(
+            (point) =>
+                _isOnTheWay(base, point, baseBreak, now) &&
+                _reachable(base, point, now),
+          )
+          .lastOrNull ??
       _atTheStart(base, plan, now) ??
       before.lastOrNull;
   final broken = boarded == null
@@ -285,6 +349,17 @@ String whyNoLongerWorks(
   final leaves = _leaves(point);
   if (before.isNotEmpty && !leaves.isAfter(now)) {
     return '${_rideName(ride)} left at ${formatTime(leaves)}';
+  }
+  final away = !before.contains(point)
+      ? null
+      : !point.onArrival
+      ? base.legs[point.legIndex]
+      : baseBreak == null
+      ? null
+      : _rideAwayFrom(base, point.legIndex, baseBreak, now);
+  if (away != null && _hasLeft(away, now)) {
+    return '${_rideName(away)} left ${point.stationName} at '
+        '${formatTime(_departure(away))}';
   }
   return 'You won’t get to ${point.boardingName} in time';
 }

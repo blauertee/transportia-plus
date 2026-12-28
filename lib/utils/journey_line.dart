@@ -9,7 +9,6 @@ import 'reported_time.dart';
 import 'still_works.dart';
 import 'street_ride.dart';
 import 'walk_target.dart';
-import 'trip_ways.dart' show isSameStop;
 import 'way_on.dart';
 
 /// What a ring on the itinerary's line stands for: one thing to do.
@@ -739,7 +738,7 @@ class JourneyLine {
         other != null &&
         one.isRide &&
         other.isRide &&
-        isSameStop(one.to, other.to);
+        isOneStation(one.to, other.to);
   }
 
   /// The place before the first service, once the rider has set off, and
@@ -824,7 +823,7 @@ class JourneyLine {
         arriving != null &&
         arriving.isRide &&
         GraphRide.trainOf(arriving) == GraphRide.trainOf(ride) &&
-        isSameStop(arriving.to, ride.to);
+        isOneStation(arriving.to, ride.to);
   });
 
   int? _toldWhere(bool Function(LineStep step) test) {

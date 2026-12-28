@@ -51,6 +51,23 @@ sealed class WalkTarget {
   }
 }
 
+/// Whether [a] and [b] are one station to a rider of the trip, who boards or
+/// gets off at either: by the ids where both feeds know it, then by the rules
+/// of [WalkTarget]. Two platforms are; a stop and an address of the same name,
+/// and a station and the tram stop outside it, are not: there is a way between
+/// them that somebody has to know.
+///
+/// Unlike the two ends of a walk these can be anywhere, so names alone never
+/// make them one: there is more than one "Hauptbahnhof".
+bool isOneStation(TransitPlace a, TransitPlace b) {
+  if (_keyOf(a) == _keyOf(b)) return true;
+  if (a.name.isEmpty || b.name.isEmpty) return false;
+  return coordinateDistanceInMeters(a.lat, a.lon, b.lat, b.lon) <=
+          kSameStationMetres &&
+      WalkTarget.between(a, b) is SameStation &&
+      WalkTarget.between(b, a) is SameStation;
+}
+
 /// The station the rider is at already, however the other feed spells it.
 class SameStation extends WalkTarget {
   const SameStation();

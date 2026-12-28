@@ -127,6 +127,71 @@ void main() {
     );
   });
 
+  group('one station to a rider', () {
+    // Both ways round: it is no walk, which has a direction.
+    bool isOne(TransitPlace a, TransitPlace b) {
+      expect(isOneStation(b, a), isOneStation(a, b));
+      return isOneStation(a, b);
+    }
+
+    final sBahn = _place(
+      'S+U Berlin Hauptbahnhof',
+      stopId: 'de-VBB_de:11000:900003201',
+    );
+
+    test('is one two feeds have by different ids', () {
+      expect(
+        isOne(
+          sBahn,
+          _place(
+            'S+U Berlin Hauptbahnhof',
+            north: 60,
+            stopId: 'de-DELFI_de:11000:900003200',
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        isOne(sBahn, _place('Berlin Hbf', north: 60, stopId: '8011160')),
+        isTrue,
+      );
+    });
+
+    test('is no other of the same name far away', () {
+      TransitPlace at(double north) =>
+          _place('Hauptbahnhof', north: north, stopId: 'stop at $north');
+      expect(isOne(at(0), at(kSameStationMetres - 1)), isTrue);
+      expect(isOne(at(0), at(kSameStationMetres + 1)), isFalse);
+    });
+
+    test('is not the start of the same name, nor the tram stop outside', () {
+      const name = 'S+U Berlin Hauptbahnhof';
+      expect(isOne(sBahn, _place(name)), isFalse);
+      expect(
+        isOne(
+          _place('Leipzig Hbf', stopId: 'train'),
+          _place('Leipzig, Hauptbahnhof (Tram/Bus)', stopId: 'tram'),
+        ),
+        isFalse,
+      );
+    });
+
+    test('is not the next station, close as it is', () {
+      expect(
+        isOne(
+          _place('Paris-Nord', stopId: 'nord'),
+          _place('Paris Est', north: 200, stopId: 'est'),
+        ),
+        isFalse,
+      );
+    });
+
+    test('has a name, or an id both know', () {
+      expect(isOne(_place('', stopId: 'a'), _place('', stopId: 'b')), isFalse);
+      expect(isOne(_place('', stopId: 'a'), _place('', stopId: 'a')), isTrue);
+    });
+  });
+
   test('two coach stops of one town keep what tells them apart', () {
     expect(
       _another(

@@ -2,6 +2,7 @@ import '../models/itinerary.dart';
 import 'changeover.dart';
 import 'journey_graph.dart';
 import 'station_names.dart';
+import 'walk_target.dart';
 
 /// How far apart two plans' departures may be and still count as leaving
 /// at the same time: "Later" and "Earlier" mean more than this.
@@ -12,23 +13,23 @@ const Duration kSameDepartureTolerance = Duration(minutes: 5);
 /// leaves after the first plan gets there.
 class JoiningPoint {
   const JoiningPoint({
-    required this.stationKey,
-    required this.stationName,
+    required this.station,
     required this.legIndex,
     required this.onArrival,
     required this.ride,
     required this.rideIndex,
-    String? boardingName,
     this.walk = Duration.zero,
-  }) : boardingName = boardingName ?? stationName;
+  });
 
-  /// [GraphStation.key] of the station the first plan passes.
-  final String stationKey;
-  final String stationName;
+  /// Where the first plan passes, as its own feed has it.
+  final TransitPlace station;
+  String get stationName => shortStationName(station.name);
 
   /// Where [ride] leaves from: [stationName], unless the other plan walks
   /// to another station for it.
-  final String boardingName;
+  String get boardingName => isOneStation(station, ride.from)
+      ? stationName
+      : shortStationName(ride.from.name);
 
   /// The other plan's walk from its ride before to [ride], where both plans
   /// get off that ride here. Zero where no walk is known.
@@ -59,17 +60,13 @@ JoiningPoint startPoint({
   required int openRide,
   required Leg ride,
   required int rideIndex,
-}) {
-  final station = GraphStation.of(ride, arriving: false);
-  return JoiningPoint(
-    stationKey: station.key,
-    stationName: shortStationName(station.name),
-    legIndex: openRide,
-    onArrival: false,
-    ride: ride,
-    rideIndex: rideIndex,
-  );
-}
+}) => JoiningPoint(
+  station: ride.from,
+  legIndex: openRide,
+  onArrival: false,
+  ride: ride,
+  rideIndex: rideIndex,
+);
 
 /// What a plan is for, worked out from the timetable alone.
 enum PlanRole {
@@ -283,19 +280,18 @@ String _rideName(Leg leg) =>
 /// Where a rider on [base] is, and from when: at each ride's boarding
 /// station before it leaves, and at each ride's alighting station once it
 /// gets in.
-List<({String key, String name, DateTime at, int index, bool arrival})>
-_presence(List<_Ride> rides) => [
+List<({TransitPlace station, DateTime at, int index, bool arrival})> _presence(
+  List<_Ride> rides,
+) => [
   for (final ride in rides) ...[
     (
-      key: GraphStation.of(ride.leg, arriving: false).key,
-      name: ride.leg.from.name,
+      station: ride.leg.from,
       at: _planned(ride.leg),
       index: ride.index,
       arrival: false,
     ),
     (
-      key: GraphStation.of(ride.leg, arriving: true).key,
-      name: ride.leg.to.name,
+      station: ride.leg.to,
       at: _plannedEnd(ride.leg),
       index: ride.index,
       arrival: true,
@@ -309,56 +305,49 @@ _presence(List<_Ride> rides) => [
 ///
 /// Places are matched by station, and where the other plan gets off a
 /// ride both share and goes on with one of its own, by that ride: the
-/// rider on the base plan gets off there too. Stop ids alone can't tell:
-/// a change between two stops whose feed names no parent station has
-/// none in common, and two plans can walk from the same ride to different
-/// stops of one station. Such a point carries the other plan's walk to its
-/// next ride, from [otherLegs].
+/// rider on the base plan gets off there too. The stations alone can't tell:
+/// two plans can walk from the same ride to different stops. Such a point
+/// carries the other plan's walk to its next ride, from [otherLegs].
 List<JoiningPoint> _joiningPoints(
   List<_Ride> baseRides,
   List<_Ride> otherRides,
   List<Leg> otherLegs,
 ) {
   final baseKeys = {for (final r in baseRides) GraphRide.keyOf(r.leg)};
-  final points = <String, JoiningPoint>{};
+  final points = <JoiningPoint>[];
+  bool isKnown(TransitPlace station) =>
+      points.any((point) => isOneStation(point.station, station));
   final baseByKey = {for (final r in baseRides) GraphRide.keyOf(r.leg): r};
   for (final (i, ride) in otherRides.indexed.skip(1)) {
     if (baseKeys.contains(GraphRide.keyOf(ride.leg))) continue;
     final before = otherRides[i - 1];
     final off = baseByKey[GraphRide.keyOf(before.leg)];
     if (off == null) continue;
-    final station = GraphStation.of(off.leg, arriving: true);
-    final boarding = GraphStation.of(ride.leg, arriving: false);
-    points.putIfAbsent(
-      station.key,
-      () => JoiningPoint(
-        stationKey: station.key,
-        stationName: shortStationName(station.name),
+    if (isKnown(off.leg.to)) continue;
+    points.add(
+      JoiningPoint(
+        station: off.leg.to,
         legIndex: off.index,
         onArrival: true,
         ride: ride.leg,
         rideIndex: ride.index,
-        boardingName: boarding.key == station.key
-            ? null
-            : shortStationName(boarding.name),
         walk: walkBetween(otherLegs, before.index, ride.index),
       ),
     );
   }
   for (final place in _presence(baseRides)) {
+    // One point per station.
+    if (isKnown(place.station)) continue;
     for (final ride in otherRides) {
       if (baseKeys.contains(GraphRide.keyOf(ride.leg))) continue;
-      final boarding = GraphStation.of(ride.leg, arriving: false).key;
-      if (boarding != place.key) continue;
+      if (!isOneStation(place.station, ride.leg.from)) continue;
       // A ride leaving before the rider gets there can't be boarded.
       if (_planned(ride.leg).isBefore(place.at)) continue;
       // The first such ride is the one to take: the rest of the plan
-      // follows from it. One point per station.
-      points.putIfAbsent(
-        place.key,
-        () => JoiningPoint(
-          stationKey: place.key,
-          stationName: shortStationName(place.name),
+      // follows from it.
+      points.add(
+        JoiningPoint(
+          station: place.station,
           legIndex: place.index,
           onArrival: place.arrival,
           ride: ride.leg,
@@ -368,7 +357,7 @@ List<JoiningPoint> _joiningPoints(
       break;
     }
   }
-  return points.values.toList()..sort((a, b) => a.along.compareTo(b.along));
+  return points..sort((a, b) => a.along.compareTo(b.along));
 }
 
 /// The walk itself between the rides at [from] and [to] in [legs], judged as
@@ -381,15 +370,12 @@ Duration walkBetween(List<Leg> legs, int from, int to) => legs
 /// A station [other] changes at that [base] never passes, else a line
 /// [base] doesn't take; null when nothing tells them apart.
 ({String name, bool isLine})? _via(List<_Ride> base, List<_Ride> other) {
-  final baseStations = {
-    for (final r in base) ...[
-      GraphStation.of(r.leg, arriving: false).key,
-      GraphStation.of(r.leg, arriving: true).key,
-    ],
-  };
+  final baseStations = [
+    for (final r in base) ...[r.leg.from, r.leg.to],
+  ];
   for (var i = 0; i < other.length - 1; i++) {
-    final station = GraphStation.of(other[i].leg, arriving: true);
-    if (!baseStations.contains(station.key)) {
+    final station = other[i].leg.to;
+    if (!baseStations.any((passed) => isOneStation(passed, station))) {
       return (name: shortStationName(station.name), isLine: false);
     }
   }

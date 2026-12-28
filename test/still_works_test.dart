@@ -63,7 +63,11 @@ void main() {
   });
 
   test('each with every place it can still be boarded, latest first', () {
-    final working = plansThatStillWork(broken.itinerary, [b], now: now);
+    final working = plansThatStillWork(
+      broken.itinerary,
+      [b],
+      now: broken.departureTime.subtract(const Duration(minutes: 1)),
+    );
 
     expect(working.single.places.map((p) => p.stationName), [
       'Berlin Hbf',
@@ -75,6 +79,19 @@ void main() {
       alsoBoardedText(working.single),
       'or from Alexanderplatz ${formatTime(s3.from.departure ?? s3.startTime)}',
     );
+  });
+
+  test('the start is none any more once the open plan has left it', () {
+    List<String> placesAt(DateTime now) => [
+      for (final place in plansThatStillWork(broken.itinerary, [
+        b,
+      ], now: now).single.places)
+        place.stationName,
+    ];
+    final s5 = broken.itinerary.legs.firstWhere((leg) => leg.isRide);
+    final leaves = s5.from.departure ?? s5.startTime;
+    expect(placesAt(leaves), ['Berlin Hbf']);
+    expect(placesAt(leaves.subtract(const Duration(seconds: 1))), hasLength(2));
   });
 
   test('a plan boarded in one place says nothing more', () {
@@ -290,8 +307,8 @@ void main() {
   });
 
   group('until Plan A leaves', () {
-    // From the underground's own stop at Alexanderplatz, at 23:18: no
-    // station of Plan A's, whose RE1 is planned for 23:10.
+    // From the underground's own stop at Alexanderplatz, at 23:18, where Plan
+    // A's RE1 leaves at 23:10 as planned.
     const underground = FixturePlace(
       'U Alexanderplatz',
       52.5215,
@@ -319,7 +336,7 @@ void main() {
       expect(plansThatStillWork(late, [byU5], now: now), isEmpty);
       expect(
         whyNoLongerWorks(late, byU5, now: now),
-        'It can’t be reached from this plan',
+        'RE1 left Alexanderplatz at 23:15',
       );
     });
 

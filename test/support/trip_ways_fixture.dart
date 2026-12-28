@@ -123,6 +123,20 @@ Itinerary timed(
   return Itinerary.fromJson(json);
 }
 
+/// Berlin Hbf as two feeds have it: the S-Bahn's and the long-distance trains'.
+const hbfOfSBahn = FixturePlace(
+  'S+U Berlin Hauptbahnhof',
+  52.5254,
+  13.3692,
+  stopId: 'de-VBB_de:11000:900003201',
+);
+const hbfOfTrains = FixturePlace(
+  'S+U Berlin Hauptbahnhof',
+  52.5250,
+  13.3694,
+  stopId: 'de-DELFI_de:11000:900003200',
+);
+
 /// [journeys] as the plans A, B, C… of one trip.
 List<SavedTrip> plansOf(List<Itinerary> journeys) => [
   for (final (i, journey) in journeys.indexed)

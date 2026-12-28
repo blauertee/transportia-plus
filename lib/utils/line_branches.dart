@@ -1,6 +1,6 @@
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
-import 'journey_graph.dart' show GraphRide, GraphStation;
+import 'journey_graph.dart' show GraphRide;
 import 'journey_line.dart';
 import 'line_words.dart';
 import 'station_names.dart';
@@ -133,7 +133,7 @@ LineBranch? _placed(
   int? from = 0;
   if (place.onArrival) {
     final shared = (along ?? line.itinerary).legs[place.legIndex];
-    if (GraphStation.of(shared, arriving: true).key != place.stationKey) {
+    if (!isOneStation(shared.to, place.station)) {
       // Off the shared train before the journey shown gets off.
       final step = line.rideLike(shared);
       return step == null

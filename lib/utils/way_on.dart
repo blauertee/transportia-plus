@@ -49,20 +49,13 @@ class WayOn {
 
 /// The way on for the rider on the open journey of [trip]; null while that
 /// works, or when nothing gets there any more.
-///
-/// One leaving from a place the clock is past, on a train that did run, is no
-/// way on for whoever took that.
 WayOn? wayOnOf(TripWays trip, {required DateTime now}) {
   final open = trip.open!;
-  final broken = PlanBreak.of(open.itinerary);
-  if (broken == null) return null;
+  if (PlanBreak.of(open.itinerary) == null) return null;
   for (final working in waysThatStillWork(trip, now: now)) {
     if (!working.way.endsWith(open)) continue;
     final on = _leaving(trip, working, now);
-    if (on == null || _isPassed(open.itinerary, on.offLeg, broken, now)) {
-      continue;
-    }
-    return on;
+    if (on != null) return on;
   }
   return null;
 }
@@ -71,11 +64,10 @@ WayOn? _leaving(TripWays trip, WorkingWay working, DateTime now) {
   final open = trip.open!;
   final way = working.way;
   final legs = way.itinerary.legs;
-  final broken = PlanBreak.of(open.itinerary)!;
   final parting = partingOf(open, way);
-  if (parting != null && parting.offOpen * 2 + 1 <= broken.along) {
+  if (parting != null && canPartAt(open, way, parting, now: now)) {
     final off = open.itinerary.legs[parting.offOpen];
-    final getsOffThere = isSameStop(off.to, legs[parting.off].to);
+    final getsOffThere = isOneStation(off.to, legs[parting.off].to);
     return WayOn._(
       way: way,
       offLeg: parting.offOpen,
@@ -122,18 +114,6 @@ SavedTrip? _planBoarding(TripWay way, Leg ride) => way.parts
     .where((part) => part.rides.any((own) => isBoardedAs(own, ride)))
     .lastOrNull
     ?.plan;
-
-/// Whether the clock is past the place after [offLeg] of [journey], on a ride
-/// from there, on this side of where it is [broken], that runs.
-bool _isPassed(
-  Itinerary journey,
-  int? offLeg,
-  PlanBreak broken,
-  DateTime now,
-) => journey.legs
-    .take(broken.along ~/ 2 + 1)
-    .skip(offLeg == null ? 0 : offLeg + 1)
-    .any((leg) => leg.isRide && !leg.cancelled && !leg.startTime.isAfter(now));
 
 /// The way on for a rider who set off on the open journey of [trip] and gets to
 /// its first stop at [thereAt], too late for the ride: of the ways boarding

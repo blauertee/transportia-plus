@@ -365,13 +365,19 @@ void main() {
 
     test('nothing carries on from a place the clock is past', () {
       final broken = timed([s5, ice597, re50], cancelled: {'re50'});
+      // On the ICE 597 the ICE 91 is no way on, though it has yet to leave:
+      // only the train after it is.
       final line = _open([
         broken,
         timed([s5, ice91, ic2447]),
       ], now: at(8, 40)).line;
-      // On the ICE 597 the ICE 91 is no way on, though it has yet to leave.
-      expect(line.wayOn, isNull);
-      expect(line.isFolded, isTrue);
+      expect(line.steps[line.fork!].name, 'Leipzig Hbf');
+      expect(rideLabel(line.steps[line.goesOnAt! + 1].ride!), 'IC 2447');
+
+      const ice1 = Timed('ice 1', hauptbahnhof, (8, 55), dresden, (11, 0));
+      final other = timed([s5, ice1]);
+      expect(_open([broken, other], now: at(8, 29)).line.wayOn, isNotNull);
+      expect(_open([broken, other], now: at(8, 30)).line.wayOn, isNull);
     });
 
     test('nothing does when no plan works', () {

@@ -3,7 +3,6 @@ import '../models/saved_trip.dart';
 import 'changeover.dart';
 import 'itinerary_leg_utils.dart';
 import 'journey_graph.dart' show GraphRide, GraphStation;
-import 'station_names.dart';
 import 'still_works.dart';
 import 'trip_plan_relations.dart';
 import 'trip_ways.dart';
@@ -124,19 +123,12 @@ _Candidate? _leaving(TripWays trip, TripWay way, DateTime now) {
   final parting = partingOf(open, way);
   final JoiningPoint place;
   if (parting != null) {
-    final off = legs[parting.off];
-    final station = GraphStation.of(off, arriving: true);
-    final boarding = GraphStation.of(parting.ride, arriving: false);
     place = JoiningPoint(
-      stationKey: station.key,
-      stationName: shortStationName(station.name),
+      station: legs[parting.off].to,
       legIndex: parting.offOpen,
       onArrival: true,
       ride: parting.ride,
       rideIndex: parting.at,
-      boardingName: boarding.key == station.key
-          ? null
-          : shortStationName(boarding.name),
       walk: walkBetween(legs, parting.off, parting.at),
     );
   } else {
