@@ -123,6 +123,7 @@ void main() {
     Size size = const Size(400, 860),
     JourneyQuery? query,
     bool markResults = true,
+    DateTime? arriveBy,
   }) async {
     searches = [];
     opened = null;
@@ -149,6 +150,7 @@ void main() {
             showCopyData: showCopyData,
             onRideDetails: onRideDetails,
             markResults: markResults,
+            arriveBy: arriveBy,
           ),
         ),
       ),
@@ -269,7 +271,65 @@ void main() {
     await tester.tap(find.textContaining('Open ·'));
     final legs = opened!.legs;
     expect(legs.map((leg) => leg.displayName), contains('ICE 1009'));
-    expect(legs.last.endTime, onward.first.legs.last.endTime);
+    // The first way on is the journey's own: it opens on the other one.
+    expect(legs.last.endTime, onward.last.legs.last.endTime);
+  });
+
+  group('a backup', () {
+    /// The ways on from Ingolstadt that [onward] finds, searched from the
+    /// Mesh with the journey by ICE 1009 selected.
+    Future<void> backUp(
+      WidgetTester tester,
+      List<Itinerary> onward, {
+      DateTime? arriveBy,
+    }) async {
+      await pumpPanel(
+        tester,
+        first: [viaIngolstadt],
+        arriveBy: arriveBy,
+        search: (search) async => JourneyGraphPage(
+          continueAfter(search.lock!.itinerary, search.lock!.upTo, onward),
+        ),
+      );
+      await openBackupFrom(tester, 'ICE 1009');
+      await tester.tap(find.textContaining('Open ·'));
+    }
+
+    final [own, other] = onward;
+
+    testWidgets('opens on the first way but the journey\'s own', (
+      tester,
+    ) async {
+      await backUp(tester, [own, other]);
+
+      expect(opened!.endTime, other.endTime);
+    });
+
+    testWidgets('does so too with a time to arrive by', (tester) async {
+      await backUp(tester, [
+        own,
+        other,
+      ], arriveBy: other.endTime.add(const Duration(hours: 1)));
+
+      expect(opened!.endTime, other.endTime);
+    });
+
+    testWidgets('says so when there is no other way', (tester) async {
+      await backUp(tester, [own]);
+
+      expect(opened!.endTime, own.endTime);
+      expect(
+        find.text('No other way on from Ingolstadt Hbf found'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('opens on the one way on that is another', (tester) async {
+      await backUp(tester, [other]);
+
+      expect(opened!.endTime, other.endTime);
+      expect(find.text('Only one way on from Ingolstadt Hbf'), findsOneWidget);
+    });
   });
 
   testWidgets('removing the lock goes back to the results', (tester) async {

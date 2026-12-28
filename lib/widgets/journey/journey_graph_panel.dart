@@ -14,6 +14,7 @@ import '../../utils/journey_graph.dart';
 import '../../utils/journey_starts.dart';
 import '../../utils/journey_trouble.dart';
 import '../../utils/result_marks.dart';
+import '../../utils/ride_match.dart';
 import '../../utils/station_names.dart';
 import '../../utils/still_works.dart';
 import '../buttons/app_button.dart';
@@ -180,31 +181,54 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
   /// The column selected first of [shown]. The graph orders by departure, so
   /// the best one need not be the first: ways to catch a ride open on the
   /// default way, which [catchRide] puts first, and a search by arrival on
-  /// its best fit.
+  /// its best fit. Backups open on one that is another way than the journey
+  /// backed up, so that saving what is selected gives one.
   int _openingColumn(List<Itinerary> shown) {
     final columns = _graph.itineraries;
-    final opening = _controller.catching != null
-        ? shown.firstOrNull
-        : widget.opening ??
-              switch (widget.arriveBy) {
-                final by? => bestFit(columns, by: by),
-                null => null,
-              };
-    final column = opening == null ? 0 : columns.indexOf(opening);
+    if (_controller.catching != null) return _columnOf(shown.firstOrNull);
+    if (_controller.lock case final lock?) {
+      final others = _othersThan(lock.itinerary, columns);
+      return _columnOf(_bestFit(others) ?? others.firstOrNull);
+    }
+    return _columnOf(widget.opening ?? _bestFit(columns));
+  }
+
+  /// [journey]'s column; the first when it has none.
+  int _columnOf(Itinerary? journey) {
+    final column = journey == null ? 0 : _graph.itineraries.indexOf(journey);
     return column < 0 ? 0 : column;
   }
+
+  /// The best of [journeys] for the time to arrive by; null without one.
+  Itinerary? _bestFit(List<Itinerary> journeys) => switch (widget.arriveBy) {
+    final by? => bestFit(journeys, by: by),
+    null => null,
+  };
+
+  /// Those of [found] that are another journey than [own], which a search on
+  /// from one of its changes finds again.
+  static List<Itinerary> _othersThan(Itinerary own, List<Itinerary> found) => [
+    for (final way in found)
+      if (!isSameRun(own, way)) way,
+  ];
 
   /// What to say when a lock's search found no other way: without it, the
   /// same single journey comes back and the rider can't tell whether it
   /// searched at all.
   static String? _nothingNew(JourneyLocksController controller) {
     if (controller.searching || controller.problem != null) return null;
-    if (controller.results?.length != 1) return null;
+    final found = controller.results;
+    if (found == null || found.isEmpty) return null;
+    if (controller.lock case final lock?) {
+      final station = shortStationName(lock.upTo.to.name);
+      if (_othersThan(lock.itinerary, found).isEmpty) {
+        return 'No other way on from $station found';
+      }
+      return found.length == 1 ? 'Only one way on from $station' : null;
+    }
+    if (found.length != 1) return null;
     if (controller.catching case final target?) {
       return 'No other way to ${target.upTo.displayName ?? 'this ride'} found';
-    }
-    if (controller.lock case final lock?) {
-      return 'Only one way on from ${shortStationName(lock.upTo.to.name)}';
     }
     return null;
   }
