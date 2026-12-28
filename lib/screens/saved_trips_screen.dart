@@ -31,7 +31,10 @@ import '../widgets/group_heading.dart';
 /// stay a tap away, since the trip you took last week is the fastest route to
 /// re-running the same journey.
 class SavedTripsScreen extends StatefulWidget {
-  const SavedTripsScreen({super.key, this.now});
+  const SavedTripsScreen({super.key, this.isOpen = true, this.now});
+
+  /// Whether its tab is the one shown.
+  final bool isOpen;
 
   /// The clock, for tests and drafts; the real one otherwise.
   final DateTime? now;
@@ -52,6 +55,9 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
   Timer? _liveTicker;
   bool _refreshing = false;
 
+  /// A check has left out the trips of one plan, whose cards nobody saw.
+  bool _isCheckDue = false;
+
   /// Whether the rider asked for the past trips. Not stored: every start of
   /// the app hides them again.
   bool _showsPast = false;
@@ -71,18 +77,35 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(SavedTripsScreen old) {
+    super.didUpdateWidget(old);
+    if (widget.isOpen && _isCheckDue) unawaited(_refreshLive());
+  }
+
+  /// Whether the cards are on screen, and not another tab or a screen over
+  /// them.
+  bool get _isSeen =>
+      widget.isOpen && (ModalRoute.isCurrentOf(context) ?? true);
+
   /// Checks every plan of the trips that are near or under way, and keeps
   /// what came back, as the detail screen does for the one it shows.
+  ///
+  /// A trip's other plans are checked behind that screen too, which says which
+  /// of them carry on. A trip of one plan is only while its card is seen: most
+  /// trips have one, and its own screen checks it.
   Future<void> _refreshLive() async {
-    if (_refreshing) return;
+    if (_refreshing || !mounted) return;
     _refreshing = true;
     try {
       final now = _now;
+      final isSeen = _isSeen;
+      _isCheckDue = !isSeen;
       final near = [
         for (final group in TripGroup.fromTrips(
           SavedTripsService.savedTripsListenable.value,
         ))
-          if (group.hasPlans &&
+          if ((group.hasPlans || isSeen) &&
               !group.isPastAt(now) &&
               group.main.departureTime.isBefore(now.add(_kLiveFrom)))
             group,
@@ -293,25 +316,21 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
   );
 
   Widget _card(TripGroup group) {
-    if (!group.hasPlans) {
-      return SavedTripCard(
-        trip: group.main,
-        onTap: () => _openTrip(group.main),
-        onLongPress: () => unawaited(_editTrip(group)),
-        now: widget.now,
-      );
-    }
-    return SavedTripCard.plans(
+    final hasPlans = group.hasPlans;
+    return SavedTripCard(
       // The card keeps what is dragged on it, and moves when Plan A leaves
       // at another time.
       key: ValueKey(group.id),
       group: group,
       onTap: () => _openTrip(group.main),
       onOpenPlan: _openTrip,
-      onOpenMesh: () => _openInMesh(group),
-      onOrderPlans: (plans, moved) => _orderPlans(group, plans, moved),
-      onRemovePlan: (plan) =>
-          changePlan(context, group, plan, PlanActionKind.remove),
+      onOpenMesh: hasPlans ? () => _openInMesh(group) : null,
+      onOrderPlans: hasPlans
+          ? (plans, moved) => _orderPlans(group, plans, moved)
+          : null,
+      onRemovePlan: hasPlans
+          ? (plan) => changePlan(context, group, plan, PlanActionKind.remove)
+          : null,
       onLongPress: () => unawaited(_editTrip(group)),
       recovery: ItineraryListScreen.recoveryFor(context, group, _now),
       now: widget.now,

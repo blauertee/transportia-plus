@@ -14,10 +14,11 @@ import 'package:transportia/theme/app_colors.dart';
 import 'package:transportia/theme/text_formats.dart';
 import 'package:transportia/utils/journey_colors.dart';
 import 'package:transportia/utils/time_utils.dart';
-import 'package:transportia/services/itinerary_refresh_service.dart';
 import 'package:transportia/utils/journey_bars.dart';
+import 'package:transportia/widgets/group_heading.dart';
 import 'package:transportia/widgets/journey/journey_bars.dart';
 import 'package:transportia/widgets/journey/place_pin.dart';
+import 'package:transportia/widgets/plan_letter_tag.dart';
 import 'package:transportia/widgets/saved_trip_card.dart';
 import 'package:transportia/widgets/trip_route.dart';
 
@@ -28,15 +29,9 @@ import 'support/shared_train_plans_fixture.dart';
 import 'support/trip_plans_fixture.dart';
 import 'support/trip_ways_fixture.dart' as ways;
 
-SavedTrip _trip({
-  required DateTime departure,
-  String? label,
-  bool cancelled = false,
-}) {
+SavedTrip _trip({required DateTime departure, String? label}) {
   return SavedTrip.fromItinerary(
-    itinerary: Itinerary.fromJson(
-      planItineraryJson(departure: departure, cancelled: cancelled),
-    ),
+    itinerary: Itinerary.fromJson(planItineraryJson(departure: departure)),
     timeSelection: TimeSelection(dateTime: departure, isArriveBy: false),
     label: label,
   );
@@ -61,6 +56,9 @@ Future<void> _pump(
     ),
   );
 }
+
+/// [trip] saved on its own.
+TripGroup _alone(SavedTrip trip) => TripGroup.fromTrips([trip]).single;
 
 /// [plans] as one trip, lettered A, B, C… in order.
 TripGroup _plans(List<Itinerary> plans) {
@@ -133,7 +131,10 @@ void main() {
     tester,
   ) async {
     final departure = DateTime.now().add(const Duration(hours: 2));
-    await _pump(tester, SavedTripCard(trip: _trip(departure: departure)));
+    await _pump(
+      tester,
+      SavedTripCard(group: _alone(_trip(departure: departure))),
+    );
 
     final route = tester.widget<TripRoute>(find.byType(TripRoute));
     expect(route.from, 'S+U Berlin Hauptbahnhof');
@@ -149,7 +150,7 @@ void main() {
     tester,
   ) async {
     final trip = SavedTrip.fromItinerary(itinerary: tripPlanA());
-    await _pump(tester, SavedTripCard(trip: trip, now: _dayBefore));
+    await _pump(tester, SavedTripCard(group: _alone(trip), now: _dayBefore));
 
     final bars = tester.getRect(find.byType(JourneyBars));
     final leaves = tester.getRect(find.text(formatTime(trip.departureTime)));
@@ -169,7 +170,7 @@ void main() {
     await _pump(
       tester,
       SavedTripCard(
-        trip: _trip(departure: departure, label: 'Airport run'),
+        group: _alone(_trip(departure: departure, label: 'Airport run')),
       ),
     );
 
@@ -191,7 +192,7 @@ void main() {
     await _pump(
       tester,
       SavedTripCard(
-        trip: _trip(departure: departure, label: '  '),
+        group: _alone(_trip(departure: departure, label: '  ')),
       ),
     );
 
@@ -205,14 +206,14 @@ void main() {
     final group = _plans([eveningPlanA(), eveningPlanC()]);
     await _pump(
       tester,
-      SavedTripCard.plans(group: group, now: evening(12, 0)),
+      SavedTripCard(group: group, now: evening(12, 0)),
       width: 400,
     );
     expect(find.text('Today, Sat 1 – Sun 2 Jun · 2 plans'), findsOneWidget);
 
     await _pump(
       tester,
-      SavedTripCard.plans(group: group, now: evening(24 * 9, 0)),
+      SavedTripCard(group: group, now: evening(24 * 9, 0)),
       width: 400,
     );
     expect(find.text('Sat 1 – Sun 2 Jun · 2 plans'), findsOneWidget);
@@ -223,35 +224,166 @@ void main() {
     tester,
   ) async {
     final departure = DateTime.now().subtract(const Duration(days: 1));
-    await _pump(tester, SavedTripCard(trip: _trip(departure: departure)));
+    await _pump(
+      tester,
+      SavedTripCard(group: _alone(_trip(departure: departure))),
+    );
 
     expect(find.text('Completed'), findsOneWidget);
     expect(find.textContaining(RegExp(r'^in \d')), findsNothing);
   });
 
-  testWidgets('surfaces a cancelled leg from the stored snapshot', (
-    tester,
-  ) async {
-    final departure = DateTime.now().add(const Duration(hours: 2));
-    await _pump(
+  group('a trip of one plan', () {
+    /// On the S5, before it gets to Berlin Hbf.
+    final onTheS5 = tripPlanA().startTime.add(const Duration(minutes: 8));
+
+    /// [journey] saved on its own, on the day.
+    Future<SavedTrip> pumpAlone(
+      WidgetTester tester,
+      Itinerary journey, {
+      DateTime? now,
+      double width = 400,
+      double textScale = 1,
+      VoidCallback? onRecover,
+      String? takenAnyway,
+    }) async {
+      final trip = SavedTrip.fromItinerary(
+        itinerary: journey,
+      ).takingAnyway(takenAnyway);
+      await _pump(
+        tester,
+        SavedTripCard(
+          group: _alone(trip),
+          now: now ?? onTheS5,
+          recovery: (
+            label: 'Other ways from where you are',
+            onTap: onRecover ?? () {},
+          ),
+        ),
+        width: width,
+        textScale: textScale,
+      );
+      return trip;
+    }
+
+    testWidgets('warns of a missed change as Plan A of several does', (
       tester,
-      SavedTripCard(trip: _trip(departure: departure, cancelled: true)),
-    );
+    ) async {
+      var recovered = 0;
+      final trip = await pumpAlone(
+        tester,
+        tripPlanALate(6),
+        onRecover: () => recovered++,
+      );
 
-    expect(find.text('Cancelled'), findsOneWidget);
-  });
+      expect(
+        find.text(
+          'S5 is 6 min late: you’ll likely miss ICE 597 at Berlin Hbf.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<ChangeMark>(find.byType(ChangeMark)).isMissed,
+        isTrue,
+      );
+      expect(_lost(_row(tester, 0)), ['ICE 597', '4']);
+      expect(_isStruck(tester, formatTime(trip.arrivalTime)), isTrue);
+      // There is no other plan to speak of, and no letter.
+      expect(find.byType(GroupHeading), findsNothing);
+      expect(find.byType(PlanLetterTag), findsNothing);
+      expect(
+        find.bySemanticsLabel(
+          RegExp(
+            '^Leaves ${formatTime(trip.departureTime)}, '
+            'arrives ${formatTime(trip.arrivalTime)}, likely missed, rides S5',
+          ),
+        ),
+        findsOneWidget,
+      );
+      // Not in the accent of a trip that is well.
+      final countdown = find.textContaining(RegExp('^(in |On the way)'));
+      expect(
+        tester.widget<Text>(countdown).style!.color,
+        AppColors.black.withValues(alpha: 0.6),
+      );
 
-  testWidgets('surfaces a cancellation reported by a refresh', (tester) async {
-    final departure = DateTime.now().add(const Duration(hours: 2));
-    await _pump(
+      await tester.tap(find.text('Other ways from where you are ›'));
+      expect(recovered, 1);
+    });
+
+    testWidgets('names the ride that is cancelled, and fades what follows', (
       tester,
-      SavedTripCard(
-        trip: _trip(departure: departure),
-        freshness: ItineraryFreshness.changed,
-      ),
-    );
+    ) async {
+      final trip = await pumpAlone(tester, _iceCancelled());
 
-    expect(find.text('Cancelled'), findsOneWidget);
+      expect(find.text('ICE 597 is cancelled.'), findsOneWidget);
+      expect(_isStruck(tester, 'ICE 597'), isTrue);
+      expect(_lost(_row(tester, 0)), ['4']);
+      expect(_isFaint(tester, find.text('S5')), isFalse);
+      expect(_isStruck(tester, formatTime(trip.arrivalTime)), isTrue);
+      expect(find.text('Other ways from where you are ›'), findsOneWidget);
+    });
+
+    testWidgets('says that a shared bike to its train is gone', (tester) async {
+      final json = tripPlanA().sourceJson!;
+      final way = (json['legs'] as List).first as Map<String, dynamic>;
+      way['mode'] = 'RENTAL';
+      way['cancelled'] = true;
+      await pumpAlone(tester, Itinerary.fromJson(json));
+
+      expect(find.text('Cancelled'), findsOneWidget);
+      expect(find.byType(TimedJourneyBars), findsOneWidget);
+    });
+
+    testWidgets('marks a tight change, and nothing is faint', (tester) async {
+      final trip = await pumpAlone(tester, tripPlanALate(1));
+
+      expect(find.textContaining('min left to change at'), findsOneWidget);
+      expect(
+        tester.widget<ChangeMark>(find.byType(ChangeMark)).isMissed,
+        isFalse,
+      );
+      expect(_lost(_row(tester, 0)), isEmpty);
+      expect(_isStruck(tester, formatTime(trip.arrivalTime)), isFalse);
+      expect(find.byType(GroupHeading), findsNothing);
+      expect(find.text('Other ways from where you are ›'), findsNothing);
+    });
+
+    testWidgets('is as it was found in the results while all is well', (
+      tester,
+    ) async {
+      await pumpAlone(tester, tripPlanA());
+
+      expect(find.byType(TimedJourneyBars), findsOneWidget);
+      expect(find.byType(ChangeMark), findsNothing);
+      expect(find.text('Other ways from where you are ›'), findsNothing);
+    });
+
+    testWidgets('warns of nothing the rider gets anyway, or that is over', (
+      tester,
+    ) async {
+      final ice = tripPlanA().legs[3].tripId;
+      await pumpAlone(tester, tripPlanALate(6), takenAnyway: ice);
+      expect(find.byType(ChangeMark), findsNothing);
+      expect(find.byType(TimedJourneyBars), findsOneWidget);
+
+      await pumpAlone(
+        tester,
+        tripPlanALate(6),
+        now: tripPlanA().endTime.add(const Duration(hours: 1)),
+      );
+      expect(find.byType(ChangeMark), findsNothing);
+      expect(find.text('Completed'), findsOneWidget);
+    });
+
+    testWidgets('has its warning fit a narrow phone with large text', (
+      tester,
+    ) async {
+      await pumpAlone(tester, tripPlanALate(6), width: 360, textScale: 1.5);
+
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('likely miss ICE 597'), findsOneWidget);
+    });
   });
 
   testWidgets('reports taps and long presses', (tester) async {
@@ -262,7 +394,7 @@ void main() {
     await _pump(
       tester,
       SavedTripCard(
-        trip: _trip(departure: departure),
+        group: _alone(_trip(departure: departure)),
         onTap: () => tapped++,
         onLongPress: () => longPressed++,
       ),
@@ -297,7 +429,7 @@ void main() {
 
     await _pump(
       tester,
-      SavedTripCard.plans(
+      SavedTripCard(
         group: group,
         now: after,
         onOpenPlan: (plan) => opened.add(plan.letter),
@@ -330,7 +462,7 @@ void main() {
 
     // On the S5, before it gets to Berlin Hbf.
     final now = tripPlanA().startTime.add(const Duration(minutes: 8));
-    await _pump(tester, SavedTripCard.plans(group: group, now: now));
+    await _pump(tester, SavedTripCard(group: group, now: now));
 
     expect(
       find.text('S5 is 6 min late: you’ll likely miss ICE 597 at Berlin Hbf.'),
@@ -379,7 +511,7 @@ void main() {
     final now = tripPlanA().startTime.add(const Duration(minutes: 8));
     Future<void> show(String? ride) => _pump(
       tester,
-      SavedTripCard.plans(
+      SavedTripCard(
         group: TripGroup.fromTrips([
           plans.first.takingAnyway(ride),
           plans.last,
@@ -405,10 +537,7 @@ void main() {
     tester,
   ) async {
     final group = _plans([eveningPlanA(), eveningPlanC(), eveningPlanE()]);
-    await _pump(
-      tester,
-      SavedTripCard.plans(group: group, now: evening(22, 20)),
-    );
+    await _pump(tester, SavedTripCard(group: group, now: evening(22, 20)));
 
     expect(find.text('NO LONGER WORKS'), findsNothing);
     expect(
@@ -426,7 +555,7 @@ void main() {
       'it faint', (tester) async {
     await _pump(
       tester,
-      SavedTripCard.plans(
+      SavedTripCard(
         group: _plans([_iceCancelled(), tripPlanB()]),
         now: tripPlanA().startTime.subtract(const Duration(minutes: 40)),
       ),
@@ -452,7 +581,7 @@ void main() {
   ) async {
     await _pump(
       tester,
-      SavedTripCard.plans(
+      SavedTripCard(
         group: _plans([tripPlanALate(1), tripPlanB(), tripPlanC()]),
         now: tripPlanA().startTime.add(const Duration(minutes: 8)),
       ),
@@ -479,7 +608,7 @@ void main() {
         'another-tram';
     await _pump(
       tester,
-      SavedTripCard.plans(
+      SavedTripCard(
         group: _plans([tripPlanALate(6), tripPlanC(), Itinerary.fromJson(d)]),
         now: tripPlanA().startTime.add(const Duration(minutes: 8)),
       ),
@@ -512,7 +641,7 @@ void main() {
 
     await _pump(
       tester,
-      SavedTripCard.plans(
+      SavedTripCard(
         group: group,
         now: tripPlanA().startTime.add(const Duration(minutes: 8)),
       ),
@@ -542,7 +671,7 @@ void main() {
       sharedTrainPlanB(cancelled: {re1}),
       Itinerary.fromJson(own),
     ]);
-    await _pump(tester, SavedTripCard.plans(group: group, now: morning(11, 0)));
+    await _pump(tester, SavedTripCard(group: group, now: morning(11, 0)));
 
     expect(find.text('STILL WORKS'), findsOneWidget);
     expect(find.text('NO OTHER PLAN STILL WORKS'), findsNothing);
@@ -568,7 +697,7 @@ void main() {
       a,
       ways.timed([ways.re1, ways.ice597, ways.ic2447]),
     ]);
-    await _pump(tester, SavedTripCard.plans(group: group, now: ways.at(7, 30)));
+    await _pump(tester, SavedTripCard(group: group, now: ways.at(7, 30)));
 
     expect(
       find.text(
@@ -592,7 +721,7 @@ void main() {
       ways.timed([ways.s5, ways.ice597, ways.tram11], late: late),
       ways.timed([ways.s5, ways.ice597], end: ways.augustusplatz, late: late),
     ]);
-    await _pump(tester, SavedTripCard.plans(group: group, now: ways.at(9, 0)));
+    await _pump(tester, SavedTripCard(group: group, now: ways.at(9, 0)));
 
     expect(find.text('STILL WORKS'), findsOneWidget);
     expect(
@@ -622,7 +751,7 @@ void main() {
         cancelled: {'s5'},
       ),
     ]);
-    await _pump(tester, SavedTripCard.plans(group: group, now: ways.at(7, 30)));
+    await _pump(tester, SavedTripCard(group: group, now: ways.at(7, 30)));
 
     expect(
       find.textContaining(
@@ -651,7 +780,7 @@ void main() {
 
     // ICE 91 has left; B's S3 hasn't.
     final now = tripPlanB().startTime.subtract(const Duration(minutes: 10));
-    await _pump(tester, SavedTripCard.plans(group: group, now: now));
+    await _pump(tester, SavedTripCard(group: group, now: now));
 
     // Under its heading, with no text of its own.
     expect(find.textContaining('ICE 91 left'), findsNothing);
@@ -686,13 +815,19 @@ void main() {
 
     await _pump(
       tester,
-      SavedTripCard(trip: trip, now: leaves.add(const Duration(seconds: 30))),
+      SavedTripCard(
+        group: _alone(trip),
+        now: leaves.add(const Duration(seconds: 30)),
+      ),
     );
     expect(find.text('Departing now'), findsOneWidget);
 
     await _pump(
       tester,
-      SavedTripCard(trip: trip, now: leaves.add(const Duration(minutes: 20))),
+      SavedTripCard(
+        group: _alone(trip),
+        now: leaves.add(const Duration(minutes: 20)),
+      ),
     );
     expect(find.text('On the way'), findsOneWidget);
   });
@@ -704,7 +839,7 @@ void main() {
       // C takes A's S5, and B between them has nothing at that time.
       await _pump(
         tester,
-        SavedTripCard.plans(
+        SavedTripCard(
           group: _plans([tripPlanA(), tripPlanB(), tripPlanC()]),
           now: _dayBefore,
         ),
@@ -718,7 +853,7 @@ void main() {
       // Here the ICE 91 is between the two ICE 597.
       await _pump(
         tester,
-        SavedTripCard.plans(
+        SavedTripCard(
           group: _plans([tripPlanA(), tripPlanC(), tripPlanA()]),
           now: _dayBefore,
         ),
@@ -743,7 +878,7 @@ void main() {
           tester,
           StatefulBuilder(
             builder: (context, setState) => SingleChildScrollView(
-              child: SavedTripCard.plans(
+              child: SavedTripCard(
                 group: group,
                 now: _dayBefore,
                 onTap: () => opened.add('A'),
@@ -824,7 +959,7 @@ void main() {
 
       await _pump(
         tester,
-        SavedTripCard.plans(
+        SavedTripCard(
           group: _plans([tripPlanA(), for (var i = 0; i < 7; i++) numbered(i)]),
           now: _dayBefore,
         ),
@@ -844,7 +979,7 @@ void main() {
       await pumpInAppShell(
         tester,
         SingleChildScrollView(
-          child: SavedTripCard.plans(
+          child: SavedTripCard(
             group: group,
             now: _dayBefore,
             onOrderPlans: (_, _) async => moves++,
@@ -910,7 +1045,7 @@ void main() {
           builder: (_, isShown, _) => !isShown
               ? const SizedBox.shrink()
               : SingleChildScrollView(
-                  child: SavedTripCard.plans(
+                  child: SavedTripCard(
                     group: _plans([tripPlanA(), tripPlanB()]),
                     now: _dayBefore,
                     onOrderPlans: (_, _) async {},
@@ -939,7 +1074,7 @@ void main() {
       await pumpInAppShell(
         tester,
         SingleChildScrollView(
-          child: SavedTripCard.plans(
+          child: SavedTripCard(
             group: _plans([tripPlanA(), tripPlanB()]),
             now: _dayBefore,
             onOrderPlans: (_, _) async {},
@@ -965,7 +1100,7 @@ void main() {
       await pumpInAppShell(
         tester,
         SingleChildScrollView(
-          child: SavedTripCard.plans(
+          child: SavedTripCard(
             group: group,
             now: tripPlanA().startTime.add(const Duration(minutes: 8)),
             onOrderPlans: (plans, _) async =>
@@ -995,7 +1130,7 @@ void main() {
         'the same place', (tester) async {
       await _pump(
         tester,
-        SavedTripCard.plans(
+        SavedTripCard(
           group: _plans([tripPlanA(), tripPlanC(), tripPlanB()]),
           now: _dayBefore,
         ),
@@ -1032,7 +1167,7 @@ void main() {
       );
       Future<void> pump(Itinerary a, Itinerary b) => _pump(
         tester,
-        SavedTripCard.plans(group: _plans([a, b]), now: _dayBefore),
+        SavedTripCard(group: _plans([a, b]), now: _dayBefore),
         width: 560,
       );
 
@@ -1061,7 +1196,7 @@ void main() {
       final c = tripPlanC();
       await _pump(
         tester,
-        SavedTripCard.plans(group: _plans([a, c, b]), now: _dayBefore),
+        SavedTripCard(group: _plans([a, c, b]), now: _dayBefore),
         width: 400,
       );
 
@@ -1097,7 +1232,7 @@ void main() {
     ) async {
       await _pump(
         tester,
-        SavedTripCard.plans(
+        SavedTripCard(
           // B ends where its S5 gets in.
           group: _plans([tripPlanA(), tripPlanSlice(0, 0, 2)]),
           now: _dayBefore,
@@ -1116,7 +1251,7 @@ void main() {
       // From Berlin Hbf, straight on to A's ICE 597: no S-Bahn first.
       await _pump(
         tester,
-        SavedTripCard.plans(
+        SavedTripCard(
           group: _plans([tripPlanA(), tripPlanSlice(0, 2)]),
           now: _dayBefore,
         ),
@@ -1132,7 +1267,7 @@ void main() {
       var mesh = 0;
       await _pump(
         tester,
-        SavedTripCard.plans(
+        SavedTripCard(
           group: _plans([tripPlanA(), tripPlanB()]),
           now: _dayBefore,
           onOpenMesh: () => mesh++,
@@ -1150,7 +1285,7 @@ void main() {
       var card = 0;
       await _pump(
         tester,
-        SavedTripCard.plans(
+        SavedTripCard(
           group: _plans([tripPlanA(), tripPlanB(), tripPlanC()]),
           now: _dayBefore,
           onTap: () => card++,
@@ -1182,7 +1317,7 @@ void main() {
       ]);
       await _pump(
         tester,
-        SavedTripCard.plans(
+        SavedTripCard(
           group: group,
           now: tripPlanA().startTime.add(const Duration(minutes: 8)),
         ),
@@ -1218,7 +1353,7 @@ void main() {
       ) async {
         await _pump(
           tester,
-          SavedTripCard.plans(
+          SavedTripCard(
             group: _plans([tripPlanA(), tripPlanB(), tripPlanC()]),
             now: _dayBefore,
           ),
@@ -1229,7 +1364,7 @@ void main() {
       testWidgets('on every plan once one ends somewhere else', (tester) async {
         await _pump(
           tester,
-          SavedTripCard.plans(
+          SavedTripCard(
             group: _plans([
               tripPlanA(),
               // As far as Berlin Hbf.
@@ -1247,7 +1382,7 @@ void main() {
       ) async {
         await _pump(
           tester,
-          SavedTripCard.plans(
+          SavedTripCard(
             group: _plans([
               _iceCancelled(),
               tripPlanSlice(1, 0, 2),
@@ -1270,7 +1405,7 @@ void main() {
         end['lat'] = (end['lat'] as num) + 0.05;
         await _pump(
           tester,
-          SavedTripCard.plans(
+          SavedTripCard(
             group: _plans([
               tripPlanA(),
               Itinerary.fromJson({
@@ -1299,7 +1434,7 @@ void main() {
         for (final textScale in [1.0, 1.5]) {
           await _pump(
             tester,
-            SavedTripCard.plans(
+            SavedTripCard(
               group: _plans([
                 tripPlanA(),
                 tripPlanSlice(2, 0, 4),
@@ -1326,7 +1461,7 @@ void main() {
       final c = tripPlanC();
       await _pump(
         tester,
-        SavedTripCard.plans(
+        SavedTripCard(
           group: _plans([a, c]),
           now: _dayBefore,
           onOpenPlan: (_) {},
@@ -1357,7 +1492,7 @@ void main() {
       for (final width in [360.0, 300.0]) {
         await _pump(
           tester,
-          SavedTripCard.plans(
+          SavedTripCard(
             group: _plans([tripPlanA(), tripPlanB(), tripPlanC()]),
             now: _dayBefore,
           ),
@@ -1379,7 +1514,7 @@ void main() {
       addTearDown(tester.view.reset);
       await _pump(
         tester,
-        SavedTripCard.plans(
+        SavedTripCard(
           group: _plans([tripPlanA(), tripPlanB(), tripPlanC()]),
           now: _dayBefore,
         ),
