@@ -6,6 +6,7 @@ import '../models/transitous/itinerary_id.dart';
 import '../utils/journey_graph.dart'
     show hasStopover, plannerItineraryId, withChangeWalksFrom;
 import '../utils/trip_repair.dart';
+import '../utils/walk_times.dart';
 import 'rental_providers_service.dart';
 import 'server_capabilities_service.dart';
 import 'trip_repair_service.dart';
@@ -212,9 +213,11 @@ class ItineraryRefreshService {
     // it takes its id: shared and refreshed by it from then on, offline
     // too.
     final repaired = !identical(before, itinerary) && !_hasId(itinerary);
-    final merged = before.withLegs(
-      _merge(before, fresh),
-      id: repaired && _hasId(fresh) ? fresh.id : null,
+    final merged = withWalksAfterRides(
+      before.withLegs(
+        _merge(before, fresh),
+        id: repaired && _hasId(fresh) ? fresh.id : null,
+      ),
     );
 
     return ItineraryRefreshResult(
@@ -420,7 +423,8 @@ class ItineraryRefreshService {
     }).toList();
 
     return ItineraryRefreshResult(
-      itinerary: itinerary.withLegs(newLegs),
+      // Asked for the rides alone, the server says nothing of the walks.
+      itinerary: withWalksAfterRides(itinerary.withLegs(newLegs)),
       freshness: newLegs.any((leg) => leg.cancelled)
           ? ItineraryFreshness.changed
           : ItineraryFreshness.live,

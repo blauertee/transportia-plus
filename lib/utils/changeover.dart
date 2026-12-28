@@ -10,6 +10,9 @@ const double kChangeWalkMetresPerMinute = 70;
 /// this is at risk: still makeable, but only just.
 const Duration kAtRiskSlack = Duration(minutes: 2);
 
+/// Less than a minute is no time to change, also where that was the plan.
+const Duration _kLeastGap = Duration(minutes: 1);
+
 /// What live data says about one change.
 enum ChangeState {
   /// Nothing to say: as planned, or nobody reporting.
@@ -46,11 +49,14 @@ class Changeover {
 
   /// When you really get here — the operator's figure where there is one.
   ///
-  /// The transfer leg's own `from` place carries the arriving service's
-  /// real-time; the walk's `startTime` does not. Where the feed leaves the
-  /// place empty the arriving leg's own end is the next best thing.
+  /// The arriving ride says so itself. The place the walk starts at says it
+  /// too, as of when the walk was planned, and stands in where no ride is
+  /// known; the walk's own start is padded, and says when to set off.
   DateTime? get arrivesAt =>
-      transfer.from.arrival ?? arriving?.endTime ?? transfer.startTime;
+      arriving?.to.arrival ??
+      arriving?.endTime ??
+      transfer.from.arrival ??
+      transfer.startTime;
 
   /// When the onward service really leaves.
   DateTime? get departsAt =>
@@ -92,8 +98,8 @@ class Changeover {
   /// The gap the timetable planned: what "shorter than planned" is against.
   Duration? get plannedGap {
     final from =
-        transfer.from.scheduledArrival ??
         arriving?.scheduledEndTime ??
+        transfer.from.scheduledArrival ??
         arriving?.endTime;
     final to =
         departing?.from.scheduledDeparture ??
@@ -122,6 +128,8 @@ class Changeover {
     final gap = this.gap;
     if (gap == null) return ChangeState.fine;
     if (gap < walk) return ChangeState.likelyMissed;
+    // Said as "0 min to change", which is never fine.
+    if (gap < _kLeastGap) return ChangeState.atRisk;
     final planned = plannedGap;
     final shrank = planned == null || gap < planned;
     if (shrank && gap < needs + kAtRiskSlack) return ChangeState.atRisk;

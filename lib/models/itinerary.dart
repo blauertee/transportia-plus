@@ -684,6 +684,50 @@ class Leg {
   /// This leg as planned, but no longer possible.
   Leg withCancelled() => withRealTimeFrom(this, cancelled: true);
 
+  /// This street leg, [by] later (or sooner). [gotIn] is when the ride before
+  /// it gets in, which its first place says too.
+  Leg movedBy(Duration by, {DateTime? gotIn}) {
+    final json = sourceJson;
+    final reached = to.arrival?.add(by);
+    if (json == null) {
+      return withRealTimeFrom(
+        Leg(
+          mode: mode,
+          from: TransitPlace(
+            name: from.name,
+            lat: from.lat,
+            lon: from.lon,
+            arrival: gotIn,
+          ),
+          to: TransitPlace(
+            name: to.name,
+            lat: to.lat,
+            lon: to.lon,
+            arrival: reached,
+          ),
+          startTime: startTime.add(by),
+          endTime: endTime.add(by),
+          duration: duration,
+          realTime: realTime,
+          scheduled: scheduled,
+        ),
+        cancelled: cancelled,
+      );
+    }
+    String written(DateTime at) => at.toUtc().toIso8601String();
+    Map<String, dynamic> place(String key, DateTime? arrival) => {
+      ...?asMap(json[key]),
+      if (arrival != null) 'arrival': written(arrival),
+    };
+    return Leg.fromJson({
+      ...json,
+      'startTime': written(startTime.add(by)),
+      'endTime': written(endTime.add(by)),
+      'from': place('from', gotIn),
+      'to': place('to', reached),
+    });
+  }
+
   /// Returns a copy of this leg with the real-time fields (times, delay,
   /// cancellation, track, intermediate stops, alerts) refreshed from
   /// [fresh], while keeping itinerary-specific context (fare indices,

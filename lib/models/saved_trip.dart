@@ -5,6 +5,7 @@ import '../utils/geo_utils.dart';
 import '../utils/itinerary_leg_utils.dart';
 import '../utils/ride_match.dart';
 import '../utils/time_utils.dart';
+import '../utils/walk_times.dart';
 
 /// Last resort when a journey has no named place anywhere in it — a walk
 /// between two coordinates.
@@ -209,8 +210,11 @@ class SavedTrip {
 
   /// The stored connection. Parsed on first access and cached, since list
   /// views only need [departureTime] and the names.
-  Itinerary get itinerary =>
-      _itinerary ??= Itinerary.fromJson(itineraryJson, isDirect: isDirect);
+  ///
+  /// A walk stored by a refresh that left it behind its ride is put right.
+  Itinerary get itinerary => _itinerary ??= withWalksAfterRides(
+    Itinerary.fromJson(itineraryJson, isDirect: isDirect),
+  );
 
   /// Whether this connection has got in by [now]. A plan of a trip is only
   /// done once every plan is: see [TripGroup.isPastAt].

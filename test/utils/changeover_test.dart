@@ -343,6 +343,42 @@ void main() {
       expect(change.isMissed, isFalse);
     });
 
+    test('the ride says when it gets in, not a walk planned before', () {
+      final change = _single([
+        _ride(
+          departs: const Duration(minutes: -300),
+          arrives: const Duration(minutes: 33),
+          scheduledArrival: const Duration(minutes: 24),
+        ),
+        _walk(
+          arrives: const Duration(minutes: 24),
+          departs: const Duration(minutes: 27),
+          takes: const Duration(minutes: 3),
+          distance: 56,
+        ),
+        _onward(departs: const Duration(minutes: 27)),
+      ]);
+      expect(change.gap, const Duration(minutes: -6));
+      expect(change.isMissed, isTrue);
+    });
+
+    test('no minute left is never fine, though it was planned so', () {
+      final change = _single([
+        _ride(
+          departs: const Duration(minutes: -300),
+          arrives: const Duration(minutes: 24),
+          scheduledArrival: const Duration(minutes: 24),
+        ),
+        _walk(
+          arrives: const Duration(minutes: 24),
+          departs: const Duration(minutes: 24),
+          takes: Duration.zero,
+        ),
+        _onward(departs: const Duration(minutes: 24)),
+      ]);
+      expect(change.state, ChangeState.atRisk);
+    });
+
     test('a walk off the end of the journey is not a change', () {
       // Nothing to catch, so nothing to miss. The last walk is the way home.
       final legs = [

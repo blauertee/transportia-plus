@@ -5,6 +5,7 @@ import 'journey_bars.dart' show barNamesOf;
 import 'journey_graph.dart'
     show GraphRide, GraphStation, changeFits, journeyOfLegs;
 import 'trip_plan_summary.dart' show kSameStartMeters;
+import 'walk_times.dart';
 
 /// The ways of a trip: every journey its plans can be put together to.
 ///
@@ -141,22 +142,16 @@ Itinerary withRidesAsIn(Itinerary journey, Iterable<Itinerary> others) {
       known.putIfAbsent(GraphRide.keyOf(ride), () => ride);
     }
   }
-  final legs = <Leg>[];
-  Duration late = Duration.zero;
-  var changed = false;
-  for (final leg in journey.legs) {
-    if (!leg.isRide) {
-      final isFirst = legs.lastOrNull?.isRide ?? false;
-      legs.add(_moved(leg, by: late, isFirst: isFirst));
-      continue;
-    }
-    final other = known[GraphRide.keyOf(leg)];
-    final running = other == null || _runAlike(leg, other) ? leg : other;
-    late = running.endTime.difference(leg.endTime);
-    legs.add(running);
-    changed = changed || !identical(running, leg);
+  Leg asItRuns(Leg leg) {
+    final other = leg.isRide ? known[GraphRide.keyOf(leg)] : null;
+    return other == null || _runAlike(leg, other) ? leg : other;
   }
-  return changed ? journey.withLegs(legs) : journey;
+
+  final legs = journey.legs.map(asItRuns).toList();
+  final isChanged = legs.indexed.any(
+    (leg) => !identical(leg.$2, journey.legs[leg.$1]),
+  );
+  return isChanged ? journey.withLegs(walksAfterRides(legs)) : journey;
 }
 
 bool _runAlike(Leg a, Leg b) =>
@@ -180,25 +175,6 @@ List<SavedTrip> _latestCheckedFirst(List<SavedTrip> plans, SavedTrip? first) {
     for (final (_, plan) in order)
       if (plan.id != first?.id) plan,
   ];
-}
-
-/// The street leg [walk], [by] later: it starts when the ride before gets
-/// in. The first one after a ride also says when that was.
-Leg _moved(Leg walk, {required Duration by, required bool isFirst}) {
-  final json = walk.sourceJson;
-  if (by == Duration.zero || json == null) return walk;
-  String later(DateTime at) => at.add(by).toUtc().toIso8601String();
-  final arrival = walk.from.arrival;
-  return Leg.fromJson({
-    ...json,
-    'startTime': later(walk.startTime),
-    'endTime': later(walk.endTime),
-    if (isFirst && arrival != null)
-      'from': {
-        ...Map<String, dynamic>.from(json['from'] as Map),
-        'arrival': later(arrival),
-      },
-  });
 }
 
 List<Leg> _ridesOf(Itinerary journey) => [
@@ -274,15 +250,11 @@ class _Source {
   /// The legs between the ride and the next, or to the end after the last,
   /// where [arriving] is how the rider gets in on it.
   List<Leg> after(int ride, {required Leg arriving}) {
-    final late = arriving.endTime.difference(rides[ride].endTime);
     final legs = itinerary.legs.sublist(
       _at[ride] + 1,
       isLast(ride) ? itinerary.legs.length : _at[ride + 1],
     );
-    return [
-      for (final (i, leg) in legs.indexed)
-        _moved(leg, by: late, isFirst: i == 0),
-    ];
+    return walksAfterRides([arriving, ...legs]).skip(1).toList();
   }
 
   TripWay get asWay => TripWay._(
