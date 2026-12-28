@@ -868,4 +868,33 @@ void main() {
     );
     expect(find.text('Berlin Hauptbahnhof'), findsOneWidget);
   });
+
+  testWidgets('read out, it says what to do in order, then each other way', (
+    tester,
+  ) async {
+    final shown = _trip([
+      timed([s5, ice597, re50], cancelled: {'ice 597'}),
+      timed([s5, ice91, ic2447]),
+    ]);
+    await _pumpTrip(tester, shown);
+    final said = [
+      for (final node in tester.semantics.simulatedAccessibilityTraversal())
+        if (node.label.isNotEmpty) node.label,
+    ];
+    expect(
+      said,
+      containsAllInOrder([
+        contains('Start at'),
+        contains('take S5'),
+        contains('Change at Berlin'),
+        contains('out of reach, ICE 597'),
+        contains('Plan B carries on, 47 min to change'),
+        contains('with Plan B, 08:55, take ICE 91'),
+        contains('with Plan B, Change at Leipzig'),
+        contains('Arrive at Dresden'),
+      ]),
+    );
+    // Signs and glyphs on the line are drawn, not said.
+    expect(said.where((label) => label.length < 3), isEmpty);
+  });
 }
