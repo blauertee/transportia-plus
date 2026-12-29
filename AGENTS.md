@@ -114,11 +114,11 @@ The reasons and the details are in `docs/motis-journeys.md`.
 - Ids don't settle what is the same. Feeds and operators name one station or
   one train differently, and a new timetable renumbers trips. Use the shared
   helpers that compare them.
-- Text from the API (names of stations, tracks and lines, headsigns) is
-  shown as it comes. Until #190 is decided, add no cleanup for a language,
-  country or operator: no word lists, abbreviations or stripped words. If you
-  find a case that needs it, leave a comment on #190 instead: the field, an
-  example, the screen.
+- Until #190 is decided, add no more cleanup of text from the API (names of
+  stations, tracks and lines, headsigns) that is made for a language, country
+  or operator: no word lists, abbreviations or stripped words. If you find a
+  case that needs it, leave a comment on #190 instead: the field, an example,
+  the screen.
 - A walk's times are from when the planner was asked. After a train that is
   late they are stale until moved with it.
 
