@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../theme/ui_icons.dart';
+import '../models/saved_journey.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../navigation/routes.dart';
@@ -153,10 +154,13 @@ Future<void> _removePart(
     );
   }
   final trip = planWithout(part, plan, journey);
-  final saved = SavedTripsService.savedTripsListenable.value;
-  final same = saved
-      .where((other) => other.isWholly(trip.id, trip.itinerary))
-      .firstOrNull;
+  // Another plan there already, whatever its feed calls the trains.
+  final found = SavedJourney.find(
+    SavedTripsService.savedTripsListenable.value,
+    trip.id,
+    trip.itinerary,
+  );
+  final same = found != null && found.isWhole ? found.plan : null;
   if (same != null && same.group != group.id) {
     if (!context.mounted) return;
     return showValidationToast(
@@ -184,7 +188,7 @@ Future<void> _removePart(
 /// [group] with its plans as they are stored now.
 TripGroup? _asStored(TripGroup group) => TripGroup.fromTrips(
   SavedTripsService.savedTripsListenable.value,
-).where((it) => it.id == group.id).firstOrNull;
+).where((g) => g.id == group.id).firstOrNull;
 
 /// Runs [change] to [group]'s plans and offers to undo it: the trip comes
 /// back exactly as it was. Completes once the change is stored.
