@@ -835,7 +835,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// or the trip searched again. Null for a journey that can't be saved.
   ({String label, VoidCallback onTap})? _otherWays(_Trip? trip) {
     if (trip != null) {
-      return ItineraryListScreen.recoveryFor(context, trip.group, _now);
+      return ItineraryListScreen.recoveryFor(context, trip.group, () => _now);
     }
     final journey = _asTrip();
     return journey == null
@@ -843,8 +843,8 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         : ItineraryListScreen.waysOutOf(
             context,
             journey,
-            _now,
-            task: _backupTask(),
+            () => _now,
+            task: _backupTask,
           );
   }
 
