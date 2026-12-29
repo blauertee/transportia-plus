@@ -19,8 +19,11 @@ import 'package:transportia/widgets/journey/line/back_icon.dart';
 import 'package:transportia/widgets/journey/line/branch_row.dart';
 import 'package:transportia/widgets/journey/line/journey_line_view.dart';
 import 'package:transportia/widgets/journey/line/line_layout.dart';
+import 'package:transportia/widgets/journey/line/line_strokes.dart'
+    show kNowDotRadius;
 import 'package:transportia/widgets/journey/line/line_taps.dart';
 import 'package:transportia/widgets/journey/line/plan_sign.dart';
+import 'package:transportia/widgets/journey/line/platform_plate.dart';
 import 'package:transportia/widgets/journey/line/step_ring.dart';
 import 'package:transportia/widgets/journey/line/stop_row.dart' show StopDot;
 
@@ -215,6 +218,21 @@ double _lengthOf(WidgetTester tester, int from, int to) {
       JourneyMetrics.ring;
 }
 
+/// Where the line has the dot for the time it is.
+Offset _nowDot(WidgetTester tester) {
+  Offset? at;
+  expect(
+    find.byType(LineLayout),
+    paints..everything((method, arguments) {
+      if (method == #drawCircle && arguments[1] == kNowDotRadius) {
+        at = arguments[0] as Offset;
+      }
+      return true;
+    }),
+  );
+  return at!;
+}
+
 List<LineTap> _taps(WidgetTester tester) =>
     tester.state<JourneyLineViewState>(find.byType(JourneyLineView)).taps;
 
@@ -348,6 +366,50 @@ void main() {
       }
     });
 
+    testWidgets('that nobody knows yet where it gets in', (tester) async {
+      Itinerary ride(String mode) => _journey([
+        {..._ice(mode: mode), 'to': _place('Flughafen BER')},
+      ]);
+      await _pump(tester, _line(ride('HIGHSPEED_RAIL')));
+      expect(find.text('Track –'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(
+          RegExp('Arrive at Flughafen BER, Track not known yet\$'),
+        ),
+        findsOneWidget,
+      );
+      await _pump(tester, _line(ride('BUS')));
+      expect(find.text('Track –'), findsNothing);
+      // Once the rider is there it is no question any more.
+      final after = _t0.add(const Duration(minutes: 61));
+      await _pump(tester, _line(ride('HIGHSPEED_RAIL'), now: after));
+      expect(find.text('Track –'), findsNothing);
+      expect(find.text('Track 7'), findsOneWidget);
+    });
+
+    testWidgets('its platform on a plate where it leaves, and in plain text '
+        'where it gets in, known or not', (tester) async {
+      bool hasPlate(Finder text) => find
+          .ancestor(of: text, matching: find.byType(DecoratedBox))
+          .evaluate()
+          .any(
+            (box) => box.findAncestorWidgetOfExactType<PlatformPlate>() != null,
+          );
+      for (final minutes in [0, 11, 30]) {
+        final now = _t0.add(Duration(minutes: minutes));
+        await _pump(tester, _line(_journey([_ice()]), now: now));
+        expect(hasPlate(find.text('Track 7')), isTrue, reason: '$minutes');
+        expect(hasPlate(find.text('Track 3')), isFalse, reason: '$minutes');
+      }
+      final unknown = _journey([
+        {..._ice(track: null), 'to': _place('Flughafen BER')},
+      ]);
+      await _pump(tester, _line(unknown));
+      final dash = find.text('Track –');
+      expect(hasPlate(dash.first), isTrue);
+      expect(hasPlate(dash.last), isFalse);
+    });
+
     testWidgets('a bus bay where the feed has one', (tester) async {
       await _pump(tester, _line(_journey([_ice(mode: 'BUS', track: 'C4')])));
       expect(find.text('Track C4'), findsOneWidget);
@@ -427,6 +489,29 @@ void main() {
       expect(dots.first.color.a, lessThan(1));
       expect(dots.last.color.a, 1);
     });
+
+    testWidgets('has the clock between the stops it is between', (
+      tester,
+    ) async {
+      Offset stop(int i) =>
+          tester.getCenter(find.byType(StopDot).at(i)) -
+          tester.getTopLeft(find.byType(LineLayout));
+      for (final (minutes, above, below) in [
+        (26, null, 0),
+        (31, 0, 1),
+        (41, 0, 1),
+        (43, 1, null),
+      ]) {
+        await _pump(
+          tester,
+          _line(_journey([_ice()]), now: _t0.add(Duration(minutes: minutes))),
+          openRide: 1,
+        );
+        final now = _nowDot(tester).dy;
+        if (above != null) expect(now, greaterThan(stop(above).dy));
+        if (below != null) expect(now, lessThan(stop(below).dy));
+      }
+    });
   });
 
   group('a change', () {
@@ -458,19 +543,52 @@ void main() {
       expect(tapped.tap?.step, 2);
     });
 
-    testWidgets('offers a backup under the ride that could fail', (
+    testWidgets('offers a backup right beneath its station, with the stops of '
+        'a ride open too', (tester) async {
+      for (final open in [null, 1, 3]) {
+        final tapped = await _pump(tester, _line(change()), openRide: open);
+        final link = find.bySemanticsLabel(_backup);
+        expect(link, findsOneWidget);
+        final row = tester.getRect(link);
+        final words = tester.getRect(find.textContaining('7m to change'));
+        expect(row.top - words.bottom, inInclusiveRange(0, 10));
+        expect(row.bottom, lessThan(tester.getRect(find.text('ICE 599')).top));
+        await tester.tap(link);
+        expect(tapped.backup, 2);
+        expect(tapped.tap, isNull);
+      }
+    });
+
+    testWidgets('to another station has it at the one the rider gets in at', (
       tester,
     ) async {
-      final tapped = await _pump(tester, _line(change()));
-      final link = find.bySemanticsLabel(_backup);
-      expect(link, findsOneWidget);
+      final line = _line(capturedItinerary('plan_same_departure'));
+      final tapped = await _pump(tester, line);
+      final link = find.bySemanticsLabel(_backup).first;
+      final row = tester.getRect(link);
       expect(
-        tester.getRect(link).top,
-        greaterThan(tester.getRect(find.text('ICE 599')).bottom),
+        row.top,
+        greaterThan(tester.getRect(find.text('Paris-Nord').last).bottom),
       );
+      expect(row.bottom, lessThan(tester.getRect(find.text('Paris Est')).top));
       await tester.tap(link);
-      expect(tapped.backup, 2);
-      expect(tapped.tap, isNull);
+      expect(line.steps[tapped.backup!].arriving!.to.name, 'Paris-Nord');
+    });
+
+    testWidgets('makes no stretch but its own longer for its backup', (
+      tester,
+    ) async {
+      final line = _line(tripPlanA());
+      await _pump(tester, line, offersBackup: false);
+      final before = [for (var i = 0; i < 7; i++) _lengthOf(tester, i, i + 1)];
+      await _pump(tester, line);
+      for (final (i, length) in before.indexed) {
+        expect(
+          _lengthOf(tester, i, i + 1),
+          i == 3 || i == 5 ? greaterThan(length) : closeTo(length, 1),
+          reason: '$i',
+        );
+      }
     });
 
     testWidgets('that got tight is loud, and marks the ride it leads to', (
@@ -625,13 +743,25 @@ void main() {
       expect(find.bySemanticsLabel(RegExp('not saved\$')), findsNWidgets(2));
     });
 
-    testWidgets('takes the place of a backup at the same change', (
-      tester,
-    ) async {
+    testWidgets('leaves every backup at its change', (tester) async {
+      List<int> backups() => [
+        for (final mark in _layout(tester).rows.keys)
+          if (mark is BackupMark) mark.step,
+      ];
+      await _pumpTrip(tester, _trip([a]));
+      final before = backups();
+      expect(before, [2, 4]);
       await _pumpTrip(tester, _trip([a, later]));
-      // The one at Leipzig still offers its own.
-      final link = tester.getRect(find.bySemanticsLabel(_backup));
-      expect(link.top, greaterThan(tester.getRect(find.text('RE50')).top));
+      expect(backups(), before);
+      final rows = _layout(tester).rows;
+      expect(
+        rows[const BackupMark(2)]!.bottom,
+        lessThan(rows[const StepMark(3)]!.top),
+      );
+      expect(
+        rows[const BranchMark(0)]!.top,
+        greaterThan(rows[const StepMark(3)]!.top),
+      );
     });
 
     testWidgets('makes no other stretch longer', (tester) async {
@@ -759,14 +889,50 @@ void main() {
     });
   });
 
-  group('the scale', () {
-    testWidgets('a stretch that takes longer is never shorter', (tester) async {
+  group('the length of', () {
+    testWidgets('a ride is one step, however long it takes', (tester) async {
+      for (final text in [1.0, 2.0]) {
+        // From 2 minutes on the underground to 8 hours on a coach.
+        final line = _line(capturedItinerary('plan_same_departure'));
+        await _pump(tester, line, text: text);
+        final under = {
+          for (final (i, step) in line.steps.indexed)
+            if (!step.isPlace)
+              // From how long it takes, the last a ride says, to the next ring.
+              (_layout(tester).rows[StepMark(i + 1)]!.top -
+                      _layout(tester).rows[StepMark(i)]!.bottom)
+                  .round(),
+        };
+        expect(under, hasLength(1), reason: '$under at $text');
+        expect(under.single, greaterThan(20));
+      }
+    });
+
+    testWidgets('a ride is as before where another way stands under it', (
+      tester,
+    ) async {
+      final a = timed([s5, ice597, re50]);
+      final shown = _trip([
+        a,
+        timed([s5, ice91, ic2447]),
+      ]);
+      await _pumpTrip(tester, shown);
+      final rows = _layout(tester).rows;
+      final outcome = tester.getRect(find.textContaining('10m later'));
+      final takes = tester.getRect(find.textContaining('1h 40m'));
+      expect(
+        rows[const StepMark(4)]!.top - outcome.bottom,
+        closeTo(rows[const StepMark(6)]!.top - takes.bottom, 3),
+      );
+    });
+
+    testWidgets('a change that takes longer is never shorter', (tester) async {
       for (final text in [1.0, 2.0]) {
         final line = _line(tripPlanA());
-        await _pump(tester, line, text: text, width: 360);
+        await _pump(tester, line, text: text, width: 360, offersBackup: false);
         final stretches = [
           for (var i = 0; i + 1 < line.steps.length; i++)
-            if (line.stretchOf(i)!.seconds > 0)
+            if (line.steps[i].isPlace && line.stretchOf(i)!.seconds > 0)
               (
                 line.stretchOf(i)!.seconds,
                 _lengthOf(tester, i, i + 1).roundToDouble(),
@@ -828,7 +994,7 @@ void main() {
       final x = tester.getCenter(find.byType(StepRing).at(4)).dx;
       for (final at in [
         Offset(x, ring.top + 16),
-        Offset(x, ring.top + 80),
+        Offset(x, ring.top + 60),
         tester.getCenter(find.text('ICE 597')),
       ]) {
         tapped.tap = null;

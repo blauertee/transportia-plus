@@ -185,20 +185,19 @@ class RideRow extends StatelessWidget {
           ),
         );
 
-  /// Which platform it was no longer matters once it has left.
+  /// Where nobody knows it, it is only told while it still matters.
   Widget? _plate() {
     if (_ride.isOnWheels || _ride.cancelled) return null;
     final isBehind = _isUnreached || line.hasPassed(step);
     final isKnown = _here.track != null || _here.part != null;
-    if (isBehind) {
-      return isKnown
-          ? PlatformPlate.quiet(_here.track, part: _here.part)
-          : null;
-    }
-    final expectsOne = _ride.transitMode?.runsToNumberedPlatforms ?? false;
-    return isKnown || expectsOne
-        ? PlatformPlate(_here.track, part: _here.part, isNext: _isNext)
-        : null;
+    final isAwaited = _here.expectsTrack && !isBehind;
+    if (!isKnown && !isAwaited) return null;
+    return PlatformPlate(
+      _here.track,
+      part: _here.part,
+      isNext: _isNext,
+      isBehind: isBehind,
+    );
   }
 
   /// "Next, 09:27, live, on time, take ICE 597 to München Hbf, Track 4". Why it
@@ -219,8 +218,8 @@ class RideRow extends StatelessWidget {
       ?_here.part,
       if (_here.track case final track?)
         'Track $track'
-      else if (!_isUnreached && _plate() != null && _here.part == null)
-        'Track not known yet',
+      else if (_plate() != null && _here.part == null)
+        PlatformPlate.unknownWords,
       if (_look == StepLook.atRisk) 'the change to it is tight',
     ].join(', ');
   }

@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 
-/// The least a stretch of the line is long, and how it grows with the root of
-/// the minutes it takes.
+/// The least a walk or a change is long on the line, and how that grows with the
+/// root of the minutes it takes.
 ///
-/// With the root and not with the time itself, or a night on a coach would be
-/// pages and a tram a dot: 2 minutes are 41 pixels, 75 are 120 and 8 hours 266.
-/// The least leaves a finger room on each of the two names beside it.
+/// With the root and not with the time itself, or a night at a station would be
+/// pages and a short change a dot: 2 minutes are 41 pixels, 75 are 120 and 8
+/// hours 266. The least leaves a finger room on each of the two names beside it.
 const double _kLeast = 25;
 const double _kPerRootMinute = 11;
 
@@ -13,14 +13,14 @@ const double _kPerRootMinute = 11;
 /// one had to grow for what stands beside it.
 const double _kKeptDifference = 0.35;
 
-/// How long the line is for a stretch of [minutes], in pixels, where nothing
-/// beside it needs more. One scale for rides, walks and changes; nothing for no
-/// time at all.
+/// How long the line is for a walk or a change of [minutes], in pixels, where
+/// nothing beside it needs more; nothing for no time at all. A ride is not on
+/// this scale: each is one step, and its times say how long it takes.
 double stretchLength(double minutes) =>
     minutes <= 0 ? 0 : _kLeast + _kPerRootMinute * math.sqrt(minutes);
 
-/// The lengths of a line's stretches, which take [minutes] and need at least
-/// [needs] for what stands beside them.
+/// The lengths of a line's walks and changes, which take [minutes] and need at
+/// least [needs] for what stands beside them.
 ///
 /// One that takes longer is never shorter, and two that take the same are the
 /// same: where a short one has to grow for its text, the longer ones grow with

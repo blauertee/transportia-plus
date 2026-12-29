@@ -271,9 +271,8 @@ void main() {
     // Plan B has no train in common: it is a trip of its own, and in its tab.
     expect(find.bySemanticsLabel(RegExp('Plan B\$')), findsNothing);
     expect(_tab('B'), findsOneWidget);
-    // At Berlin Hbf another leaves, so that change has no link of its own; the
-    // change at Leipzig keeps its.
-    expect(find.bySemanticsLabel(_backupLink), findsOneWidget);
+    // Both changes, though another plan leaves at Berlin Hbf already.
+    expect(find.bySemanticsLabel(_backupLink), findsNWidgets(2));
 
     await tester.tap(c);
     await _settle(tester);

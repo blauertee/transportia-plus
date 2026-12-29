@@ -155,10 +155,22 @@ class LineStep {
   /// The platform a ride leaves from, or gets in at.
   String? get track {
     if (ride case final ride?) return _clean(ride.from.track);
+    final gotIn = _gettingIn;
+    if (gotIn == null) return null;
+    return _clean(gotIn.to.track) ?? _clean(walk?.from.track);
+  }
+
+  /// Whether a platform is to be expected of the ride [track] is of, so that
+  /// one nobody knows is worth telling: most buses have none.
+  bool get expectsTrack =>
+      (ride ?? _gettingIn)?.transitMode?.runsToNumberedPlatforms ?? false;
+
+  /// The service that gets in right here.
+  Leg? get _gettingIn {
     final isAfterWalk = kind == LineStepKind.finish && walk != null;
-    if (arriving == null || isOffWheels || isAfterWalk) return null;
-    if (kind == LineStepKind.goOn) return null;
-    return _clean(arriving!.to.track) ?? _clean(walk?.from.track);
+    return isOffWheels || isAfterWalk || kind == LineStepKind.goOn
+        ? null
+        : arriving;
   }
 
   /// The minutes a walk from here really takes: at a change the walk itself,
@@ -838,19 +850,13 @@ class JourneyLine {
         !(hasPassed(step) && progress.hasPassed(here.ends));
   }
 
-  /// The change "Backup from here" stands at in words: the one that needs it
-  /// most, else the first. The others have it in what a tap opens. Not at one
-  /// of [taken], where another plan leaves already.
-  int? backupAt(Set<int> taken) {
-    final offers = [
-      for (var i = 0; i < steps.length; i++)
-        if (!taken.contains(i) && offersBackup(i)) i,
-    ];
-    final breaksAt = lostFrom == null ? null : lostFrom! - 1;
-    return offers.where((at) => at == breaksAt).firstOrNull ??
-        offers.where((at) => stretchOf(at)?.isTight ?? false).firstOrNull ??
-        offers.firstOrNull;
-  }
+  /// The changes "Backup from here" stands at: each one that is still to be
+  /// made, whichever other plans leave there, so that it never moves when one is
+  /// added. Not where another way carries on: that has taken its place.
+  late final Set<int> backups = {
+    for (var i = 0; i < steps.length; i++)
+      if (i != fork && offersBackup(i)) i,
+  };
 
   /// Whether the ride at [step] is between two on the rider's own bike, which
   /// then has to come along.

@@ -46,16 +46,51 @@ class BackMark extends LineMark {
   const BackMark();
 }
 
-/// Where a backup could be added.
+/// Where a backup could be added, by the step of the change.
 class BackupMark extends LineMark {
-  const BackupMark();
+  const BackupMark(this.step);
+  final int step;
+
+  @override
+  bool operator ==(Object other) => other is BackupMark && other.step == step;
+
+  @override
+  int get hashCode => Object.hash(BackupMark, step);
+}
+
+/// A row along a ride that stands for a moment on it: a stop, from when it gets
+/// there to when it leaves, or midnight. The clock is past it no sooner.
+class MomentMark extends LineMark {
+  const MomentMark(this.from, this.to);
+  final DateTime from;
+  final DateTime to;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MomentMark && other.from == from && other.to == to;
+
+  @override
+  int get hashCode => Object.hash(MomentMark, from, to);
+}
+
+/// How a row gets its room in a stretch whose length is a matter of time.
+enum LineRoom {
+  /// The stretch is long enough for it, and so is every one that takes longer.
+  needed,
+
+  /// It stands in the length there is, and where that is too short only its own
+  /// stretch grows.
+  within,
+
+  /// Its stretch grows by all of it: the time is drawn beside it in full.
+  added,
 }
 
 /// Rows under each other, and one painter behind them that knows where each
 /// stands: a line of one piece, however many rows it runs past.
 ///
-/// A row that starts a stretch says how long that takes; it and the rows up to
-/// the next such row are laid out along a line of that length.
+/// A row that starts a stretch may say how long that takes; it and the rows up
+/// to the next such row are then laid out along a line of that length.
 class LineLayout extends MultiChildRenderObjectWidget {
   const LineLayout({super.key, required this.painter, required super.children});
 
@@ -83,7 +118,7 @@ class LineSlotData extends ContainerBoxParentData<RenderBox> {
   LineMark? mark;
   bool startsStretch = false;
   double? minutes;
-  bool isExtra = false;
+  LineRoom room = LineRoom.needed;
   double? share;
 }
 
@@ -94,7 +129,7 @@ class LineSlot extends ParentDataWidget<LineSlotData> {
     this.mark,
     this.startsStretch = false,
     this.minutes,
-    this.isExtra = false,
+    this.room = LineRoom.needed,
     this.share,
     required super.child,
   });
@@ -105,12 +140,10 @@ class LineSlot extends ParentDataWidget<LineSlotData> {
   final bool startsStretch;
 
   /// How long it takes from there to the next such ring; null where the rows
-  /// between decide how far that is.
+  /// between decide how far that is, as they do for a ride.
   final double? minutes;
 
-  /// Its stretch gets the room for it on top of what the time gives: it is no
-  /// reason for a longer ride to be longer still.
-  final bool isExtra;
+  final LineRoom room;
 
   /// How far down its stretch it stands, of 1.
   final double? share;
@@ -121,7 +154,7 @@ class LineSlot extends ParentDataWidget<LineSlotData> {
     if (data.mark == mark &&
         data.startsStretch == startsStretch &&
         data.minutes == minutes &&
-        data.isExtra == isExtra &&
+        data.room == room &&
         data.share == share) {
       return;
     }
@@ -129,7 +162,7 @@ class LineSlot extends ParentDataWidget<LineSlotData> {
       ..mark = mark
       ..startsStretch = startsStretch
       ..minutes = minutes
-      ..isExtra = isExtra
+      ..room = room
       ..share = share;
     renderObject.parent?.markNeedsLayout();
   }
@@ -186,7 +219,7 @@ class RenderLineLayout extends RenderBox
         for (final rows in timed)
           math.max(
             0,
-            _heightOf(rows.where((row) => !_of(row).isExtra)) -
+            _heightOf(rows.where((row) => _of(row).room == LineRoom.needed)) -
                 JourneyMetrics.ring,
           ),
       ],
@@ -196,9 +229,14 @@ class RenderLineLayout extends RenderBox
       final at = timed.indexOf(rows);
       final height = at < 0
           ? _heightOf(rows)
-          : JourneyMetrics.ring +
-                lengths[at] +
-                _heightOf(rows.where((row) => _of(row).isExtra));
+          : math.max(
+              _heightOf(rows),
+              JourneyMetrics.ring +
+                  lengths[at] +
+                  _heightOf(
+                    rows.where((row) => _of(row).room == LineRoom.added),
+                  ),
+            );
       _placeRows(rows, y, height);
       y += height;
     }

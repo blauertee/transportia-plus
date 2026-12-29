@@ -118,7 +118,7 @@ void main() {
       );
       expect(line.steps, isEmpty);
       expect(line.nextRide, isNull);
-      expect(line.backupAt(const {}), isNull);
+      expect(line.backups, isEmpty);
     });
   });
 
@@ -270,20 +270,24 @@ void main() {
   });
 
   group('a backup', () {
-    test('is offered at the first change, and not where a plan leaves', () {
-      final line = _line(tripPlanA());
-      expect(line.backupAt(const {}), 3);
-      expect(line.backupAt(const {3}), 5);
-      expect(line.backupAt(const {3, 5}), isNull);
+    test('is offered at every change that is still to be made', () {
+      expect(_line(tripPlanA()).backups, {3, 5});
+      expect(_line(tripPlanA(), after: const Duration(minutes: 60)).backups, {
+        5,
+      });
     });
 
-    test('stands at the change that needs it before any other', () {
+    test('is offered up to the change that breaks, and at none past it', () {
       // The change at Leipzig is the one that breaks.
       final line = _line(
         tripPlanALate(9, ride: 3),
         after: const Duration(minutes: 5),
       );
-      expect(line.backupAt(const {}), 5);
+      expect(line.backups, {3, 5});
+      expect(
+        _line(tripPlanALate(9), after: const Duration(minutes: 5)).backups,
+        {3},
+      );
     });
 
     test('is not offered at a change that is behind', () {
@@ -349,5 +353,23 @@ void main() {
       ).openingStep,
       isNull,
     );
+  });
+
+  test('a track is to be expected where a train leaves or gets in', () {
+    final steps = lineStepsOf(tripPlanA());
+    final told = {
+      for (final step in steps)
+        (step.ride?.displayName ?? step.name): step.expectsTrack,
+    };
+    expect(told['ICE 597'], isTrue);
+    expect(told['Leipzig Hbf'], isTrue);
+    // Where the trip starts, and at the end of a walk, nothing gets in.
+    expect(steps.first.expectsTrack, isFalse);
+    expect(steps.last.expectsTrack, isFalse);
+    final coach = lineStepsOf(
+      capturedItinerary('plan_same_departure'),
+    ).where((step) => (step.ride ?? step.arriving)?.mode == 'COACH');
+    expect(coach, isNotEmpty);
+    expect(coach.any((step) => step.expectsTrack), isFalse);
   });
 }

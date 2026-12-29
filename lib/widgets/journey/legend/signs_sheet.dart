@@ -86,7 +86,7 @@ class SignsSheet extends StatelessWidget with Sheet<Never> {
               paintSolid(canvas, x, _kRing, height, ink, kLineWidth),
         ),
         'Riding',
-        'The longer it takes, the longer the line.',
+        'Solid, in the colour of its line.',
       ),
       _Sign(
         _Piece(

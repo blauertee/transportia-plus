@@ -74,9 +74,7 @@ class PlaceRow extends StatelessWidget {
     final departures = here.stop == null || _isFolded
         ? null
         : LineTap(LineTapKind.departures, step: step);
-    final track = here.track == null || _isFolded
-        ? null
-        : PlatformPlate.quiet(here.track);
+    final track = _track;
     final name = PlaceName(
       here.name,
       besides: _besides,
@@ -137,6 +135,15 @@ class PlaceRow extends StatelessWidget {
     );
   }
 
+  /// Where nobody knows it yet it is only told while it still matters.
+  Widget? get _track {
+    if (_isFolded) return null;
+    final isAwaited = _here.expectsTrack && !_isGone;
+    return _here.track != null || isAwaited
+        ? PlatformPlate.quiet(_here.track)
+        : null;
+  }
+
   /// A delay under the time.
   static const double _noteRoom = 14;
 
@@ -184,7 +191,10 @@ class PlaceRow extends StatelessWidget {
       if (time != null) ClockText.spoken(time, isLost: _isLost),
       if (_isOnWayOn) ?wayOnWords(line),
       here.isNamed ? '$what ${here.name}' : here.name,
-      if (here.track case final track?) 'Track $track',
+      if (here.track case final track?)
+        'Track $track'
+      else if (_track != null)
+        PlatformPlate.unknownWords,
     ].join(', ');
   }
 
