@@ -458,6 +458,40 @@ class SavedTrip {
     );
   }
 
+  /// Whether the start, or the end, has no name but its coordinates: a walk
+  /// from My Location, or a point nothing was found at.
+  bool get startIsNameless => fromName == _coordinateLabel(fromLat, fromLon);
+  bool get endIsNameless => toName == _coordinateLabel(toLat, toLon);
+
+  /// The same connection with its ends called [from] and [to]; null leaves one
+  /// as it is.
+  SavedTrip withEndNames({String? from, String? to}) {
+    if (from == null && to == null) return this;
+    return SavedTrip(
+      id: id,
+      label: label,
+      fromName: from ?? fromName,
+      fromLat: fromLat,
+      fromLon: fromLon,
+      fromStopId: fromStopId,
+      toName: to ?? toName,
+      toLat: toLat,
+      toLon: toLon,
+      toStopId: toStopId,
+      timeSelection: timeSelection,
+      departureTime: departureTime,
+      arrivalTime: arrivalTime,
+      savedAt: savedAt,
+      isDirect: isDirect,
+      itineraryJson: itineraryJson,
+      liveUpdatedAt: liveUpdatedAt,
+      group: group,
+      letter: letter,
+      parts: parts,
+      takenAnyway: takenAnyway,
+    );
+  }
+
   /// The same connection as a plan of [group], lettered [letter] (null for
   /// a trip with no other plans).
   SavedTrip asPlan({required String group, required String? letter}) {
