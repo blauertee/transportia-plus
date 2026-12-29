@@ -158,7 +158,7 @@ class _NameIconDialogState extends State<NameIconDialog> {
                     IconTile(
                       icon: AppIcons.resolve(name),
                       selected: name == _icon,
-                      semanticLabel: name,
+                      semanticLabel: AppIcons.spokenName(name),
                       size: side,
                       onTap: () => setState(() => _icon = name),
                     ),

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 /// Metres in a kilometre.
 const double kMetresPerKilometre = 1000;
 
@@ -6,6 +8,12 @@ const double kMetresPerKilometre = 1000;
 /// in a chip beside other figures.
 String formatDistanceKm(double metres, {int decimals = 2}) =>
     '${(metres / kMetresPerKilometre).toStringAsFixed(decimals)} km';
+
+/// The minutes [way] takes on foot, by bike or by car, rounded down as every
+/// duration is: from 06:06 to 06:14 are 8, also with some seconds more. Less
+/// than one still takes one.
+int wayMinutes(Duration way) =>
+    way == Duration.zero ? 0 : math.max(1, way.inMinutes);
 
 /// A duration as the app prints one everywhere: "10m", "1h 5m"; past a
 /// day "1d 5h", and from two days on whole days only, "3d". Minutes stop

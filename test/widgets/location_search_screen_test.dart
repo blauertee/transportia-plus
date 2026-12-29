@@ -15,13 +15,16 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/api/transitous_client.dart';
+import 'package:transportia/models/map_render_profile.dart';
 import 'package:transportia/models/my_location.dart';
 import 'package:transportia/models/transitous/enums.dart';
 import 'package:transportia/screens/map_place_picker/map_place_picker_screen.dart';
 import 'package:transportia/screens/location_search_screen.dart';
 import 'package:transportia/services/favorites_service.dart';
 import 'package:transportia/models/saved_place.dart';
+import 'package:transportia/services/map_rendering_service.dart';
 import 'package:transportia/services/saved_places_service.dart';
+import 'package:transportia/utils/app_icons.dart';
 import 'package:transportia/utils/place_icons.dart';
 import 'package:transportia/utils/transportia_icons.dart';
 
@@ -261,6 +264,29 @@ void main() {
     expect(find.text('Pick a point on the map'), findsOne);
   });
 
+  group('with maps turned off', () {
+    final maps = MapRenderingService.instance;
+    tearDown(() => maps.debugState = MapRenderState.fallback);
+
+    testWidgets('no point on a map is offered', (tester) async {
+      maps.debugState = MapRenderState.fallback.withMapsOff(true);
+      await _pump(tester, showMyLocation: true);
+      expect(find.text('Pick a point on the map'), findsNothing);
+      expect(find.text(myLocationName), findsOne);
+    });
+
+    testWidgets('a search left open follows the switch', (tester) async {
+      await _pump(tester);
+      maps.debugState = MapRenderState.fallback.withMapsOff(true);
+      await tester.pump();
+      expect(find.text('Pick a point on the map'), findsNothing);
+
+      maps.debugState = MapRenderState.fallback;
+      await tester.pump();
+      expect(find.text('Pick a point on the map'), findsOne);
+    });
+  });
+
   group('the map with results', () {
     setUp(() {
       TransitousClient.instance = TransitousClient(
@@ -290,6 +316,19 @@ void main() {
       final first = tester.getRect(find.text('Berlin Alexanderplatz').first);
       expect(map.bottom, lessThan(heading.top));
       expect(heading.bottom, lessThan(first.top));
+    });
+
+    testWidgets('with maps turned off, only the results are listed', (
+      tester,
+    ) async {
+      final maps = MapRenderingService.instance;
+      addTearDown(() => maps.debugState = MapRenderState.fallback);
+      maps.debugState = MapRenderState.fallback.withMapsOff(true);
+      await _pump(tester);
+      await search(tester);
+
+      expect(find.text('Show results on map'), findsNothing);
+      expect(find.text('Berlin Alexanderplatz'), findsWidgets);
     });
 
     testWidgets('once there are results, the map shows them', (tester) async {
@@ -506,7 +545,7 @@ void main() {
     expect(find.text('Home'), findsWidgets);
     await tester.tap(
       find.byWidgetPredicate(
-        (w) => w is IconTile && w.semanticLabel == 'lucide:heart',
+        (w) => w is IconTile && w.icon == AppIcons.resolve('lucide:heart'),
       ),
     );
     await tester.tap(find.text('Save'));

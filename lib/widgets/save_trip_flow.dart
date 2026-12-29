@@ -136,7 +136,7 @@ Future<SavedTrip?> saveTrip(
   ).firstWhere((g) => g.id == stored.group);
   showConfirmationToast(
     context,
-    'Added to your trip to ${group.label ?? group.main.toName} as Plan $letter',
+    'Added to ${group.inWords} as Plan $letter',
     actionLabel: 'Not this trip',
     onAction: () {
       AppLog.info(_kLog, 'Not this trip: moved to a trip of its own');

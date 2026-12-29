@@ -70,21 +70,25 @@ class FloatingNavBar extends StatelessWidget {
                     children: [
                       _NavBarItem(
                         icon: UiIcons.searchTab,
+                        label: 'Search',
                         isSelected: currentIndex == 0,
                         onTap: () => onIndexChanged(0),
                       ),
                       _NavBarItem(
                         icon: UiIcons.timetables,
+                        label: 'Timetables',
                         isSelected: currentIndex == 1,
                         onTap: () => onIndexChanged(1),
                       ),
                       _NavBarItem(
                         icon: UiIcons.savedTrips,
+                        label: 'Saved trips',
                         isSelected: currentIndex == 2,
                         onTap: () => onIndexChanged(2),
                       ),
                       _NavBarItem(
                         icon: UiIcons.settings,
+                        label: 'Settings',
                         isSelected: currentIndex == 3,
                         onTap: () => onIndexChanged(3),
                       ),
@@ -103,11 +107,15 @@ class FloatingNavBar extends StatelessWidget {
 class _NavBarItem extends StatefulWidget {
   const _NavBarItem({
     required this.icon,
+    required this.label,
     required this.isSelected,
     required this.onTap,
   });
 
   final IconData icon;
+
+  /// Read out: the bar shows the icon alone.
+  final String label;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -121,37 +129,42 @@ class _NavBarItemState extends State<_NavBarItem> {
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapUp: (_) => setState(() => _pressed = false),
-        onTapCancel: () => setState(() => _pressed = false),
-        child: AnimatedScale(
-          duration: const Duration(milliseconds: 100),
-          scale: _pressed ? 0.92 : 1.0,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOutCubic,
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: widget.isSelected
-                      ? AppColors.accentOf(context).withValues(alpha: 0.12)
-                      : const Color(0x00000000),
-                  borderRadius: BorderRadius.circular(12),
+      child: Semantics(
+        button: true,
+        selected: widget.isSelected,
+        label: widget.label,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          onTapDown: (_) => setState(() => _pressed = true),
+          onTapUp: (_) => setState(() => _pressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
+          child: AnimatedScale(
+            duration: const Duration(milliseconds: 100),
+            scale: _pressed ? 0.92 : 1.0,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: widget.isSelected
+                        ? AppColors.accentOf(context).withValues(alpha: 0.12)
+                        : const Color(0x00000000),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    widget.icon,
+                    size: 24,
+                    color: widget.isSelected
+                        ? AppColors.accentOf(context)
+                        : AppColors.black.withValues(alpha: 0.4),
+                  ),
                 ),
-                child: Icon(
-                  widget.icon,
-                  size: 24,
-                  color: widget.isSelected
-                      ? AppColors.accentOf(context)
-                      : AppColors.black.withValues(alpha: 0.4),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

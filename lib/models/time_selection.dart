@@ -24,7 +24,7 @@ class TimeSelection {
 
   bool get isNow => _isDefaultNow;
 
-  /// 'Now', 'Today 14:05', 'Tomorrow 8:15 GMT', 'Sat 3 Oct 9:00'. [tz] is
+  /// 'Now', 'Today 14:05', 'Tomorrow 08:15 GMT', 'Sat 3 Oct 09:00'. [tz] is
   /// where the time counts: see [RoutingParams.timeTz].
   String toDisplayString({required String? tz, DateTime? now}) {
     if (isNow) return 'Now';
@@ -36,9 +36,7 @@ class TimeSelection {
       _ => formatDate(dateTime, tz: tz),
     };
 
-    final clock = clockAt(dateTime, tz: tz);
-    final timeStr = '${clock.hour}:${clock.minute.toString().padLeft(2, '0')}';
-    return [dateStr, timeStr, ?zoneSign(dateTime, tz: tz)].join(' ');
+    return '$dateStr ${formatTime(dateTime, tz: tz)}';
   }
 
   /// This selection for a place in [to] rather than in [from]: the clock there

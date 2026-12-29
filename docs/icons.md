@@ -128,8 +128,7 @@ Turned down:
 
 Found on the way, and not solved by another icon:
 
-- The four icons of the navigation bar have no label, on screen or for a
-  screen reader.
+- The four icons of the navigation bar have no label on screen.
 - The map icon in the itinerary header can only be tapped on its own 16 px.
 - The dot on a saved trip tells its states apart by colour alone.
 - The lock on a kept ride in the Mesh is 9 px.

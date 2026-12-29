@@ -7,10 +7,15 @@ import '../utils/trip_plan_edits.dart';
 import 'calendar_sync_service.dart';
 import 'itinerary_refresh_service.dart';
 import 'stored_list_store.dart';
+import 'trip_end_addresses.dart';
 
 import '../utils/app_log.dart';
 
 const String _kLog = 'SavedTripsService';
+
+/// How long a save waits for the address of a place without a name. Then the
+/// trip is saved under its coordinates.
+const Duration _kAddressPatience = Duration(seconds: 2);
 
 /// Told what happens to saved trips, a trip being a group of plans: when a
 /// trip's Plan A is new or another connection, when a trip is renamed or
@@ -108,19 +113,32 @@ class SavedTripsService {
   /// (a [SavedTrip.group]). Saving a connection that is already saved keeps
   /// its name, and its letter where it stays; saved into another trip, it
   /// moves there.
-  static Future<void> saveTrip(SavedTrip trip, {String? into}) => _edit(
-    into == null ? 'Saved a trip' : 'Saved as a plan of a trip',
-    (trips) => TripPlanEdits.add(trips, trip, into: into),
-  );
+  static Future<void> saveTrip(SavedTrip trip, {String? into}) async {
+    final named = await _withAddresses(trip);
+    await _edit(
+      into == null ? 'Saved a trip' : 'Saved as a plan of a trip',
+      (trips) => TripPlanEdits.add(trips, named, into: into),
+    );
+  }
 
   /// Puts each of [replacements] in the place of the plan whose id is its
   /// key, keeping its trip, letter and name: a plan with a journey joined
   /// on to it, or another journey the rider wants there instead.
-  static Future<void> replacePlans(Map<String, SavedTrip> replacements) =>
-      _edit(
-        'Put a journey in the place of ${replacements.length} plan(s)',
-        (trips) => TripPlanEdits.replace(trips, replacements),
-      );
+  static Future<void> replacePlans(Map<String, SavedTrip> replacements) async {
+    final named = Map.fromIterables(
+      replacements.keys,
+      await Future.wait(replacements.values.map(_withAddresses)),
+    );
+    await _edit(
+      'Put a journey in the place of ${named.length} plan(s)',
+      (trips) => TripPlanEdits.replace(trips, named),
+    );
+  }
+
+  /// [trip] with addresses for its nameless ends. Looked up before the trip
+  /// is stored, so that its calendar event has them too.
+  static Future<SavedTrip> _withAddresses(SavedTrip trip) =>
+      withEndAddresses(trip, patience: _kAddressPatience);
 
   /// Removes the connection [id]. A trip that loses its Plan A gets the next
   /// plan as Plan A; one left with a single plan is a plain trip.

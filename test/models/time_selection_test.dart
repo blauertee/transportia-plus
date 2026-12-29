@@ -43,9 +43,12 @@ void main() {
 
       expect(
         tomorrow.toSearchLabel(now: _now, tz: null),
-        'Leave Tomorrow 8:15',
+        'Leave Tomorrow 08:15',
       );
-      expect(later.toSearchLabel(now: _now, tz: null), 'Arrive Sat 3 Oct 9:00');
+      expect(
+        later.toSearchLabel(now: _now, tz: null),
+        'Arrive Sat 3 Oct 09:00',
+      );
     });
 
     test('a journey’s time, in UTC, reads on the rider’s clock', () {
@@ -63,7 +66,7 @@ void main() {
       );
       expect(
         lateEvening.toSearchLabel(now: _now, tz: null),
-        'Leave Tomorrow 0:30',
+        'Leave Tomorrow 00:30',
       );
     });
 
@@ -76,7 +79,7 @@ void main() {
 
       expect(
         justAfter.toSearchLabel(now: lateNight, tz: null),
-        'Leave Tomorrow 0:01',
+        'Leave Tomorrow 00:01',
       );
     });
   });

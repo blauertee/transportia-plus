@@ -31,8 +31,9 @@ class _Opener extends StatelessWidget {
   );
 }
 
-Finder _tile(String name) =>
-    find.byWidgetPredicate((w) => w is IconTile && w.semanticLabel == name);
+Finder _tile(String name) => find.byWidgetPredicate(
+  (w) => w is IconTile && w.icon == AppIcons.resolve(name),
+);
 
 Future<List<String?>> _open(
   WidgetTester tester, {
@@ -61,6 +62,14 @@ void main() {
     final car = tester.widget<IconTile>(_tile('lucide:car').first);
     expect(car.selected, isTrue);
     expect(_tile(AppIcons.carKeyName), findsOneWidget);
+  });
+
+  testWidgets('reads an icon out by its name, not by how it is saved', (
+    tester,
+  ) async {
+    await _open(tester, suggestions: ['lucide:train-front']);
+    expect(find.bySemanticsLabel('Train front'), findsWidgets);
+    expect(find.bySemanticsLabel(RegExp('lucide:')), findsNothing);
   });
 
   testWidgets('hands back the icon picked', (tester) async {

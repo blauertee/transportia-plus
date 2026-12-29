@@ -2,6 +2,7 @@ import '../constants/prefs_keys.dart';
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import 'stored_list_store.dart';
+import 'trip_end_addresses.dart';
 import '../utils/app_log.dart';
 
 /// The connections the rider most recently opened, kept as [SavedTrip]s.
@@ -31,6 +32,9 @@ class RecentTripsService {
   /// Puts [itinerary] at the top, replacing the same connection if it was
   /// already there. Silently skips an itinerary the planner did not produce,
   /// which has no snapshot to keep.
+  ///
+  /// An end without a name gets its address once the trip is stored: opening
+  /// a journey waits for nothing, and offline it is kept all the same.
   static Future<void> record(
     Itinerary itinerary, {
     String? fromName,
@@ -51,17 +55,42 @@ class RecentTripsService {
     }
 
     try {
+      var stored = trip;
       await _store.update((trips) {
+        final before = trips.where((t) => t.id == trip.id).firstOrNull;
+        stored = _namedAs(before, trip);
         trips
           ..removeWhere((t) => t.id == trip.id)
-          ..insert(0, trip);
+          ..insert(0, stored);
         if (trips.length > maxTrips) trips.removeRange(maxTrips, trips.length);
         return true;
       });
+      await _addAddresses(stored);
     } on StoredListUnreadable {
       // Remembered in passing; opening the trip matters more. The store
       // has logged it.
     }
+  }
+
+  /// [trip] with the names [before], the same connection opened earlier, has
+  /// for ends [trip] has none for.
+  static SavedTrip _namedAs(SavedTrip? before, SavedTrip trip) =>
+      trip.withEndNames(
+        from: trip.startIsNameless ? before?.fromName : null,
+        to: trip.endIsNameless ? before?.toName : null,
+      );
+
+  static Future<void> _addAddresses(SavedTrip trip) async {
+    if (!trip.startIsNameless && !trip.endIsNameless) return;
+    final named = await withEndAddresses(trip);
+    if (identical(named, trip)) return;
+    await _store.update((trips) {
+      // Gone if the list was cleared meanwhile.
+      final index = trips.indexWhere((t) => t.id == trip.id);
+      if (index < 0) return false;
+      trips[index] = _namedAs(named, trips[index]);
+      return true;
+    });
   }
 
   /// Most recently opened first.

@@ -49,6 +49,10 @@ void main() {
     final theme = await _pump(tester);
 
     expect(find.text('Departures near you'), findsOne);
+    expect(
+      find.textContaining('Lists the stops around you with their lines'),
+      findsOne,
+    );
     expect(find.textContaining('sends your position'), findsWidgets);
     expect(theme.showNearbyDepartures, isTrue);
   });

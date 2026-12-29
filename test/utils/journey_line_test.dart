@@ -4,6 +4,7 @@ import 'package:transportia/utils/journey_line.dart';
 
 import '../support/journey_fixtures.dart';
 import '../support/line_fixtures.dart';
+import '../support/plan_fixtures.dart';
 import '../support/trip_plans_fixture.dart';
 
 JourneyLine _line(
@@ -104,6 +105,17 @@ void main() {
       final line = _line(all.withLegs([all.legs.first]));
       expect(_kinds(line), [LineStepKind.setOff, LineStepKind.finish]);
       expect(line.steps.first.walkMinutes, 4);
+    });
+
+    test('of a walk alone take as long as its times are apart', () {
+      JourneyLine walkOf(Duration length) => _line(
+        Itinerary.fromJson(walkItineraryJson(departure: _nine, length: length)),
+      );
+      // 09:00 to 09:08, under a title of 8 minutes.
+      final line = walkOf(const Duration(minutes: 8, seconds: 20));
+      expect(line.steps.first.walkMinutes, 8);
+      final short = walkOf(const Duration(seconds: 48));
+      expect(short.steps.first.walkMinutes, 1);
     });
 
     test('of no legs are none', () {
