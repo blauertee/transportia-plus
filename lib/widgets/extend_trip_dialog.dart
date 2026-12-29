@@ -67,7 +67,7 @@ class ExtendTripDialog extends StatelessWidget with Dialog<ExtendTripChoice> {
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
     final place = _onward ? candidate.toName : candidate.fromName;
-    final trip = group.label ?? group.main.toName;
+    final trip = group.inWords;
     final several = group.hasPlans;
     final String title;
     final String text;
@@ -75,22 +75,22 @@ class ExtendTripDialog extends StatelessWidget with Dialog<ExtendTripChoice> {
       case (true, true):
         title = 'Extend plans to $place?';
         text =
-            'It leaves from where your trip to $trip ends. Every plan '
+            'It leaves from where $trip ends. Every plan '
             'can go on to $place, or just one of them.${_notOffered()}';
       case (false, true):
         title = 'Start plans from $place?';
         text =
-            'It gets to where your trip to $trip starts. Every plan '
+            'It gets to where $trip starts. Every plan '
             'can start from $place, or just one of them.${_notOffered()}';
       case (true, false):
         title = 'Extend trip to $place?';
         text =
-            'It leaves from where your trip to $trip ends. Added, your '
+            'It leaves from where $trip ends. Added, your '
             'trip goes on to $place.';
       case (false, false):
         title = 'Start trip from $place?';
         text =
-            'It gets to where your trip to $trip starts. Added, your '
+            'It gets to where $trip starts. Added, your '
             'trip starts from $place.';
     }
     return OverlayDialogCard(
@@ -119,7 +119,7 @@ class ExtendTripDialog extends StatelessWidget with Dialog<ExtendTripChoice> {
                     : Icon(UiIcons.addToPlan, size: 20, color: accent),
                 title: several
                     ? 'Only Plan ${stitch.plan.letter ?? ''}'
-                    : 'Add to your trip to $trip',
+                    : 'Add to $trip',
                 subtitle: _planLine(stitch),
                 onTap: () => answer(context, ExtendOnePlan(stitch)),
               ),
@@ -331,19 +331,19 @@ class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
     final plan = 'Plan ${stitch.plan.letter ?? 'A'}';
-    final trip = group.label ?? group.main.toName;
+    final trip = group.inWords;
     final off = stitch.fit == PlanFit.branchesOff;
     final place =
         (off ? stitch.ride?.to.name : stitch.ride?.from.name) ?? 'the change';
     final letter = _letter;
     final text = _asPickedFirst
-        ? 'It ends close to where your trip to $trip does. You can add it '
+        ? 'It ends close to where $trip does. You can add it '
               'as you picked it, or take $plan on from $place.'
         : off
-        ? 'It leaves from $place, where $plan of your trip to $trip '
+        ? 'It leaves from $place, where $plan of $trip '
               'changes. As Plan $letter, it takes $plan up to there, then '
               'goes on to ${candidate.toName}.'
-        : 'It gets to $place in time for $plan of your trip to $trip. '
+        : 'It gets to $place in time for $plan of $trip. '
               'As Plan $letter, it comes from ${candidate.fromName}, then '
               'takes $plan on from there.';
     return OverlayDialogCard(

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 import '../constants/prefs_keys.dart';
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
@@ -7,10 +8,16 @@ import '../utils/trip_plan_edits.dart';
 import 'calendar_sync_service.dart';
 import 'itinerary_refresh_service.dart';
 import 'stored_list_store.dart';
+import 'transitous_geocode_service.dart';
 
 import '../utils/app_log.dart';
+import '../utils/log_caught.dart';
 
 const String _kLog = 'SavedTripsService';
+
+/// How long a save waits for the address of a place without a name. Then the
+/// trip is saved under its coordinates.
+const Duration _kAddressPatience = Duration(seconds: 2);
 
 /// Told what happens to saved trips, a trip being a group of plans: when a
 /// trip's Plan A is new or another connection, when a trip is renamed or
@@ -108,19 +115,53 @@ class SavedTripsService {
   /// (a [SavedTrip.group]). Saving a connection that is already saved keeps
   /// its name, and its letter where it stays; saved into another trip, it
   /// moves there.
-  static Future<void> saveTrip(SavedTrip trip, {String? into}) => _edit(
-    into == null ? 'Saved a trip' : 'Saved as a plan of a trip',
-    (trips) => TripPlanEdits.add(trips, trip, into: into),
-  );
+  static Future<void> saveTrip(SavedTrip trip, {String? into}) async {
+    final named = await _withAddresses(trip);
+    await _edit(
+      into == null ? 'Saved a trip' : 'Saved as a plan of a trip',
+      (trips) => TripPlanEdits.add(trips, named, into: into),
+    );
+  }
 
   /// Puts each of [replacements] in the place of the plan whose id is its
   /// key, keeping its trip, letter and name: a plan with a journey joined
   /// on to it, or another journey the rider wants there instead.
-  static Future<void> replacePlans(Map<String, SavedTrip> replacements) =>
-      _edit(
-        'Put a journey in the place of ${replacements.length} plan(s)',
-        (trips) => TripPlanEdits.replace(trips, replacements),
-      );
+  static Future<void> replacePlans(Map<String, SavedTrip> replacements) async {
+    final named = Map.fromIterables(
+      replacements.keys,
+      await Future.wait(replacements.values.map(_withAddresses)),
+    );
+    await _edit(
+      'Put a journey in the place of ${named.length} plan(s)',
+      (trips) => TripPlanEdits.replace(trips, named),
+    );
+  }
+
+  /// [trip] with the nearest address for each end that has no name but its
+  /// coordinates. Looked up before the trip is stored, so that its calendar
+  /// event has it too.
+  static Future<SavedTrip> _withAddresses(SavedTrip trip) async {
+    final (from, to) = await (
+      trip.startIsNameless ? _addressAt(trip.fromLat, trip.fromLon) : _none,
+      trip.endIsNameless ? _addressAt(trip.toLat, trip.toLon) : _none,
+    ).wait;
+    return trip.withEndNames(from: from, to: to);
+  }
+
+  static Future<String?> get _none async => null;
+
+  /// Null where nothing is found in time.
+  static Future<String?> _addressAt(double lat, double lon) async {
+    try {
+      final found = await TransitousGeocodeService.reverseGeocode(
+        place: LatLng(lat, lon),
+      ).timeout(_kAddressPatience);
+      return found?.name;
+    } catch (e, stackTrace) {
+      logCaught(e, stackTrace, name: _kLog, context: 'address of a trip end');
+      return null;
+    }
+  }
 
   /// Removes the connection [id]. A trip that loses its Plan A gets the next
   /// plan as Plan A; one left with a single plan is a plain trip.

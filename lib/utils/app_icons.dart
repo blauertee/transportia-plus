@@ -151,6 +151,14 @@ abstract final class AppIcons {
     return renamed == null ? name : lucide(renamed);
   }
 
+  /// [name] in words, for a screen reader: 'Train front' for
+  /// `lucide:train-front`.
+  static String spokenName(String name) {
+    final words = canonical(name).split(':').last.replaceAll('-', ' ');
+    if (words.isEmpty) return words;
+    return '${words[0].toUpperCase()}${words.substring(1)}';
+  }
+
   static AppIcon resolve(String name) => _lookUp(canonical(name)) ?? fallback;
 
   /// Whether [name] resolves to something other than the fallback.

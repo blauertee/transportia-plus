@@ -272,6 +272,14 @@ void main() {
     expect(legs.last.endTime, onward.first.legs.last.endTime);
   });
 
+  testWidgets('going on from the last ride is no backup', (tester) async {
+    final last = viaIngolstadt.legs.lastWhere((leg) => leg.isRide);
+    await pumpPanel(tester, initialLock: RideLock(viaIngolstadt, last));
+
+    expect(find.textContaining('Onward from'), findsOneWidget);
+    expect(find.textContaining('Backups from'), findsNothing);
+  });
+
   testWidgets('removing the lock goes back to the results', (tester) async {
     await pumpPanel(tester, initialLock: RideLock(viaIngolstadt, ice1009));
 

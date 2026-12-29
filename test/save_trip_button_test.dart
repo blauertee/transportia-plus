@@ -298,7 +298,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await addPlan('trip-c');
       expect(
-        find.text('Added to your trip to Holiday as Plan C'),
+        find.text('Added to your trip “Holiday” as Plan C'),
         findsOneWidget,
       );
       await _letToastExpire(tester);
@@ -355,7 +355,7 @@ void main() {
       await tester.tap(find.text('Replace trip'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Replaced your trip to Holiday'), findsOneWidget);
+      expect(find.text('Replaced your trip “Holiday”'), findsOneWidget);
       final stored = (await SavedTripsService.getSavedTrips()).single;
       expect(stored.id, c.id);
       expect(stored.group, a.group);

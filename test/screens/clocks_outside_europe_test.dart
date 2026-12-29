@@ -254,7 +254,7 @@ void main() {
           tz: 'Asia/Tokyo',
           now: DateTime.utc(2026, 12, 29, 16),
         ),
-        'Tomorrow 1:00 GMT+9',
+        'Tomorrow 01:00 GMT+9',
       );
     });
   });

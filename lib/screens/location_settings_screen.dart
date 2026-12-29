@@ -141,8 +141,8 @@ class _LocationSettingsScreenState extends State<LocationSettingsScreen> {
           icon: UiIcons.timetables,
           title: 'Departures near you',
           subtitle: themeProvider.showNearbyDepartures
-              ? 'Lists the next departures from stops around you, which '
-                    'sends your position when you open Timetables'
+              ? 'Lists the stops around you with their lines, which sends '
+                    'your position when you open Timetables'
               : 'Your location is not sent when you open Timetables',
           value: themeProvider.showNearbyDepartures,
           onChanged: (show) =>

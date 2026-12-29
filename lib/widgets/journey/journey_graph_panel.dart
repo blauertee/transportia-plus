@@ -436,6 +436,15 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
     );
   }
 
+  /// What the ways on from [lock] are for: off the last ride there is nothing
+  /// to back up, so there the journey is taken further.
+  static String _searchedFrom(RideLock lock) {
+    final station = shortStationName(lock.upTo.to.name);
+    return isLastRide(lock.itinerary, lock.upTo)
+        ? 'Onward from $station'
+        : 'Backups from $station';
+  }
+
   @override
   Widget build(BuildContext context) {
     final graph = _graph;
@@ -468,7 +477,7 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
                 ),
               if (controller.lock case final lock?)
                 _LockChip(
-                  label: 'Backups from ${shortStationName(lock.upTo.to.name)}',
+                  label: _searchedFrom(lock),
                   icon: UiIcons.backup,
                   turnIcon: true,
                   onRemove: () {

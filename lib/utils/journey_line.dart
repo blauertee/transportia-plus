@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../models/itinerary.dart';
 import 'changeover.dart';
+import 'duration_formatter.dart';
 import 'itinerary_leg_utils.dart';
 import 'journey_graph.dart' show GraphRide;
 import 'journey_progress.dart';
@@ -164,10 +165,10 @@ class LineStep {
   /// The minutes a walk from here really takes: at a change the walk itself,
   /// without the margin the planner adds.
   int get walkMinutes {
-    if (_onFoot case final onFoot?) return _wholeMinutes(onFoot);
-    final walk = this.walk;
-    if (walk == null) return 0;
-    return _wholeMinutes(change?.walk ?? Duration(seconds: walk.duration));
+    if (_onFoot ?? change?.walk case final estimate?) {
+      return _minutesUp(estimate);
+    }
+    return wayMinutes(Duration(seconds: walk?.duration ?? 0));
   }
 
   /// The minutes there are; below zero once the next ride leaves first.
@@ -182,8 +183,10 @@ class LineStep {
   }
 }
 
-/// A walk in whole minutes, rounded up: one of 48 s needs a minute.
-int _wholeMinutes(Duration walk) =>
+/// A walk worked out from its distance, in whole minutes, rounded up: what
+/// takes longer than the time there is must not read as just as long. It has
+/// no clock times beside it to disagree with, as [wayMinutes] would.
+int _minutesUp(Duration walk) =>
     (walk.inSeconds / Duration.secondsPerMinute).ceil();
 
 String? _clean(String? text) {

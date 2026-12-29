@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import 'changeover.dart';
+import 'duration_formatter.dart';
 import 'geo_utils.dart';
 import 'itinerary_leg_utils.dart';
 import 'journey_graph.dart' show GraphRide;
@@ -665,7 +666,7 @@ String boardingText(JoiningPoint place) => place.leavesAnyTime
     : '${place.boardingName} ${boardingTime(place)}';
 
 String _ownWayWords(List<Leg> legs) {
-  final minutes = (ownWay(legs).inSeconds / Duration.secondsPerMinute).ceil();
+  final minutes = wayMinutes(ownWay(legs));
   final wheels = legs.where((leg) => leg.isOnWheels).firstOrNull;
   final how = switch (wheels?.transitMode) {
     null when wheels == null => 'walk',

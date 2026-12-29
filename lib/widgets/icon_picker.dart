@@ -120,7 +120,7 @@ class _IconPickerScreenState extends State<IconPickerScreen> {
         IconTile(
           icon: AppIcons.resolve(name),
           selected: name == _selected,
-          semanticLabel: name,
+          semanticLabel: AppIcons.spokenName(name),
           onTap: () => setState(() => _selected = name),
         ),
     ],

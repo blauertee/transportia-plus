@@ -240,12 +240,12 @@ void main() {
       _asked.single.answer([_now]);
 
       await _pick(tester, _at(_tomorrow));
-      expect(find.text('Tomorrow 9:27'), findsOne);
+      expect(find.text('Tomorrow 09:27'), findsOne);
       _asked.last.answer([_tomorrow]);
       await _settle(tester);
 
       await _pick(tester, _at(DateTime(2026, 12, 30, 9, 27)));
-      expect(find.text('Wed 30 Dec 9:27'), findsOne);
+      expect(find.text('Wed 30 Dec 09:27'), findsOne);
       _asked.last.answer(const []);
       await _settle(tester);
     });
@@ -349,7 +349,7 @@ void main() {
       _asked.last.fail();
       await _settle(tester);
       expect(find.byType(ErrorNotice), findsOne);
-      expect(find.text('Tomorrow 9:27'), findsOne);
+      expect(find.text('Tomorrow 09:27'), findsOne);
 
       await tester.tap(find.text('Try again'));
       await _settle(tester);
@@ -498,7 +498,7 @@ void main() {
 
       expect(find.byType(LocationSearchBody), findsNothing);
       expect(find.text('Alexanderplatz'), findsOne);
-      expect(find.text('Tomorrow 9:27'), findsOne);
+      expect(find.text('Tomorrow 09:27'), findsOne);
       expect(position().pixels, 700);
       expect(_asked, hasLength(2), reason: 'nothing is loaded again');
 

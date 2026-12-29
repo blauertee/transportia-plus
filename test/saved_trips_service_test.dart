@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:shared_preferences_platform_interface/types.dart';
+import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/constants/prefs_keys.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
@@ -194,6 +197,103 @@ void main() {
       final now = DateTime.now();
       expect(old.isPastAt(now), isTrue);
       expect(_savedTrip(departure: future).isPastAt(now), isFalse);
+    });
+  });
+
+  group('a walk from My Location', () {
+    tearDown(() => TransitousClient.instance = TransitousClient());
+
+    /// From where the planner only has "START", at Brandenburger Tor.
+    SavedTrip walk({String? fromName}) {
+      final json = walkItineraryJson(departure: future);
+      final from = (json['legs'] as List).first['from'] as Map;
+      from['lat'] = 52.51628;
+      from['lon'] = 13.37771;
+      return SavedTrip.fromItinerary(
+        itinerary: Itinerary.fromJson(json),
+        fromName: fromName,
+        toName: 'Reichstag',
+      );
+    }
+
+    late List<Uri> asked;
+    void answerWith(Future<http.Response> Function() answer) {
+      asked = [];
+      TransitousClient.instance = TransitousClient(
+        httpClient: MockClient((request) {
+          asked.add(request.url);
+          return answer();
+        }),
+      );
+    }
+
+    http.Response places(List<String> names) => http.Response(
+      jsonEncode([
+        for (final name in names)
+          {'type': 'ADDRESS', 'name': name, 'lat': 52.5163, 'lon': 13.3778},
+      ]),
+      200,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+
+    Future<SavedTrip> save(SavedTrip trip) async {
+      await SavedTripsService.saveTrip(trip);
+      return (await SavedTripsService.getSavedTrips()).single;
+    }
+
+    test('is saved under the nearest address', () async {
+      answerWith(() async => places(['Pariser Platz 1', 'Pariser Platz 2']));
+      final trip = walk();
+
+      final saved = await save(trip);
+
+      expect(asked.single.path, endsWith('reverse-geocode'));
+      expect(asked.single.queryParameters['place'], '52.516280,13.377710');
+      expect(saved.fromName, 'Pariser Platz 1');
+      expect(saved.toName, 'Reichstag');
+      // The same trip, so that its bookmark knows it.
+      expect(saved.id, trip.id);
+      expect(saved.toJson().keys, trip.toJson().keys);
+    });
+
+    test('keeps the coordinates where nothing is found', () async {
+      answerWith(() async => places([]));
+      expect((await save(walk())).fromName, '52.5163, 13.3777');
+    });
+
+    test('and offline', () async {
+      answerWith(() async => throw http.ClientException('offline'));
+      expect((await save(walk())).fromName, '52.5163, 13.3777');
+    });
+
+    testWidgets('does not wait long for the address', (tester) async {
+      answerWith(() => Completer<http.Response>().future);
+      var isSaved = false;
+      unawaited(SavedTripsService.saveTrip(walk()).then((_) => isSaved = true));
+      await tester.pump(const Duration(seconds: 2));
+      expect(isSaved, isTrue);
+      expect(
+        SavedTripsService.savedTripsListenable.value.single.fromName,
+        '52.5163, 13.3777',
+      );
+      // The request itself gives up later.
+      await tester.pump(const Duration(minutes: 1));
+    });
+
+    test('gets it too where it takes the place of a trip', () async {
+      answerWith(() async => places(['Pariser Platz 1']));
+      final before = _savedTrip(departure: future);
+      await SavedTripsService.saveTrip(before);
+      await SavedTripsService.replacePlans({before.id: walk()});
+
+      final saved = (await SavedTripsService.getSavedTrips()).single;
+      expect(saved.fromName, 'Pariser Platz 1');
+    });
+
+    test('asks nothing where both ends have a name', () async {
+      answerWith(() async => places(['Pariser Platz 1']));
+      expect((await save(walk(fromName: 'Hotel'))).fromName, 'Hotel');
+      expect(asked, isEmpty);
     });
   });
 
