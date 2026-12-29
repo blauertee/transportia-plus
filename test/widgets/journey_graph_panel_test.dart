@@ -305,6 +305,26 @@ void main() {
       expect(opened!.endTime, other.endTime);
     });
 
+    /// By the next train of the journey's own way, and then another way: no
+    /// help to a rider who misses that train.
+    final sameTrain = own.withLegs(own.legs.sublist(0, own.legs.length - 1));
+
+    testWidgets('opens on one without the train that may be missed', (
+      tester,
+    ) async {
+      await backUp(tester, [own, sameTrain, other]);
+
+      expect(opened!.endTime, other.endTime);
+    });
+
+    testWidgets('opens on another way by that train where all take it', (
+      tester,
+    ) async {
+      await backUp(tester, [own, sameTrain]);
+
+      expect(opened!.endTime, sameTrain.endTime);
+    });
+
     testWidgets('does so too with a time to arrive by', (tester) async {
       await backUp(tester, [
         own,

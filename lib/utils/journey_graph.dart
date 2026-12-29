@@ -850,6 +850,9 @@ class RideLock {
     ];
   }
 
+  /// Every ride after [upTo], as [itinerary] goes on.
+  Iterable<Leg> get ridesOn => ridesFrom.skip(1);
+
   /// Every ride from [upTo] on: what stays when it is a ride to catch.
   List<Leg> get ridesFrom {
     final start = _endOf(itinerary, upTo);
@@ -1433,6 +1436,14 @@ bool isSameJoinedJourney(Itinerary joined, Itinerary planned) {
   }
   return true;
 }
+
+/// Whether [journey] takes the train [ride] is on, for any stretch of it.
+bool takesTrainOf(Itinerary journey, Leg ride) => journey.legs.any(
+  (leg) =>
+      leg.isRide &&
+      (GraphRide.trainOf(leg) == GraphRide.trainOf(ride) ||
+          isRenumberedRide(leg, ride)),
+);
 
 /// [journey]'s trips, as the indices of the leg each is boarded on and the
 /// leg it is left from: legs following each other in one vehicle with no

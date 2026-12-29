@@ -182,13 +182,20 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
   /// the best one need not be the first: ways to catch a ride open on the
   /// default way, which [catchRide] puts first, and a search by arrival on
   /// its best fit. Backups open on one that is another way than the journey
-  /// backed up, so that saving what is selected gives one.
+  /// backed up, so that saving what is selected gives one: without the train
+  /// that journey goes on by, which is the one that may be missed, if any does.
   int _openingColumn(List<Itinerary> shown) {
     final columns = _graph.itineraries;
     if (_controller.catching != null) return _columnOf(shown.firstOrNull);
     if (_controller.lock case final lock?) {
       final others = _othersThan(lock.itinerary, columns);
-      return _columnOf(_bestFit(others) ?? others.firstOrNull);
+      final next = lock.ridesOn.firstOrNull;
+      final withoutNext = [
+        for (final way in others)
+          if (next == null || !takesTrainOf(way, next)) way,
+      ];
+      final backups = withoutNext.isEmpty ? others : withoutNext;
+      return _columnOf(_bestFit(backups) ?? backups.firstOrNull);
     }
     return _columnOf(widget.opening ?? _bestFit(columns));
   }
