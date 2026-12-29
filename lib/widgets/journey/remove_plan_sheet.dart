@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart';
 
 import '../../models/itinerary.dart';
@@ -465,8 +463,7 @@ class _RemoveWord extends StatelessWidget {
   );
 }
 
-/// Each of [rides] in its colour, for as much of the line as it takes of the
-/// time they take together.
+/// [rides] in their colours, each as long as the others.
 void _paintRides(
   Canvas canvas,
   List<Leg> rides, {
@@ -476,14 +473,10 @@ void _paintRides(
   required double width,
   required Color accent,
 }) {
-  int secondsOf(Leg ride) =>
-      math.max(1, ride.endTime.difference(ride.startTime).inSeconds);
-  final all = rides.fold(0, (sum, ride) => sum + secondsOf(ride));
-  var top = from;
-  for (final ride in rides) {
-    final bottom = top + (to - from) * secondsOf(ride) / all;
-    paintSolid(canvas, x, top, bottom, rideInk(ride, accent), width);
-    top = bottom;
+  final length = (to - from) / rides.length;
+  for (final (i, ride) in rides.indexed) {
+    final top = from + length * i;
+    paintSolid(canvas, x, top, top + length, rideInk(ride, accent), width);
   }
 }
 
