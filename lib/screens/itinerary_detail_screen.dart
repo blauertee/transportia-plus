@@ -1407,7 +1407,19 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         );
       case LineTapKind.change:
         unawaited(_openChange(line, tap.step));
+      case LineTapKind.walkOnMap:
+        _showLegOnMap(line.itineraryAt(tap.step), _legAt(line, tap.step));
     }
+  }
+
+  /// Which leg of its journey the ride or the walk at [step] is; -1 where it is
+  /// neither.
+  int _legAt(JourneyLine line, int step) {
+    final here = line.steps[step];
+    return line
+        .itineraryAt(step)
+        .legs
+        .indexWhere((leg) => identical(leg, here.ride ?? here.walk));
   }
 
   /// What a walk, a change or a way by bike is in full: the way on the map, and
@@ -1415,9 +1427,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   Future<void> _openChange(JourneyLine line, int step) async {
     final here = line.steps[step];
     final journey = line.itineraryAt(step);
-    final leg = journey.legs.indexWhere(
-      (leg) => identical(leg, here.ride ?? here.walk),
-    );
+    final leg = _legAt(line, step);
     final arriving = here.arriving;
     final isLost = line.lostFrom == step + 1;
     final action = await context.open(

@@ -198,37 +198,46 @@ class PlaceRow extends StatelessWidget {
     final words = _isFolded ? null : stretchWordsOf(line, step);
     final notices = _isFolded ? const <LegNotice>[] : placeNotices(line, step);
     if (words == null && notices.isEmpty) return null;
-    final tap = LineTap(LineTapKind.change, step: step);
+    final tap = stretchTapOf(line, step);
     // Staying seated there is nothing to do, and so nothing to open.
     final opens = _here.walk != null || line.offersBackup(step);
-    final content = Column(
+    final said = words == null ? null : _words(context, words, opens: opens);
+    final notice = notices.isEmpty ? null : LineNotice(notices);
+    // The map can't tell what an operator says, so that opens on its own.
+    final isApart = tap.kind == LineTapKind.walkOnMap && notice != null;
+    final spoken = [
+      ?words?.whole,
+      if (line.isBreak(step))
+        'for ${rideLabel(line.steps[line.lostRide!].ride!)}',
+    ];
+    final title = notices.firstOrNull?.title;
+    Widget column(List<Widget> children) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (words != null) _words(context, words, opens: opens),
-        if (notices.isNotEmpty) LineNotice(notices),
-      ],
+      children: children,
     );
     return Padding(
       padding: const EdgeInsets.only(top: 3, bottom: 5),
       child: !opens
-          ? content
-          : Semantics(
-              button: true,
-              label: spokenWords(
-                [
-                  ?words?.whole,
-                  if (line.isBreak(step))
-                    'for ${rideLabel(line.steps[line.lostRide!].ride!)}',
-                  if (notices.isNotEmpty) notices.first.title,
-                ].join(', '),
-              ),
-              onTapHint: 'see what you can do here',
-              onTap: () => onTap(tap),
-              excludeSemantics: true,
-              child: LineTapSpot(tap, child: content),
-            ),
+          ? column([?said, ?notice])
+          : isApart
+          ? column([
+              _tappable(tap, spoken, said!),
+              _tappable(LineTap(LineTapKind.change, step: step), [
+                title!,
+              ], notice),
+            ])
+          : _tappable(tap, [...spoken, ?title], column([?said, ?notice])),
     );
   }
+
+  Widget _tappable(LineTap tap, List<String> spoken, Widget child) => Semantics(
+    button: true,
+    label: spokenWords(spoken.join(', ')),
+    onTapHint: stretchHintOf(tap),
+    onTap: () => onTap(tap),
+    excludeSemantics: true,
+    child: LineTapSpot(tap, child: child),
+  );
 
   Widget _words(
     BuildContext context,

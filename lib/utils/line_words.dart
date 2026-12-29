@@ -67,6 +67,9 @@ class StretchWords {
   final String? walk;
   final bool isTight;
 
+  /// A walk is all there is: no change to judge, and nothing to do first.
+  bool get isOnlyWalk => walk != null && time == null && note == null;
+
   String get whole => [?note, ?time, ?walk].join(', ');
 }
 

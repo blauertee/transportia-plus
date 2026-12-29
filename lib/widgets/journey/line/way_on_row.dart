@@ -37,7 +37,7 @@ class WayOnRow extends StatelessWidget {
     final muted = AppText.bodyMuted;
     final here = line.steps[step];
     final opens = here.walk != null;
-    final tap = LineTap(LineTapKind.change, step: step);
+    final tap = stretchTapOf(line, step);
     final pieces = [
       if (words?.time case final time?)
         (time, here.staysSeated ? muted : AppText.body),
@@ -57,7 +57,7 @@ class WayOnRow extends StatelessWidget {
       ].join(', '),
       tap: opens ? tap : null,
       spokenTap: opens ? tap : null,
-      spokenHint: 'see what you can do here',
+      spokenHint: stretchHintOf(tap),
       onSpokenTap: onTap,
       minHeight: JourneyMetrics.ring,
       middle: JourneyMetrics.ring / 2,
