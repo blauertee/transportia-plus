@@ -22,8 +22,10 @@ const String _kLog = 'SaveTrip';
 ///
 /// * joined on to the journey an [ExtendTrip] takes further, asking
 ///   nothing, and that task then finishes (see [extendOnSave]);
-/// * as another plan of the trip the task saves into, if it has one;
-/// * for a backup of a journey not saved yet, with that journey as Plan A;
+/// * as another plan of the trip the task saves into, if it has one, or, for
+///   a backup of a journey not saved yet, with that journey as Plan A. Where
+///   it only gets to a change of that trip, or leaves from one, the rider says
+///   whether it takes the rest from there (see [joinAtChange]);
 /// * joined on to a saved trip it goes together with (see [joinOnSave]);
 /// * else as a trip of its own, or, when it looks like one already saved,
 ///   where the rider says: another plan of that trip, in its place, or a
@@ -50,16 +52,23 @@ Future<SavedTrip?> saveTrip(
   // The trip saves went to may have been removed meanwhile.
   if (into != null && !groups.any((g) => g.id == into)) into = null;
   var savedWithBackup = false;
-  final backupFor = task is AddPlan ? task.backupFor : null;
-  if (into == null &&
-      backupFor != null &&
-      backupFor.id != trip.id &&
-      SavedJourney.find(
-            SavedTripsService.savedTripsListenable.value,
-            backupFor.id,
-            backupFor.itinerary,
-          ) ==
-          null) {
+  final backupFor = into == null ? _unsavedBackupFor(task, trip) : null;
+  final joinsTrip = backupFor == null
+      ? groups.where((g) => g.id == into).firstOrNull
+      : TripGroup.fromTrips([backupFor]).single;
+  if (joinsTrip != null) {
+    final outcome = await joinAtChange(
+      context,
+      trip,
+      joinsTrip,
+      unsaved: backupFor,
+    );
+    if (outcome is JoinDone) {
+      if (outcome.plan case final plan?) task?.savesInto.value = plan.group;
+      return outcome.plan;
+    }
+  }
+  if (backupFor != null) {
     // A backup for a journey not saved yet: keep that journey too, as
     // Plan A, so the backup has something to be a backup of.
     AppLog.info(_kLog, 'Saving the journey this is a backup for as well');
@@ -136,6 +145,19 @@ Future<SavedTrip?> saveTrip(
     },
   );
   return null;
+}
+
+/// The journey [task] finds a backup for, where that isn't saved yet and
+/// [trip] is another one.
+SavedTrip? _unsavedBackupFor(TripTask? task, SavedTrip trip) {
+  final journey = task is AddPlan ? task.backupFor : null;
+  if (journey == null || journey.id == trip.id) return null;
+  final saved = SavedJourney.find(
+    SavedTripsService.savedTripsListenable.value,
+    journey.id,
+    journey.itinerary,
+  );
+  return saved == null ? journey : null;
 }
 
 /// Where [trip] goes: a trip of its own unless it looks like one of

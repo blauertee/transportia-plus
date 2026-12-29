@@ -9,6 +9,7 @@ import 'journey_progress.dart';
 import 'reported_time.dart';
 import 'still_works.dart';
 import 'street_ride.dart';
+import 'told_tracks.dart';
 import 'walk_target.dart';
 import 'way_on.dart';
 
@@ -156,10 +157,20 @@ class LineStep {
   /// The platform a ride leaves from, or gets in at.
   String? get track {
     if (ride case final ride?) return _clean(ride.from.track);
+    final gotIn = _gettingIn;
+    if (gotIn == null) return null;
+    return _clean(gotIn.to.track) ?? _clean(walk?.from.track);
+  }
+
+  /// What kind of ride [track] is of; null where nothing leaves or gets in.
+  TransitMode? get trackMode => (ride ?? _gettingIn)?.transitMode;
+
+  /// The service that gets in right here.
+  Leg? get _gettingIn {
     final isAfterWalk = kind == LineStepKind.finish && walk != null;
-    if (arriving == null || isOffWheels || isAfterWalk) return null;
-    if (kind == LineStepKind.goOn) return null;
-    return _clean(arriving!.to.track) ?? _clean(walk?.from.track);
+    return isOffWheels || isAfterWalk || kind == LineStepKind.goOn
+        ? null
+        : arriving;
   }
 
   /// The minutes a walk from here really takes: at a change the walk itself,
@@ -365,8 +376,6 @@ class LineStretch {
 
   /// See [LineStep.walkIsGuess].
   final bool isGuess;
-
-  double get minutes => math.max(0, seconds / Duration.secondsPerMinute);
 }
 
 /// A journey as its itinerary draws it: what to do, where it breaks and what
@@ -412,6 +421,19 @@ class JourneyLine {
   late List<LineStep> _steps = ownSteps;
 
   JourneyProgress get progress => JourneyProgress(now);
+
+  late final ToldTracks _tracks = ToldTracks([
+    for (final step in steps) (mode: step.trackMode, track: step.track),
+  ]);
+
+  /// Whether the track at [step] is told though nobody knows it yet: no longer
+  /// once that is behind the rider, or out of their reach.
+  bool awaitsTrack(int step) =>
+      steps[step].track == null &&
+      _tracks.has(steps[step].trackMode) &&
+      !isLost(step) &&
+      !isOutOfReach(step) &&
+      !hasPassed(step);
 
   /// The first step nobody gets to any more: the ride that doesn't run, or the
   /// one after a change that can't be made; the place that leaves from, where
@@ -841,19 +863,13 @@ class JourneyLine {
         !(hasPassed(step) && progress.hasPassed(here.ends));
   }
 
-  /// The change "Backup from here" stands at in words: the one that needs it
-  /// most, else the first. The others have it in what a tap opens. Not at one
-  /// of [taken], where another plan leaves already.
-  int? backupAt(Set<int> taken) {
-    final offers = [
-      for (var i = 0; i < steps.length; i++)
-        if (!taken.contains(i) && offersBackup(i)) i,
-    ];
-    final breaksAt = lostFrom == null ? null : lostFrom! - 1;
-    return offers.where((at) => at == breaksAt).firstOrNull ??
-        offers.where((at) => stretchOf(at)?.isTight ?? false).firstOrNull ??
-        offers.firstOrNull;
-  }
+  /// The changes "Backup from here" stands at: each one that is still to be
+  /// made, whichever other plans leave there, so that it never moves when one is
+  /// added. Not where another way carries on: that has taken its place.
+  late final Set<int> backups = {
+    for (var i = 0; i < steps.length; i++)
+      if (i != fork && offersBackup(i)) i,
+  };
 
   /// Whether the ride at [step] is between two on the rider's own bike, which
   /// then has to come along.

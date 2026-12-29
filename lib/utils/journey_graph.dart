@@ -850,6 +850,9 @@ class RideLock {
     ];
   }
 
+  /// Every ride after [upTo], as [itinerary] goes on.
+  Iterable<Leg> get ridesOn => ridesFrom.skip(1);
+
   /// Every ride from [upTo] on: what stays when it is a ride to catch.
   List<Leg> get ridesFrom {
     final start = _endOf(itinerary, upTo);
@@ -1162,7 +1165,8 @@ const Duration kCatchComfort = Duration(minutes: 5);
 ///
 /// The default way to it is the latest one leaving at least [margin] plus
 /// [kCatchComfort] at the boarding stop, else the latest. It comes first,
-/// so the screen opens on it.
+/// so the Mesh opens on it, and a trip started earlier takes it. The list of
+/// results puts them in order of departure itself.
 List<Itinerary> catchRide({
   required Itinerary journey,
   required Leg ride,
@@ -1433,6 +1437,14 @@ bool isSameJoinedJourney(Itinerary joined, Itinerary planned) {
   return true;
 }
 
+/// Whether [journey] takes the train [ride] is on, for any stretch of it.
+bool takesTrainOf(Itinerary journey, Leg ride) => journey.legs.any(
+  (leg) =>
+      leg.isRide &&
+      (GraphRide.trainOf(leg) == GraphRide.trainOf(ride) ||
+          isRenumberedRide(leg, ride)),
+);
+
 /// [journey]'s trips, as the indices of the leg each is boarded on and the
 /// leg it is left from: legs following each other in one vehicle with no
 /// change between ([Leg.isBareChange]) are one trip.
@@ -1648,6 +1660,28 @@ bool _sameStop(TransitPlace a, TransitPlace b) =>
   if (!_sameStop(ride.from, lock.upTo.from)) return null;
   final legs = [...lock.itinerary.legs.sublist(0, end), ride, ...onward];
   return (_concat(legs, _jsonOf(legs)), ride);
+}
+
+/// Whether the rides of [onward], taken after staying on past [station], come
+/// back to it: the rider could have got off there and waited for the ride
+/// that does. So could they for a train that only calls there on its way,
+/// if it lets anyone on.
+///
+/// Stops [onward] starts with that are as good as at [station], as a tram's
+/// next one can be, are not back yet.
+bool comesBackTo(TransitPlace station, List<Leg> onward) {
+  final left = GraphStation.ofPlace(station);
+  return [
+    for (final leg in onward)
+      if (leg.isRide) ...[
+        leg.from,
+        for (final stop in leg.intermediateStops)
+          if (!stop.cancelled &&
+              stop.pickupType != PickupDropoffType.notAllowed)
+            stop,
+        leg.to,
+      ],
+  ].map(GraphStation.ofPlace).skipWhile(left.isAt).any(left.isAt);
 }
 
 /// [legs] as one journey put together in the app: with no planner's id and

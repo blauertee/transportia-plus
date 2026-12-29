@@ -4,7 +4,8 @@ import '../models/saved_trip.dart';
 import '../models/transit_mode_group.dart';
 import '../models/trip_group.dart';
 import 'geo_utils.dart';
-import 'journey_graph.dart' show kChangeMargin, kStopoverMeters, meetsAtStation;
+import 'journey_graph.dart'
+    show GraphRide, kChangeMargin, kStopoverMeters, meetsAtStation;
 import 'time_utils.dart';
 
 /// Ends of two journeys this close count as the same place.
@@ -28,10 +29,7 @@ bool looksLikeSameJourney(SavedTrip candidate, SavedTrip plan) =>
 ///
 /// Return trips never match: their ends are swapped.
 bool isAnotherWay(SavedTrip candidate, SavedTrip plan) {
-  final sameEnds =
-      _near(candidate.fromLat, candidate.fromLon, plan.fromLat, plan.fromLon) &&
-      _near(candidate.toLat, candidate.toLon, plan.toLat, plan.toLon);
-  if (sameEnds) {
+  if (_sameEnds(candidate, plan)) {
     final (a, b) = (candidate.departureTime, plan.departureTime);
     if (isSameDay(a, b, tz: plan.departureTz) &&
         a.difference(b).abs() <= kSameJourneyWindow) {
@@ -42,6 +40,10 @@ bool isAnotherWay(SavedTrip candidate, SavedTrip plan) {
       candidate.departureTime.isBefore(plan.arrivalTime) &&
       plan.departureTime.isBefore(candidate.arrivalTime);
 }
+
+bool _sameEnds(SavedTrip a, SavedTrip b) =>
+    _near(a.fromLat, a.fromLon, b.fromLat, b.fromLon) &&
+    _near(a.toLat, a.toLon, b.toLat, b.toLon);
 
 /// Whether [candidate] comes from elsewhere to where [plan] ends. One that
 /// starts there too is only a last stretch of the way, or the way back.
@@ -143,17 +145,16 @@ enum PlanFit {
   /// starts with it.
   before,
 
-  /// It leaves from a change of the plan while the plan is still under way:
-  /// it collides only with the plan's legs after that change, so the plan
-  /// up to there and then it are another plan of the trip. Not where it
+  /// It leaves from a change of the plan: it stands in only for the plan's
+  /// legs after that change, so the plan up to there and then it are another
+  /// plan of the trip. Not where it
   /// leaves from the plan's own start, with that change nearby: it needs
   /// nothing of the plan.
   branchesOff,
 
-  /// It gets to a change of the plan in time for the ride on from there,
-  /// but after the plan has left: it collides only with the plan's legs
-  /// before that change, so it and then the plan from there are another
-  /// plan of the trip. Not where it gets to the plan's own destination,
+  /// It gets to a change of the plan in time for the ride on from there: it
+  /// stands in only for the plan's legs before that change, so it and then
+  /// the plan from there are another plan of the trip. Not where it gets to the plan's own destination,
   /// with that change nearby: it is there already.
   joinsIn,
 }
@@ -218,18 +219,62 @@ class TripStitches {
 /// to where it started is left to be a trip of its own, unless
 /// [allowReturn] (the rider asked to add a destination to this trip, and
 /// chose that one).
+///
+/// Not under way at the same time as a plan, it is taken for a way to or from
+/// a change of it only where it meets the plan within [apart] there.
 List<PlanStitch> stitchesInto(
   SavedTrip candidate,
   TripGroup group, {
   bool allowReturn = false,
   Duration margin = kChangeMargin,
+  Duration apart = kSameJourneyWindow,
 }) => [
   for (final plan in group.plans)
     if (plan.id != candidate.id)
-      if (stitchWith(candidate, plan, allowReturn: allowReturn, margin: margin)
+      if (stitchWith(
+            candidate,
+            plan,
+            allowReturn: allowReturn,
+            margin: margin,
+            apart: apart,
+          )
           case final stitch?)
         stitch,
 ];
+
+/// Those of [stitches] that meet a plan at a change, all as the first of them
+/// does, and one for each train: where two plans ride the same one there, the
+/// first stands for both, as every way to it goes with every way on from it.
+List<PlanStitch> trainsAtChange(List<PlanStitch> stitches) {
+  final found = <PlanStitch>[];
+  final trains = <String>{};
+  for (final stitch in stitches) {
+    final ride = stitch.ride;
+    if (ride == null || stitch.extendsPlan) continue;
+    if (found.isNotEmpty && found.first.fit != stitch.fit) continue;
+    if (trains.add(GraphRide.trainOf(ride))) found.add(stitch);
+  }
+  return found;
+}
+
+/// Whether [candidate] is another way to where [group] goes: [isAnotherWay]
+/// for a plan that goes there. A plan ending at a change of Plan A says
+/// nothing about where the trip goes.
+bool isAnotherWayTo(SavedTrip candidate, TripGroup group) =>
+    _wholePlans(group).any((plan) => isAnotherWay(candidate, plan));
+
+/// Whether [candidate] goes all the way [group] does, from where it starts to
+/// where it ends.
+bool goesAllTheWay(SavedTrip candidate, TripGroup group) =>
+    _wholePlans(group).any((plan) => _sameEnds(candidate, plan));
+
+/// The plans of [group] without those that only get to a change of Plan A, or
+/// only leave from one.
+Iterable<SavedTrip> _wholePlans(TripGroup group) => group.plans.where((plan) {
+  if (plan.id == group.main.id || _sameEnds(plan, group.main)) return true;
+  final stitch = stitchWith(plan, group.main, apart: kContinueWindow);
+  return stitch == null || stitch.extendsPlan;
+});
 
 /// The upcoming trips [candidate] goes together with, the one it meets
 /// with the shortest wait first.
@@ -255,6 +300,7 @@ PlanStitch? stitchWith(
   SavedTrip plan, {
   bool allowReturn = false,
   Duration margin = kChangeMargin,
+  Duration apart = kSameJourneyWindow,
 }) {
   final journey = candidate.itinerary;
   final planned = plan.itinerary;
@@ -313,11 +359,19 @@ PlanStitch? stitchWith(
 
   if (ownRides.isEmpty) return null;
 
-  // Off at a change, while the plan is still under way: the latest change
-  // that leaves time to make it, so as much of the plan stays as can.
-  if ((allowReturn || !goesBack) &&
-      candidate.departureTime.isBefore(plan.arrivalTime)) {
+  // Under way at the same time, the rider takes one of the two, so a long
+  // wait where they meet is no sign of two trips.
+  final longestWait =
+      candidate.departureTime.isBefore(plan.arrivalTime) &&
+          plan.departureTime.isBefore(candidate.arrivalTime)
+      ? kContinueWindow
+      : apart;
+
+  // Off at a change: the latest one that leaves time to make it, so as much
+  // of the plan stays as can.
+  if (allowReturn || !goesBack) {
     for (final ride in planRides.reversed.skip(1)) {
+      if (ride.cancelled) continue;
       if (!_near(
         candidate.fromLat,
         candidate.fromLon,
@@ -335,7 +389,7 @@ PlanStitch? stitchWith(
         continue;
       }
       final gap = ownRides.first.startTime.difference(ride.endTime);
-      if (gap < margin || gap > kContinueWindow) continue;
+      if (gap < margin || gap > longestWait) continue;
       return PlanStitch(
         plan: plan,
         fit: PlanFit.branchesOff,
@@ -345,11 +399,11 @@ PlanStitch? stitchWith(
     }
   }
 
-  // In at a change, after the plan has left: the earliest change it makes,
-  // so as much of the plan stays as can.
-  if ((allowReturn || !comesBack) &&
-      candidate.arrivalTime.isAfter(plan.departureTime)) {
+  // In at a change: the earliest one it makes, so as much of the plan stays
+  // as can.
+  if (allowReturn || !comesBack) {
     for (final ride in planRides.skip(1)) {
+      if (ride.cancelled) continue;
       if (!_near(
         candidate.toLat,
         candidate.toLon,
@@ -367,7 +421,7 @@ PlanStitch? stitchWith(
         continue;
       }
       final gap = ride.startTime.difference(ownRides.last.endTime);
-      if (gap < margin || gap > kContinueWindow) continue;
+      if (gap < margin || gap > longestWait) continue;
       return PlanStitch(plan: plan, fit: PlanFit.joinsIn, ride: ride, gap: gap);
     }
   }

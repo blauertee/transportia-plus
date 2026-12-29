@@ -22,6 +22,7 @@ import '../services/saved_trips_service.dart';
 import '../models/trip_group.dart';
 import '../widgets/journey/change_sheet.dart';
 import '../widgets/journey/itinerary_head.dart';
+import '../widgets/journey/pinned_head_sliver.dart';
 import '../widgets/journey/journey_notice.dart';
 import '../widgets/journey/line/journey_line_view.dart';
 import '../widgets/journey/line/line_taps.dart';
@@ -302,7 +303,9 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   void _followBar() {
     final bar = _bar.currentContext?.size?.height;
     if (bar == null) return;
-    final isGone = _scroll.offset >= bar;
+    // Pulled past the end of a page too short to hide it, it is still there.
+    final position = _scroll.position;
+    final isGone = math.min(position.pixels, position.maxScrollExtent) >= bar;
     if (isGone != _isBarGone) setState(() => _isBarGone = isGone);
   }
 
@@ -333,6 +336,9 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       final settled = showsBar ? 0.0 : math.max(to, bar);
       final end = position.maxScrollExtent;
       position.jumpTo(end < bar ? 0 : settled.clamp(0, end));
+      // With its buttons the head is higher, and may reach over the step that
+      // the bar was to be hidden for.
+      if (showsBar && _isBarGone) return;
       if (tries > 1) _scrollToOpening(tries - 1);
     });
   }
@@ -835,7 +841,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// or the trip searched again. Null for a journey that can't be saved.
   ({String label, VoidCallback onTap})? _otherWays(_Trip? trip) {
     if (trip != null) {
-      return ItineraryListScreen.recoveryFor(context, trip.group, _now);
+      return ItineraryListScreen.recoveryFor(context, trip.group, () => _now);
     }
     final journey = _asTrip();
     return journey == null
@@ -843,8 +849,8 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         : ItineraryListScreen.waysOutOf(
             context,
             journey,
-            _now,
-            task: _backupTask(),
+            () => _now,
+            task: _backupTask,
           );
   }
 
@@ -959,11 +965,16 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     AppLog.info(_kLog, 'Plan action from a tab: ${kind.name}');
     if (kind == PlanActionKind.open) return _openPlan(plan);
     await changePlan(context, trip.group, plan, kind);
-    if (!mounted) return;
+    if (mounted) _showWhatIsLeftOf(trip.group);
+  }
+
+  /// Once the plan on screen is taken out of its trip [group], Plan A of what
+  /// is left in its place. A trip with no other plan has nothing to show.
+  void _showWhatIsLeftOf(TripGroup group) {
     if (_savedAs?.isWhole ?? false) return;
     // A way nobody saved is there for as long as its trip has plans.
     if (_trip != null) return;
-    final left = _groupOf(trip.group.id);
+    final left = _groupOf(group.id);
     if (left != null) _showInstead(left.main);
   }
 
@@ -1029,7 +1040,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     ];
   }
 
-  Widget _tabs(_Trip trip, List<PlanTab> tabs) {
+  PlanTabs _tabs(_Trip trip, List<PlanTab> tabs) {
     final openId = trip.plan?.id;
     return PlanTabs(
       tabs: tabs,
@@ -1171,7 +1182,8 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
               ),
             ),
             if (!isEmpty)
-              PinnedHeaderSliver(
+              PinnedHeadSliver(
+                isGrown: _isBarGone,
                 child: ItineraryPinned(
                   key: _pinned,
                   line: line,
@@ -1285,6 +1297,10 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
             toName: widget.toName ?? widget.savedTrip?.toName,
             now: widget.now,
             onJoined: _openJoined,
+            // A part of a plan was opened as a journey of its own, and stays.
+            onRemoved: (journey) {
+              if (journey.isWhole) _showWhatIsLeftOf(journey.group);
+            },
             padding: const EdgeInsets.all(ItineraryBarButton.padding),
           ),
       ],

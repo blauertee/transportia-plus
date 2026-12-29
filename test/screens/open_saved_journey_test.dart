@@ -40,7 +40,7 @@ final _day = () {
 
 final _onward = toMuenchen(_day);
 
-const _backupLink = 'Backup from here: other ways on from this change';
+final _backupLink = RegExp('^Backup from here');
 const _meshButton = 'View the whole trip in the Mesh';
 
 /// The search Leipzig Hbf → München Hbf.
@@ -186,9 +186,9 @@ void main() {
     await _open(tester, _search(ResultsView.graph));
     await _save(tester, 'Add to your trip to');
     await _select(tester, 1);
-    await _save(tester, 'Add as Plan B');
+    await _save(tester, 'Start with Plan A');
     await _select(tester, 2);
-    await _save(tester, 'Add as Plan C');
+    await _save(tester, 'Start with Plan A');
 
     final trip = _savedTrip();
     expect(trip.plans.map((p) => p.letter), ['A', 'B', 'C']);
@@ -306,6 +306,17 @@ void main() {
       final mesh = find.byType(ItineraryListScreen);
       expect(tester.widget<ItineraryListScreen>(mesh).plans, hasLength(3));
       expect(tester.element(mesh).task<TripTask>()?.savesInto.value, trip.id);
+    });
+
+    testWidgets('stays when the bookmark removes that plan', (tester) async {
+      await savePlans();
+      await _open(tester, ItineraryDetailScreen(itinerary: part.itinerary));
+
+      await tester.tap(find.byType(SaveTripButton));
+      await _settle(tester);
+      expect(_savedTrip().plans, hasLength(2));
+      expect(_detail(tester).itinerary, same(part.itinerary));
+      await _letToastExpire(tester);
     });
 
     testWidgets('finds a backup for the whole plan, saved as another plan of '

@@ -1,4 +1,6 @@
 import '../models/itinerary.dart';
+import '../models/saved_trip.dart';
+import '../models/trip_group.dart';
 import 'geo_utils.dart';
 import 'journey_bars.dart' show barNamesOf;
 import 'journey_graph.dart' show GraphRide;
@@ -38,6 +40,12 @@ class PlanName {
     final ride = rides.singleOrNull;
     return ride != null && _bareLine.hasMatch(_nameOf(ride)) ? ride : null;
   }
+
+  /// [text] in words alone, where no icon stands beside it: "Tram 4 09:12".
+  String get inWords => switch (unclearRide) {
+    final ride? => '${getTransitModeName(ride.mode)} $text',
+    null => text,
+  };
 
   static final RegExp _bareLine = RegExp(r'^(\d+[A-Za-z]?|[A-Za-z])$');
 
@@ -80,6 +88,12 @@ List<PlanName?> planNames(List<Itinerary> plans) {
   return [for (final (i, name) in own.indexed) name ?? _anyLeft(all[i], taken)];
 }
 
+/// What [plan] is called among the others of its trip [group]; null for the
+/// only plan of a trip.
+PlanName? nameInTrip(TripGroup group, SavedTrip plan) => planNames([
+  for (final it in group.plans) it.itinerary,
+])[group.plans.indexWhere((it) => it.id == plan.id)];
+
 /// What [way], which nobody saved, is called beside a trip's [plans], whose
 /// own names it doesn't change.
 PlanName nameOfWay(Itinerary way, {required List<Itinerary> beside}) {
@@ -87,6 +101,10 @@ PlanName nameOfWay(Itinerary way, {required List<Itinerary> beside}) {
   return _telling(named, [for (final plan in beside) _Named(plan)]) ??
       _anyLeft(named, {for (final name in planNames(beside)) ?name?.text});
 }
+
+/// What the [rides] of a part of a plan are called: "RE1 08:10", or "U5 + M41".
+PlanName nameOfRides(List<Leg> rides) =>
+    _named(rides, timed: rides.length == 1);
 
 /// A plan's rides, the longest first, and what they are called.
 class _Named {
@@ -107,18 +125,18 @@ class _Named {
   };
   late final Set<String> _names = {for (final ride in rides) _nameOf(ride)};
   late final Set<String> _timedNames = {
-    for (final ride in rides) _timedNameOf(ride),
+    for (final ride in rides) timedNameOf(ride),
   };
 
   /// Whether it takes [ride], by its train or, where two feeds number it
   /// differently, by its name and time.
   bool takes(Leg ride) =>
       _trains.contains(GraphRide.trainOf(ride)) ||
-      _timedNames.contains(_timedNameOf(ride));
+      _timedNames.contains(timedNameOf(ride));
 
   bool isTold(List<Leg> rides, {required bool timed}) => rides.every(
     (ride) => timed
-        ? _timedNames.contains(_timedNameOf(ride))
+        ? _timedNames.contains(timedNameOf(ride))
         : _names.contains(_nameOf(ride)),
   );
 }
@@ -223,13 +241,14 @@ PlanName _anyLeft(_Named plan, Set<String> taken) {
 }
 
 PlanName _named(List<Leg> rides, {required bool timed}) =>
-    PlanName._(rides.map(timed ? _timedNameOf : _nameOf).join(' + '), rides);
+    PlanName._(rides.map(timed ? timedNameOf : _nameOf).join(' + '), rides);
 
 /// Without the train number some feeds put in brackets behind it.
 String _nameOf(Leg ride) =>
     barNamesOf(ride).firstOrNull ?? getTransitModeName(ride.mode);
 
-String _timedNameOf(Leg ride) => '${_nameOf(ride)} ${_leaves(ride)}';
+/// "ICE 597 09:27": [ride] by its planned departure, as on the platform's sign.
+String timedNameOf(Leg ride) => '${_nameOf(ride)} ${_leaves(ride)}';
 
 String _leaves(Leg leg) =>
     formatTime(leg.scheduledStartTime ?? leg.startTime, tz: leg.from.tz);

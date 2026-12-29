@@ -5,9 +5,12 @@ import 'package:transportia/utils/journey_bars.dart';
 import 'package:transportia/utils/journey_line.dart';
 import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/widgets/journey/itinerary_head.dart';
+import 'package:transportia/widgets/journey/journey_bars.dart';
+import 'package:transportia/widgets/journey/plan_tabs.dart';
 
 import '../support/app_shell.dart';
 import '../support/phone_zone.dart';
+import '../support/plan_tabs_support.dart';
 import '../support/trip_plans_fixture.dart';
 
 Itinerary _empty(DateTime start, DateTime end) => Itinerary(
@@ -61,7 +64,7 @@ void main() {
 
     Future<void> pumpPinned(
       WidgetTester tester, {
-      Widget? tabs,
+      PlanTabs? tabs,
       Widget? actions,
     }) {
       final itinerary = tripPlanA();
@@ -97,12 +100,9 @@ void main() {
     testWidgets('leaves the times to the tabs where there are any', (
       tester,
     ) async {
-      await pumpPinned(tester, tabs: const Text('Tabs'));
-      expect(find.text('Tabs'), findsOneWidget);
-      expect(
-        find.text(formatTime(tripPlanA().startTime, tz: null)),
-        findsNothing,
-      );
+      await pumpPinned(tester, tabs: planTabsOf([tripPlanA(), tripPlanB()]));
+      expect(find.byType(PlanTabs), findsOneWidget);
+      expect(find.byType(JourneyTime), findsNothing);
       // Nor does the strip repeat the names.
       expect(find.text('ICE 597'), findsNothing);
       expect(find.bySemanticsLabel(RegExp('S5, ICE 597, 4')), findsOneWidget);

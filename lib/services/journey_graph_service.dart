@@ -227,6 +227,7 @@ class JourneyGraphService {
             )).itineraries;
           },
           fetch: fetch,
+          hasViaLeft: open.stops.isNotEmpty,
         )
       else
         Future.value(_noJourneys),
@@ -323,12 +324,17 @@ class JourneyGraphService {
   /// it starts once the ride has left. Planned as one journey each
   /// ([planEach]); none when there is no stop further or no search from
   /// it, which leaves the search from where it gets off to stand alone.
+  ///
+  /// A way that comes back to where [lock] gets off ([comesBackTo]) is left
+  /// out: the rider could have waited there. Not when the journey still
+  /// [hasViaLeft] to go through, which may be what it went there for.
   static Future<PlannedJourneys> stayingOn(
     RideLock lock, {
     required Future<Leg> Function(String tripId) trip,
     required Future<List<Itinerary>> Function(TransitPlace from, DateTime at)
     plan,
     required JoinedJourneyFetcher fetch,
+    bool hasViaLeft = false,
   }) async {
     final tripId = lock.upTo.tripId;
     if (tripId == null || tripId.isEmpty) return _noJourneys;
@@ -341,8 +347,13 @@ class JourneyGraphService {
       return planEach([
         for (final continuation in found)
           if (stayOn(lock, service, next, continuation, margin: changeMargin)
-              case (final joined, _))
-            joined,
+              case (final joined, final ride))
+            if (hasViaLeft ||
+                !comesBackTo(
+                  lock.upTo.to,
+                  joined.legs.sublist(joined.legs.indexOf(ride) + 1),
+                ))
+              joined,
       ], fetch: fetch);
     } catch (e, stackTrace) {
       logCaught(e, stackTrace, name: _kLog, context: 'staying on the ride');

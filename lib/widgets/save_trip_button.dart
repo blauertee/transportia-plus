@@ -12,6 +12,7 @@ import '../services/saved_trips_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/haptics.dart';
 import '../utils/trip_plan_edits.dart';
+import 'plan_actions_sheet.dart';
 import 'plan_letter_tag.dart';
 import 'save_trip_flow.dart';
 import 'validation_toast.dart';
@@ -40,6 +41,7 @@ class SaveTripButton extends StatefulWidget {
     this.toName,
     this.now,
     this.onJoined,
+    this.onRemoved,
     this.size = 20,
     this.padding = const EdgeInsets.all(6),
   }) : labelled = false;
@@ -56,6 +58,7 @@ class SaveTripButton extends StatefulWidget {
     this.now,
   }) : labelled = true,
        onJoined = null,
+       onRemoved = null,
        size = 18,
        padding = EdgeInsets.zero;
 
@@ -74,6 +77,10 @@ class SaveTripButton extends StatefulWidget {
   /// Given the saved plan a save was joined on to, for a screen showing
   /// this journey alone to show the whole trip instead.
   final ValueChanged<SavedTrip>? onJoined;
+
+  /// Given how this journey was saved, once it no longer is, for a screen
+  /// showing one plan of a trip to show what is left of the trip instead.
+  final ValueChanged<SavedJourney>? onRemoved;
 
   final double size;
   final EdgeInsetsGeometry padding;
@@ -159,12 +166,6 @@ class _SaveTripButtonState extends State<SaveTripButton> {
     final journey = SavedJourney.find(saved, trip.id, trip.itinerary);
     if (journey == null) return;
     final stored = journey.plan;
-    final before = [
-      for (final t in saved)
-        if (t.group == stored.group) t,
-    ];
-    await SavedTripsService.removeTrip(stored.id);
-    if (!mounted) return;
     // Joined on, this journey is only a part of what goes: the toast says
     // the whole of it, so nobody thinks just this stretch was dropped.
     final part = !journey.isWhole;
@@ -174,15 +175,8 @@ class _SaveTripButtonState extends State<SaveTripButton> {
       final letter when part => 'Plan $letter to ${stored.toName}',
       final letter => 'Plan $letter',
     };
-    showConfirmationToast(
-      context,
-      '$what removed',
-      actionLabel: 'Undo',
-      onAction: () {
-        AppLog.info(_kLog, 'Undo: removal');
-        unawaited(SavedTripsService.restoreGroup(stored.group, before));
-      },
-    );
+    await removePlan(context, journey.group, stored, what: what);
+    if (mounted) widget.onRemoved?.call(journey);
   }
 
   /// The letter a save would get in the target trip, or null when it would

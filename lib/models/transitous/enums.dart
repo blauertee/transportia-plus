@@ -102,11 +102,6 @@ enum TransitMode with WireEnum {
 
   /// Any train, the suburban ones included.
   bool get isTrain => isRegionalOrLongerRail || this == suburban;
-
-  /// Modes that run to numbered platforms, where a missing platform is a gap
-  /// in the data rather than the mode simply having none.
-  bool get runsToNumberedPlatforms =>
-      isTrain || const {subway, metro, tram}.contains(this);
 }
 
 /// Penalty applied to inclines when routing street legs.

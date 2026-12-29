@@ -273,7 +273,7 @@ void main() {
     // Off at Leipzig while the trip is under way: another plan.
     final toDresden = _ride(leipzig, _dresden, 're50', 11);
     await _save(tester, toDresden, PlanTrip());
-    await tester.tap(find.text('Add as Plan B'));
+    await tester.tap(find.text('Start with Plan A'));
     await tester.pumpAndSettle();
     await _letToastExpire(tester);
 

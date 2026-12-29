@@ -32,7 +32,7 @@ import '../support/shared_train_plans_fixture.dart';
 import '../support/trip_plans_fixture.dart';
 import '../support/trip_ways_fixture.dart' as ways;
 
-const _backupLink = 'Backup from here: other ways on from this change';
+final _backupLink = RegExp('^Backup from here');
 
 /// A, B and C of one trip, saved in that order so they get those letters.
 Future<List<SavedTrip>> _saveTrip() async {
@@ -175,6 +175,8 @@ final DateTime _ice91Leaves = tripPlanC().legs
     .firstWhere((leg) => leg.displayName == 'ICE 91')
     .startTime;
 
+const _bookmarkSaved = 'Saved, tap to remove';
+
 final _shareSheet = find.byType(ShareTripSheet);
 
 /// The plan the screen now shows.
@@ -271,9 +273,8 @@ void main() {
     // Plan B has no train in common: it is a trip of its own, and in its tab.
     expect(find.bySemanticsLabel(RegExp('Plan B\$')), findsNothing);
     expect(_tab('B'), findsOneWidget);
-    // At Berlin Hbf another leaves, so that change has no link of its own; the
-    // change at Leipzig keeps its.
-    expect(find.bySemanticsLabel(_backupLink), findsOneWidget);
+    // Both changes, though another plan leaves at Berlin Hbf already.
+    expect(find.bySemanticsLabel(_backupLink), findsNWidgets(2));
 
     await tester.tap(c);
     await _settle(tester);
@@ -1025,6 +1026,111 @@ void main() {
         {for (final p in back) p.id: p.letter},
         {for (final p in plans) p.id: p.letter},
       );
+      await _letToastExpire(tester);
+    });
+  });
+
+  group('the open plan goes the same way', () {
+    Future<void> byBookmark(WidgetTester tester, String _) async {
+      await tester.tap(find.bySemanticsLabel(_bookmarkSaved));
+      await _settle(tester);
+    }
+
+    Future<void> byItsTab(WidgetTester tester, String letter) async {
+      await tester.ensureVisible(_tab(letter));
+      await _settle(tester);
+      await tester.longPress(_tab(letter));
+      await _settle(tester);
+      await tester.tap(_sheetOption('Remove'));
+      await _settle(tester);
+    }
+
+    Map<String, String?> stored() => {
+      for (final plan in SavedTripsService.savedTripsListenable.value)
+        plan.id: plan.letter,
+    };
+
+    for (final (how, remove) in [
+      ('by its bookmark', byBookmark),
+      ('by its tab', byItsTab),
+    ]) {
+      for (final letter in ['A', 'B', 'C']) {
+        testWidgets('$how: Plan $letter of three', (tester) async {
+          final plans = await _saveTrip();
+          final removed = plans.firstWhere((p) => p.letter == letter);
+          await _open(tester, removed);
+          final before = stored();
+
+          await remove(tester, letter);
+          expect(stored().keys, isNot(contains(removed.id)));
+          expect(stored(), hasLength(2));
+          expect(stored()[_onScreen(tester)!.id], 'A');
+          expect(_tab('A'), findsOneWidget);
+          // The letters of the others stay; only a new Plan A changes its.
+          expect(_tab(letter == 'C' ? 'B' : 'C'), findsOneWidget);
+          expect(find.text('Plan $letter removed'), findsOneWidget);
+
+          final shown = _onScreen(tester)!.id;
+          await tester.tap(find.text('Undo'));
+          await _settle(tester);
+          expect(stored(), before);
+          expect(_onScreen(tester)!.id, shown);
+          for (final letter in ['A', 'B', 'C']) {
+            expect(_tab(letter), findsOneWidget);
+          }
+          await _letToastExpire(tester);
+        });
+      }
+
+      for (final letter in ['A', 'B']) {
+        testWidgets('$how: Plan $letter of two', (tester) async {
+          final a = SavedTrip.fromItinerary(itinerary: tripPlanA());
+          await SavedTripsService.saveTrip(a);
+          await SavedTripsService.saveTrip(
+            SavedTrip.fromItinerary(itinerary: tripPlanB()),
+            into: a.group,
+          );
+          final plans = await SavedTripsService.getSavedTrips();
+          final left = plans.firstWhere((p) => p.letter != letter);
+          await _open(tester, plans.firstWhere((p) => p.letter == letter));
+          final before = stored();
+
+          await remove(tester, letter);
+          // A trip of one plan has no letters, and no tabs.
+          expect(stored(), {left.id: null});
+          expect(_onScreen(tester)!.id, left.id);
+          expect(_tab('A'), findsNothing);
+          expect(find.bySemanticsLabel(_bookmarkSaved), findsOneWidget);
+
+          await tester.tap(find.text('Undo'));
+          await _settle(tester);
+          expect(stored(), before);
+          expect(_onScreen(tester)!.id, left.id);
+          expect(_tab('A'), findsOneWidget);
+          expect(_tab('B'), findsOneWidget);
+          await _letToastExpire(tester);
+        });
+      }
+    }
+
+    testWidgets('but the only one stays on screen, to save again', (
+      tester,
+    ) async {
+      final a = SavedTrip.fromItinerary(itinerary: tripPlanA());
+      await SavedTripsService.saveTrip(a);
+      await _open(tester, a);
+      final before = stored();
+
+      await byBookmark(tester, '');
+      expect(stored(), isEmpty);
+      expect(_onScreen(tester)!.id, a.id);
+      expect(find.text('Trip removed'), findsOneWidget);
+      expect(find.bySemanticsLabel('Save this trip'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await _settle(tester);
+      expect(stored(), before);
+      expect(find.bySemanticsLabel(_bookmarkSaved), findsOneWidget);
       await _letToastExpire(tester);
     });
   });

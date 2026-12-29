@@ -20,6 +20,7 @@ import '../line/clock_text.dart';
 import '../line/line_strokes.dart';
 import '../line/line_time.dart';
 import '../line/plan_sign.dart';
+import '../line/platform_plate.dart';
 import '../line/step_ring.dart';
 
 const double _kRing = JourneyMetrics.ring;
@@ -50,6 +51,8 @@ class SignsSheet extends StatelessWidget with Sheet<Never> {
             ..._line(context),
             const GroupHeading('Now and next'),
             ..._now(context),
+            const GroupHeading('Tracks'),
+            ..._tracks(),
             const GroupHeading('Times'),
             ..._times(),
             const GroupHeading('Other ways'),
@@ -86,7 +89,7 @@ class SignsSheet extends StatelessWidget with Sheet<Never> {
               paintSolid(canvas, x, _kRing, height, ink, kLineWidth),
         ),
         'Riding',
-        'The longer it takes, the longer the line.',
+        'Solid, in the colour of its line.',
       ),
       _Sign(
         _Piece(
@@ -109,7 +112,7 @@ class SignsSheet extends StatelessWidget with Sheet<Never> {
               paintOnFoot(canvas, x, 0, height, 4, kStreetLegColor),
         ),
         'On foot',
-        'A block a minute.',
+        'Blocks, not a solid line.',
       ),
       _Sign(
         _Piece(
@@ -210,6 +213,26 @@ class SignsSheet extends StatelessWidget with Sheet<Never> {
       ),
     ];
   }
+
+  static const String _track = '4';
+
+  List<Widget> _tracks() => const [
+    _Sign(
+      _Fitted(PlatformPlate(_track)),
+      'It leaves from here',
+      'The box is filled for the next ride.',
+    ),
+    _Sign(
+      _Fitted(PlatformPlate.quiet(_track)),
+      'It gets in here',
+      'Plain, as you don’t have to look for it.',
+    ),
+    _Sign(
+      _Fitted(PlatformPlate(null)),
+      'Not known yet',
+      'A dash until somebody says which.',
+    ),
+  ];
 
   static const Duration _late = Duration(minutes: 9);
 
@@ -328,6 +351,17 @@ class _Sign extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// A sign as wide as the column at most.
+class _Fitted extends StatelessWidget {
+  const _Fitted(this.child);
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      FittedBox(fit: BoxFit.scaleDown, child: child);
 }
 
 typedef _Paint = void Function(Canvas canvas, double x, double height);

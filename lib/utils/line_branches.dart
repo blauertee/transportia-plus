@@ -212,8 +212,9 @@ String? _elsewhere(JourneyLine line, int from, int? next, WayBranch way) {
 
 /// How much later or earlier a way gets there: "30m later"; null at the same
 /// minute, or where it goes somewhere else.
-String? laterWords(WayBranch way) {
-  final later = way.later;
+String? laterWords(WayBranch way) => laterInWords(way.later);
+
+String? laterInWords(Duration? later) {
   if (later == null || later.inMinutes == 0) return null;
   final by = formatDelay(later.abs()).replaceFirst('+', '');
   return '$by ${later.isNegative ? 'earlier' : 'later'}';

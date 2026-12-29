@@ -549,9 +549,11 @@ int _sharedRides(TripWay open, TripWay way) {
 }
 
 /// Why a way nobody saved can't be kept as a plan, by what the planner made of
-/// it.
-String cantKeepMessage(NotPlanned? problem) {
-  const what = 'This way can’t be saved';
+/// it. [what] says what the rider wanted, where that was not to save it.
+String cantKeepMessage(
+  NotPlanned? problem, {
+  String what = 'This way can’t be saved',
+}) {
   return switch (problem) {
     NotPlanned.otherRides => '$what: the planner has another train there now.',
     NotPlanned.changeDoesNotFit =>

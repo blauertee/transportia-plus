@@ -303,9 +303,9 @@ void main() {
 
       // It goes somewhere else, so it is asked, not assumed.
       expect(find.text('Add as Plan B?'), findsOneWidget);
-      expect(find.text('With Plan A up to Alexanderplatz'), findsOneWidget);
+      expect(find.textContaining('5m to change'), findsOneWidget);
       await tester.runAsync(() async {
-        await tester.tap(find.text('Add as Plan B'));
+        await tester.tap(find.text('Start with Plan A'));
         // The joined journey is asked of the planner, which isn't there.
         await Future<void>.delayed(const Duration(milliseconds: 200));
       });
@@ -369,7 +369,7 @@ void main() {
       await _pump(tester, SaveTripButton(itinerary: on));
       await tester.tap(find.byType(SaveTripButton));
       await tester.pumpAndSettle();
-      expect(find.text('Add as Plan C'), findsOneWidget);
+      expect(find.text('Add as Plan C?'), findsOneWidget);
       expect(find.text('Replace trip'), findsNothing);
       await tester.tap(find.text('Cancel, save nothing'));
       await tester.pumpAndSettle();
@@ -379,7 +379,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byType(SaveTripButton));
       await tester.pumpAndSettle();
-      expect(find.text('Add as Plan B'), findsOneWidget);
+      expect(find.text('Add as Plan B?'), findsOneWidget);
       expect(find.text('Replace trip'), findsNothing);
       await tester.tap(find.text('Cancel, save nothing'));
       await tester.pumpAndSettle();
@@ -399,7 +399,7 @@ void main() {
       await tester.tap(find.byType(SaveTripButton));
       await tester.pumpAndSettle();
       await tester.runAsync(() async {
-        await tester.tap(find.text('Add as Plan B'));
+        await tester.tap(find.text('Start with Plan A'));
         await Future<void>.delayed(const Duration(milliseconds: 200));
       });
       await tester.pumpAndSettle();
@@ -419,6 +419,210 @@ void main() {
       final stored = await SavedTripsService.getSavedTrips();
       expect(stored, hasLength(2));
       expect(stored.where((t) => t.group == trip.group), hasLength(1));
+      await _letToastExpire(tester);
+    });
+  });
+
+  group('a journey only to a change of the trip', () {
+    /// Ostkreuz → Alexanderplatz → Potsdam, on at 09:26 unless [leaves] later.
+    SavedTrip plan(String first, String second, {int leaves = 0}) =>
+        savedJourney(
+          journey(
+            departure: _nine.add(Duration(minutes: leaves)),
+            rides: [
+              FixtureRide(ostkreuz, alexanderplatz, tripId: first),
+              FixtureRide(alexanderplatz, potsdam, tripId: second),
+            ],
+          ),
+        );
+    Itinerary bus({int leaves = 2, String tripId = 'bus'}) => journey(
+      departure: _nine.add(Duration(minutes: leaves)),
+      rides: [FixtureRide(ostkreuz, alexanderplatz, tripId: tripId)],
+    );
+    final only = find.text('Only to Alexanderplatz');
+
+    Future<SavedTrip> saveTrip([List<SavedTrip> others = const []]) async {
+      final trip = plan('s1', 're1');
+      await SavedTripsService.saveTrip(trip);
+      for (final other in others) {
+        await SavedTripsService.saveTrip(other, into: trip.id);
+      }
+      return trip;
+    }
+
+    Future<void> tapSave(
+      WidgetTester tester,
+      Itinerary picked,
+      TripTask task,
+    ) async {
+      await _pump(tester, SaveTripButton(itinerary: picked), task: task);
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pick(WidgetTester tester, String answer) async {
+      await tester.runAsync(() async {
+        await tester.tap(find.text(answer));
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+    }
+
+    TripGroup trip() => TripGroup.fromTrips(
+      SavedTripsService.savedTripsListenable.value,
+    ).single;
+
+    List<String?> ridesOf(SavedTrip plan) => [
+      for (final leg in plan.itinerary.legs)
+        if (leg.isRide) leg.tripId,
+    ];
+
+    testWidgets('found from the trip, asks, and goes on with Plan A to where '
+        'the trip goes', (tester) async {
+      final a = await saveTrip();
+      await tapSave(tester, bus(), AddPlan.to(a.group));
+
+      expect(find.text('Add as Plan B?'), findsOneWidget);
+      expect(only, findsOneWidget);
+      // The rider is finding a plan for this very trip.
+      expect(find.text('A new trip'), findsNothing);
+      expect(find.text('Replace trip'), findsNothing);
+      await pick(tester, 'Go on with Plan A');
+
+      expect(ridesOf(trip().plans.last), ['bus', 're1']);
+      expect(trip().plans.last.toName, potsdam.name);
+      // What sharing it needs.
+      expect(trip().plans.last.itinerary.id, isNotNull);
+      expect(ridesOf(trip().main), ['s1', 're1']);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(trip().plans.single.id, a.id);
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('or ends there, and the next one is asked about again', (
+      tester,
+    ) async {
+      final a = await saveTrip();
+      await tapSave(tester, bus(), AddPlan.to(a.group));
+      await pick(tester, 'Only to Alexanderplatz');
+      expect(ridesOf(trip().plans.last), ['bus']);
+      await _letToastExpire(tester);
+
+      // Plan B ending there makes that no place the trip goes to.
+      for (final task in [AddPlan.to(a.group), PlanTrip()]) {
+        await tapSave(tester, bus(leaves: 3, tripId: 'tram'), task);
+        expect(find.text('Add as Plan C?'), findsOneWidget);
+        expect(find.text('Go on with Plan A'), findsOneWidget);
+        await tester.tap(find.text('Cancel, save nothing'));
+        await tester.pumpAndSettle();
+        expect(trip().plans, hasLength(2));
+      }
+    });
+
+    testWidgets('names each train the trip has from there', (tester) async {
+      final a = await saveTrip([
+        plan('s2', 're1'),
+        plan('s3', 're7', leaves: 30),
+      ]);
+      await tapSave(tester, bus(), AddPlan.to(a.group));
+
+      expect(find.text('Go on with Plan A'), findsOneWidget);
+      expect(find.text('Go on with Plan B'), findsNothing);
+      expect(find.textContaining('RE7'), findsOneWidget);
+      await pick(tester, 'Go on with Plan C');
+
+      expect(ridesOf(trip().plans.last), ['bus', 're7']);
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('there before the trip leaves, is asked about in a search of '
+        'its own too', (tester) async {
+      await saveTrip();
+      await tapSave(tester, bus(leaves: -40), PlanTrip());
+
+      expect(find.text('A new trip'), findsOneWidget);
+      await pick(tester, 'Go on with Plan A');
+
+      expect(ridesOf(trip().plans.last), ['bus', 're1']);
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('a whole way found from the trip is asked nothing', (
+      tester,
+    ) async {
+      final a = await saveTrip();
+      final whole = plan('s5', 're7', leaves: 5);
+      await tapSave(tester, whole.itinerary, AddPlan.to(a.group));
+
+      expect(find.text('Add as Plan B?'), findsNothing);
+      expect(ridesOf(trip().plans.last), ['s5', 're7']);
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('a way from a change found from the trip can start with '
+        'Plan A', (tester) async {
+      final a = await saveTrip();
+      final later = journey(
+        departure: _nine.add(const Duration(minutes: 40)),
+        rides: const [FixtureRide(alexanderplatz, potsdam, tripId: 're9')],
+      );
+      await tapSave(tester, later, AddPlan.to(a.group));
+
+      expect(find.text('Only from Alexanderplatz'), findsOneWidget);
+      await pick(tester, 'Start with Plan A');
+
+      expect(ridesOf(trip().plans.last), ['s1', 're9']);
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('for a journey not saved yet, saves both, and Undo takes '
+        'both back', (tester) async {
+      final a = plan('s1', 're1');
+      final task = AddPlan.asBackupFor(a);
+      await tapSave(tester, bus(), task);
+      await tester.tap(find.text('Cancel, save nothing'));
+      await tester.pumpAndSettle();
+      expect(await SavedTripsService.getSavedTrips(), isEmpty);
+
+      await tester.tap(find.byType(SaveTripButton));
+      await tester.pumpAndSettle();
+      await pick(tester, 'Go on with Plan A');
+
+      expect(trip().plans.map(ridesOf), [
+        ['s1', 're1'],
+        ['bus', 're1'],
+      ]);
+      expect(task.savesInto.value, trip().id);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(await SavedTripsService.getSavedTrips(), isEmpty);
+      await _letToastExpire(tester);
+    });
+
+    testWidgets('that can\'t be joined offline, can be saved as it is', (
+      tester,
+    ) async {
+      final a = await saveTrip();
+      TransitousClient.instance = TransitousClient(
+        httpClient: MockClient(
+          (_) async => throw http.ClientException('offline'),
+        ),
+      );
+      await tapSave(tester, bus(), AddPlan.to(a.group));
+      await pick(tester, 'Go on with Plan A');
+
+      expect(trip().plans.single.id, a.id);
+      expect(
+        find.text('Could not check the change between them. Try again.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Save as it is'));
+      await tester.pumpAndSettle();
+
+      expect(ridesOf(trip().plans.last), ['bus']);
       await _letToastExpire(tester);
     });
   });

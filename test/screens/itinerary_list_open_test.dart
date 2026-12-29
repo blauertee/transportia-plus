@@ -10,15 +10,19 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/models/routing_options.dart';
 import 'package:transportia/models/routing_params.dart';
+import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/models/time_selection.dart';
+import 'package:transportia/models/trip_group.dart';
 import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/navigation/tabs.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/providers/trip_task.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/transitous_geocode_service.dart';
+import 'package:transportia/utils/still_works.dart';
 
 import '../support/opened.dart';
+import '../support/trip_plans_fixture.dart';
 
 final _to = TransitousLocationSuggestion(
   id: 'to',
@@ -140,5 +144,81 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(ItineraryListScreen), findsNothing);
     expect(find.text('tabs'), findsOneWidget);
+  });
+
+  group('the way out of a broken plan, tapped a while after it was drawn,', () {
+    final trip = SavedTrip.fromItinerary(itinerary: tripPlanA());
+    final group = TripGroup.fromTrips([trip]).single;
+    final leaves = trip.departureTime;
+    DateTime minutesAfter(int minutes) =>
+        leaves.add(Duration(minutes: minutes));
+
+    /// The way out as drawn at the first of [times]; what the tabs were asked
+    /// for by a tap at each of the others.
+    Future<(String, List<PlanJourney>)> tapAt(
+      WidgetTester tester,
+      List<DateTime> times,
+    ) async {
+      final asked = <PlanJourney>[];
+      await tester.pumpWidget(
+        CupertinoApp(
+          home: TabHost(
+            onRequest: (request) => asked.add(request as PlanJourney),
+            child: const Text('tabs'),
+          ),
+        ),
+      );
+      var now = times.first;
+      final wayOut = ItineraryListScreen.recoveryFor(
+        tester.element(find.text('tabs')),
+        group,
+        () => now,
+      );
+      for (final time in times.skip(1)) {
+        now = time;
+        wayOut.onTap();
+        await tester.pumpAndSettle();
+      }
+      return (wayOut.label, asked);
+    }
+
+    testWidgets('searches from the time of each tap', (tester) async {
+      final taps = [minutesAfter(7), minutesAfter(12)];
+      final (label, asked) = await tapAt(tester, [leaves, ...taps]);
+
+      expect(label, 'Other ways from where you are');
+      expect([for (final it in asked) it.params.time.dateTime], taps);
+      expect(asked.map((it) => it.search), everyElement(isTrue));
+    });
+
+    testWidgets('starts a task for each tap, as one can only be started once', (
+      tester,
+    ) async {
+      final (_, asked) = await tapAt(tester, [
+        leaves,
+        minutesAfter(1),
+        minutesAfter(2),
+      ]);
+
+      final [first, second] = [for (final it in asked) it.task! as AddPlan];
+      expect(first, isNot(same(second)));
+      expect(
+        [first.savesInto.value, second.savesInto.value],
+        [trip.group, trip.group],
+      );
+    });
+
+    testWidgets('does what it says, also once the trip has come near', (
+      tester,
+    ) async {
+      final (label, asked) = await tapAt(tester, [
+        leaves.subtract(kRecoverFromHereBefore + const Duration(minutes: 1)),
+        leaves,
+      ]);
+
+      expect(label, 'Search this trip again');
+      expect(asked.single.params.from?.name, trip.fromName);
+      expect(asked.single.params.time.dateTime, trip.timeSelection.dateTime);
+    });
   });
 }

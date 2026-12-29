@@ -6,6 +6,7 @@ import '../models/trip_group.dart';
 import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
 import '../utils/duration_formatter.dart';
+import '../utils/plan_names.dart' show timedNameOf;
 import '../utils/time_utils.dart';
 import '../utils/trip_plan_edits.dart';
 import '../utils/trip_match.dart';
@@ -271,53 +272,77 @@ class WhichPlansDialog extends StatelessWidget with Dialog<bool> {
 }
 
 /// What the rider picked in [BranchTripDialog].
-enum BranchTripChoice {
-  /// Another plan of the trip: this journey, just as it is.
-  asPicked,
-
-  /// Another plan of the trip: the plan up to the change, then this, or
-  /// this and then the plan.
-  join,
-
-  /// In the place of the trip, which goes: what the first row would add, so
-  /// this journey as it is where it only ends near a change, else joined.
-  replaceTrip,
-
-  /// A trip of its own.
-  newTrip,
+sealed class BranchTripChoice {
+  const BranchTripChoice();
 }
 
-/// Asks whether a journey leaving a change of [stitch]'s plan while it is
-/// under way (or getting to one after it left) becomes another plan of
-/// [group]: that plan up to the change, then the journey. Where it
-/// [canReplace] the trip, it may take its place instead. Asked, not
-/// assumed: the journey may go somewhere else entirely. Where it [worksAlone],
-/// adding it just as it is is offered too: first where it comes from
-/// elsewhere, second where it leaves from the change, which the rider has to
-/// get to. Null when the rider cancels, and then nothing is saved.
+/// Another plan of the trip: [stitch]'s plan up to the change, then the
+/// journey, or the journey and then that plan.
+class BranchJoined extends BranchTripChoice {
+  const BranchJoined(this.stitch);
+  final PlanStitch stitch;
+}
+
+/// Another plan of the trip: the journey, just as it is.
+class BranchAsPicked extends BranchTripChoice {
+  const BranchAsPicked();
+}
+
+/// In the place of the trip, which goes: what the first row would add, so the
+/// journey as it is where it only ends near a change, else joined.
+class BranchInPlace extends BranchTripChoice {
+  const BranchInPlace();
+}
+
+/// A trip of its own.
+class BranchAsNewTrip extends BranchTripChoice {
+  const BranchAsNewTrip();
+}
+
+/// Asks what a journey getting to a change of [group]'s plans, or leaving from
+/// one, becomes: another plan of the trip that goes on with one of them from
+/// there (or starts with one up to there), or one that is only the journey.
+/// Asked, not assumed: the rider may be going no further, or somewhere else
+/// entirely.
+///
+/// [stitches] are the trains it can go on with, a row for each. Where it
+/// [canReplace] the trip, it may take its place instead. Where it
+/// [worksAlone] and only ends near the change, adding it just as it is comes
+/// first. Null when the rider cancels, and then nothing is saved.
+///
+/// Started [fromTrip], the rider is finding a plan for it already: a trip of
+/// its own, and taking the trip's place, are not offered.
 class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
   const BranchTripDialog({
     super.key,
     required this.candidate,
     required this.group,
-    required this.stitch,
-    required this.canReplace,
+    required this.stitches,
+    this.canReplace = false,
     this.worksAlone = false,
+    this.fromTrip = false,
   });
 
   final SavedTrip candidate;
   final TripGroup group;
-  final PlanStitch stitch;
+
+  /// All of one [PlanStitch.fit], at least one: see [trainsAtChange].
+  final List<PlanStitch> stitches;
 
   /// Whether the journey gets to the trip's destination by itself: see
-  /// [isAnotherWay].
+  /// [isAnotherWayTo].
   final bool worksAlone;
-
-  /// Whether adding it as it is comes before joining it.
-  bool get _asPickedFirst => worksAlone && stitch.fit == PlanFit.joinsIn;
 
   /// Whether taking the trip's place is offered: see [replaceableTrip].
   final bool canReplace;
+
+  final bool fromTrip;
+
+  /// Whether the journey leaves from the change, rather than getting to it.
+  bool get _leaves => stitches.first.fit == PlanFit.branchesOff;
+
+  /// Whether adding it as it is comes before joining it.
+  bool get _asPickedFirst => worksAlone && !_leaves;
 
   @override
   String get routeLabel => 'Add as another plan?';
@@ -330,22 +355,7 @@ class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
   @override
   Widget build(BuildContext context) {
     final accent = AppColors.accentOf(context);
-    final plan = 'Plan ${stitch.plan.letter ?? 'A'}';
-    final trip = group.inWords;
-    final off = stitch.fit == PlanFit.branchesOff;
-    final place =
-        (off ? stitch.ride?.to.name : stitch.ride?.from.name) ?? 'the change';
     final letter = _letter;
-    final text = _asPickedFirst
-        ? 'It ends close to where $trip does. You can add it '
-              'as you picked it, or take $plan on from $place.'
-        : off
-        ? 'It leaves from $place, where $plan of $trip '
-              'changes. As Plan $letter, it takes $plan up to there, then '
-              'goes on to ${candidate.toName}.'
-        : 'It gets to $place in time for $plan of $trip. '
-              'As Plan $letter, it comes from ${candidate.fromName}, then '
-              'takes $plan on from there.';
     return OverlayDialogCard(
       header: OverlayDialogHeader(
         icon: UiIcons.backup,
@@ -354,45 +364,33 @@ class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
         subtitle: tripWhen(candidate),
       ),
       body: [
-        OverlayDialogText(text),
+        OverlayDialogText(_text()),
         OverlayRowGroup(
           rows: [
-            if (_asPickedFirst)
+            if (_asPickedFirst) _asPickedRow(context),
+            for (final stitch in stitches)
               OverlayRow.answer(
-                leading: PlanLetterTag(letter: letter, size: 20),
-                title: 'Add as Plan $letter',
-                subtitle: 'As you picked it, to ${candidate.toName}',
-                onTap: () => answer(context, BranchTripChoice.asPicked),
+                leading: PlanLetterTag(letter: _letterOf(stitch), size: 20),
+                title: _leaves
+                    ? 'Start with Plan ${_letterOf(stitch)}'
+                    : 'Go on with Plan ${_letterOf(stitch)}',
+                subtitle: _trainOf(stitch),
+                onTap: () => answer(context, BranchJoined(stitch)),
               ),
-            OverlayRow.answer(
-              leading: _asPickedFirst
-                  ? Icon(UiIcons.addToPlan, size: 20, color: accent)
-                  : PlanLetterTag(letter: letter, size: 20),
-              title: _asPickedFirst ? 'Join with $plan' : 'Add as Plan $letter',
-              subtitle: off
-                  ? 'With $plan up to $place'
-                  : 'Then $plan on from $place',
-              onTap: () => answer(context, BranchTripChoice.join),
-            ),
-            if (worksAlone && !_asPickedFirst)
-              OverlayRow.answer(
-                leading: Icon(UiIcons.addToPlan, size: 20, color: accent),
-                title: 'Add without $plan',
-                subtitle: 'As you picked it, from ${candidate.fromName}',
-                onTap: () => answer(context, BranchTripChoice.asPicked),
-              ),
-            if (canReplace)
+            if (!_asPickedFirst) _asPickedRow(context),
+            if (canReplace && !fromTrip)
               replaceTripRow(
                 context,
                 group,
-                onTap: () => answer(context, BranchTripChoice.replaceTrip),
+                onTap: () => answer(context, const BranchInPlace()),
               ),
-            OverlayRow.answer(
-              leading: Icon(UiIcons.newTrip, size: 20, color: accent),
-              title: 'A new trip',
-              subtitle: 'Keep your trip as it is',
-              onTap: () => answer(context, BranchTripChoice.newTrip),
-            ),
+            if (!fromTrip)
+              OverlayRow.answer(
+                leading: Icon(UiIcons.newTrip, size: 20, color: accent),
+                title: 'A new trip',
+                subtitle: 'Keep your trip as it is',
+                onTap: () => answer(context, const BranchAsNewTrip()),
+              ),
           ],
         ),
       ],
@@ -402,4 +400,47 @@ class BranchTripDialog extends StatelessWidget with Dialog<BranchTripChoice> {
       ),
     );
   }
+
+  /// Where the journey and the trip meet.
+  String _text() {
+    final place = _placeOf(stitches.first);
+    final trip = group.inWords;
+    if (_asPickedFirst) {
+      return 'It ends close to where $trip does, and in time to '
+          'go on from $place.';
+    }
+    if (_leaves) {
+      return 'It leaves from $place, where $trip changes.';
+    }
+    return 'It ends at $place, in time to go on with $trip.';
+  }
+
+  OverlayRow _asPickedRow(BuildContext context) => OverlayRow.answer(
+    leading: Icon(
+      UiIcons.addToPlan,
+      size: 20,
+      color: AppColors.accentOf(context),
+    ),
+    title: _leaves
+        ? 'Only from ${candidate.fromName}'
+        : 'Only to ${candidate.toName}',
+    subtitle: _leaves
+        ? 'Plan $_letter starts there'
+        : 'Plan $_letter ends there',
+    onTap: () => answer(context, const BranchAsPicked()),
+  );
+
+  static String _letterOf(PlanStitch stitch) => stitch.plan.letter ?? 'A';
+
+  static String _placeOf(PlanStitch stitch) =>
+      (stitch.fit == PlanFit.branchesOff
+          ? stitch.ride?.to.name
+          : stitch.ride?.from.name) ??
+      'the change';
+
+  /// "ICE 597 09:32 · 22 min to change".
+  static String _trainOf(PlanStitch stitch) => [
+    if (stitch.ride case final ride?) timedNameOf(ride),
+    '${formatDuration(stitch.gap.inSeconds)} to change',
+  ].join(' · ');
 }
