@@ -513,9 +513,11 @@ class _RemoveWord extends StatelessWidget {
     spacing: 5,
     children: [
       Icon(UiIcons.remove, size: 16, color: AppColors.destructive),
-      Text(
-        'Remove',
-        style: TextFormats.footnote.copyWith(color: AppColors.destructive),
+      Flexible(
+        child: Text(
+          'Remove',
+          style: TextFormats.footnote.copyWith(color: AppColors.destructive),
+        ),
       ),
     ],
   );
