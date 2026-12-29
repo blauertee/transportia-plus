@@ -108,10 +108,11 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
       (joined on to it) opens that plan scrolled to the part. Which plan is
       looked up in one place, `SavedJourney`
       (`lib/models/saved_journey.dart`)
-      - Itinerary map (a leg, or the whole trip)
+      - Itinerary map (a leg, or the whole trip). A walk on the line that is no
+        part of a change opens it at once
         - Stop departures sheet → Connection info
-      - Change sheet (a change or a walk on the line, or a way by bike or car)
-        — back closes it; an option closes it first
+      - Change sheet (a change on the line, a way by bike or car, or what an
+        operator says about a walk) — back closes it; an option closes it first
         - Itinerary map (Show the way on the map)
         - Itinerary list in the Mesh (Backup from here), or the ways out of a
           change that can't be made, as below

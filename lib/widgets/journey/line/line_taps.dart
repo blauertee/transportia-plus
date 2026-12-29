@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../theme/journey_metrics.dart';
 import '../../../utils/journey_line.dart';
+import '../../../utils/line_words.dart';
 import 'line_columns.dart';
 import 'line_layout.dart';
 
@@ -14,9 +15,13 @@ enum LineTapKind {
   /// Unfolds a ride's stops, or folds them again: its ring, line and name.
   stops,
 
-  /// Says what a walk, a change or a way by bike is, and what can be done
-  /// there: its ring, its line and its words.
+  /// Says what a change or a way by bike is, and what can be done there: its
+  /// ring, its line and its words. What an operator says about any walk, too.
   change,
+
+  /// Shows a walk on the map, where a walk is all there is: its ring, its line
+  /// and its words. A sheet in between would have nothing else to offer.
+  walkOnMap,
 
   /// Shows the rest of a journey that breaks in full.
   showAnyway,
@@ -38,6 +43,23 @@ class LineTap {
 
   bool isSameAs(LineTap other) => kind == other.kind && step == other.step;
 }
+
+/// What the stretch from place [step] of [line] does, on its line as in its
+/// words.
+LineTap stretchTapOf(JourneyLine line, int step) {
+  final isOnlyWalk =
+      line.steps[step].walk != null &&
+      (stretchWordsOf(line, step)?.isOnlyWalk ?? false);
+  return LineTap(
+    isOnlyWalk ? LineTapKind.walkOnMap : LineTapKind.change,
+    step: step,
+  );
+}
+
+/// What a double tap on a stretch does, for whoever has it read out.
+String stretchHintOf(LineTap tap) => tap.kind == LineTapKind.walkOnMap
+    ? 'see it on the map'
+    : 'see what you can do here';
 
 /// Marks [child] as what is tapped for [tap]. Where a finger may land for it is
 /// decided from all of them together: see [lineTapsOf].
@@ -189,16 +211,12 @@ List<LineTap> _lines(
     if (step.kind == LineStepKind.goOn && step.walk == null) continue;
     final next = i + (i != line.fork && line.leadsElsewhere(i) ? 2 : 1);
     taps.add(
-      LineTap(
-        step.isPlace || step.ride!.isOnWheels
-            ? LineTapKind.change
-            : LineTapKind.stops,
-        step: i,
-        area: along(
-          topOf(i),
-          topOf(next),
-          isWayOn: line.partOf(i) == LinePart.wayOn,
-        ),
+      switch (step.ride) {
+        null => stretchTapOf(line, i),
+        final ride when ride.isOnWheels => LineTap(LineTapKind.change, step: i),
+        _ => LineTap(LineTapKind.stops, step: i),
+      }.within(
+        along(topOf(i), topOf(next), isWayOn: line.partOf(i) == LinePart.wayOn),
       ),
     );
   }

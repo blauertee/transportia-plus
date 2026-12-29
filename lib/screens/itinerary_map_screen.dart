@@ -38,9 +38,7 @@ class ItineraryMapScreen extends StatefulWidget with Screen<Never> {
   final Itinerary itinerary;
   final bool showCarousel;
 
-  /// Which leg to open on, as an index into the *display* legs — the list
-  /// `buildDisplayLegs` produces, which drops the edge walks and folds short
-  /// mid-journey ones into transfers. Null opens on the whole journey.
+  /// Which of the itinerary's legs to open on. Null opens on the whole journey.
   final int? initialLegIndex;
 
   const ItineraryMapScreen({
