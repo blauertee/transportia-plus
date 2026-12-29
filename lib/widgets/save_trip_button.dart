@@ -175,12 +175,7 @@ class _SaveTripButtonState extends State<SaveTripButton> {
       final letter when part => 'Plan $letter to ${stored.toName}',
       final letter => 'Plan $letter',
     };
-    await changeTripWithUndo(
-      context,
-      journey.group,
-      '$what removed',
-      () => SavedTripsService.removeTrip(stored.id),
-    );
+    await removePlan(context, journey.group, stored, what: what);
     if (mounted) widget.onRemoved?.call(journey);
   }
 

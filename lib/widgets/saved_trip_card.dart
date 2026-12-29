@@ -20,6 +20,7 @@ import '../utils/list_reorder.dart';
 import '../utils/changeover.dart';
 import '../utils/duration_formatter.dart';
 import '../utils/time_utils.dart';
+import '../utils/plan_parts.dart';
 import '../utils/trip_plan_edits.dart';
 import '../utils/trip_plan_summary.dart';
 import '../utils/trip_ways.dart';
@@ -107,10 +108,15 @@ class _SavedTripCardState extends State<SavedTripCard> {
     () => widget.onOrderPlans!(order, plan),
   );
 
-  Future<void> _removePlan(SavedTrip plan) => _edit(
-    (plans) => TripPlanEdits.remove(plans, plan.id),
-    () => widget.onRemovePlan!(plan),
-  );
+  /// Where the rider is asked what of it is to go, its row stays until they
+  /// have said.
+  Future<void> _removePlan(SavedTrip plan) =>
+      PlanRemoval.of(_group.plans, plan).asks
+      ? widget.onRemovePlan!(plan)
+      : _edit(
+          (plans) => TripPlanEdits.remove(plans, plan.id),
+          () => widget.onRemovePlan!(plan),
+        );
 
   /// Shows [edit] done to the plans while [store] does it for good.
   Future<void> _edit(
