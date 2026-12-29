@@ -118,7 +118,7 @@ void main() {
       );
       expect(line.steps, isEmpty);
       expect(line.nextRide, isNull);
-      expect(line.backupAt(const {}), isNull);
+      expect(line.backups, isEmpty);
     });
   });
 
@@ -270,20 +270,24 @@ void main() {
   });
 
   group('a backup', () {
-    test('is offered at the first change, and not where a plan leaves', () {
-      final line = _line(tripPlanA());
-      expect(line.backupAt(const {}), 3);
-      expect(line.backupAt(const {3}), 5);
-      expect(line.backupAt(const {3, 5}), isNull);
+    test('is offered at every change that is still to be made', () {
+      expect(_line(tripPlanA()).backups, {3, 5});
+      expect(_line(tripPlanA(), after: const Duration(minutes: 60)).backups, {
+        5,
+      });
     });
 
-    test('stands at the change that needs it before any other', () {
+    test('is offered up to the change that breaks, and at none past it', () {
       // The change at Leipzig is the one that breaks.
       final line = _line(
         tripPlanALate(9, ride: 3),
         after: const Duration(minutes: 5),
       );
-      expect(line.backupAt(const {}), 5);
+      expect(line.backups, {3, 5});
+      expect(
+        _line(tripPlanALate(9), after: const Duration(minutes: 5)).backups,
+        {3},
+      );
     });
 
     test('is not offered at a change that is behind', () {
@@ -349,5 +353,20 @@ void main() {
       ).openingStep,
       isNull,
     );
+  });
+
+  test('a track is awaited where a train leaves or gets in, until then', () {
+    final line = _line(tripPlanA());
+    final awaited = [
+      for (final (i, step) in line.steps.indexed)
+        if (line.awaitsTrack(i)) step.name,
+    ];
+    // The S5 leaves, as its track is known where it gets in, and the ICE gets
+    // in. The tram has none at either end.
+    expect(awaited, ['', 'Leipzig Hbf']);
+    final after = _line(tripPlanA(), after: const Duration(days: 1));
+    expect([
+      for (var i = 0; i < after.steps.length; i++) after.awaitsTrack(i),
+    ], isNot(contains(true)));
   });
 }

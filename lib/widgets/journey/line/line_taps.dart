@@ -93,7 +93,7 @@ class _RenderBesideLine extends RenderProxyBox {
 const double kLineTarget = 44;
 
 /// The first word has room above it, as the last has below.
-const double _kEdgeRoom = 24;
+const double _kEdgeRoom = 26;
 const double _kFootRoom = 4;
 
 /// How far towards the line a finger still means what stands beside it.
