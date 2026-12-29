@@ -183,7 +183,7 @@ class _StripRows {
       [
         for (final bar in _barsOf(lane.branch.way.way.itinerary))
           if (lane.rides.any((ride) => GraphRide.keyOf(ride) == bar.key))
-            bar.unnamed,
+            bar.thin,
       ],
   ];
 

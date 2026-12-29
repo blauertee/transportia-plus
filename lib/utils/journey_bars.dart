@@ -22,6 +22,9 @@ const double kBarGap = 3;
 /// risk, for the mark.
 const double kChangeMarkGap = 18;
 
+/// The least length of a bar drawn as a thin line.
+const double _kThinBar = 6;
+
 /// How wide a bar has to be to show its icon and [name]; its icon alone
 /// when null.
 typedef BarWidth = double Function(String? name);
@@ -52,6 +55,7 @@ class JourneyBar {
     required this.end,
     required this.names,
     required this.stretches,
+    this.isThin = false,
   });
 
   final Leg leg;
@@ -72,6 +76,9 @@ class JourneyBar {
   /// it is a square with its icon.
   final bool stretches;
 
+  /// Drawn as a thin line, which has no icon to make room for.
+  final bool isThin;
+
   double get minutes => end - start;
 
   /// Whether both run at one time. One starting as the other ends doesn't.
@@ -90,6 +97,18 @@ class JourneyBar {
     end: end,
     names: names,
     stretches: true,
+    isThin: isThin,
+  );
+
+  /// The same bar as a thin line.
+  JourneyBar get thin => JourneyBar(
+    leg: leg,
+    key: key,
+    start: start,
+    end: end,
+    names: const [],
+    stretches: stretches,
+    isThin: true,
   );
 
   /// The same bar with nothing to say, so that it asks for no room to.
@@ -103,6 +122,7 @@ class JourneyBar {
     end: end,
     names: [...names.where(isShort)],
     stretches: stretches,
+    isThin: isThin,
   );
 }
 
@@ -574,7 +594,8 @@ List<PlacedRow> _timeAxis(
     for (var i = 1; i < times.length; i++) {
       x[i] = x[i - 1] + (times[i] - times[i - 1]) * scale;
       for (final bar in endingAt[i]) {
-        final needed = widthOf(names[bar.key]) + kBarGap;
+        final least = bar.isThin ? _kThinBar : widthOf(names[bar.key]);
+        final needed = least + kBarGap;
         x[i] = math.max(x[i], x[at[bar.start]!] + needed);
       }
       for (final from in markedAt[i]) {
