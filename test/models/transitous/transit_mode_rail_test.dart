@@ -20,26 +20,4 @@ void main() {
     expect(TransitMode.suburban.isTrain, isTrue);
     expect(TransitMode.suburban.isRegionalOrLongerRail, isFalse);
   });
-
-  test('metro and tram run to platforms without being trains', () {
-    for (final mode in [
-      TransitMode.subway,
-      TransitMode.metro,
-      TransitMode.tram,
-    ]) {
-      expect(mode.runsToNumberedPlatforms, isTrue, reason: mode.name);
-      expect(mode.isTrain, isFalse, reason: mode.name);
-    }
-  });
-
-  test('buses, boats and walks have no platforms to miss', () {
-    for (final mode in [
-      TransitMode.bus,
-      TransitMode.coach,
-      TransitMode.ferry,
-      TransitMode.walk,
-    ]) {
-      expect(mode.runsToNumberedPlatforms, isFalse, reason: mode.name);
-    }
-  });
 }

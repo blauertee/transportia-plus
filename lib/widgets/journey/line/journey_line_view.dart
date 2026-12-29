@@ -14,8 +14,8 @@ import 'line_taps.dart';
 
 /// A journey as one drawn line, with its places and rides beside it.
 ///
-/// Its rows are built all at once, not as they scroll into view: how long a
-/// stretch is drawn depends on every other one.
+/// Its rows are built all at once, not as they scroll into view: the line behind
+/// them runs from one to the next, and has to know where each stands.
 class JourneyLineView extends StatefulWidget {
   const JourneyLineView(
     this.line, {
@@ -78,21 +78,15 @@ class JourneyLineViewState extends State<JourneyLineView> {
   RenderLineLayout get _render =>
       _layout.currentContext!.findRenderObject()! as RenderLineLayout;
 
-  int? get _backupAt => widget.onBackup == null
-      ? null
-      : widget.line.backupAt({
-          // Where the way on leaves nobody needs a backup.
-          ?widget.line.fork,
-          for (final branch in widget.branches)
-            if (branch.isWorking) branch.from,
-        });
+  Set<int> get _backups =>
+      widget.onBackup == null ? const {} : widget.line.backups;
 
   LineColumns get _columns => LineColumns.of(
     context,
     hasSigns:
         widget.hasPlans && widget.line.wayOn == null ||
         widget.branches.isNotEmpty ||
-        _backupAt != null,
+        _backups.isNotEmpty,
     hasWayOn: widget.line.wayOn != null,
   );
 
@@ -122,7 +116,6 @@ class JourneyLineViewState extends State<JourneyLineView> {
   @override
   Widget build(BuildContext context) {
     final columns = _columns;
-    final backupAt = _backupAt;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       // Each row says itself what a tap on it does.
@@ -135,7 +128,6 @@ class JourneyLineViewState extends State<JourneyLineView> {
           columns: columns,
           accent: AppColors.accentOf(context),
           branches: widget.branches,
-          backupAt: backupAt,
           openRide: widget.openRide,
           textStyle: DefaultTextStyle.of(context).style,
           textScaler: MediaQuery.textScalerOf(context),
@@ -149,7 +141,7 @@ class JourneyLineViewState extends State<JourneyLineView> {
           branches: widget.branches,
           earlier: widget.earlier,
           further: widget.further,
-          backupAt: backupAt,
+          backups: _backups,
           onTap: widget.onTap,
           onBackup: widget.onBackup,
           onOtherWays: widget.onOtherWays,

@@ -8,8 +8,9 @@ import '../../../theme/journey_metrics.dart';
 import '../../../utils/journey_colors.dart';
 import '../../../utils/journey_line.dart';
 
-/// Three kinds of line, and no others: solid is riding, blocks are walking (one
-/// a minute), and a tube is the time there is until a ride leaves without you.
+/// Three kinds of line, and no others: solid is riding, blocks are walking, and a
+/// tube is the time there is until a ride leaves without you. How long a line is
+/// says nothing about time; in a tube the walk takes its share of it.
 /// What nobody rides any more is thin and faint.
 
 /// What [ride] is drawn in: its line's colour; a bike or a car belongs to none.
@@ -104,8 +105,8 @@ RRect paintTube(
   return tube;
 }
 
-/// On foot: a block for every one of [minutes], across the line like a
-/// crossing.
+/// On foot: a block for every one of [minutes] there is room for, across the
+/// line like a crossing.
 void paintOnFoot(
   Canvas canvas,
   double x,

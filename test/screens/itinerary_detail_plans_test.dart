@@ -32,7 +32,7 @@ import '../support/shared_train_plans_fixture.dart';
 import '../support/trip_plans_fixture.dart';
 import '../support/trip_ways_fixture.dart' as ways;
 
-const _backupLink = 'Backup from here: other ways on from this change';
+final _backupLink = RegExp('^Backup from here');
 
 /// A, B and C of one trip, saved in that order so they get those letters.
 Future<List<SavedTrip>> _saveTrip() async {
@@ -273,9 +273,8 @@ void main() {
     // Plan B has no train in common: it is a trip of its own, and in its tab.
     expect(find.bySemanticsLabel(RegExp('Plan B\$')), findsNothing);
     expect(_tab('B'), findsOneWidget);
-    // At Berlin Hbf another leaves, so that change has no link of its own; the
-    // change at Leipzig keeps its.
-    expect(find.bySemanticsLabel(_backupLink), findsOneWidget);
+    // Both changes, though another plan leaves at Berlin Hbf already.
+    expect(find.bySemanticsLabel(_backupLink), findsNWidgets(2));
 
     await tester.tap(c);
     await _settle(tester);

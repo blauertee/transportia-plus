@@ -16,6 +16,7 @@ import 'line_columns.dart';
 import 'line_layout.dart';
 import 'line_strokes.dart';
 import 'line_taps.dart' show kLineTarget;
+import 'line_time.dart';
 import 'plan_sign.dart';
 
 const double _kRing = JourneyMetrics.ring;
@@ -33,7 +34,6 @@ class JourneyLinePainter extends LinePainter {
     required this.textStyle,
     required this.textScaler,
     this.branches = const [],
-    this.backupAt,
     this.openRide,
   });
 
@@ -46,9 +46,6 @@ class JourneyLinePainter extends LinePainter {
   final TextScaler textScaler;
 
   final List<LineBranch> branches;
-
-  /// The change a backup could be added at.
-  final int? backupAt;
 
   /// The step of the ride whose stops show.
   final int? openRide;
@@ -124,12 +121,11 @@ class _LinePass {
         : stretch.isTight
         ? AppColors.alertIcon
         : kStreetLegColor;
-    final passed = line.isOutOfReach(at)
-        ? 1.0
+    final now = line.isOutOfReach(at)
+        ? bottom
         : line.partOf(at) == LinePart.wayOn
-        ? 0.0
-        : line.progress.fractionBetween(step.starts, step.ends);
-    final now = top + (bottom - top) * passed;
+        ? top
+        : _nowOn(at, top, bottom);
     for (final (from, to, alpha) in [
       (top - 1, now, kTravelledOpacity),
       (now, bottom + 1, 1.0),
@@ -148,6 +144,23 @@ class _LinePass {
       }
       canvas.restore();
     }
+  }
+
+  /// How far down the stretch from [step] the clock is: past a row that stands
+  /// for a moment as soon as that is over, and evenly along what is between.
+  double _nowOn(int step, double top, double bottom) {
+    final LineStep(:starts, :ends) = line.steps[step];
+    var (from, y) = (starts, top);
+    double down(DateTime to, double end) =>
+        y + (end - y) * line.progress.fractionBetween(from, to);
+    for (final MapEntry(key: mark, value: row) in rows.entries) {
+      final at = row.center.dy;
+      if (mark is! MomentMark || at < top || at > bottom) continue;
+      if (line.now.isBefore(mark.from)) return down(mark.from, at);
+      if (line.now.isBefore(mark.to)) return at;
+      (from, y) = (mark.to, at);
+    }
+    return down(ends, bottom);
   }
 
   /// Whether the next ride leaves without the rider, as one by a timetable does.
@@ -273,8 +286,8 @@ class _LinePass {
         reach(branch.isWorking ? open : lost, branch.from, sign);
       }
     }
-    if ((of.backupAt, rows[const BackupMark()]) case (final at?, final row?)) {
-      reach(open, at, row.center.dy);
+    for (final MapEntry(key: mark, value: row) in rows.entries) {
+      if (mark is BackupMark) reach(open, mark.step, row.center.dy);
     }
     for (final (signs, ink) in [(lost, _lostInk), (open, kStreetLegColor)]) {
       signs.forEach((step, sign) => _paintDown(step, sign, ink));
@@ -288,7 +301,8 @@ class _LinePass {
   /// Off the ring of [step], down to a sign at [sign].
   void _paintDown(int step, double sign, Color ink, {double? to}) {
     final off =
-        Offset(x, _ring(step)) + (_hasRingRightUnder(step) ? _side : _shoulder);
+        Offset(_xOf(step), _ring(step)) +
+        (_hasRingRightUnder(step) ? _side : _shoulder);
     final across = to ?? of.columns.signs;
     final bend = math.min(_longestBend, math.max(0.0, sign - off.dy));
     final path = Path()..moveTo(off.dx, off.dy);
@@ -306,7 +320,8 @@ class _LinePass {
 
   /// Off the ring of [step], up to a sign above it: one that leaves sooner.
   void _paintUp(int step, double sign) {
-    final off = Offset(x, _ring(step)) + Offset(_shoulder.dx, -_shoulder.dy);
+    final off =
+        Offset(_xOf(step), _ring(step)) + Offset(_shoulder.dx, -_shoulder.dy);
     final to = Offset(of.columns.signs, sign);
     final bend = math.min(_longestBend, off.dy - to.dy);
     final path = Path()..moveTo(off.dx, off.dy);
@@ -329,8 +344,9 @@ class _LinePass {
   /// Nearer to a ring than this, that ring's own time says enough.
   static const double _nowLabelRoom = 26;
 
-  /// What a zone under a time takes of that room.
+  /// What a zone under a time, or a delay, takes of that room.
   static const double _zoneRoom = 13;
+  static const double _delayRoom = 14;
 
   void _paintNow() {
     if (line.isOver || line.now.isBefore(line.steps.first.starts)) return;
@@ -343,9 +359,17 @@ class _LinePass {
     // By the clock of the station above, as the times around it are.
     final tz = line.steps[step].tz;
     final zone = zoneSign(line.now, tz: tz);
-    final room = _nowLabelRoom + (zone == null ? 0 : _zoneRoom);
-    for (var i = 0; i < line.steps.length; i++) {
-      if ((_ring(i) - y).abs() < room) return;
+    final body = TextFormats.body.fontSize!;
+    final growth = of.textScaler.scale(body) / body;
+    for (final (i, step) in line.steps.indexed) {
+      final isAbove = _ring(i) < y;
+      final room =
+          _nowLabelRoom +
+          (zone == null ? 0 : _zoneRoom) +
+          (isAbove && LineTime.hasNote(step.time, isLost: false)
+              ? _delayRoom
+              : 0);
+      if ((_ring(i) - y).abs() < room * growth) return;
     }
     final format = of.textStyle.merge(TextFormats.footnoteMedium);
     final bottom = _paintTime(
@@ -388,8 +412,7 @@ class _LinePass {
       }
       if (step.ride?.cancelled ?? false) return null;
       final (top, bottom) = _spanOf(i);
-      final share = line.progress.fractionBetween(step.starts, step.ends);
-      final at = top + (bottom - top) * share;
+      final at = _nowOn(i, top, bottom);
       final y = bottom - top < 4 * _nowMargin
           ? at
           : at.clamp(top + _nowMargin, bottom - _nowMargin);
