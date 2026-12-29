@@ -10,6 +10,7 @@ import 'package:transportia/utils/plan_names.dart';
 import 'package:transportia/widgets/journey/line/plan_sign.dart';
 import 'package:transportia/widgets/journey/plan_tabs.dart';
 
+import '../support/real_fonts.dart';
 import '../support/trip_ways_fixture.dart';
 
 final List<Itinerary> _ways = [
@@ -175,5 +176,74 @@ void main() {
   ) async {
     await _pump(tester, _tabs(3, unsaved: true), width: 360, text: 3);
     expect(tester.getSize(_tab('A')).height, greaterThanOrEqualTo(44));
+  });
+
+  group('at the largest text beside the buttons', () {
+    setUpAll(loadRealFonts);
+
+    // 360 px without the buttons and the edges.
+    const beside = 212.0;
+
+    testWidgets('the open one is in view, whichever it is', (tester) async {
+      for (var open = 0; open < 4; open++) {
+        await _pump(tester, _tabs(4), open: open, width: beside, text: 2);
+        final row = tester.getRect(find.byType(SingleChildScrollView));
+        final tab = tester.getRect(_tab('ABCD'[open]));
+        expect(tab.left, greaterThanOrEqualTo(row.left - 0.5));
+        expect(tab.right, lessThanOrEqualTo(row.right + 0.5));
+      }
+    });
+
+    testWidgets('so it is once the row has another width, at once', (
+      tester,
+    ) async {
+      final width = ValueNotifier<double>(336);
+      addTearDown(width.dispose);
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ThemeProvider>(
+          create: (_) => ThemeProvider(),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: ValueListenableBuilder(
+                  valueListenable: width,
+                  builder: (_, width, _) => SizedBox(
+                    width: width,
+                    child: PlanTabs(
+                      tabs: _tabs(4),
+                      open: 2,
+                      onOpen: (_) {},
+                      onHold: (_) {},
+                      onSave: () {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      for (final room in [336.0, beside, 336.0]) {
+        width.value = room;
+        // The first frame, not one after it.
+        await tester.pump();
+        final tab = tester.getRect(_tab('C'));
+        expect(tab.left, greaterThanOrEqualTo(4 - 0.5));
+        expect(tab.right, lessThanOrEqualTo(room - 4 + 0.5));
+      }
+    });
+
+    testWidgets('it says whether another is in sight', (tester) async {
+      await _pump(tester, _tabs(2), width: beside, text: 2);
+      final tabs = tester.widget<PlanTabs>(find.byType(PlanTabs));
+      final context = tester.element(find.byType(PlanTabs));
+      final open = tester.getSize(_tab('A')).width;
+      expect(tabs.showOthersIn(context, open + 8 + 40), isTrue);
+      expect(tabs.showOthersIn(context, open + 8 - 10), isFalse);
+      expect(tabs.showOthersIn(context, 900), isTrue);
+    });
   });
 }
