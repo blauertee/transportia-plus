@@ -198,7 +198,8 @@ void main() {
 
     // 360 px without the buttons and the edges.
     const beside = 212.0;
-    final plans = planTabsOf([
+    // Made in each test: a tab's name has the time by the phone's zone.
+    List<PlanTab> fourPlans() => planTabsOf([
       for (final (i, train) in [
         'ICE 597',
         'ICE 91',
@@ -210,6 +211,7 @@ void main() {
     const largest = ReadableTextScaler(TextScaler.linear(2));
 
     testWidgets('the open one is in view, whichever it is', (tester) async {
+      final plans = fourPlans();
       for (var open = 0; open < 4; open++) {
         await _pump(tester, plans, open: open, width: beside, text: largest);
         final row = tester.getRect(find.byType(SingleChildScrollView));
@@ -222,6 +224,7 @@ void main() {
     testWidgets('so it is once the row has another width, at once', (
       tester,
     ) async {
+      final plans = fourPlans();
       final width = ValueNotifier<double>(336);
       addTearDown(width.dispose);
       await tester.pumpWidget(

@@ -5,6 +5,7 @@ import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/theme/readable_text_scaler.dart';
 import 'package:transportia/theme/ui_icons.dart';
 import 'package:transportia/utils/journey_line.dart';
+import 'package:transportia/utils/place_clock.dart';
 import 'package:transportia/widgets/journey/itinerary_head.dart';
 import 'package:transportia/widgets/journey/itinerary_strip.dart';
 import 'package:transportia/widgets/journey/journey_bars.dart';
@@ -235,6 +236,54 @@ void main() {
     // At normal text there is room.
     await _pump(tester, journey, tabs: tabs, scrolled: true);
     expect(find.text('Sat 1 Jun'), findsNothing);
+  });
+
+  testWidgets('with a zone behind its time the open tab is in view too, and '
+      'another beside it where it leaves the room', (tester) async {
+    // A phone at home elsewhere: the names say "08:11 GMT+2".
+    debugPhoneZone = 'Europe/London';
+    final journeys = [
+      for (final (i, train) in [
+        'ICE 597',
+        'ICE 91',
+        'ICE 93',
+        'ICE 95',
+      ].indexed)
+        longTrip(8, train: train, wait: 20 * i),
+    ];
+    expect(
+      planTabsOf(journeys).tabs.map((tab) => tab.name.text),
+      everyElement(contains('GMT+2')),
+    );
+    for (final text in [1.0, 1.3, _largest]) {
+      for (var open = 0; open < 4; open++) {
+        await _pump(
+          tester,
+          journeys[open],
+          tabs: planTabsOf(journeys, open: open),
+          scrolled: true,
+          text: text,
+        );
+        final row = tester.getRect(
+          find.descendant(
+            of: find.byType(PlanTabs),
+            matching: find.byType(SingleChildScrollView),
+          ),
+        );
+        final tabs = [
+          for (final letter in ['A', 'B', 'C', 'D'])
+            tester.getRect(find.bySemanticsLabel(RegExp('^Plan $letter, '))),
+        ];
+        final reason = 'Plan ${'ABCD'[open]} at $text';
+        final seen = [for (final tab in tabs) row.intersect(tab).width];
+        expect(seen[open], closeTo(tabs[open].width, 0.5), reason: reason);
+        // At the largest text one tab fills the whole row.
+        final isFull = row.width - tabs[open].width < 20;
+        if (text == _largest && isFull) continue;
+        seen.removeAt(open);
+        expect(seen, contains(greaterThanOrEqualTo(20)), reason: reason);
+      }
+    }
   });
 
   testWidgets('it is read from the times to the rides', (tester) async {
