@@ -17,6 +17,11 @@ import 'package:transportia/services/journey_graph_service.dart';
 import 'package:transportia/utils/app_log.dart';
 import 'package:transportia/utils/journey_graph.dart';
 
+import '../support/evening_plans_fixture.dart' show leipzig;
+import '../support/fake_planner.dart';
+import '../support/journey_fixtures.dart';
+import '../support/trip_ways_fixture.dart';
+
 List<Itinerary> _load(String name) => ItineraryResponse.fromJson(
   jsonDecode(File('test/fixtures/transitous/$name.json').readAsStringSync())
       as Map<String, dynamic>,
@@ -221,6 +226,146 @@ void main() {
     expect(query['detailedLegs'], 'true');
     final asked = (jsonDecode(sent!.body) as Map)['id']['legs'] as List;
     expect(asked.map((leg) => leg['mode']), ['RENTAL', 'SUBWAY', 'WALK']);
+  });
+
+  group('staying on past Leipzig Hbf, to Erfurt', () {
+    const ice91ToErfurt = Timed(
+      'ice 91',
+      hauptbahnhof,
+      (8, 55),
+      erfurt,
+      (10, 50),
+      calls: {leipzig: (10, 5)},
+    );
+    // Leipzig Hbf as another feed has it.
+    const leipzigElsewhere = FixturePlace(
+      'Leipzig, Hauptbahnhof',
+      51.3452,
+      12.3810,
+      stopId: 'other_leipzig',
+    );
+    final planA = timed([s5, ice91, ic2447]);
+    final lock = RideLock(
+      planA,
+      planA.legs.firstWhere((leg) => leg.tripId == 'ice 91'),
+    );
+    final service = timed([ice91ToErfurt]).legs.single;
+
+    /// The rides of the ways left of [onward], searched from Erfurt.
+    Future<List<String>> waysOn(
+      List<List<Timed>> onward, {
+      bool hasViaLeft = false,
+    }) async {
+      final found = [for (final rides in onward) timed(rides)];
+      final ways = await JourneyGraphService.stayingOn(
+        lock,
+        trip: (_) async => service,
+        plan: (_, _) async => found,
+        fetch: plannerOf([planA, ...found]),
+        hasViaLeft: hasViaLeft,
+      );
+      expect(ways.unchecked + ways.turnedDown, 0);
+      return ways.journeys.map(ridesIn).toList();
+    }
+
+    const back = Timed('ice 692', erfurt, (11, 30), leipzigElsewhere, (12, 15));
+    const re50Later = Timed('re50', leipzig, (12, 25), dresden, (14, 5));
+    const through = Timed(
+      'ice 1554',
+      erfurt,
+      (11, 35),
+      dresden,
+      (13, 40),
+      calls: {leipzigElsewhere: (12, 20)},
+    );
+    const past = Timed('ec 7', erfurt, (11, 40), dresden, (14, 0));
+
+    test('leaves out going back there to change', () async {
+      expect(
+        await waysOn([
+          [back, re50Later],
+        ]),
+        isEmpty,
+      );
+    });
+
+    test('leaves out a train that calls there on its way', () async {
+      expect(
+        await waysOn([
+          [through],
+        ]),
+        isEmpty,
+      );
+    });
+
+    test('keeps a way that does not come back', () async {
+      expect(
+        await waysOn([
+          [back, re50Later],
+          [past],
+        ]),
+        ['S5 ICE 91 EC 7'],
+      );
+    });
+
+    test('keeps the way back while a via stop is still ahead', () async {
+      expect(
+        await waysOn([
+          [back, re50Later],
+        ], hasViaLeft: true),
+        ['S5 ICE 91 ICE 692 RE50'],
+      );
+    });
+  });
+
+  group('comesBackTo', () {
+    final close = hauptbahnhof.north(250, 'Next stop');
+    final next = FixturePlace(close.name, close.lat, close.lon, stopId: 'next');
+    List<Leg> onward(List<Timed> rides) => timed(rides).legs;
+    final hbf = timed([s5]).legs.single.to;
+
+    test('is not going on from a stop close by', () {
+      expect(
+        comesBackTo(hbf, onward([Timed('m1', next, (8, 10), zoo, (8, 20))])),
+        isFalse,
+      );
+    });
+
+    test('is going away from a stop close by and back', () {
+      expect(
+        comesBackTo(
+          hbf,
+          onward([
+            Timed('m1', next, (8, 10), zoo, (8, 20)),
+            const Timed('re1', zoo, (8, 30), hauptbahnhof, (8, 36)),
+          ]),
+        ),
+        isTrue,
+      );
+    });
+
+    test('is nothing with no ride left', () {
+      expect(comesBackTo(hbf, const []), isFalse);
+    });
+
+    test('is not passing it on a train nobody can board there', () {
+      final json = timed([
+        const Timed(
+          're1',
+          zoo,
+          (8, 30),
+          ostkreuz,
+          (8, 50),
+          calls: {hauptbahnhof: (8, 36)},
+        ),
+      ]).sourceJson!;
+      final leg = (json['legs'] as List).single as Map<String, dynamic>;
+      final stop = (leg['intermediateStops'] as List).single as Map;
+      expect(comesBackTo(hbf, Itinerary.fromJson(json).legs), isTrue);
+
+      stop['pickupType'] = 'NOT_ALLOWED';
+      expect(comesBackTo(hbf, Itinerary.fromJson(json).legs), isFalse);
+    });
   });
 
   group('staying on the locked ride', () {

@@ -32,6 +32,7 @@ import 'package:transportia/widgets/skeletons/skeleton_list.dart';
 import 'package:transportia/widgets/too_late_divider.dart';
 
 import '../support/fake_planner.dart';
+import '../support/trip_ways_fixture.dart';
 
 String _fixture(String name) =>
     File('test/fixtures/transitous/$name.json').readAsStringSync();
@@ -70,6 +71,9 @@ void main() {
   /// What the search itself finds.
   late String own;
 
+  /// What a search for ways to a ride finds: one that ends at a stop.
+  late List<Itinerary> waysTo;
+
   /// What a search with something locked waits for, and whether it fails.
   Completer<void>? held;
   late bool isUnreachable;
@@ -79,6 +83,7 @@ void main() {
     vias = [];
     cursors = [];
     own = plan;
+    waysTo = [];
     held = null;
     isUnreachable = false;
     // A search from a stop is the one going on from a locked ride.
@@ -110,8 +115,18 @@ void main() {
           await held?.future;
           if (isUnreachable) throw http.ClientException('offline');
         }
+        final toStop = !query['toPlace']!.contains(',');
+        final ways = {
+          'itineraries': [for (final way in waysTo) way.sourceJson],
+        };
         return http.Response.bytes(
-          utf8.encode(fromStop ? onward : own),
+          utf8.encode(
+            toStop
+                ? jsonEncode(ways)
+                : fromStop
+                ? onward
+                : own,
+          ),
           200,
           headers: {'content-type': 'application/json; charset=utf-8'},
         );
@@ -272,7 +287,7 @@ void main() {
     await tester.tap(find.text('List'));
     await answer(tester);
 
-    await tester.tap(find.text('Search from Wildau'));
+    await tester.tap(find.text('Show all results again'));
     await answer(tester);
 
     expect(find.textContaining('Backups from'), findsNothing);
@@ -552,7 +567,7 @@ void main() {
       await lockInMesh(tester);
       await show(tester, 'List');
 
-      await tester.tap(find.text('Search from Wildau'));
+      await tester.tap(find.text('Show all results again'));
       await answer(tester);
 
       expectTopInView(tester);
@@ -614,6 +629,41 @@ void main() {
       expect(position.pixels, 0);
       expect(position.minScrollExtent, lessThan(0));
     });
+  });
+
+  testWidgets('ways to catch a ride are listed by departure, and the Mesh '
+      'opens on the default one', (tester) async {
+    final journey = timed([s5, ice597]);
+    own = jsonEncode({
+      'itineraries': [journey.sourceJson],
+    });
+    waysTo = [
+      timed([re1]),
+      timed([s7]),
+    ];
+    await pumpResults(tester, view: ResultsView.graph);
+    await tester.tap(rideBar('ICE 597'));
+    await answer(tester);
+    await tester.tap(find.text('Ways to catch ICE 597'));
+    await answer(tester);
+    await answer(tester);
+
+    // The last to leave with time to spare at the ICE.
+    final mesh = tester.widget<JourneyGraphView>(find.byType(JourneyGraphView));
+    expect(mesh.graph.itineraries[mesh.selected].startTime, at(8, 10));
+
+    await show(tester, 'List');
+
+    final cards = find.byType(ItineraryCard);
+    final tops = {
+      for (final card in cards.evaluate())
+        (card.widget as ItineraryCard).itinerary.startTime: tester
+            .getTopLeft(find.byWidget(card.widget))
+            .dy,
+    };
+    final byPlace = tops.keys.toList()
+      ..sort((a, b) => tops[a]!.compareTo(tops[b]!));
+    expect(byPlace, [at(8, 0), at(8, 5), at(8, 10)]);
   });
 
   testWidgets('the list says where a ride is caught from, as the Mesh does', (
