@@ -16,6 +16,7 @@ import '../custom_app_bar.dart';
 import 'itinerary_strip.dart';
 import 'journey_bars.dart';
 import 'line/line_taps.dart' show kLineTarget;
+import 'plan_tabs.dart';
 
 /// One of the buttons beside the date or the strip.
 class ItineraryBarButton extends StatelessWidget {
@@ -192,7 +193,7 @@ class ItineraryPinned extends StatelessWidget {
 
   /// The tabs of the trip's plans, which say when each leaves and gets in;
   /// null for a trip of one, whose times stand beside the strip.
-  final Widget? tabs;
+  final PlanTabs? tabs;
 
   /// See [ItineraryBar.actions]; null while that bar is in view.
   final Widget? actions;
@@ -206,6 +207,9 @@ class ItineraryPinned extends StatelessWidget {
   /// room of their own.
   static const double _edgeAtActions = 4;
 
+  /// Beside the tabs, whose own text starts further in.
+  static const double _edgeAtTabs = 12;
+
   @override
   Widget build(BuildContext context) => ColoredBox(
     color: AppColors.white,
@@ -216,7 +220,7 @@ class ItineraryPinned extends StatelessWidget {
         LayoutBuilder(
           builder: (context, constraints) =>
               _isApart(context, constraints.maxWidth)
-              ? _apart(context)
+              ? _apart(context, constraints.maxWidth)
               : _inOneRow(context),
         ),
         Container(height: 1, color: AppColors.hairline),
@@ -266,28 +270,60 @@ class ItineraryPinned extends StatelessWidget {
     besideBars: besideBars,
   );
 
-  Widget _apart(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Padding(
-        padding: EdgeInsets.fromLTRB(
-          tabs == null ? _edge : 0,
-          actions == null ? 8 : 0,
-          actions == null ? _edge : _edgeAtActions,
-          0,
+  /// The tabs with the open one in full and a sign of the others, or a row of
+  /// their own where [actions] leave no room for that.
+  bool _tabsFitBesideActions(
+    BuildContext context,
+    PlanTabs tabs,
+    double width,
+  ) => tabs.showOthersIn(
+    context,
+    width - _edgeAtTabs - _actionsWidth - _edgeAtActions,
+  );
+
+  /// The day, as in the bar that is gone.
+  Widget _day() {
+    final Itinerary(:startTime, :startTz) = line.itinerary;
+    final Itinerary(:endTime, :endTz) = line.wayOn?.itinerary ?? line.itinerary;
+    return Text(
+      formatDateRange(startTime, endTime, startTz: startTz, endTz: endTz),
+      style: TextFormats.headline.copyWith(color: AppColors.black),
+    );
+  }
+
+  Widget _apart(BuildContext context, double width) {
+    final tabs = this.tabs;
+    final hasTabsUnder =
+        tabs != null && !_tabsFitBesideActions(context, tabs, width);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            tabs == null || hasTabsUnder ? _edge : _edgeAtTabs,
+            actions == null ? 8 : 0,
+            actions == null ? _edge : _edgeAtActions,
+            0,
+          ),
+          child: Row(
+            children: [
+              Expanded(child: hasTabsUnder ? _day() : tabs ?? _times()),
+              ?actions,
+            ],
+          ),
         ),
-        child: Row(
-          children: [
-            Expanded(child: tabs ?? _times()),
-            ?actions,
-          ],
+        if (hasTabsUnder) _tabsAlone(tabs),
+        Padding(
+          padding: EdgeInsets.fromLTRB(_edge, tabs == null ? 4 : 8, _edge, 8),
+          child: _strip(isNarrow: false),
         ),
-      ),
-      Padding(
-        padding: EdgeInsets.fromLTRB(_edge, tabs == null ? 4 : 8, _edge, 8),
-        child: _strip(isNarrow: false),
-      ),
-    ],
+      ],
+    );
+  }
+
+  static Widget _tabsAlone(PlanTabs tabs) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: _edgeAtTabs),
+    child: tabs,
   );
 
   /// Each over its end of the strip; beside [actions], which hold the one end,
@@ -323,7 +359,7 @@ class ItineraryPinned extends StatelessWidget {
     final arrival = _arrival(besideBars: bars);
     return Column(
       children: [
-        ?tabs,
+        if (tabs case final tabs?) _tabsAlone(tabs),
         Padding(
           padding: EdgeInsets.fromLTRB(
             _edge,
