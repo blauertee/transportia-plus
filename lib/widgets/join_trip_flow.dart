@@ -59,11 +59,9 @@ class NotJoined extends JoinOutcome {
 /// * the same with a trip of several plans: the rider picks every plan,
 ///   one of those it fits, or a trip of its own, and with every plan sees
 ///   them side by side;
-/// * off or in at a change of a plan while that plan is under way: it
-///   collides with that plan's other legs only, and once the rider says
-///   so, the plan up to there with it becomes another plan of the trip, or
-///   takes the trip's place. Where it is a way to the trip's destination by
-///   itself too, the rider picks between it as it is and joined;
+/// * off or in at a change of a plan: the rider picks between it with that
+///   plan up to there, or on from there, and it as it is, as another plan of
+///   the trip. Joined, it may take the trip's place;
 /// * fitting no trip, it is not joined.
 ///
 /// A save the rider asked to join on to a trip doesn't come here: see
@@ -90,38 +88,43 @@ Future<JoinOutcome> joinOnSave(
     like: isAnotherWay,
   );
   final worksAlone =
-      extending.isEmpty && otherWayFor.any((g) => g.id == match.group.id);
+      extending.isEmpty && isAnotherWayTo(candidate, match.group);
   // Another way to where one trip goes is a plan of that trip before it is
   // a stretch of another.
-  if (!worksAlone && otherWayFor.isNotEmpty) return const NotJoined();
+  if (!worksAlone && otherWayFor.any((g) => g.id != match.group.id)) {
+    return const NotJoined();
+  }
   if (extending.isEmpty) {
-    final branch = match.stitches.first;
-    // Off or in at a change: it may go somewhere else entirely, so ask.
+    final trains = trainsAtChange(match.stitches);
     final choice = await context.open(
       BranchTripDialog(
         candidate: candidate,
         group: match.group,
-        stitch: branch,
+        stitches: trains,
         worksAlone: worksAlone,
         canReplace: replaceableTrip([for (final m in matches) m.group]) != null,
       ),
     );
-    AppLog.info(_kLog, 'At a change: ${choice?.name ?? 'not saved'}');
+    _logAtChange(choice);
     if (!context.mounted) return const JoinDone();
     return switch (choice) {
       null => const JoinDone(),
-      BranchTripChoice.newTrip => const JoinAsNewTrip(),
-      BranchTripChoice.asPicked => SaveAsPicked(AddAsPlan(match.group.id)),
+      BranchAsNewTrip() => const JoinAsNewTrip(),
+      BranchAsPicked() => SaveAsPicked(AddAsPlan(match.group.id)),
       // What the dialog's first row adds.
-      BranchTripChoice.replaceTrip
-          when worksAlone && branch.fit == PlanFit.joinsIn =>
+      BranchInPlace() when worksAlone && trains.first.fit == PlanFit.joinsIn =>
         SaveAsPicked(ReplaceTrip(match.group)),
-      BranchTripChoice.join => _branch(context, candidate, match.group, branch),
-      BranchTripChoice.replaceTrip => _branch(
+      BranchJoined(:final stitch) => _branch(
         context,
         candidate,
         match.group,
-        branch,
+        stitch,
+      ),
+      BranchInPlace() => _branch(
+        context,
+        candidate,
+        match.group,
+        trains.first,
         replacesTrip: true,
       ),
     };
@@ -161,6 +164,66 @@ Future<JoinOutcome> joinOnSave(
       stitch,
     ),
     ExtendAllPlans() => _extendAll(context, candidate, match.group, end),
+  };
+}
+
+void _logAtChange(BranchTripChoice? choice) => AppLog.info(
+  _kLog,
+  'At a change: '
+  '${switch (choice) {
+    null => 'not saved',
+    BranchJoined() => 'joined',
+    BranchAsPicked() => 'as it is',
+    BranchInPlace() => 'in the place of the trip',
+    BranchAsNewTrip() => 'a trip of its own',
+  }}',
+);
+
+/// Saves [candidate], found as another plan for [group], joined with one of
+/// its plans where it only gets to a change of them, or only leaves from one,
+/// and the rider wants it so: as it is, that plan would not be the whole way,
+/// and could not be shared as one. [NotJoined] where it is to be saved as it
+/// is: a way to where the trip goes asks nothing.
+///
+/// With [unsaved], [group] is that journey alone, saved as Plan A with the
+/// first join.
+Future<JoinOutcome> joinAtChange(
+  BuildContext context,
+  SavedTrip candidate,
+  TripGroup group, {
+  SavedTrip? unsaved,
+}) async {
+  if (goesAllTheWay(candidate, group)) return const NotJoined();
+  // The rider said it belongs to this trip, however long the wait.
+  final stitches = stitchesInto(candidate, group, apart: kContinueWindow);
+  if (stitches.any((stitch) => stitch.extendsPlan)) return const NotJoined();
+  final trains = trainsAtChange(stitches);
+  if (trains.isEmpty) return const NotJoined();
+  if (trains.first.fit == PlanFit.joinsIn && isAnotherWayTo(candidate, group)) {
+    return const NotJoined();
+  }
+  final choice = await context.open(
+    BranchTripDialog(
+      candidate: candidate,
+      group: group,
+      stitches: trains,
+      fromTrip: true,
+    ),
+  );
+  _logAtChange(choice);
+  if (!context.mounted) return const JoinDone();
+  return switch (choice) {
+    null => const JoinDone(),
+    BranchJoined(:final stitch) => _branch(
+      context,
+      candidate,
+      group,
+      stitch,
+      unsaved: unsaved,
+    ),
+    BranchAsPicked() ||
+    BranchInPlace() ||
+    BranchAsNewTrip() => const NotJoined(),
   };
 }
 
@@ -295,16 +358,31 @@ Future<JoinOutcome> _extendOne(
 /// Says why the join the rider picked came to nothing, and saves nothing: a
 /// trip of its own instead is not what they asked for, and a join without
 /// the change walk is no journey to keep. Trying again is offered only where
-/// it may help.
-JoinOutcome _notJoined(BuildContext context, JoinProblem? problem) {
+/// it may help, and [saveAsPicked] where the journey can be kept without the
+/// rest.
+JoinOutcome _notJoined(
+  BuildContext context,
+  JoinProblem? problem, {
+  Future<void> Function()? saveAsPicked,
+}) {
   AppLog.info(_kLog, 'Join picked, nothing saved: ${problem?.name}');
   if (context.mounted) {
-    showValidationToast(context, switch (problem) {
-      JoinProblem.unreachable =>
-        'Could not check the change between them. Try again.',
-      JoinProblem.turnedDown => 'The change between them doesn\'t work.',
-      JoinProblem.notStorable || null => 'These two can\'t be joined.',
-    });
+    showValidationToast(
+      context,
+      switch (problem) {
+        JoinProblem.unreachable =>
+          'Could not check the change between them. Try again.',
+        JoinProblem.turnedDown => 'The change between them doesn\'t work.',
+        JoinProblem.notStorable || null => 'These two can\'t be joined.',
+      },
+      actionLabel: saveAsPicked == null ? null : 'Save as it is',
+      onAction: saveAsPicked == null
+          ? null
+          : () {
+              AppLog.info(_kLog, 'Saved as it is instead');
+              unawaited(saveAsPicked());
+            },
+    );
   }
   return const JoinDone();
 }
@@ -318,24 +396,38 @@ SavedTrip? _stored(SavedTrip joined) => SavedTripsService
 
 /// [candidate] and [stitch]'s plan joined at their change, saved as another
 /// plan of [group], or in the place of the trip when it [replacesTrip].
+/// [unsaved] is Plan A of [group] where that is not saved yet.
 Future<JoinOutcome> _branch(
   BuildContext context,
   SavedTrip candidate,
   TripGroup group,
   PlanStitch stitch, {
   bool replacesTrip = false,
+  SavedTrip? unsaved,
 }) async {
+  Future<void> save(SavedTrip plan) async {
+    if (unsaved != null) await SavedTripsService.saveTrip(unsaved);
+    await SavedTripsService.saveTrip(plan, into: group.id);
+  }
+
   final (trip: joined, :problem) = await TripStitchService.join(
     candidate,
     stitch,
   );
-  if (joined == null) return _notJoined(context, problem);
+  if (joined == null) {
+    if (!context.mounted) return const JoinDone();
+    return _notJoined(
+      context,
+      problem,
+      saveAsPicked: replacesTrip ? null : () => save(candidate),
+    );
+  }
   if (replacesTrip) {
     if (!context.mounted) return const JoinDone();
     return JoinDone(await replaceTrip(context, group, joined));
   }
   final before = _plansOf(group.id);
-  await SavedTripsService.saveTrip(joined, into: group.id);
+  await save(joined);
   final stored = _stored(joined);
   AppLog.info(_kLog, 'Joined at a change as another plan');
   if (!context.mounted) return const JoinDone();

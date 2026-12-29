@@ -33,9 +33,21 @@ const double _kToastGap = 10;
 const Color _kWarningColor = Color.fromARGB(255, 228, 164, 0);
 
 /// Warns about [message] at the foot of the screen: something the rider
-/// asked for did not happen.
-void showValidationToast(BuildContext context, String message) {
-  _showToast(context, message, kind: _ToastKind.warning);
+/// asked for did not happen. With [actionLabel], the toast carries what they
+/// can do instead, as [showConfirmationToast] does its action.
+void showValidationToast(
+  BuildContext context,
+  String message, {
+  String? actionLabel,
+  VoidCallback? onAction,
+}) {
+  _showToast(
+    context,
+    message,
+    kind: _ToastKind.warning,
+    actionLabel: actionLabel,
+    onAction: onAction,
+  );
 }
 
 /// Confirms [message] at the foot of the screen: something the rider asked
