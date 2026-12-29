@@ -308,6 +308,17 @@ void main() {
       expect(tester.element(mesh).task<TripTask>()?.savesInto.value, trip.id);
     });
 
+    testWidgets('stays when the bookmark removes that plan', (tester) async {
+      await savePlans();
+      await _open(tester, ItineraryDetailScreen(itinerary: part.itinerary));
+
+      await tester.tap(find.byType(SaveTripButton));
+      await _settle(tester);
+      expect(_savedTrip().plans, hasLength(2));
+      expect(_detail(tester).itinerary, same(part.itinerary));
+      await _letToastExpire(tester);
+    });
+
     testWidgets('finds a backup for the whole plan, saved as another plan of '
         'the trip', (tester) async {
       final trip = await savePlans();
