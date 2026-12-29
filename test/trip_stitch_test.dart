@@ -191,6 +191,121 @@ void main() {
       expect(stitch?.fit, PlanFit.joinsIn);
       expect(stitch?.ride?.tripId, 'u5');
     });
+
+    group('at a change, the two not under way at the same time', () {
+      // Zoo 09:00 → Alexanderplatz 09:20, on at 09:26, in at 09:46.
+      final plan = savedJourney(
+        journey(
+          departure: _nine,
+          rides: const [
+            FixtureRide(zoo, alexanderplatz, tripId: 's1'),
+            FixtureRide(alexanderplatz, ostkreuz, tripId: 'u5'),
+          ],
+        ),
+      );
+      final ride = _nine.add(const Duration(minutes: 26));
+
+      SavedTrip inAt(DateTime time) =>
+          _toAlex(at: time.subtract(const Duration(minutes: 20)));
+
+      test('getting there before the plan has left joins in', () {
+        final early = inAt(_nine.subtract(const Duration(minutes: 10)));
+
+        final stitch = stitchWith(early, plan);
+
+        expect(stitch?.fit, PlanFit.joinsIn);
+        expect(stitch?.gap, const Duration(minutes: 36));
+      });
+
+      test('up to three hours before the train, longer only for a journey '
+          'looked for as part of the trip', () {
+        final latest = inAt(ride.subtract(kSameJourneyWindow));
+        final earlier = inAt(
+          ride.subtract(kSameJourneyWindow + const Duration(minutes: 1)),
+        );
+
+        expect(stitchWith(latest, plan)?.fit, PlanFit.joinsIn);
+        expect(stitchWith(earlier, plan), isNull);
+        expect(
+          stitchWith(earlier, plan, apart: kContinueWindow)?.fit,
+          PlanFit.joinsIn,
+        );
+      });
+
+      test('leaving there after the plan got in branches off', () {
+        final next = _alexToPotsdam(_nine.add(const Duration(minutes: 50)));
+
+        final stitch = stitchWith(next, plan);
+
+        expect(stitch?.fit, PlanFit.branchesOff);
+        expect(stitch?.ride?.tripId, 's1');
+        expect(
+          stitchWith(_alexToPotsdam(_nine.add(const Duration(hours: 4))), plan),
+          isNull,
+        );
+      });
+    });
+
+    test('a cancelled train is none to go on with', () {
+      final json = journeyJson(
+        departure: _nine,
+        rides: const [
+          FixtureRide(zoo, alexanderplatz, tripId: 's1'),
+          FixtureRide(alexanderplatz, ostkreuz, tripId: 'u5'),
+        ],
+      );
+      (json['legs'] as List<dynamic>).last['cancelled'] = true;
+      final plan = savedJourney(Itinerary.fromJson(json));
+
+      expect(
+        stitchWith(_toAlex(at: _nine.add(const Duration(minutes: 1))), plan),
+        isNull,
+      );
+    });
+  });
+
+  group('a trip with a plan that only gets to a change', () {
+    SavedTrip plan(String first, String second, {int leaves = 0}) =>
+        savedJourney(
+          journey(
+            departure: _nine.add(Duration(minutes: leaves)),
+            rides: [
+              FixtureRide(zoo, alexanderplatz, tripId: first),
+              FixtureRide(alexanderplatz, ostkreuz, tripId: second),
+            ],
+          ),
+        );
+    SavedTrip toAlex(String tripId) => savedJourney(
+      journey(
+        departure: _nine.add(const Duration(minutes: 1)),
+        rides: [FixtureRide(zoo, alexanderplatz, tripId: tripId)],
+      ),
+    );
+
+    test('another way to that change is no way to where the trip goes', () {
+      final trip = _group([plan('s1', 'u5'), toAlex('bus')]);
+      final another = toAlex('tram');
+
+      expect(isAnotherWay(another, trip.plans.last), isTrue);
+      expect(isAnotherWayTo(another, trip), isFalse);
+      expect(goesAllTheWay(another, trip), isFalse);
+      expect(goesAllTheWay(plan('s3', 'u5', leaves: 1), trip), isTrue);
+    });
+
+    test('a train two plans take is one to go on with, another train is '
+        'one more', () {
+      final trip = _group([
+        plan('s1', 'u5'),
+        plan('s2', 'u5'),
+        plan('s3', 'u8', leaves: 10),
+        toAlex('bus'),
+      ]);
+
+      final trains = trainsAtChange(stitchesInto(toAlex('tram'), trip));
+
+      expect(trains.map((s) => s.plan.letter), ['A', 'C']);
+      expect(trainsAtChange(const []), isEmpty);
+    });
   });
 
   group('a change near an end of the trip', () {

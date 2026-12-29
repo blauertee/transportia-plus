@@ -121,18 +121,18 @@ class _Named {
   };
   late final Set<String> _names = {for (final ride in rides) _nameOf(ride)};
   late final Set<String> _timedNames = {
-    for (final ride in rides) _timedNameOf(ride),
+    for (final ride in rides) timedNameOf(ride),
   };
 
   /// Whether it takes [ride], by its train or, where two feeds number it
   /// differently, by its name and time.
   bool takes(Leg ride) =>
       _trains.contains(GraphRide.trainOf(ride)) ||
-      _timedNames.contains(_timedNameOf(ride));
+      _timedNames.contains(timedNameOf(ride));
 
   bool isTold(List<Leg> rides, {required bool timed}) => rides.every(
     (ride) => timed
-        ? _timedNames.contains(_timedNameOf(ride))
+        ? _timedNames.contains(timedNameOf(ride))
         : _names.contains(_nameOf(ride)),
   );
 }
@@ -237,13 +237,14 @@ PlanName _anyLeft(_Named plan, Set<String> taken) {
 }
 
 PlanName _named(List<Leg> rides, {required bool timed}) =>
-    PlanName._(rides.map(timed ? _timedNameOf : _nameOf).join(' + '), rides);
+    PlanName._(rides.map(timed ? timedNameOf : _nameOf).join(' + '), rides);
 
 /// Without the train number some feeds put in brackets behind it.
 String _nameOf(Leg ride) =>
     barNamesOf(ride).firstOrNull ?? getTransitModeName(ride.mode);
 
-String _timedNameOf(Leg ride) => '${_nameOf(ride)} ${_leaves(ride)}';
+/// "ICE 597 09:27": [ride] by its planned departure, as on the platform's sign.
+String timedNameOf(Leg ride) => '${_nameOf(ride)} ${_leaves(ride)}';
 
 String _leaves(Leg leg) =>
     formatTime(leg.scheduledStartTime ?? leg.startTime, tz: leg.from.tz);

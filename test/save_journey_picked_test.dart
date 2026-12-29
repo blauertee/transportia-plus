@@ -13,6 +13,7 @@ import 'package:transportia/providers/trip_task.dart';
 import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/saved_trips_service.dart';
 import 'package:transportia/theme/ui_icons.dart';
+import 'package:transportia/utils/time_utils.dart';
 import 'package:transportia/widgets/plan_letter_tag.dart';
 import 'package:transportia/widgets/save_trip_button.dart';
 
@@ -139,13 +140,13 @@ void main() {
 
       expect(find.text('Add as Plan B?'), findsOneWidget);
       expectInOrder(tester, [
-        'Add as Plan B',
-        'With Plan A up to Berlin Hauptbahnhof',
-        'Add without Plan A',
-        'As you picked it, from Berlin Hauptbahnhof',
+        'Start with Plan A',
+        'S5 ${formatTime(planA.departureTime, tz: null)} · 20m to change',
+        'Only from Berlin Hauptbahnhof',
+        'Plan B starts there',
         'Replace trip',
       ]);
-      await _pick(tester, 'Add as Plan B');
+      await _pick(tester, 'Start with Plan A');
 
       expect(_ridesOf(_planB), ['s5', 'ice505']);
       expect(_planB.itinerary.id, isNotNull);
@@ -158,7 +159,7 @@ void main() {
 
     testWidgets('or without it, as picked', (tester) async {
       await _save(tester, fromTheChange);
-      await _pick(tester, 'Add without Plan A');
+      await _pick(tester, 'Only from Berlin Hauptbahnhof');
 
       expect(_ridesOf(_planB), ['ice505']);
       await _letToastExpire(tester);
@@ -168,12 +169,12 @@ void main() {
         'from there on, and says so', (tester) async {
       await _save(tester, toTheChange);
       expectInOrder(tester, [
-        'Add as Plan B',
-        'As you picked it, to Leipzig Hbf',
-        'Join with Plan A',
+        'Only to Leipzig Hbf',
+        'Plan B ends there',
+        'Go on with Plan A',
         'Replace trip',
       ]);
-      await _pick(tester, 'Join with Plan A');
+      await _pick(tester, 'Go on with Plan A');
 
       expect(_ridesOf(_planB), ['ice505', 'tram11']);
       expect(_planB.itinerary.id, isNotNull);

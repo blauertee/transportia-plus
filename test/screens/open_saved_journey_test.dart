@@ -186,9 +186,9 @@ void main() {
     await _open(tester, _search(ResultsView.graph));
     await _save(tester, 'Add to your trip to');
     await _select(tester, 1);
-    await _save(tester, 'Add as Plan B');
+    await _save(tester, 'Start with Plan A');
     await _select(tester, 2);
-    await _save(tester, 'Add as Plan C');
+    await _save(tester, 'Start with Plan A');
 
     final trip = _savedTrip();
     expect(trip.plans.map((p) => p.letter), ['A', 'B', 'C']);

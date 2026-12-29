@@ -153,10 +153,11 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
         - The joined trip's plan (one plan picked) — *replaces this screen
           at once, as switching plans does: the stretch alone is no longer
           what was saved*
-      - "Add as Plan B?" dialog (from the bookmark, when the journey leaves
-        a change of a saved plan while it is under way, or gets to one after
-        it left; where it also gets to the trip's destination by itself, it
-        can be added as it is or joined) — back cancels and saves nothing
+      - "Add as Plan B?" dialog (from the bookmark, when the journey gets to
+        a change of a saved plan in time for its next train, or leaves from
+        one; also for a journey looked for as another plan of that trip) — go
+        on with that plan from there, or add the journey as it is; back
+        cancels and saves nothing
         - The new plan (joined, or in the trip's place) — *replaces this
           screen at once*
       - Trip Mesh View (the Mesh button, on any trip that can be saved):
