@@ -204,20 +204,24 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
   /// action: before the trip is near, the trip searched again at its time;
   /// once near or under way, from where the rider is. Saves from either go
   /// into the trip.
+  ///
+  /// The link may stand for a while before it is tapped, and be tapped again:
+  /// each tap reads [clock] anew and is a task of its own.
   static ({String label, VoidCallback onTap}) recoveryFor(
     BuildContext context,
     TripGroup group,
-    DateTime now,
-  ) => waysOutOf(context, group.main, now, task: AddPlan.to(group.id));
+    DateTime Function() clock,
+  ) => waysOutOf(context, group.main, clock, task: () => AddPlan.to(group.id));
 
-  /// [recoveryFor] a journey of one plan, [main]; saves go where [task] says.
+  /// [recoveryFor] a journey of one plan, [main]; saves go where the [task] of
+  /// that tap says.
   static ({String label, VoidCallback onTap}) waysOutOf(
     BuildContext context,
     SavedTrip main,
-    DateTime now, {
-    required TripTask task,
+    DateTime Function() clock, {
+    required TripTask Function() task,
   }) {
-    if (recoversFromHere(main.departureTime, now)) {
+    if (recoversFromHere(main.departureTime, clock())) {
       return (
         label: 'Other ways from where you are',
         onTap: () => unawaited(
@@ -226,9 +230,9 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
             RoutingParams(
               from: myLocationSuggestion,
               to: _endOf(main),
-              time: TimeSelection(dateTime: now, isArriveBy: false),
+              time: TimeSelection(dateTime: clock(), isArriveBy: false),
             ),
-            task: task,
+            task: task(),
           ),
         ),
       );
@@ -236,7 +240,7 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
     return (
       label: 'Search this trip again',
       onTap: () => unawaited(
-        searchAgain(context, main, time: main.timeSelection, task: task),
+        searchAgain(context, main, time: main.timeSelection, task: task()),
       ),
     );
   }

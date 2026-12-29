@@ -332,7 +332,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
           ? (plan) => changePlan(context, group, plan, PlanActionKind.remove)
           : null,
       onLongPress: () => unawaited(_editTrip(group)),
-      recovery: ItineraryListScreen.recoveryFor(context, group, _now),
+      recovery: ItineraryListScreen.recoveryFor(context, group, () => _now),
       now: widget.now,
     );
   }

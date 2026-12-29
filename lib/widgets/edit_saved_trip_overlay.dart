@@ -7,6 +7,7 @@ import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../navigation/routes.dart';
 import '../theme/app_colors.dart';
+import '../utils/plan_names.dart';
 import '../utils/trip_plan_summary.dart';
 import 'overlay_dialog.dart';
 import 'plan_actions_sheet.dart';
@@ -109,17 +110,16 @@ class _EditSavedTripOverlayState extends State<EditSavedTripOverlay> {
   void _act(TripAction action) =>
       widget.answer(context, SavedTripEdit(rename: _rename, action: action));
 
-  /// [plan]'s row: tag, times and role. A tap opens its actions, as a
-  /// sheet of their own.
+  /// [plan]'s row: its letter, name and times, as on its tab. A tap opens its
+  /// actions, as a sheet of their own.
   OverlayRow _planRow(BuildContext context, TripGroup group, SavedTrip plan) {
-    final role = plan.isMainPlan ? null : summarizePlan(group.main, plan).role;
+    final name = nameInTrip(group, plan)?.inWords;
     final times = planTimes(plan);
     return OverlayRow.item(
       leading: PlanLetterTag(letter: plan.letter ?? '', size: 22),
-      title: times,
-      subtitle: role,
-      semanticLabel:
-          'Plan ${plan.letter}, $times${role == null ? '' : ', $role'}',
+      title: name ?? times,
+      subtitle: name == null ? null : times,
+      semanticLabel: ['Plan ${plan.letter}', ?name, times].join(', '),
       onTap: () => unawaited(_openPlanActions(group, plan)),
     );
   }

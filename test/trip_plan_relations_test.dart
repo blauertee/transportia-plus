@@ -17,7 +17,10 @@ void main() {
       final relation = relatePlans(a, c);
 
       expect(relation.role, PlanRole.missedChange);
-      expect(relation.wording, 'If you miss the change at Berlin Hbf');
+      expect(
+        relation.wordingBesideRides,
+        'If you miss the change at Berlin Hbf',
+      );
     });
 
     test('is boarded at that change, on arriving there', () {
@@ -33,7 +36,7 @@ void main() {
       final relation = relatePlans(c, a);
 
       expect(relation.role, PlanRole.earlierFromChange);
-      expect(relation.wording, 'Earlier from Berlin Hbf');
+      expect(relation.wordingBesideRides, 'Earlier from Berlin Hbf');
       expect(_ride(relation.branchPoint!.ride), 'ICE 597');
     });
   });
@@ -44,7 +47,6 @@ void main() {
 
       expect(relation.role, PlanRole.later);
       expect(relation.via, 'Halle Hbf');
-      expect(relation.wording, 'Later, via Halle Hbf');
       expect(relation.wordingBesideRides, 'Later, via Halle Hbf');
     });
 
@@ -74,7 +76,6 @@ void main() {
 
       expect(relation.role, PlanRole.later);
       expect(relation.via, 'U5');
-      expect(relation.wording, 'Later, via U5');
       // Beside its ride badges, the U5 badge says it already.
       expect(relation.viaStation, isNull);
       expect(relation.wordingBesideRides, 'Later');
@@ -89,7 +90,7 @@ void main() {
       final relation = relatePlans(a, b, startsElsewhere: true);
 
       expect(relation.role, PlanRole.elsewhere);
-      expect(relation.wording, 'From Alexanderplatz');
+      expect(relation.wordingBesideRides, 'From Alexanderplatz');
     });
 
     test('leaving at about the same time is just another way', () {

@@ -1,4 +1,6 @@
 import '../models/itinerary.dart';
+import '../models/saved_trip.dart';
+import '../models/trip_group.dart';
 import 'geo_utils.dart';
 import 'journey_bars.dart' show barNamesOf;
 import 'journey_graph.dart' show GraphRide;
@@ -38,6 +40,12 @@ class PlanName {
     final ride = rides.singleOrNull;
     return ride != null && _bareLine.hasMatch(_nameOf(ride)) ? ride : null;
   }
+
+  /// [text] in words alone, where no icon stands beside it: "Tram 4 09:12".
+  String get inWords => switch (unclearRide) {
+    final ride? => '${getTransitModeName(ride.mode)} $text',
+    null => text,
+  };
 
   static final RegExp _bareLine = RegExp(r'^(\d+[A-Za-z]?|[A-Za-z])$');
 
@@ -79,6 +87,12 @@ List<PlanName?> planNames(List<Itinerary> plans) {
   ];
   return [for (final (i, name) in own.indexed) name ?? _anyLeft(all[i], taken)];
 }
+
+/// What [plan] is called among the others of its trip [group]; null for the
+/// only plan of a trip.
+PlanName? nameInTrip(TripGroup group, SavedTrip plan) => planNames([
+  for (final it in group.plans) it.itinerary,
+])[group.plans.indexWhere((it) => it.id == plan.id)];
 
 /// What [way], which nobody saved, is called beside a trip's [plans], whose
 /// own names it doesn't change.
