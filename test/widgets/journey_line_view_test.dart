@@ -559,6 +559,23 @@ void main() {
     });
   });
 
+  testWidgets('a walk does the same on its line as in its words', (
+    tester,
+  ) async {
+    await _pump(tester, _line(tripPlanA()));
+    for (final (step, kind) in [
+      (0, LineTapKind.walkOnMap),
+      (3, LineTapKind.change),
+      (7, LineTapKind.walkOnMap),
+    ]) {
+      final kinds = [
+        for (final tap in _taps(tester))
+          if (tap.step == step && tap.kind != LineTapKind.departures) tap.kind,
+      ];
+      expect(kinds, [kind, kind], reason: 'step $step');
+    }
+  });
+
   group('a change', () {
     Itinerary change() => _journey([..._wayThere(), _ice()]);
 

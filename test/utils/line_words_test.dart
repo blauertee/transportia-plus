@@ -47,6 +47,21 @@ void main() {
     expect(_words(line, 8), isNull);
   });
 
+  test('only a walk that is no part of a change is nothing but a walk', () {
+    bool isOnlyWalk(JourneyLine line, int step) =>
+        stretchWordsOf(line, step)!.isOnlyWalk;
+    final line = _line(tripPlanA());
+    expect(isOnlyWalk(line, 0), isTrue);
+    expect(isOnlyWalk(line, 7), isTrue);
+    expect(isOnlyWalk(line, 3), isFalse);
+    // Missed, there are other ways to look for.
+    final missed = _line(tripPlanALate(9), showsAnyway: true);
+    expect(isOnlyWalk(missed, 3), isFalse);
+    // The bike is to be returned first.
+    final shared = _line(capturedItinerary('refresh_itinerary_rental_swapped'));
+    expect(isOnlyWalk(shared, 3), isFalse);
+  });
+
   test('a tight one is said to be, with how far it is', () {
     final words = stretchWordsOf(_line(tripPlanALate(1)), 3)!;
     expect(words.isTight, isTrue);
