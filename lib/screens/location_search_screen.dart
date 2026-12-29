@@ -11,6 +11,7 @@ import '../models/my_location.dart';
 import '../models/saved_place.dart';
 import '../models/transitous/enums.dart';
 import '../services/favorites_service.dart';
+import '../services/map_rendering_service.dart';
 import '../services/saved_places_service.dart';
 import '../services/transitous_geocode_service.dart';
 import '../services/transitous_map_service.dart';
@@ -211,6 +212,7 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
     super.initState();
     _favourites = FavoritesService.favoritesListenable.value;
     FavoritesService.favoritesListenable.addListener(_onFavouritesChanged);
+    MapRenderingService.instance.addListener(_onMapsSwitched);
     unawaited(FavoritesService.getFavorites());
     unawaited(_loadRecents());
     _controller.addListener(_onQueryChanged);
@@ -229,6 +231,7 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
     _debounce?.cancel();
     _holdToEdit?.cancel();
     FavoritesService.favoritesListenable.removeListener(_onFavouritesChanged);
+    MapRenderingService.instance.removeListener(_onMapsSwitched);
     _controller.dispose();
     _focus.dispose();
     super.dispose();
@@ -237,6 +240,11 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
   void _onFavouritesChanged() {
     if (!mounted) return;
     setState(() => _favourites = FavoritesService.favoritesListenable.value);
+  }
+
+  /// The timetable tab keeps its search while maps are switched in the settings.
+  void _onMapsSwitched() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadRecents() async {
@@ -449,8 +457,10 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
       _hasTyped && _query.length >= 3 ? _suggestions : const [];
 
   /// The map offers the results listed, where there are any, and any point
-  /// where a point will do.
-  bool get _canOfferMap => !_stopsOnly || _mapResults.isNotEmpty;
+  /// where a point will do. Turned off, it would open blank.
+  bool get _canOfferMap =>
+      !MapRenderingService.instance.state.mapsOff &&
+      (!_stopsOnly || _mapResults.isNotEmpty);
 
   Future<void> _pickOnMap() async {
     final results = _mapResults;
@@ -619,8 +629,7 @@ class _LocationSearchBodyState extends State<LocationSearchBody> {
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
       children: [
         // At the top, where the keyboard cannot cover it.
-        _buildMapRow(),
-        const SizedBox(height: 8),
+        if (_canOfferMap) ...[_buildMapRow(), const SizedBox(height: 8)],
         _sectionHeading('Search results'),
         for (final suggestion in _suggestions)
           _buildPlaceRow(
