@@ -49,5 +49,7 @@ double _cuttingPadding(List<double> contents, double room) {
       break;
     }
   }
-  return _kPadding;
+  // Nothing of the next shows either way: then at least all of each tab does.
+  final isTooWide = contents.reduce(math.max) + 2 * _kPadding > room;
+  return isTooWide ? _kLeastPadding : _kPadding;
 }

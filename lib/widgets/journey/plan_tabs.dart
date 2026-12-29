@@ -69,19 +69,38 @@ class PlanTabs extends StatefulWidget {
   /// Saves the way on screen, which is no plan yet.
   final VoidCallback onSave;
 
+  /// Around the row of tabs.
+  static const double _padding = 4;
+
+  /// The least of another tab that still shows it is there.
+  static const double _leastOfAnother = 20;
+
+  /// Whether [width] has the open tab in full and enough of another to see that
+  /// there is one.
+  bool showOthersIn(BuildContext context, double width) {
+    final room = width - 2 * _padding;
+    final widths = _PlanTabsState._widthsIn(context, tabs, room);
+    return widths.fold(0.0, (sum, width) => sum + width) <= room + 0.5 ||
+        widths[open] + _leastOfAnother <= room;
+  }
+
   @override
   State<PlanTabs> createState() => _PlanTabsState();
 }
 
 class _PlanTabsState extends State<PlanTabs> {
-  final ScrollController _scroll = ScrollController();
+  ScrollController _scroll = ScrollController();
   List<double> _widths = const [];
+
+  /// The width the tabs were last laid out in.
+  double? _room;
 
   static const double _signGap = 6;
   static const double _iconSize = 14;
   static const double _iconGap = 3;
 
-  /// How much of the tab before the open one stays in view.
+  /// How much of the tab before the open one stays in view, where the open one
+  /// leaves that.
   static const double _peek = 34;
 
   /// Rounding, and the open tab's edge.
@@ -89,12 +108,6 @@ class _PlanTabsState extends State<PlanTabs> {
 
   static const TextStyle _nameFormat = TextFormats.footnoteMedium;
   static const TextStyle _timeFormat = TextFormats.caption;
-
-  @override
-  void initState() {
-    super.initState();
-    _showOpen();
-  }
 
   @override
   void didUpdateWidget(PlanTabs old) {
@@ -112,9 +125,40 @@ class _PlanTabsState extends State<PlanTabs> {
 
   void _showOpen() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!mounted || !_scroll.hasClients) return;
-    final before = _widths.take(widget.open).fold(0.0, (sum, w) => sum + w);
-    _scroll.jumpTo((before - _peek).clamp(0, _scroll.position.maxScrollExtent));
+    _scroll.jumpTo(_offsetOfOpen);
   });
+
+  /// Where the open tab is in view in full, with some of the one before it.
+  double get _offsetOfOpen {
+    final room = _room;
+    if (room == null) return 0;
+    final before = _widths.take(widget.open).fold(0.0, (sum, w) => sum + w);
+    final all = _widths.fold(0.0, (sum, w) => sum + w);
+    final spare = math.max(0.0, room - _widths[widget.open]);
+    return (before - math.min(_peek, spare)).clamp(
+      0,
+      math.max(0.0, all - room),
+    );
+  }
+
+  /// Lays the tabs out in [room]. In another width than before they start anew
+  /// with the open one in view: beside the itinerary's buttons there is less.
+  void _layOutIn(BuildContext context, double room) {
+    _widths = _widthsIn(context, widget.tabs, room);
+    if (room == _room) return;
+    _room = room;
+    final old = _scroll;
+    _scroll = ScrollController(initialScrollOffset: _offsetOfOpen);
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
+
+  static List<double> _widthsIn(
+    BuildContext context,
+    List<PlanTab> tabs,
+    double room,
+  ) => planTabWidths([
+    for (final tab in tabs) _contentWidth(context, tab),
+  ], room);
 
   static String _times(PlanTab tab) => '${_leaves(tab)}–${_arrives(tab)}';
   static String _leaves(PlanTab tab) =>
@@ -122,7 +166,7 @@ class _PlanTabsState extends State<PlanTabs> {
   static String _arrives(PlanTab tab) =>
       formatTime(tab.journey.endTime, tz: tab.journey.endTz);
 
-  double _measure(String text, TextStyle style) {
+  static double _measure(BuildContext context, String text, TextStyle style) {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
@@ -137,11 +181,11 @@ class _PlanTabsState extends State<PlanTabs> {
   }
 
   /// What a tab needs for its name and times in full.
-  double _contentWidth(PlanTab tab) =>
+  static double _contentWidth(BuildContext context, PlanTab tab) =>
       math.max(
-        _measure(tab.name.text, _nameFormat) +
+        _measure(context, tab.name.text, _nameFormat) +
             (tab.name.unclearRide == null ? 0 : _iconSize + _iconGap),
-        _measure(_times(tab), _timeFormat),
+        _measure(context, _times(tab), _timeFormat),
       ) +
       PlanSign.width +
       _signGap +
@@ -154,20 +198,18 @@ class _PlanTabsState extends State<PlanTabs> {
       _timeFormat,
     ].fold(_tabMargin, (sum, format) => sum + _lineHeight(context, format));
     return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 0),
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(PlanTabs._padding),
       decoration: BoxDecoration(
         color: AppColors.black.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(14),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          _widths = planTabWidths([
-            for (final tab in widget.tabs) _contentWidth(tab),
-          ], constraints.maxWidth);
+          _layOutIn(context, constraints.maxWidth);
           return ClipRRect(
             borderRadius: BorderRadius.circular(_OpenTabPainter.radius),
             child: SingleChildScrollView(
+              key: ValueKey(_room),
               controller: _scroll,
               scrollDirection: Axis.horizontal,
               child: Row(

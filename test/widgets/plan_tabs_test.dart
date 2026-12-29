@@ -6,10 +6,15 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/providers/theme_provider.dart';
+import 'package:transportia/theme/readable_text_scaler.dart';
 import 'package:transportia/utils/plan_names.dart';
 import 'package:transportia/widgets/journey/line/plan_sign.dart';
 import 'package:transportia/widgets/journey/plan_tabs.dart';
 
+import '../support/long_trip_fixture.dart';
+import '../support/phone_zone.dart';
+import '../support/plan_tabs_support.dart';
+import '../support/real_fonts.dart';
 import '../support/trip_ways_fixture.dart';
 
 final List<Itinerary> _ways = [
@@ -43,6 +48,8 @@ List<PlanTab> _tabs(int count, {bool unsaved = false, bool isOff = false}) {
   ];
 }
 
+const _roboto = TextStyle(fontFamily: 'Roboto', fontSize: 14);
+
 class _Did {
   final opened = <String?>[];
   final held = <String?>[];
@@ -54,7 +61,7 @@ Future<_Did> _pump(
   List<PlanTab> tabs, {
   int open = 0,
   double width = 900,
-  double text = 1,
+  TextScaler text = TextScaler.noScaling,
 }) async {
   final did = _Did();
   await tester.pumpWidget(
@@ -63,18 +70,21 @@ Future<_Did> _pump(
       create: (_) => ThemeProvider(),
       child: Directionality(
         textDirection: TextDirection.ltr,
-        child: MediaQuery(
-          data: MediaQueryData(textScaler: TextScaler.linear(text)),
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: SizedBox(
-              width: width,
-              child: PlanTabs(
-                tabs: tabs,
-                open: open,
-                onOpen: (plan) => did.opened.add(plan.letter),
-                onHold: (plan) => did.held.add(plan.letter),
-                onSave: () => did.saved++,
+        child: DefaultTextStyle(
+          style: _roboto,
+          child: MediaQuery(
+            data: MediaQueryData(textScaler: text),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: width,
+                child: PlanTabs(
+                  tabs: tabs,
+                  open: open,
+                  onOpen: (plan) => did.opened.add(plan.letter),
+                  onHold: (plan) => did.held.add(plan.letter),
+                  onSave: () => did.saved++,
+                ),
               ),
             ),
           ),
@@ -173,7 +183,98 @@ void main() {
   testWidgets('the largest text on a small phone overflows nothing', (
     tester,
   ) async {
-    await _pump(tester, _tabs(3, unsaved: true), width: 360, text: 3);
+    await _pump(
+      tester,
+      _tabs(3, unsaved: true),
+      width: 360,
+      text: const TextScaler.linear(3),
+    );
     expect(tester.getSize(_tab('A')).height, greaterThanOrEqualTo(44));
+  });
+
+  group('at the largest text beside the buttons', () {
+    usePhoneZone('Europe/Berlin');
+    setUpAll(loadRealFonts);
+
+    // 360 px without the buttons and the edges.
+    const beside = 212.0;
+    // Made in each test: a tab's name has the time by the phone's zone.
+    List<PlanTab> fourPlans() => planTabsOf([
+      for (final (i, train) in [
+        'ICE 597',
+        'ICE 91',
+        'ICE 93',
+        'ICE 95',
+      ].indexed)
+        longTrip(8, train: train, wait: 20 * i),
+    ]).tabs;
+    const largest = ReadableTextScaler(TextScaler.linear(2));
+
+    testWidgets('the open one is in view, whichever it is', (tester) async {
+      final plans = fourPlans();
+      for (var open = 0; open < 4; open++) {
+        await _pump(tester, plans, open: open, width: beside, text: largest);
+        final row = tester.getRect(find.byType(SingleChildScrollView));
+        final tab = tester.getRect(_tab('ABCD'[open]));
+        expect(tab.left, greaterThanOrEqualTo(row.left - 0.5));
+        expect(tab.right, lessThanOrEqualTo(row.right + 0.5));
+      }
+    });
+
+    testWidgets('so it is once the row has another width, at once', (
+      tester,
+    ) async {
+      final plans = fourPlans();
+      final width = ValueNotifier<double>(336);
+      addTearDown(width.dispose);
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ThemeProvider>(
+          create: (_) => ThemeProvider(),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: DefaultTextStyle(
+              style: _roboto,
+              child: MediaQuery(
+                data: const MediaQueryData(textScaler: largest),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: ValueListenableBuilder(
+                    valueListenable: width,
+                    builder: (_, width, _) => SizedBox(
+                      width: width,
+                      child: PlanTabs(
+                        tabs: plans,
+                        open: 2,
+                        onOpen: (_) {},
+                        onHold: (_) {},
+                        onSave: () {},
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      for (final room in [336.0, beside, 336.0]) {
+        width.value = room;
+        // The first frame, not one after it.
+        await tester.pump();
+        final tab = tester.getRect(_tab('C'));
+        expect(tab.left, greaterThanOrEqualTo(4 - 0.5));
+        expect(tab.right, lessThanOrEqualTo(room - 4 + 0.5));
+      }
+    });
+
+    testWidgets('it says whether another is in sight', (tester) async {
+      await _pump(tester, _tabs(2), width: beside, text: largest);
+      final tabs = tester.widget<PlanTabs>(find.byType(PlanTabs));
+      final context = tester.element(find.byType(PlanTabs));
+      final open = tester.getSize(_tab('A')).width;
+      expect(tabs.showOthersIn(context, open + 8 + 40), isTrue);
+      expect(tabs.showOthersIn(context, open + 8 - 10), isFalse);
+      expect(tabs.showOthersIn(context, 900), isTrue);
+    });
   });
 }
