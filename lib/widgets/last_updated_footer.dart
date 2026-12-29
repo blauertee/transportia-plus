@@ -15,10 +15,14 @@ class LastUpdatedFooter extends StatelessWidget {
     super.key,
     required this.lastUpdated,
     this.compact = false,
+    this.now,
   });
 
   final DateTime? lastUpdated;
   final bool compact;
+
+  /// The clock, for tests; the real one otherwise.
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context) {
@@ -36,8 +40,8 @@ class LastUpdatedFooter extends StatelessWidget {
   }
 
   String _formatAgo(DateTime time) {
-    final diff = DateTime.now().difference(time);
-    if (diff.inSeconds < 45) return 'just now';
+    final diff = (now ?? DateTime.now()).difference(time);
+    if (diff.inMinutes < 1) return 'just now';
     if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
     if (diff.inHours < 24) return '${diff.inHours}h ago';
     return '${diff.inDays}d ago';

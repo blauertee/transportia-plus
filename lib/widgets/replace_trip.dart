@@ -46,7 +46,7 @@ Future<SavedTrip?> replaceTrip(
   if (context.mounted) {
     showConfirmationToast(
       context,
-      'Replaced your trip to ${trip.label ?? trip.main.toName}',
+      'Replaced ${trip.inWords}',
       actionLabel: 'Undo',
       onAction: () {
         AppLog.info(_kLog, 'Undo: taking the place of a trip');

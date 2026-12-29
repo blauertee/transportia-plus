@@ -25,6 +25,13 @@ class TripGroup {
   /// The rider's name for the trip, the same on every plan.
   String? get label => main.label;
 
+  /// What the trip is called within a sentence: "your trip to Leipzig Hbf", or
+  /// by the name the rider gave it, "your trip “Leipzig day”".
+  String get inWords => switch (label) {
+    final name? => 'your trip “$name”',
+    null => 'your trip to ${main.toName}',
+  };
+
   /// When the last plan still to arrive gets in. A trip is over only once
   /// every plan is, since the rider may have taken any of them.
   DateTime get lastArrival => plans
