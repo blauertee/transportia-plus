@@ -2,15 +2,20 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/saved_trip.dart';
 import 'package:transportia/models/trip_group.dart';
 import 'package:transportia/navigation/routes.dart';
+import 'package:transportia/utils/plan_names.dart';
+import 'package:transportia/utils/trip_plan_summary.dart';
 import 'package:transportia/widgets/edit_saved_trip_overlay.dart';
 import 'package:transportia/widgets/overlay_dialog.dart';
 import 'package:transportia/widgets/trip_route.dart';
 
 import '../support/app_shell.dart';
+import '../support/journey_fixtures.dart';
 import '../support/trip_plans_fixture.dart';
+import '../support/trip_ways_fixture.dart';
 
 TripGroup _group() {
   final a = SavedTrip.fromItinerary(
@@ -28,6 +33,10 @@ TripGroup _group() {
       ).asPlan(group: a.id, letter: letter),
   ]).single;
 }
+
+/// [journeys] as the plans of one trip.
+TripGroup _tripOf(List<Itinerary> journeys) =>
+    TripGroup.fromTrips(plansOf(journeys)).single;
 
 /// What the dialog answered: `rename:<name>` first, then
 /// `<action>:<letter>`, `delete` or `mesh`.
@@ -83,6 +92,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls, ['makeMain:B']);
     expect(find.byType(OverlayDialogCard), findsNothing);
+  });
+
+  group('each plan goes by the name on its tab,', () {
+    // B and C leave at the same time for the same train.
+    const s9 = Timed('s9', alexanderplatz, (8, 10), hauptbahnhof, (8, 21));
+
+    testWidgets('in the menu and in its own sheet', (tester) async {
+      final group = _tripOf([
+        timed([s5, ice597, re50]),
+        timed([re1, ice597, re50]),
+        timed([s9, ice597, re50]),
+      ]);
+      final names = planNames([for (final plan in group.plans) plan.itinerary]);
+      await _open(tester, group);
+
+      for (final (i, plan) in group.plans.indexed) {
+        final name = names[i]!.text;
+        expect(find.text(name), findsOne);
+        final row = find.bySemanticsLabel(
+          'Plan ${plan.letter}, $name, ${planTimes(plan)}',
+        );
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        expect(find.text('$name · ${planTimes(plan)}'), findsOne);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('and a line called by a number says what runs on it', (
+      tester,
+    ) async {
+      final onward = timed([s5, ice597, tram11]).sourceJson!;
+      ((onward['legs'] as List).last as Map)['mode'] = 'TRAM';
+      final group = _tripOf([
+        timed([s5, ice597]),
+        Itinerary.fromJson(onward),
+      ]);
+      await _open(tester, group);
+
+      expect(find.text('Tram 11 09:50'), findsOne);
+      await tester.tap(find.text('Tram 11 09:50'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Tram 11 09:50 · '), findsOne);
+    });
   });
 
   testWidgets('Plan A offers no "Make it Plan A"', (tester) async {

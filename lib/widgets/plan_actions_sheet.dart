@@ -8,6 +8,7 @@ import '../models/trip_group.dart';
 import '../navigation/routes.dart';
 import '../services/saved_trips_service.dart';
 import '../utils/app_log.dart';
+import '../utils/plan_names.dart';
 import '../utils/trip_plan_summary.dart';
 import 'plan_letter_tag.dart';
 import 'sheet_option.dart';
@@ -39,8 +40,6 @@ class PlanActionsSheet extends StatelessWidget with Sheet<PlanActionKind> {
 
   @override
   Widget build(BuildContext context) {
-    final times = planTimes(plan);
-    final role = plan.isMainPlan ? null : summarizePlan(group.main, plan).role;
     SheetOption option(IconData icon, String title, PlanActionKind kind) =>
         SheetOption(
           icon: icon,
@@ -49,7 +48,10 @@ class PlanActionsSheet extends StatelessWidget with Sheet<PlanActionKind> {
         );
     return ActionSheetCard(
       title: 'Plan ${plan.letter}',
-      subtitle: role == null ? times : '$times · $role',
+      subtitle: [
+        ?nameInTrip(group, plan)?.inWords,
+        planTimes(plan),
+      ].join(' · '),
       leading: PlanLetterTag(letter: plan.letter ?? '', size: 22),
       options: [
         if (!isOnScreen) option(UiIcons.open, 'Open', PlanActionKind.open),

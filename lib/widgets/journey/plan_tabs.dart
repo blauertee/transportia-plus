@@ -227,14 +227,10 @@ class _PlanTabsState extends State<PlanTabs> {
   }
 
   static String _spoken(PlanTab tab) {
-    final ride = tab.name.unclearRide;
     final letter = tab.plan?.letter;
     return [
       if (letter == null) 'Not saved' else 'Plan $letter',
-      if (ride != null)
-        '${getTransitModeName(ride.mode)} ${tab.name.text}'
-      else
-        tab.name.text,
+      tab.name.inWords,
       '${_leaves(tab)} to ${_arrives(tab)}',
       if (tab.isOff) 'out of reach',
     ].join(', ');
