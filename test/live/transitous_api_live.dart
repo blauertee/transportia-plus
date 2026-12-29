@@ -37,6 +37,7 @@ import 'package:transportia/services/itinerary_refresh_service.dart';
 import 'package:transportia/services/trip_details_service.dart';
 import 'package:transportia/services/trip_repair_service.dart';
 import 'package:transportia/services/trip_stitch_service.dart';
+import 'package:transportia/utils/plan_parts.dart';
 import 'package:transportia/utils/trip_match.dart';
 import 'package:transportia/utils/trip_ways.dart';
 
@@ -414,6 +415,60 @@ void main() {
       },
     );
 
+    /// Plans as a rider would save them around one long-distance train: ways to
+    /// it, and ways on from it.
+    Future<List<SavedTrip>> plansAtOneTrain(
+      PlannerPlace from,
+      PlannerPlace to,
+    ) async {
+      final now = DateTime.now();
+      final query = JourneyQuery(
+        from: from,
+        to: to,
+        time: TimeSelection(
+          dateTime: DateTime(now.year, now.month, now.day + 1, 9),
+          isArriveBy: false,
+        ),
+        options: RoutingOptions.defaults,
+      );
+      final found = await JourneyGraphService.search(
+        JourneyGraphSearch(query: query),
+      );
+      Duration length(Leg ride) => ride.endTime.difference(ride.startTime);
+      final (base, train) = [
+        for (final journey in found.itineraries)
+          if (journey.legs.where((leg) => leg.isRide).toList() case final rides
+              when rides.length >= 3)
+            (
+              journey,
+              rides
+                  .sublist(1, rides.length - 1)
+                  .reduce((a, b) => length(b) > length(a) ? b : a),
+            ),
+      ].first;
+      final lock = RideLock(base, train);
+      final there = await JourneyGraphService.search(
+        JourneyGraphSearch(query: query, catchRide: lock),
+      );
+      final on = await JourneyGraphService.search(
+        JourneyGraphSearch(query: query, lock: lock),
+      );
+      return {
+        for (final journey in [
+          base,
+          ...there.itineraries.take(3),
+          ...on.itineraries.take(3),
+        ])
+          if (SavedTrip.fromItinerary(itinerary: journey) case final trip)
+            trip.id: trip,
+      }.values.toList();
+    }
+
+    String said(Itinerary journey) => journey.legs
+        .where((leg) => leg.isRide)
+        .map((leg) => leg.displayName)
+        .join(' + ');
+
     for (final (name, from, to) in [
       (
         'Alexanderplatz to Augustusplatz, Leipzig',
@@ -432,58 +487,12 @@ void main() {
       ),
     ]) {
       test('ways its plans make at a shared train: $name', () async {
-        final now = DateTime.now();
-        final query = JourneyQuery(
-          from: from,
-          to: to,
-          time: TimeSelection(
-            dateTime: DateTime(now.year, now.month, now.day + 1, 9),
-            isArriveBy: false,
-          ),
-          options: RoutingOptions.defaults,
-        );
-        final found = await JourneyGraphService.search(
-          JourneyGraphSearch(query: query),
-        );
-        Duration length(Leg ride) => ride.endTime.difference(ride.startTime);
-        final (base, train) = [
-          for (final journey in found.itineraries)
-            if (journey.legs.where((leg) => leg.isRide).toList()
-                case final rides when rides.length >= 3)
-              (
-                journey,
-                rides
-                    .sublist(1, rides.length - 1)
-                    .reduce((a, b) => length(b) > length(a) ? b : a),
-              ),
-        ].first;
-        final lock = RideLock(base, train);
-        final there = await JourneyGraphService.search(
-          JourneyGraphSearch(query: query, catchRide: lock),
-        );
-        final on = await JourneyGraphService.search(
-          JourneyGraphSearch(query: query, lock: lock),
-        );
-        // Plans as a rider would save them: ways there, and ways on.
-        final plans = {
-          for (final journey in [
-            base,
-            ...there.itineraries.take(3),
-            ...on.itineraries.take(3),
-          ])
-            if (SavedTrip.fromItinerary(itinerary: journey) case final trip)
-              trip.id: trip,
-        }.values.toList();
-
+        final plans = await plansAtOneTrain(from, to);
         final trip = TripWays(plans);
         final unsaved = [
           for (final way in trip.all)
             if (!way.isSaved) way,
         ];
-        String said(Itinerary journey) => journey.legs
-            .where((leg) => leg.isRide)
-            .map((leg) => leg.displayName)
-            .join(' + ');
         // ignore: avoid_print
         print('$name: ${plans.length} plans, ${unsaved.length} more ways');
         expect(unsaved, isNotEmpty);
@@ -499,6 +508,44 @@ void main() {
             itineraryId: journey.id!,
           );
           expect(said(reopened), said(journey));
+        }
+      });
+
+      test('one part taken out of a plan: $name', () async {
+        final plans = [
+          for (final (i, plan) in (await plansAtOneTrain(from, to)).indexed)
+            plan.asPlan(group: 'trip', letter: String.fromCharCode(65 + i)),
+        ];
+        // Two of them at a time, as a third may have the same way there or on.
+        final removals = [
+          for (final plan in plans)
+            for (final other in plans)
+              if (other.id != plan.id) PlanRemoval.of([other, plan], plan),
+        ].where((removal) => removal.asks).toList();
+        // ignore: avoid_print
+        print('$name: ${plans.length} plans, ${removals.length} questions');
+        expect(removals, isNotEmpty);
+        for (final removal in removals.take(4)) {
+          for (final part in removal.parts.where((part) => part.canGo)) {
+            final (:journey, :problem) = await JourneyGraphService.wayToKeep(
+              part.left!,
+            );
+            // ignore: avoid_print
+            print(
+              '  ${said(removal.plan.itinerary)} without '
+              '${part.way.rides.map((ride) => ride.displayName).join(' + ')}: '
+              '${problem?.name ?? said(journey!)}',
+            );
+            expect(problem, isNull);
+            final kept = planWithout(part, removal.plan, journey!).itinerary;
+            expect(kept.id, isNotEmpty);
+            expectWalkedChanges(kept);
+            expect(everyChangeFits(kept), isTrue);
+            final reopened = await TripEndpoint.refreshItinerary(
+              itineraryId: kept.id!,
+            );
+            expect(said(reopened), said(kept));
+          }
         }
       });
     }

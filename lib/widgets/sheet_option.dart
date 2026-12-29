@@ -68,6 +68,7 @@ class ActionSheetCard extends StatelessWidget {
     this.subtitle,
     this.leading,
     required this.options,
+    this.last,
   });
 
   final String title;
@@ -77,7 +78,11 @@ class ActionSheetCard extends StatelessWidget {
   final Widget? leading;
   final List<Widget> options;
 
+  /// One more after [options], in view however far those scroll.
+  final Widget? last;
+
   static const double _radius = 24;
+  static const double _foot = 6;
 
   @override
   Widget build(BuildContext context) {
@@ -105,11 +110,16 @@ class ActionSheetCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       for (final option in options) ...[rule, option],
-                      const SizedBox(height: 6),
+                      if (last == null) const SizedBox(height: _foot),
                     ],
                   ),
                 ),
               ),
+              if (last case final last?) ...[
+                rule,
+                last,
+                const SizedBox(height: _foot),
+              ],
             ],
           ),
         ),

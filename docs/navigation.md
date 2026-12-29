@@ -133,8 +133,13 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
         it; a change that takes away the plan shown (its Remove, or keeping
         only another) *replaces this screen at once with Plan A of what is left*
         - Another plan of the same trip (its Open)
+        - "Remove Plan B" sheet (its Remove, where more than one part of the
+          plan is no other plan's: a way to a train others ride too, and a way
+          on from it) — back removes nothing; a card takes that part alone out
+          of the plan, the last row all of it. Either way what is left takes
+          this screen's place as above
       - What is left of the trip (the bookmark of a saved plan, which removes
-        it) — *Plan A replaces this screen at once*, as after its tab's
+        it, after the "Remove Plan B" sheet where that asks) — *Plan A replaces this screen at once*, as after its tab's
         Remove; the only plan of a trip stays on screen, no longer saved
       - Another plan of the same trip (its tab, Switch at its row on the
         line, or a plan sheet's Open), or a way its plans make together that
@@ -206,6 +211,9 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
     - Itinerary detail of a plan (its Open)
     - Trip Mesh View (View in Mesh, on a trip of several plans) — *closes
       the sheet first*
+    - "Remove Plan B" sheet (Remove of a plan) — *closes the sheets first*; as
+      on an itinerary, back to this list
+  - "Remove Plan B" sheet (a plan dragged to the bin) — as there
 - **Settings** (tab; back: to Routing)
   - Location
   - Appearance

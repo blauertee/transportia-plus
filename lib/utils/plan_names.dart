@@ -102,6 +102,10 @@ PlanName nameOfWay(Itinerary way, {required List<Itinerary> beside}) {
       _anyLeft(named, {for (final name in planNames(beside)) ?name?.text});
 }
 
+/// What the [rides] of a part of a plan are called: "RE1 08:10", or "U5 + M41".
+PlanName nameOfRides(List<Leg> rides) =>
+    _named(rides, timed: rides.length == 1);
+
 /// A plan's rides, the longest first, and what they are called.
 class _Named {
   _Named(this.plan)

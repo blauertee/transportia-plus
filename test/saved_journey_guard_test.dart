@@ -26,6 +26,8 @@ const Map<String, List<String>> _kAllowed = {
     '(t) => t.id == backupFor.id',
     '(t) => t.id == trip.id',
   ],
+  // Whether the plan to change is still in its trip.
+  'lib/widgets/plan_actions_sheet.dart': ['(it) => it.id == plan.id'],
   // Which of a trip's plans is on screen.
   'lib/screens/itinerary_detail_screen.dart': ['(plan) => plan.id == openId'],
 };
