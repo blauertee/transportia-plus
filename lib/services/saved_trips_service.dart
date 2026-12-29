@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 import '../constants/prefs_keys.dart';
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
@@ -8,10 +7,9 @@ import '../utils/trip_plan_edits.dart';
 import 'calendar_sync_service.dart';
 import 'itinerary_refresh_service.dart';
 import 'stored_list_store.dart';
-import 'transitous_geocode_service.dart';
+import 'trip_end_addresses.dart';
 
 import '../utils/app_log.dart';
-import '../utils/log_caught.dart';
 
 const String _kLog = 'SavedTripsService';
 
@@ -137,31 +135,10 @@ class SavedTripsService {
     );
   }
 
-  /// [trip] with the nearest address for each end that has no name but its
-  /// coordinates. Looked up before the trip is stored, so that its calendar
-  /// event has it too.
-  static Future<SavedTrip> _withAddresses(SavedTrip trip) async {
-    final (from, to) = await (
-      trip.startIsNameless ? _addressAt(trip.fromLat, trip.fromLon) : _none,
-      trip.endIsNameless ? _addressAt(trip.toLat, trip.toLon) : _none,
-    ).wait;
-    return trip.withEndNames(from: from, to: to);
-  }
-
-  static Future<String?> get _none async => null;
-
-  /// Null where nothing is found in time.
-  static Future<String?> _addressAt(double lat, double lon) async {
-    try {
-      final found = await TransitousGeocodeService.reverseGeocode(
-        place: LatLng(lat, lon),
-      ).timeout(_kAddressPatience);
-      return found?.name;
-    } catch (e, stackTrace) {
-      logCaught(e, stackTrace, name: _kLog, context: 'address of a trip end');
-      return null;
-    }
-  }
+  /// [trip] with addresses for its nameless ends. Looked up before the trip
+  /// is stored, so that its calendar event has them too.
+  static Future<SavedTrip> _withAddresses(SavedTrip trip) =>
+      withEndAddresses(trip, patience: _kAddressPatience);
 
   /// Removes the connection [id]. A trip that loses its Plan A gets the next
   /// plan as Plan A; one left with a single plan is a plain trip.

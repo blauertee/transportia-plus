@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/services/recent_trips_service.dart';
 import 'package:transportia/services/saved_trips_service.dart';
@@ -125,5 +129,117 @@ void main() {
     ]);
 
     expect(await RecentTripsService.getRecentTrips(), hasLength(2));
+  });
+
+  group('a walk from My Location', () {
+    tearDown(() => TransitousClient.instance = TransitousClient());
+
+    late int asked;
+    void answerWith(Future<http.Response> Function() answer) {
+      asked = 0;
+      TransitousClient.instance = TransitousClient(
+        httpClient: MockClient((_) {
+          asked++;
+          return answer();
+        }),
+      );
+    }
+
+    http.Response address() => http.Response(
+      jsonEncode([
+        {
+          'type': 'ADDRESS',
+          'name': 'Pariser Platz 1',
+          'lat': 52.5163,
+          'lon': 13.3778,
+        },
+      ]),
+      200,
+    );
+
+    /// From where the planner only has "START", at Brandenburger Tor.
+    Future<void> open({String? fromName}) {
+      final json = walkItineraryJson(departure: _monday);
+      final from = (json['legs'] as List).first['from'] as Map;
+      from['lat'] = 52.51628;
+      from['lon'] = 13.37771;
+      return RecentTripsService.record(
+        Itinerary.fromJson(json),
+        fromName: fromName,
+        toName: 'Reichstag',
+      );
+    }
+
+    Future<List<String>> starts() async => [
+      for (final trip in await RecentTripsService.getRecentTrips())
+        trip.fromName,
+    ];
+
+    test('is listed under the nearest address', () async {
+      answerWith(() async => address());
+      await open();
+      expect(await starts(), ['Pariser Platz 1']);
+      expect(asked, 1);
+    });
+
+    test('is listed before the address is there', () async {
+      final answer = Completer<http.Response>();
+      answerWith(() => answer.future);
+      final recorded = open();
+      await pumpEventQueue();
+      expect(await starts(), ['52.5163, 13.3777']);
+
+      answer.complete(address());
+      await recorded;
+      expect(await starts(), ['Pariser Platz 1']);
+    });
+
+    test('keeps its place when another trip is opened meanwhile', () async {
+      final answer = Completer<http.Response>();
+      answerWith(() => answer.future);
+      final recorded = open();
+      await pumpEventQueue();
+      await RecentTripsService.record(
+        _connection(),
+        fromName: 'Hotel',
+        toName: 'Airport',
+      );
+      answer.complete(address());
+      await recorded;
+      expect(await starts(), ['Hotel', 'Pariser Platz 1']);
+    });
+
+    test('stays gone when the list is cleared meanwhile', () async {
+      final answer = Completer<http.Response>();
+      answerWith(() => answer.future);
+      final recorded = open();
+      await pumpEventQueue();
+      await RecentTripsService.clearHistory();
+      answer.complete(address());
+      await recorded;
+      expect(await starts(), isEmpty);
+    });
+
+    test('keeps the coordinates offline', () async {
+      answerWith(() async => throw http.ClientException('offline'));
+      await open();
+      expect(await starts(), ['52.5163, 13.3777']);
+    });
+
+    test('opened again, keeps its address and asks for none', () async {
+      answerWith(() async => address());
+      await open();
+      answerWith(() async => throw http.ClientException('offline'));
+      await open();
+      expect(await starts(), ['Pariser Platz 1']);
+      expect(asked, 0);
+    });
+
+    test('asks nothing where both ends have a name', () async {
+      answerWith(() async => address());
+      await open(fromName: 'Hotel');
+      expect(await starts(), ['Hotel']);
+      expect(asked, 0);
+    });
   });
 }
