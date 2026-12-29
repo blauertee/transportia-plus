@@ -835,7 +835,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// or the trip searched again. Null for a journey that can't be saved.
   ({String label, VoidCallback onTap})? _otherWays(_Trip? trip) {
     if (trip != null) {
-      return ItineraryListScreen.recoveryFor(context, trip.group, _now);
+      return ItineraryListScreen.recoveryFor(context, trip.group, () => _now);
     }
     final journey = _asTrip();
     return journey == null
@@ -843,8 +843,8 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         : ItineraryListScreen.waysOutOf(
             context,
             journey,
-            _now,
-            task: _backupTask(),
+            () => _now,
+            task: _backupTask,
           );
   }
 
@@ -959,11 +959,16 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     AppLog.info(_kLog, 'Plan action from a tab: ${kind.name}');
     if (kind == PlanActionKind.open) return _openPlan(plan);
     await changePlan(context, trip.group, plan, kind);
-    if (!mounted) return;
+    if (mounted) _showWhatIsLeftOf(trip.group);
+  }
+
+  /// Once the plan on screen is taken out of its trip [group], Plan A of what
+  /// is left in its place. A trip with no other plan has nothing to show.
+  void _showWhatIsLeftOf(TripGroup group) {
     if (_savedAs?.isWhole ?? false) return;
     // A way nobody saved is there for as long as its trip has plans.
     if (_trip != null) return;
-    final left = _groupOf(trip.group.id);
+    final left = _groupOf(group.id);
     if (left != null) _showInstead(left.main);
   }
 
@@ -1285,6 +1290,10 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
             toName: widget.toName ?? widget.savedTrip?.toName,
             now: widget.now,
             onJoined: _openJoined,
+            // A part of a plan was opened as a journey of its own, and stays.
+            onRemoved: (journey) {
+              if (journey.isWhole) _showWhatIsLeftOf(journey.group);
+            },
             padding: const EdgeInsets.all(ItineraryBarButton.padding),
           ),
       ],

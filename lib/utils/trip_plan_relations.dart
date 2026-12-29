@@ -186,15 +186,11 @@ class PlanRelation {
         rides.where((p) => p.rideIndex == partingRideIndex).firstOrNull;
   }
 
-  /// The role in full, as the card and the detail say it. When the plan
-  /// leaves is left to the times shown beside it everywhere.
-  String get wording => _wordingVia(via);
-
-  /// [wording] for beside the plan's ride badges, which already name a
-  /// line it goes via.
-  String get wordingBesideRides => _wordingVia(viaStation);
-
-  String _wordingVia(String? via) {
+  /// The role in words, for beside the plan's ride badges, which already name
+  /// a line it goes via. When the plan leaves is left to the times shown
+  /// beside it.
+  String get wordingBesideRides {
+    final via = viaStation;
     final viaPart = via == null ? '' : ', via $via';
     return switch (role) {
       PlanRole.missedChange => 'If you miss the change at $station',

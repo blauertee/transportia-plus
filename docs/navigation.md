@@ -133,6 +133,9 @@ screen opened from them, so back returns to the sheet. Exceptions are marked.
         it; a change that takes away the plan shown (its Remove, or keeping
         only another) *replaces this screen at once with Plan A of what is left*
         - Another plan of the same trip (its Open)
+      - What is left of the trip (the bookmark of a saved plan, which removes
+        it) — *Plan A replaces this screen at once*, as after its tab's
+        Remove; the only plan of a trip stays on screen, no longer saved
       - Another plan of the same trip (its tab, Switch at its row on the
         line, or a plan sheet's Open), or a way its plans make together that
         nobody has saved (Switch) — *replaces this screen at once, with no
