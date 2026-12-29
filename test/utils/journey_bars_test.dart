@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/utils/journey_bars.dart';
@@ -572,6 +574,132 @@ void main() {
       expect(
         lastKey(_leg('BUS', 2, 10, name: '2', end: 'P'), walk),
         isNot(key),
+      );
+    });
+  });
+
+  group('a strip', () {
+    /// [count] rides of ten minutes, a minute apart.
+    List<Map<String, dynamic>> rides(int count) => [
+      for (var i = 0; i < count; i++)
+        _leg('BUS', i * 11, i * 11 + 10, name: 'B$i'),
+    ];
+    List<List<JourneyBar>> rowOf(List<Map<String, dynamic>> legs) => [
+      journeyBarsOf(_journey(legs)),
+    ];
+    List<PlacedBar> strip(List<Map<String, dynamic>> legs, double room) =>
+        layOutToScale(
+          withWalksThatFit(rowOf(legs), room, _width),
+          room,
+          _width,
+        ).single.bars;
+
+    test('has room for its shape with an eighth to spare past the icons', () {
+      // Four icons and the gaps between them take 97.
+      expect(showsShapeIn(rowOf(rides(4)), 97 / 0.875, _width), isTrue);
+      expect(showsShapeIn(rowOf(rides(4)), 97, _width), isFalse);
+      expect(showsShapeIn(rowOf(rides(5)), 97 / 0.875, _width), isFalse);
+      expect(showsShapeIn(rowOf(rides(1)), 22 / 0.875, _width), isTrue);
+      expect(showsShapeIn(rowOf(const []), 0, _width), isTrue);
+    });
+
+    test('needs more of it for a mark', () {
+      final rows = rowOf(rides(4));
+      final marked = {rows.single[2].key};
+      expect(showsShapeIn(rows, 112, _width), isTrue);
+      expect(showsShapeIn(rows, 112, _width, marked: marked), isFalse);
+      expect(showsShapeIn(rows, 130, _width, marked: marked), isTrue);
+    });
+
+    test('a walk goes before a ride, the shortest first', () {
+      final legs = [
+        _leg('BUS', 0, 10, name: 'A'),
+        _leg('WALK', 10, 18, end: 'P'),
+        _leg('BUS', 20, 30, name: 'B'),
+        _leg('WALK', 30, 36, end: 'Q'),
+        _leg('BUS', 40, 50, name: 'C'),
+      ];
+      List<double> walksIn(double room) => [
+        for (final placed in strip(legs, room))
+          if (placed.bar.isWalk) placed.bar.minutes,
+      ];
+      expect(walksIn(200), [8, 6]);
+      expect(walksIn(120), [8]);
+      expect(walksIn(90), isEmpty);
+      expect(strip(legs, 90).map((placed) => placed.bar.leg.displayName), [
+        'A',
+        'B',
+        'C',
+      ]);
+    });
+
+    test('a walk goes before a name does', () {
+      final legs = [
+        _leg('HIGHSPEED_RAIL', 0, 60, name: 'ICE 597'),
+        _leg('WALK', 60, 70),
+        _leg('HIGHSPEED_RAIL', 75, 135, name: 'ICE 91'),
+      ];
+      expect(
+        strip(legs, 100).where((placed) => placed.bar.isWalk),
+        hasLength(1),
+      );
+      expect(_names(strip(legs, 100)), everyElement(isNull));
+    });
+
+    test('a walk all the way stays', () {
+      expect(strip([_leg('WALK', 0, 30)], 10), hasLength(1));
+    });
+
+    test('one ride has all of it, and its name', () {
+      final bar = strip([
+        _leg('HIGHSPEED_RAIL', 0, 75, name: 'ICE 597'),
+      ], 328).single;
+      expect((bar.left, bar.name), (0, 'ICE 597'));
+      expect(bar.width, closeTo(328, 0.1));
+    });
+
+    test('a short ride does without a name that would make it look long', () {
+      final legs = [
+        _leg('SUBURBAN', 0, 6, name: 'S41 Ring'),
+        _leg('NIGHT_RAIL', 20, 650, name: 'NJ 409'),
+      ];
+      for (final room in [120.0, 200.0, 328.0]) {
+        final [short, long] = strip(legs, room);
+        expect(short.name, isNull);
+        expect(long.width, greaterThan(2 * short.width));
+      }
+    });
+
+    test('a name is there where the ride is long enough for it', () {
+      final legs = [
+        _leg('BUS', 0, 5, name: '100'),
+        _leg('HIGHSPEED_RAIL', 10, 100, name: 'ICE 597'),
+        _leg('BUS', 105, 110, name: 'M41'),
+      ];
+      expect(_names(strip(legs, 260)), [null, 'ICE 597', null]);
+    });
+
+    test('however many rides, none is lost and none lies on another', () {
+      for (final count in [1, 10, 13, 14, 40]) {
+        final bars = strip(rides(count), 328);
+        expect(bars, hasLength(count));
+        _expectInside(bars, 328);
+        final least = [for (final bar in bars) bar.width].reduce(math.min);
+        // Thirteen icons fit with their gaps, and no more.
+        expect(least >= 22 - 0.01, count <= 13, reason: '$count rides');
+      }
+    });
+
+    test('a thin line under it asks for no icon', () {
+      final [own] = rowOf(rides(2));
+      final [other] = rowOf([
+        for (var i = 0; i < 5; i++) _leg('BUS', 2 * i, 2 * i + 1, name: 'T$i'),
+      ]);
+      PlacedBar first(List<JourneyBar> row) =>
+          layOutToScale([own, row], 200, _width).first.bars.first;
+      expect(
+        first([for (final bar in other) bar.thin]).width,
+        lessThan(first([for (final bar in other) bar.unnamed]).width),
       );
     });
   });

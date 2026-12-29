@@ -22,9 +22,20 @@ const double kBarGap = 3;
 /// risk, for the mark.
 const double kChangeMarkGap = 18;
 
+/// The least length of a bar drawn as a thin line.
+const double _kThinBar = 6;
+
 /// How wide a bar has to be to show its icon and [name]; its icon alone
 /// when null.
 typedef BarWidth = double Function(String? name);
+
+/// How much of its room a strip needs to spare past its icons for a long ride
+/// to look longer than a short one: an eighth.
+const double _kShapeShare = 1 / 8;
+
+/// On a strip a name makes its bar no longer than this many times what the ride
+/// takes.
+const double _kNameStretch = 2;
 
 /// Rounding between a name's measured width and a bar's.
 const double _kTolerance = 0.5;
@@ -44,6 +55,7 @@ class JourneyBar {
     required this.end,
     required this.names,
     required this.stretches,
+    this.isThin = false,
   });
 
   final Leg leg;
@@ -64,6 +76,9 @@ class JourneyBar {
   /// it is a square with its icon.
   final bool stretches;
 
+  /// Drawn as a thin line, which has no icon to make room for.
+  final bool isThin;
+
   double get minutes => end - start;
 
   /// Whether both run at one time. One starting as the other ends doesn't.
@@ -82,16 +97,32 @@ class JourneyBar {
     end: end,
     names: names,
     stretches: true,
+    isThin: isThin,
   );
 
-  /// The same bar with nothing to say, so that it asks for no room to.
-  JourneyBar get unnamed => JourneyBar(
+  /// The same bar as a thin line.
+  JourneyBar get thin => JourneyBar(
     leg: leg,
     key: key,
     start: start,
     end: end,
     names: const [],
     stretches: stretches,
+    isThin: true,
+  );
+
+  /// The same bar with nothing to say, so that it asks for no room to.
+  JourneyBar get unnamed => saying((_) => false);
+
+  /// The same bar with those of its [names] that [isShort] enough.
+  JourneyBar saying(bool Function(String name) isShort) => JourneyBar(
+    leg: leg,
+    key: key,
+    start: start,
+    end: end,
+    names: [...names.where(isShort)],
+    stretches: stretches,
+    isThin: isThin,
   );
 }
 
@@ -300,15 +331,50 @@ List<PlacedRow> layOutPlans(
   (rows) => _timeAxis(rows, room, widthOf, marked, pins),
 );
 
-/// [layOutPlans], with no ride of the first longer than one that takes longer:
-/// a short one gives up the name that made it so.
+/// [layOutPlans], for telling a long ride from a short one. A name makes its bar
+/// longer than its time only by [_kNameStretch], and never where that takes the
+/// room for a walk or for [_kShapeShare]; and no ride of the first row is longer
+/// than one that takes longer: a short one gives up the name that made it so.
 List<PlacedRow> layOutToScale(
   List<List<JourneyBar>> rows,
   double room,
   BarWidth widthOf, {
   Set<String> marked = const {},
 }) {
-  final placed = layOutPlans(rows, room, widthOf, marked: marked);
+  final byTimeAlone = {
+    for (final row in _unnamed(rows, room, widthOf, marked))
+      for (final bar in row.bars) bar.bar.key: bar.width,
+  };
+  return _withoutLongNames(
+    [
+      for (final bars in rows)
+        [
+          for (final bar in bars)
+            bar.saying(
+              (name) => widthOf(name) <= byTimeAlone[bar.key]! * _kNameStretch,
+            ),
+        ],
+    ],
+    room,
+    widthOf,
+    marked,
+  );
+}
+
+List<PlacedRow> _withoutLongNames(
+  List<List<JourneyBar>> rows,
+  double room,
+  BarWidth widthOf,
+  Set<String> marked,
+) {
+  final placed = _timeAxis(
+    rows,
+    room,
+    widthOf,
+    marked,
+    null,
+    sparedByNames: _kShapeShare,
+  );
   final byTime = [
     for (final bar in placed.first.bars)
       if (bar.bar.stretches) bar,
@@ -319,7 +385,7 @@ List<PlacedRow> layOutToScale(
         .skip(i + 1)
         .any((bar) => bar.width < short.width - _kTolerance);
     if (!isTooLong) continue;
-    return layOutToScale(
+    return _withoutLongNames(
       [
         for (final bars in rows)
           [
@@ -329,10 +395,67 @@ List<PlacedRow> layOutToScale(
       ],
       room,
       widthOf,
-      marked: marked,
+      marked,
     );
   }
   return placed;
+}
+
+/// Whether [room] has every bar of the first of [rows] at least as wide as its
+/// icon, and enough to spare to tell a long ride from a short one.
+bool showsShapeIn(
+  List<List<JourneyBar>> rows,
+  double room,
+  BarWidth widthOf, {
+  Set<String> marked = const {},
+}) {
+  final placed = _unnamed(rows, room * (1 - _kShapeShare), widthOf, marked);
+  final least = widthOf(null) - _kTolerance;
+  return placed.first.bars.every((bar) => bar.width >= least);
+}
+
+/// [rows] with no name in the way: how long each ride is by its time alone.
+List<PlacedRow> _unnamed(
+  List<List<JourneyBar>> rows,
+  double room,
+  BarWidth widthOf,
+  Set<String> marked,
+) => _timeAxis(
+  [
+    for (final bars in rows) [for (final bar in bars) bar.unnamed],
+  ],
+  room,
+  widthOf,
+  marked,
+  null,
+);
+
+/// [rows] with as many of their walks as [room] has next to the rides, by
+/// [showsShapeIn]: the shortest go first.
+List<List<JourneyBar>> withWalksThatFit(
+  List<List<JourneyBar>> rows,
+  double room,
+  BarWidth widthOf, {
+  Set<String> marked = const {},
+}) {
+  if (showsShapeIn(rows, room, widthOf, marked: marked)) return rows;
+  final walks = [
+    for (final row in rows) ...row.where((bar) => bar.isWalk && !bar.stretches),
+  ];
+  if (walks.isEmpty) return rows;
+  final shortest = walks.reduce((a, b) => b.minutes < a.minutes ? b : a);
+  return withWalksThatFit(
+    [
+      for (final row in rows)
+        [
+          for (final bar in row)
+            if (bar.key != shortest.key) bar,
+        ],
+    ],
+    room,
+    widthOf,
+    marked: marked,
+  );
 }
 
 /// Each bar's name, by key, as far as [fits] allows: first the shortest one
@@ -434,8 +557,9 @@ List<PlacedRow> _timeAxis(
   double room,
   BarWidth widthOf,
   Set<String> marked,
-  PinRoom? pins,
-) {
+  PinRoom? pins, {
+  double sparedByNames = 0,
+}) {
   final bars = [for (final row in rows) ...row];
   if (bars.isEmpty) return [for (final _ in rows) const PlacedRow([])];
   final space = math.max(0.0, room) + kBarGap;
@@ -470,7 +594,8 @@ List<PlacedRow> _timeAxis(
     for (var i = 1; i < times.length; i++) {
       x[i] = x[i - 1] + (times[i] - times[i - 1]) * scale;
       for (final bar in endingAt[i]) {
-        final needed = widthOf(names[bar.key]) + kBarGap;
+        final least = bar.isThin ? _kThinBar : widthOf(names[bar.key]);
+        final needed = least + kBarGap;
         x[i] = math.max(x[i], x[at[bar.start]!] + needed);
       }
       for (final from in markedAt[i]) {
@@ -533,7 +658,11 @@ List<PlacedRow> _timeAxis(
     return to - from;
   }
 
-  final names = _named(bars, (names) => lengthOf(axis(names, 0)) <= space);
+  final roomForNames = space * (1 - sparedByNames);
+  final names = _named(
+    bars,
+    (names) => lengthOf(axis(names, 0)) <= roomForNames,
+  );
   final x = axis(names, _largestScale(space, (s) => lengthOf(axis(names, s))));
   final (from, to) = reachOf(x);
   final squeeze = _squeeze(to - from, space);

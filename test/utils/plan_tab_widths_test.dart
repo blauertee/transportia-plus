@@ -48,4 +48,11 @@ void main() {
       expect(widths[2], greaterThanOrEqualTo(150));
     }
   });
+
+  test('a tab that fits only just has less beside its text, not a cut', () {
+    // 315 and 8 on either side are 3 too many.
+    expect(planTabWidths([315, 290], 328).first, lessThanOrEqualTo(328));
+    // With room for that it has all of it.
+    expect(planTabWidths([305, 290], 328).first, 321);
+  });
 }

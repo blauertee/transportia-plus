@@ -22,6 +22,7 @@ import '../services/saved_trips_service.dart';
 import '../models/trip_group.dart';
 import '../widgets/journey/change_sheet.dart';
 import '../widgets/journey/itinerary_head.dart';
+import '../widgets/journey/pinned_head_sliver.dart';
 import '../widgets/journey/journey_notice.dart';
 import '../widgets/journey/line/journey_line_view.dart';
 import '../widgets/journey/line/line_taps.dart';
@@ -302,7 +303,9 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   void _followBar() {
     final bar = _bar.currentContext?.size?.height;
     if (bar == null) return;
-    final isGone = _scroll.offset >= bar;
+    // Pulled past the end of a page too short to hide it, it is still there.
+    final position = _scroll.position;
+    final isGone = math.min(position.pixels, position.maxScrollExtent) >= bar;
     if (isGone != _isBarGone) setState(() => _isBarGone = isGone);
   }
 
@@ -333,6 +336,9 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       final settled = showsBar ? 0.0 : math.max(to, bar);
       final end = position.maxScrollExtent;
       position.jumpTo(end < bar ? 0 : settled.clamp(0, end));
+      // With its buttons the head is higher, and may reach over the step that
+      // the bar was to be hidden for.
+      if (showsBar && _isBarGone) return;
       if (tries > 1) _scrollToOpening(tries - 1);
     });
   }
@@ -1034,7 +1040,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     ];
   }
 
-  Widget _tabs(_Trip trip, List<PlanTab> tabs) {
+  PlanTabs _tabs(_Trip trip, List<PlanTab> tabs) {
     final openId = trip.plan?.id;
     return PlanTabs(
       tabs: tabs,
@@ -1176,7 +1182,8 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
               ),
             ),
             if (!isEmpty)
-              PinnedHeaderSliver(
+              PinnedHeadSliver(
+                isGrown: _isBarGone,
                 child: ItineraryPinned(
                   key: _pinned,
                   line: line,
