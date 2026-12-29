@@ -11,7 +11,6 @@ import '../../utils/duration_formatter.dart';
 import '../../utils/journey_line.dart';
 import '../../utils/line_branches.dart';
 import '../../utils/line_words.dart';
-import '../../utils/place_clock.dart';
 import '../../utils/time_utils.dart';
 import '../custom_app_bar.dart';
 import 'itinerary_strip.dart';
