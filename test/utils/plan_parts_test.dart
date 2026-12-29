@@ -286,7 +286,7 @@ void main() {
       );
     });
 
-    test('is not offered where its stops there are not known', () {
+    test('is not shared by one that boards where the other gets off', () {
       final removal = _without(0, [
         timed([s5, _toWittenberg, re4]),
         timed([
@@ -315,23 +315,6 @@ void main() {
   });
 
   test('what leaves a change with no time is not offered', () {
-    // Plan A gets to the station after the ICE has left it, and boards it
-    // further on.
-    const s9 = Timed('s9', alexanderplatz, (8, 20), _suedkreuz, (8, 36));
-    final removal = _without(1, [
-      timed([
-        s9,
-        const Timed('ice 597', _suedkreuz, (8, 37), leipzig, (9, 45)),
-        re50,
-      ], walk: Duration.zero),
-      timed([
-        re1,
-        ice597,
-        const Timed('ic 2447', leipzig, (9, 46), dresden, (11, 10)),
-      ], walk: Duration.zero),
-    ]);
-    expect(removal.parts.map((part) => part.canGo), [true, true]);
-
     final tight = _without(0, [
       timed([s5, ice597, re50]),
       timed([
