@@ -6,6 +6,7 @@ import '../../../theme/text_formats.dart';
 import '../../../utils/journey_line.dart';
 import '../../../utils/journey_progress.dart';
 import '../../../utils/line_branches.dart';
+import '../../../utils/line_words.dart';
 import '../../../utils/place_clock.dart';
 import '../../../utils/time_utils.dart';
 import '../trip_end_step.dart';
@@ -23,22 +24,22 @@ import 'step_ring.dart';
 import 'stop_row.dart';
 import 'way_on_row.dart';
 
-/// Room for a finger on the name of a place under what is said about the way
-/// there.
+/// Room for a finger on the name of the first place.
 const double _kNameRoom = 17;
 
-/// Under what a ride says, down to the next step: the same for every ride, as
-/// each is one step however long it takes. About what a short change gets.
+/// Under the last words of a step, down to the next: the same for every ride,
+/// change and walk, however long it takes. The times say how long.
 const double _kStepRoom = 32;
 
-/// What the last row under a ride has of that below its own words already: the
-/// link under the facts of an open one, and another way.
-const double _kFactsFoot = 15;
+/// What a row has of that below its words already.
+const double _kPlaceFoot = 5;
 const double _kBranchFoot = 7;
+const double _kDayFoot = 4;
 
-/// Keeps "Backup from here" nearer to the station it is searched from than to
-/// the ride under it.
-const double _kUnderBackup = 10;
+/// The same for a row that is a finger's room high for one line of words. Large
+/// text fills it.
+const double _kLinkFoot = 15;
+const double _kLinkFootLarge = 8;
 
 /// Between a ride and the first of its stops.
 const double _kStopsGap = 6;
@@ -49,7 +50,7 @@ const double _kMissedGap = 26;
 const double _kNoTimeGap = 12;
 const double _kCrossRow = 27;
 
-/// The room a way takes to come back to the line it left, on top of its time.
+/// The room a way takes to come back to the line it left.
 const double _kComesBack = 32;
 
 /// How far under a ring the cross stands where there was no time at all.
@@ -112,7 +113,7 @@ class LineRows {
       if (!isLost) {
         final here = (at: step.starts, tz: step.tz);
         if (last != null && startsDay(here, before: last)) {
-          rows.addAll(_day(i - 1, last.at, here));
+          rows.addAll([_day(here), _Room(_kStepRoom - _kDayFoot)]);
         }
         last = here;
       }
@@ -120,30 +121,39 @@ class LineRows {
         final before = _branchesAt(i, isBefore: true);
         rows.addAll(before);
         if (before.isNotEmpty) {
-          rows.add(_Room(_kNameRoom, room: LineRoom.added));
+          rows.add(_Room(_kStepRoom - _kBranchFoot));
         }
       }
       if (i == line.backAt) {
         rows.add(
           const LineSlot(
             mark: BackMark(),
-            room: LineRoom.added,
-            share: 1,
             child: SizedBox(height: _kComesBack),
           ),
         );
       }
       if (i == line.lostFrom) rows.addAll(_break());
       rows.add(_step(i));
-      if (i == openRide && !isLost) rows.addAll(_opened(step.ride!));
-      if (backups.contains(i)) rows.addAll(_backup(i));
+      if (i == openRide && !isLost) {
+        rows.add(_Room(_kStopsGap));
+        for (final stop in step.ride!.intermediateStops) {
+          if (stop.arrival ?? stop.departure case final at?) {
+            final here = (at: at, tz: stop.tz);
+            if (startsDay(here, before: last)) {
+              // Large text fills the rows of the stops.
+              final room = [if (isStacked) _Room(_kStopsGap)];
+              rows.addAll([...room, _day(here), ...room]);
+            }
+            last = here;
+          }
+          rows.add(_stop(step.ride!, stop));
+        }
+        rows.add(_facts(step.ride!));
+      }
+      if (backups.contains(i)) rows.add(_backup(i));
       if (i == line.lostRide && _isStuck) rows.addAll(_otherWays());
       rows.addAll(_branchesAt(i, isBefore: false));
-      if (!isLost && _isRidden(step)) {
-        rows.add(_Room(_kStepRoom - _footOf(i)));
-      } else if (!isLost && line.leadsElsewhere(i)) {
-        rows.add(_Room(_kNameRoom));
-      }
+      if (_hasWayOnFrom(i)) rows.add(_Room(_kStepRoom - _footOf(i)));
     }
     return [
       ...rows,
@@ -154,11 +164,8 @@ class LineRows {
 
   Widget _step(int i) {
     final step = line.steps[i];
-    final isTold = !line.isLost(i);
     return LineSlot(
       mark: StepMark(i),
-      startsStretch: isTold,
-      minutes: isTold ? _minutesFrom(i) : null,
       child: step.kind == LineStepKind.goOn
           ? WayOnRow(line: line, step: i, columns: columns, onTap: onTap)
           : step.isPlace
@@ -181,23 +188,27 @@ class LineRows {
     );
   }
 
-  /// Whether the rider is on board from [step] to the next: that is one step,
-  /// drawn as long as any other.
-  static bool _isRidden(LineStep step) => !step.isPlace || step.staysSeated;
+  /// Whether there is anything between step [i] and the next: not on the
+  /// platform a ride leaves from, and a break has rows of its own.
+  bool _hasWayOnFrom(int i) {
+    if (line.isLost(i)) return false;
+    if (!line.steps[i].isPlace) return true;
+    final stretch = line.stretchOf(i);
+    return stretch != null &&
+        !line.isBreak(i) &&
+        (stretch.seconds > 0 || stretchWordsOf(line, i) != null);
+  }
 
+  /// What the last row under step [i] has below its words.
   double _footOf(int i) {
     if (branches.any((branch) => branch.at == i && !branch.isBefore)) {
       return _kBranchFoot;
     }
-    // Large text fills its row.
-    return i == openRide && !isStacked ? _kFactsFoot : 0;
+    if (i == openRide || backups.contains(i)) {
+      return isStacked ? _kLinkFootLarge : _kLinkFoot;
+    }
+    return line.steps[i].isPlace ? _kPlaceFoot : 0;
   }
-
-  /// Null where the rows between say how far it is to the next ring: along a
-  /// ride, and to one nobody gets.
-  double? _minutesFrom(int i) => _isRidden(line.steps[i]) || line.isBreak(i)
-      ? null
-      : line.stretchOf(i)?.minutes;
 
   /// The other ways that stand by step [i], as they leave.
   List<Widget> _branchesAt(int i, {required bool isBefore}) => [
@@ -205,7 +216,6 @@ class LineRows {
       if (branch.at == i && branch.isBefore == isBefore)
         LineSlot(
           mark: BranchMark(at),
-          room: LineRoom.added,
           child: BranchRow(
             branch: branch,
             now: line.now,
@@ -251,28 +261,24 @@ class LineRows {
 
   // ------------------------------------------------------------ an open ride
 
-  Iterable<Widget> _opened(Leg ride) sync* {
-    yield _Room(_kStopsGap);
-    for (final stop in ride.intermediateStops) {
-      yield LineSlot(
-        mark: _momentOf(stop),
-        child: StopRow(
-          stop: stop,
-          ride: ride,
-          columns: columns,
-          dot: StopDot(color: _dotColor(ride, stop)),
-          onTap: stop.stopId == null ? null : () => onStop(ride, stop),
-        ),
-      );
-    }
-    yield LineSlot(
-      child: RideFactsRow(
-        ride: ride,
-        columns: columns,
-        onConnectionInfo: ride.isRide ? () => onConnectionInfo(ride) : null,
-      ),
-    );
-  }
+  Widget _stop(Leg ride, IntermediateStop stop) => LineSlot(
+    mark: _momentOf(stop),
+    child: StopRow(
+      stop: stop,
+      ride: ride,
+      columns: columns,
+      dot: StopDot(color: _dotColor(ride, stop)),
+      onTap: stop.stopId == null ? null : () => onStop(ride, stop),
+    ),
+  );
+
+  Widget _facts(Leg ride) => LineSlot(
+    child: RideFactsRow(
+      ride: ride,
+      columns: columns,
+      onConnectionInfo: ride.isRide ? () => onConnectionInfo(ride) : null,
+    ),
+  );
 
   static MomentMark? _momentOf(IntermediateStop stop) {
     final from = stop.arrival ?? stop.departure;
@@ -301,6 +307,7 @@ class LineRows {
         child: Semantics(
           button: true,
           label: label,
+          onTap: onTap,
           excludeSemantics: true,
           child: BesideLine(
             columns,
@@ -329,14 +336,17 @@ class LineRows {
   /// Right beneath the station the rider arrives at, as that is where it is
   /// searched from: not by the ride it could take the place of, which may leave
   /// from another one.
-  Iterable<Widget> _backup(int step) sync* {
+  Widget _backup(int step) {
     final isNeeded = _isBackupNeeded(step);
-    yield LineSlot(
+    final here = line.steps[step];
+    return LineSlot(
       mark: BackupMark(step),
-      room: LineRoom.within,
       child: Semantics(
         button: true,
-        label: 'Backup from here: other ways on from this change',
+        // There is one at each change, and the line that says which isn't heard.
+        label: ['Backup from here', if (here.isNamed) here.name].join(', '),
+        onTapHint: 'see other ways on from there',
+        onTap: () => onBackup?.call(step),
         excludeSemantics: true,
         child: BesideLine(
           columns,
@@ -370,30 +380,23 @@ class LineRows {
         ),
       ),
     );
-    yield _Room(_kUnderBackup, room: LineRoom.within);
   }
 
   // --------------------------------------------------------------- midnight
 
-  /// Where another day starts on the way from step [i]: the date and a rule, by
-  /// the clock of the place it leads to. As far down a change or a walk as
-  /// midnight is into it; a ride has it in the middle of the room it leaves.
-  Iterable<Widget> _day(int i, DateTime from, PlaceTime to) sync* {
-    final midnight = momentOf(dayAt(to.at, tz: to.tz), tz: to.tz);
-    final share =
-        midnight.difference(from).inSeconds / to.at.difference(from).inSeconds;
-    final isOnRide = _isRidden(line.steps[i]);
-    yield LineSlot(
-      // Among the stops of an open ride it has no place of its own.
-      mark: isOnRide && i != openRide ? MomentMark(midnight, midnight) : null,
-      share: isOnRide ? null : share.clamp(0.0, 1.0),
+  /// Where another day starts on the way to [there]: the date and a rule, by the
+  /// clock of the place that is.
+  Widget _day(PlaceTime there) {
+    final midnight = momentOf(dayAt(there.at, tz: there.tz), tz: there.tz);
+    return LineSlot(
+      mark: MomentMark(midnight, midnight),
       child: LineRow(
         columns: columns,
         minHeight: 24,
         body: Row(
           children: [
             Text(
-              formatDate(to.at, tz: to.tz),
+              formatDate(there.at, tz: there.tz),
               style: TextFormats.footnoteMedium.copyWith(
                 color: AppColors.black.withValues(alpha: 0.8),
               ),
@@ -404,11 +407,10 @@ class LineRows {
         ),
       ),
     );
-    if (isOnRide) yield _Room(_kStepRoom);
   }
 }
 
 /// Room between two rows.
 class _Room extends LineSlot {
-  _Room(double height, {super.room}) : super(child: SizedBox(height: height));
+  _Room(double height) : super(child: SizedBox(height: height));
 }

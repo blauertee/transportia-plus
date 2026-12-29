@@ -185,18 +185,18 @@ class RideRow extends StatelessWidget {
           ),
         );
 
-  /// Where nobody knows it, it is only told while it still matters.
+  bool get _awaitsTrack => !_ride.cancelled && line.awaitsTrack(step);
+
   Widget? _plate() {
     if (_ride.isOnWheels || _ride.cancelled) return null;
-    final isBehind = _isUnreached || line.hasPassed(step);
     final isKnown = _here.track != null || _here.part != null;
-    final isAwaited = _here.expectsTrack && !isBehind;
-    if (!isKnown && !isAwaited) return null;
+    if (!isKnown && !_awaitsTrack) return null;
     return PlatformPlate(
       _here.track,
       part: _here.part,
+      isAwaited: _awaitsTrack,
       isNext: _isNext,
-      isBehind: isBehind,
+      isBehind: _isUnreached || line.hasPassed(step),
     );
   }
 
@@ -218,7 +218,7 @@ class RideRow extends StatelessWidget {
       ?_here.part,
       if (_here.track case final track?)
         'Track $track'
-      else if (_plate() != null && _here.part == null)
+      else if (_awaitsTrack)
         PlatformPlate.unknownWords,
       if (_look == StepLook.atRisk) 'the change to it is tight',
     ].join(', ');

@@ -14,8 +14,8 @@ import 'line_taps.dart';
 
 /// A journey as one drawn line, with its places and rides beside it.
 ///
-/// Its rows are built all at once, not as they scroll into view: how long a
-/// change is drawn depends on every other one.
+/// Its rows are built all at once, not as they scroll into view: the line behind
+/// them runs from one to the next, and has to know where each stands.
 class JourneyLineView extends StatefulWidget {
   const JourneyLineView(
     this.line, {

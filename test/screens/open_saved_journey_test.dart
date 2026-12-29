@@ -40,7 +40,7 @@ final _day = () {
 
 final _onward = toMuenchen(_day);
 
-const _backupLink = 'Backup from here: other ways on from this change';
+final _backupLink = RegExp('^Backup from here');
 const _meshButton = 'View the whole trip in the Mesh';
 
 /// The search Leipzig Hbf → München Hbf.

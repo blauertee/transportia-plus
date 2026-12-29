@@ -8,6 +8,7 @@ import 'journey_progress.dart';
 import 'reported_time.dart';
 import 'still_works.dart';
 import 'street_ride.dart';
+import 'told_tracks.dart';
 import 'walk_target.dart';
 import 'way_on.dart';
 
@@ -160,10 +161,8 @@ class LineStep {
     return _clean(gotIn.to.track) ?? _clean(walk?.from.track);
   }
 
-  /// Whether a platform is to be expected of the ride [track] is of, so that
-  /// one nobody knows is worth telling: most buses have none.
-  bool get expectsTrack =>
-      (ride ?? _gettingIn)?.transitMode?.runsToNumberedPlatforms ?? false;
+  /// What kind of ride [track] is of; null where nothing leaves or gets in.
+  TransitMode? get trackMode => (ride ?? _gettingIn)?.transitMode;
 
   /// The service that gets in right here.
   Leg? get _gettingIn {
@@ -374,8 +373,6 @@ class LineStretch {
 
   /// See [LineStep.walkIsGuess].
   final bool isGuess;
-
-  double get minutes => math.max(0, seconds / Duration.secondsPerMinute);
 }
 
 /// A journey as its itinerary draws it: what to do, where it breaks and what
@@ -421,6 +418,19 @@ class JourneyLine {
   late List<LineStep> _steps = ownSteps;
 
   JourneyProgress get progress => JourneyProgress(now);
+
+  late final ToldTracks _tracks = ToldTracks([
+    for (final step in steps) (mode: step.trackMode, track: step.track),
+  ]);
+
+  /// Whether the track at [step] is told though nobody knows it yet: no longer
+  /// once that is behind the rider, or out of their reach.
+  bool awaitsTrack(int step) =>
+      steps[step].track == null &&
+      _tracks.has(steps[step].trackMode) &&
+      !isLost(step) &&
+      !isOutOfReach(step) &&
+      !hasPassed(step);
 
   /// The first step nobody gets to any more: the ride that doesn't run, or the
   /// one after a change that can't be made; the place that leaves from, where

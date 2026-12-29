@@ -355,21 +355,18 @@ void main() {
     );
   });
 
-  test('a track is to be expected where a train leaves or gets in', () {
-    final steps = lineStepsOf(tripPlanA());
-    final told = {
-      for (final step in steps)
-        (step.ride?.displayName ?? step.name): step.expectsTrack,
-    };
-    expect(told['ICE 597'], isTrue);
-    expect(told['Leipzig Hbf'], isTrue);
-    // Where the trip starts, and at the end of a walk, nothing gets in.
-    expect(steps.first.expectsTrack, isFalse);
-    expect(steps.last.expectsTrack, isFalse);
-    final coach = lineStepsOf(
-      capturedItinerary('plan_same_departure'),
-    ).where((step) => (step.ride ?? step.arriving)?.mode == 'COACH');
-    expect(coach, isNotEmpty);
-    expect(coach.any((step) => step.expectsTrack), isFalse);
+  test('a track is awaited where a train leaves or gets in, until then', () {
+    final line = _line(tripPlanA());
+    final awaited = [
+      for (final (i, step) in line.steps.indexed)
+        if (line.awaitsTrack(i)) step.name,
+    ];
+    // The S5 leaves, as its track is known where it gets in, and the ICE gets
+    // in. The tram has none at either end.
+    expect(awaited, ['', 'Leipzig Hbf']);
+    final after = _line(tripPlanA(), after: const Duration(days: 1));
+    expect([
+      for (var i = 0; i < after.steps.length; i++) after.awaitsTrack(i),
+    ], isNot(contains(true)));
   });
 }

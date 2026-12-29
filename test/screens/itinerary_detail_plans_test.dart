@@ -32,7 +32,7 @@ import '../support/shared_train_plans_fixture.dart';
 import '../support/trip_plans_fixture.dart';
 import '../support/trip_ways_fixture.dart' as ways;
 
-const _backupLink = 'Backup from here: other ways on from this change';
+final _backupLink = RegExp('^Backup from here');
 
 /// A, B and C of one trip, saved in that order so they get those letters.
 Future<List<SavedTrip>> _saveTrip() async {

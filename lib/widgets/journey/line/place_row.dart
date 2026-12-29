@@ -135,14 +135,10 @@ class PlaceRow extends StatelessWidget {
     );
   }
 
-  /// Where nobody knows it yet it is only told while it still matters.
-  Widget? get _track {
-    if (_isFolded) return null;
-    final isAwaited = _here.expectsTrack && !_isGone;
-    return _here.track != null || isAwaited
-        ? PlatformPlate.quiet(_here.track)
-        : null;
-  }
+  Widget? get _track =>
+      !_isFolded && _here.track != null || line.awaitsTrack(step)
+      ? PlatformPlate.quiet(_here.track)
+      : null;
 
   /// A delay under the time.
   static const double _noteRoom = 14;

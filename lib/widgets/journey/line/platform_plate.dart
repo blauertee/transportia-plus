@@ -14,6 +14,7 @@ class PlatformPlate extends StatelessWidget {
     this.track, {
     super.key,
     this.part,
+    this.isAwaited = true,
     this.isNext = false,
     this.isBehind = false,
   }) : _isPlain = false;
@@ -21,6 +22,7 @@ class PlatformPlate extends StatelessWidget {
   /// Where a ride gets in, or calls on the way.
   const PlatformPlate.quiet(this.track, {super.key})
     : part = null,
+      isAwaited = true,
       isNext = false,
       isBehind = false,
       _isPlain = true;
@@ -30,6 +32,9 @@ class PlatformPlate extends StatelessWidget {
   /// The part of the station it is in, which the rider has to find first:
   /// "Tram/Bus".
   final String? part;
+
+  /// Whether a track nobody knows is told by a dash; else [part] stands alone.
+  final bool isAwaited;
   final bool isNext;
 
   /// The ride has left, or nobody gets to it any more.
@@ -48,11 +53,12 @@ class PlatformPlate extends StatelessWidget {
     final track = this.track;
     final text = [
       ?part,
-      if (part == null || track != null) 'Track ${track ?? '–'}',
+      if (isAwaited || track != null) 'Track ${track ?? '–'}',
     ].join(' · ');
+    final spoken = [?part, if (isAwaited) unknownWords].join(', ');
     Widget words(TextStyle format, Color color) => Text(
       text,
-      semanticsLabel: track == null && part == null ? unknownWords : null,
+      semanticsLabel: track == null ? spoken : null,
       maxLines: 1,
       softWrap: false,
       style: format.copyWith(color: color),
