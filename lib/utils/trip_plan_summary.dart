@@ -20,8 +20,6 @@ class PlanSummary {
   /// "12m earlier"; null when they arrive together. For a plan ending
   /// somewhere else, where it ends instead: "to Potsdam Hbf".
   final String? cost;
-
-  String get role => relation.wording;
 }
 
 /// [plan] against [main], its trip's Plan A.
