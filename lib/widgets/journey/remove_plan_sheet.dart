@@ -9,7 +9,10 @@ import '../../theme/readable_text_scaler.dart';
 import '../../theme/text_formats.dart';
 import '../../theme/ui_icons.dart';
 import '../../utils/journey_colors.dart';
+import '../../utils/duration_formatter.dart';
+import '../../utils/line_branches.dart' show laterInWords;
 import '../../utils/line_words.dart';
+import '../../utils/plan_parts.dart';
 import '../../utils/reported_time.dart';
 import '../../utils/station_names.dart';
 import '../../utils/time_utils.dart';
@@ -25,44 +28,19 @@ import 'line/plan_sign.dart';
 import 'line/ride_heading.dart';
 import 'line/step_ring.dart';
 
-/// Other rides over a [TripSection], and the plan they belong to.
-@immutable
-class SectionWay {
-  const SectionWay({required this.letter, required this.rides, this.later});
-
-  final String letter;
-
-  /// In the order taken, one or more.
-  final List<Leg> rides;
-
-  /// On the last section, how much later than the way that stays it gets
-  /// there: "10m later".
-  final String? later;
+/// What of a plan the rider takes out of its trip.
+sealed class PlanRemovalAnswer {
+  const PlanRemovalAnswer();
 }
 
-/// A stretch of a trip between two places where its plans part or meet: what
-/// is ridden there once a plan is removed, and what only that plan rides.
-@immutable
-class TripSection {
-  const TripSection({
-    required this.from,
-    required this.to,
-    required this.stays,
-    this.alsoStays = const [],
-    this.goes,
-  });
+class WholePlanGoes extends PlanRemovalAnswer {
+  const WholePlanGoes();
+}
 
-  final TransitPlace from;
-  final TransitPlace to;
-
-  /// The rides of the plan that takes the other's place there.
-  final List<Leg> stays;
-
-  /// What further plans ride there instead.
-  final List<SectionWay> alsoStays;
-
-  /// The rides no other plan has; null where the plan rides what stays.
-  final SectionWay? goes;
+/// Only [part] does.
+class PartGoes extends PlanRemovalAnswer {
+  const PartGoes(this.part);
+  final OwnPart part;
 }
 
 /// Asks what of a plan is to go, when it is the only one with a way to a train
@@ -72,21 +50,11 @@ class TripSection {
 /// What stays is the thin line and its small badges. Each way only the plan has
 /// stands beside it in full, on a card that is one button: what is on the card
 /// goes with a tap, and nothing else. While a finger is on it the trip shows
-/// without it.
-///
-/// It answers with the sections whose [TripSection.goes] is to go.
-class RemovePlanSheet extends StatefulWidget with Sheet<Set<TripSection>> {
-  const RemovePlanSheet({
-    super.key,
-    required this.letter,
-    required this.sections,
-  });
+/// without it. A part that can't go by itself has no card.
+class RemovePlanSheet extends StatefulWidget with Sheet<PlanRemovalAnswer> {
+  const RemovePlanSheet(this.removal, {super.key});
 
-  /// The plan to remove.
-  final String letter;
-
-  /// The whole trip, in order.
-  final List<TripSection> sections;
+  final PlanRemoval removal;
 
   @override
   String get routeLabel => 'Remove a plan';
@@ -97,39 +65,39 @@ class RemovePlanSheet extends StatefulWidget with Sheet<Set<TripSection>> {
 
 class _RemovePlanSheetState extends State<RemovePlanSheet> {
   /// What a finger is on.
-  Set<TripSection> _pressed = const {};
+  Set<OwnPart> _pressed = const {};
 
-  void _press(Set<TripSection> sections) => setState(() => _pressed = sections);
+  void _press(Set<OwnPart> parts) => setState(() => _pressed = parts);
 
   @override
   Widget build(BuildContext context) {
-    final own = {
-      for (final section in widget.sections)
-        if (section.goes != null) section,
-    };
+    final PlanRemoval(:plan, :parts) = widget.removal;
+    final letter = plan.letter ?? '';
     return ActionSheetCard(
-      title: 'Remove Plan ${widget.letter}',
-      leading: PlanSign(widget.letter),
+      title: 'Remove Plan $letter',
+      leading: PlanSign(letter),
       options: [
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: _TripPicture(
-            sections: widget.sections,
+            removal: widget.removal,
             pressed: _pressed,
             onPress: _press,
-            onRemove: (section) => widget.answer(context, {section}),
+            onRemove: (part) => widget.answer(context, PartGoes(part)),
           ),
         ),
       ],
       last: Listener(
-        onPointerDown: (_) => _press(own),
+        onPointerDown: (_) => _press(parts.toSet()),
         onPointerUp: (_) => _press(const {}),
         onPointerCancel: (_) => _press(const {}),
         child: SheetOption.destructive(
           icon: UiIcons.remove,
           // How many, as they may not all be in view.
-          title: own.length == 2 ? 'Remove both' : 'Remove all ${own.length}',
-          onTap: () => widget.answer(context, own),
+          title: parts.length == 2
+              ? 'Remove both'
+              : 'Remove all ${parts.length}',
+          onTap: () => widget.answer(context, const WholePlanGoes()),
         ),
       ),
     );
@@ -138,25 +106,26 @@ class _RemovePlanSheetState extends State<RemovePlanSheet> {
 
 class _TripPicture extends StatelessWidget {
   const _TripPicture({
-    required this.sections,
+    required this.removal,
     required this.pressed,
     required this.onPress,
     required this.onRemove,
   });
 
-  final List<TripSection> sections;
-  final Set<TripSection> pressed;
-  final ValueChanged<Set<TripSection>> onPress;
-  final ValueChanged<TripSection> onRemove;
+  final PlanRemoval removal;
+  final Set<OwnPart> pressed;
+  final ValueChanged<Set<OwnPart>> onPress;
+  final ValueChanged<OwnPart> onRemove;
 
   /// Above and below what is ridden from one place to the next: the same for
   /// every ride, however long it takes, as on the itinerary.
   static const double _stepRoom = 6;
+  static const _room = SizedBox(height: _stepRoom);
 
   @override
   Widget build(BuildContext context) {
+    final sections = removal.sections;
     final columns = LineColumns.of(context, hasSigns: true);
-    const room = SizedBox(height: _stepRoom);
     return LineLayout(
       painter: _TripPainter(
         sections: sections,
@@ -174,23 +143,9 @@ class _TripPicture extends StatelessWidget {
               icon: i == 0 ? UiIcons.origin : UiIcons.changes,
             ),
           ),
-          room,
-          _StaysRow(section.stays, columns: columns),
-          for (final way in section.alsoStays)
-            _StaysRow(way.rides, columns: columns, letter: way.letter),
-          if (section.goes case final way?) ...[
-            room,
-            _GoesCard(
-              way: way,
-              to: section.to,
-              columns: columns,
-              isPressed: pressed.contains(section),
-              onPress: (isDown) => onPress(isDown ? {section} : const {}),
-              onRemove: () => onRemove(section),
-            ),
-            room,
-          ],
-          room,
+          _room,
+          ..._ways(section, columns),
+          _room,
         ],
         LineSlot(
           mark: StepMark(sections.length),
@@ -198,11 +153,39 @@ class _TripPicture extends StatelessWidget {
             sections.last.to,
             columns: columns,
             icon: UiIcons.destination,
-            arriving: sections.last.stays.last,
+            arrives: removal.arrives,
           ),
         ),
       ],
     );
+  }
+
+  /// What stays in [section], and under that what can go.
+  Iterable<Widget> _ways(TripSection section, LineColumns columns) sync* {
+    if (section.stays.isNotEmpty) {
+      yield _StaysRow(section.stays, columns: columns);
+    } else if (section.walkMinutes case final minutes?) {
+      yield _WalkRow(minutes, columns: columns);
+    }
+    for (final way in section.alsoStays) {
+      yield _StaysRow(way.rides, columns: columns, letter: way.letter);
+    }
+    final part = section.own;
+    if (part == null) return;
+    final isPressed = pressed.contains(part);
+    if (!part.canGo) {
+      yield _TiedRow(part.way, columns: columns, isPressed: isPressed);
+      return;
+    }
+    yield _room;
+    yield _GoesCard(
+      way: part.way,
+      columns: columns,
+      isPressed: isPressed,
+      onPress: (isDown) => onPress(isDown ? {part} : const {}),
+      onRemove: () => onRemove(part),
+    );
+    yield _room;
   }
 }
 
@@ -210,16 +193,16 @@ class _TripPicture extends StatelessWidget {
 /// there.
 class _PlaceRow extends StatelessWidget {
   const _PlaceRow(
-    this.place, {
+    this.name, {
     required this.columns,
     required this.icon,
-    this.arriving,
+    this.arrives,
   });
 
-  final TransitPlace place;
+  final String name;
   final LineColumns columns;
   final IconData icon;
-  final Leg? arriving;
+  final ReportedTime? arrives;
 
   @override
   Widget build(BuildContext context) => LineRow(
@@ -232,19 +215,25 @@ class _PlaceRow extends StatelessWidget {
         child: StepRing(icon: icon, color: kStreetLegColor),
       ),
     ],
-    time: switch (arriving) {
-      final ride? => ClockText(
-        ReportedTime.from(
-          ride.endTime,
-          ride.scheduledEndTime,
-          isLive: ride.realTime,
-          tz: ride.to.tz,
-        )!,
-        hasZone: false,
-      ),
+    time: switch (arrives) {
+      final time? => _ColumnTime(time),
       null => null,
     },
-    body: PlaceName(place.name, style: AppText.bodyMuted),
+    body: PlaceName(name, style: AppText.bodyMuted),
+  );
+}
+
+/// A time beside the line, its zone under it where that isn't the phone's.
+class _ColumnTime extends StatelessWidget {
+  const _ColumnTime(this.time);
+
+  final ReportedTime time;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [ClockText(time, hasZone: false), ClockZone(time)],
   );
 }
 
@@ -264,23 +253,90 @@ class _StaysRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final leaves = _leaves(rides.first);
     final letter = this.letter;
-    return MergeSemantics(
-      child: LineRow(
-        columns: columns,
-        minHeight: _height,
-        time: letter == null ? ClockText(leaves, hasZone: false) : null,
-        marks: [
-          if (letter != null)
-            (x: columns.signs, dy: 0, child: PlanSign(letter)),
-        ],
-        body: _Badges(
-          rides,
-          isSmall: true,
-          leaves: letter == null ? null : leaves,
-        ),
+    return LineRow(
+      columns: columns,
+      minHeight: _height,
+      spoken: [
+        rides.map(rideLabel).join(' and '),
+        ClockText.spoken(leaves),
+        if (letter != null) 'Plan $letter',
+      ].join(', '),
+      time: letter == null ? _ColumnTime(leaves) : null,
+      marks: [
+        if (letter != null) (x: columns.signs, dy: 0, child: PlanSign(letter)),
+      ],
+      body: _Badges(
+        rides,
+        isSmall: true,
+        leaves: letter == null ? null : leaves,
       ),
     );
   }
+}
+
+/// A walk that stays, on the line.
+class _WalkRow extends StatelessWidget {
+  const _WalkRow(this.minutes, {required this.columns});
+
+  final int minutes;
+  final LineColumns columns;
+
+  @override
+  Widget build(BuildContext context) => LineRow(
+    columns: columns,
+    minHeight: _StaysRow._height,
+    body: _walkText(minutes),
+  );
+}
+
+Text _walkText(int minutes) {
+  final text = '${formatDuration(minutes * Duration.secondsPerMinute)} walk';
+  return Text(
+    text,
+    semanticsLabel: spokenWords(text),
+    style: AppText.bodyMuted,
+  );
+}
+
+/// A part of the plan that goes only with all of it: beside the line as another
+/// plan's way is, with nothing to tap.
+class _TiedRow extends StatelessWidget {
+  const _TiedRow(this.way, {required this.columns, required this.isPressed});
+
+  final SideWay way;
+  final LineColumns columns;
+  final bool isPressed;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+    opacity: isPressed ? kLostOpacity : 1,
+    child: LineRow(
+      columns: columns,
+      minHeight: _StaysRow._height,
+      marks: [(x: columns.signs, dy: 0, child: PlanSign(way.letter))],
+      spoken: _sideWayInWords(way),
+      body: way.rides.isEmpty
+          ? _walkText(way.walkMinutes)
+          : _Badges(way.rides, isSmall: true, leaves: _leaves(way.rides.first)),
+    ),
+  );
+}
+
+/// "RE1, 08:10, Plan B", "IC 2447, 10:15, there at 11:45, 10m later, Plan B".
+String _sideWayInWords(SideWay way) {
+  final arrives = way.arrives;
+  return [
+    if (way.rides.firstOrNull case final first?) ...[
+      way.rides.map(rideLabel).join(' and '),
+      ClockText.spoken(_leaves(first)),
+    ] else
+      '${formatDuration(way.walkMinutes * Duration.secondsPerMinute)} walk',
+    if (way.from case final from?) 'from ${shortStationName(from)}',
+    if (way.to case final to?) 'to ${shortStationName(to)}',
+    if (arrives != null) 'there at ${formatTime(arrives.at, tz: arrives.tz)}',
+    ?laterInWords(way.later),
+    'Plan ${way.letter}',
+  ].join(', ');
 }
 
 ReportedTime _leaves(Leg ride) => ReportedTime.from(
@@ -319,15 +375,13 @@ class _Badges extends StatelessWidget {
 class _GoesCard extends StatelessWidget {
   const _GoesCard({
     required this.way,
-    required this.to,
     required this.columns,
     required this.isPressed,
     required this.onPress,
     required this.onRemove,
   });
 
-  final SectionWay way;
-  final TransitPlace to;
+  final SideWay way;
   final LineColumns columns;
   final bool isPressed;
   final ValueChanged<bool> onPress;
@@ -345,11 +399,11 @@ class _GoesCard extends StatelessWidget {
     final isStacked = isTextLarge(context);
     final leaves = _leaves(way.rides.first);
     final left = columns.signs - _toLine;
-    final later = way.later;
+    final elsewhere = _elsewhere;
     return Semantics(
       container: true,
       button: true,
-      label: spokenWords(_spoken(leaves)),
+      label: spokenWords('Remove ${_sideWayInWords(way)}'),
       onTap: onRemove,
       excludeSemantics: true,
       child: GestureDetector(
@@ -394,7 +448,10 @@ class _GoesCard extends StatelessWidget {
                             spacing: 5,
                             children: [
                               _Badges(way.rides, leaves: leaves),
-                              if (later != null) _arrival(later),
+                              if (elsewhere != null)
+                                Text(elsewhere, style: AppText.bodyMuted),
+                              if (way.arrives case final arrives?)
+                                _arrival(arrives),
                               if (isStacked) const _RemoveWord(),
                             ],
                           ),
@@ -416,8 +473,18 @@ class _GoesCard extends StatelessWidget {
     );
   }
 
+  /// Where it leaves the line, or is back on it, somewhere the line isn't.
+  String? get _elsewhere {
+    final words = [
+      if (way.from case final from?) 'from ${shortStationName(from)}',
+      if (way.arrives == null)
+        if (way.to case final to?) 'to ${shortStationName(to)}',
+    ];
+    return words.isEmpty ? null : words.join(' ');
+  }
+
   /// As the itinerary has it on the row of another way.
-  Widget _arrival(String later) => Text.rich(
+  Widget _arrival(PlaceTime arrives) => Text.rich(
     TextSpan(
       children: [
         WidgetSpan(
@@ -427,23 +494,14 @@ class _GoesCard extends StatelessWidget {
             child: Icon(UiIcons.destination, size: 14, color: AppColors.muted),
           ),
         ),
-        timeSpan(way.rides.last.endTime, tz: way.rides.last.to.tz),
-        TextSpan(text: ', $later', style: AppText.bodyMuted),
+        if (way.to case final to?) TextSpan(text: '${shortStationName(to)} '),
+        timeSpan(arrives.at, tz: arrives.tz),
+        if (laterInWords(way.later) case final later?)
+          TextSpan(text: ', $later', style: AppText.bodyMuted),
       ],
     ),
     style: AppText.body,
   );
-
-  String _spoken(ReportedTime leaves) => [
-    'Remove ${way.rides.map(rideLabel).join(' and ')}',
-    ClockText.spoken(leaves),
-    'to ${shortStationName(to.name)}',
-    if (way.later case final later?)
-      'there at '
-          '${formatTime(way.rides.last.endTime, tz: way.rides.last.to.tz)}, '
-          '$later',
-    'Plan ${way.letter}',
-  ].join(', ');
 }
 
 class _RemoveWord extends StatelessWidget {
@@ -545,7 +603,7 @@ class _TripPainter extends LinePainter {
   });
 
   final List<TripSection> sections;
-  final Set<TripSection> pressed;
+  final Set<OwnPart> pressed;
   final LineColumns columns;
   final Color accent;
 
@@ -564,17 +622,29 @@ class _TripPainter extends LinePainter {
     double ring(int place) => rows[StepMark(place)]!.center.dy;
     for (final (i, section) in sections.indexed) {
       final (from, to) = (ring(i), ring(i + 1));
-      _paintRides(
-        canvas,
-        section.stays,
-        x: columns.line,
-        from: from + _radius,
-        to: to - _radius,
-        width: pressed.contains(section) ? kLineWidth : _thin,
-        accent: accent,
-      );
-      if (section.goes == null && section.alsoStays.isEmpty) continue;
-      final isLeaving = pressed.contains(section) && section.alsoStays.isEmpty;
+      final isPressed = pressed.contains(section.own);
+      if (section.stays.isNotEmpty) {
+        _paintRides(
+          canvas,
+          section.stays,
+          x: columns.line,
+          from: from + _radius,
+          to: to - _radius,
+          width: isPressed ? kLineWidth : _thin,
+          accent: accent,
+        );
+      } else if (section.walkMinutes case final minutes?) {
+        paintOnFoot(
+          canvas,
+          columns.line,
+          from + _radius,
+          to - _radius,
+          minutes,
+          kStreetLegColor,
+        );
+      }
+      if (section.own == null && section.alsoStays.isEmpty) continue;
+      final isLeaving = isPressed && section.alsoStays.isEmpty;
       paintDashes(
         canvas,
         _loop(from, to),
