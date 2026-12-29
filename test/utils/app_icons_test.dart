@@ -14,6 +14,15 @@ void main() {
     expect(AppIcons.isKnown('lucide:train-front'), isTrue);
   });
 
+  test('a name is read out in words', () {
+    expect(AppIcons.spokenName('lucide:train-front'), 'Train front');
+    expect(AppIcons.spokenName('lucide:house'), 'House');
+    expect(AppIcons.spokenName(AppIcons.carKeyName), 'Car key');
+    // As released builds wrote them.
+    expect(AppIcons.spokenName('mapPin'), 'Map pin');
+    expect(AppIcons.spokenName(''), '');
+  });
+
   test('names favourites were saved with before still resolve', () {
     // Literal names, as released builds wrote them.
     expect(AppIcons.resolve('home'), const GlyphIcon(LucideIcons.house));

@@ -3,13 +3,15 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/navigation/routes.dart';
+import 'package:transportia/utils/app_icons.dart';
 import 'package:transportia/widgets/icon_picker.dart';
 import 'package:transportia/widgets/name_icon_dialog.dart';
 
 import '../support/app_shell.dart';
 
-Finder _tile(String name) =>
-    find.byWidgetPredicate((w) => w is IconTile && w.semanticLabel == name);
+Finder _tile(String name) => find.byWidgetPredicate(
+  (w) => w is IconTile && w.icon == AppIcons.resolve(name),
+);
 
 /// Opens the dialog; what it answers with ends up in the list.
 Future<List<NameIconEdit>> _pump(
@@ -87,6 +89,12 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect((saved.single as NameIconSaved).iconName, 'lucide:truck');
+  });
+
+  testWidgets('reads the icons out by their names', (tester) async {
+    await _pump(tester);
+    expect(find.bySemanticsLabel('Car'), findsOne);
+    expect(find.bySemanticsLabel('Key round'), findsOne);
   });
 
   testWidgets('offers no removal unless asked to', (tester) async {

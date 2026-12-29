@@ -114,8 +114,9 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  for (final color in kAccentColors)
+                  for (final (color, name) in kAccents)
                     _AccentSwatch(
+                      name: name,
                       color: themeProvider.isDark
                           ? darkThemeAccent(color)
                           : color,
@@ -296,11 +297,14 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
 /// One accent colour to pick, ticked when it is the one in use.
 class _AccentSwatch extends StatelessWidget {
   const _AccentSwatch({
+    required this.name,
     required this.color,
     required this.isPicked,
     required this.onTap,
   });
 
+  /// Read out: on the screen the colour says it.
+  final String name;
   final Color color;
   final bool isPicked;
   final VoidCallback onTap;
@@ -310,7 +314,7 @@ class _AccentSwatch extends StatelessWidget {
     return Semantics(
       button: true,
       selected: isPicked,
-      label: 'Accent colour',
+      label: name,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,

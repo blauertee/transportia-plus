@@ -22,6 +22,7 @@ import 'package:transportia/screens/location_search_screen.dart';
 import 'package:transportia/services/favorites_service.dart';
 import 'package:transportia/models/saved_place.dart';
 import 'package:transportia/services/saved_places_service.dart';
+import 'package:transportia/utils/app_icons.dart';
 import 'package:transportia/utils/place_icons.dart';
 import 'package:transportia/utils/transportia_icons.dart';
 
@@ -506,7 +507,7 @@ void main() {
     expect(find.text('Home'), findsWidgets);
     await tester.tap(
       find.byWidgetPredicate(
-        (w) => w is IconTile && w.semanticLabel == 'lucide:heart',
+        (w) => w is IconTile && w.icon == AppIcons.resolve('lucide:heart'),
       ),
     );
     await tester.tap(find.text('Save'));
