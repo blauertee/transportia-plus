@@ -17,8 +17,9 @@ import 'walk_target.dart';
 import 'walk_times.dart';
 
 /// Where a plan breaks: the first change likely missed, or the first ride
-/// cancelled, whichever comes first; before either, the first service, once the
-/// rider set off too late for it. Worked out from live data and the clock.
+/// cancelled, whichever comes first; before either, the first service, where
+/// setting off as planned is too late for it. Worked out from live data and the
+/// clock.
 class PlanBreak {
   const PlanBreak._({required this.along, this.change, this.cancelled});
 
@@ -198,8 +199,8 @@ class WorkingWay {
   final bool isFromStart;
 
   /// It is taken from a start the open journey has left by its times: one with
-  /// no ride to miss, or once the rider set off too late for their first. Open
-  /// to them all the same, but no way on from where that leads them.
+  /// no ride to miss, or where setting off as planned is too late for their first.
+  /// Open to them all the same, but no way on from where that leads them.
   final bool isStartBehind;
 
   DateTime get arrives => itinerary.endTime;

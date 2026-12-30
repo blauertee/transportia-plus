@@ -194,8 +194,9 @@ class Changeover {
   static TransitMode? _modeOf(Leg leg) => TransitMode.fromWire(leg.mode);
 }
 
-/// The way to a journey's first service, for a rider who has set off on it: a
-/// change from no ride, judged by its own rule.
+/// The way to a journey's first service, a change from no ride,
+/// judged by its own rule. The app doesn't know when the rider leaves: it takes
+/// it that they set off as planned.
 ///
 /// The planner moves this way with the service, so its time only gets short
 /// where the server was asked for the rides alone, and that service now leaves
