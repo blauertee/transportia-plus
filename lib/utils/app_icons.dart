@@ -139,6 +139,30 @@ abstract final class AppIcons {
     'signpost': kUnknownStopIcon,
   };
 
+  /// What [spokenName] calls the catalogue icons whose own name is American or
+  /// says little about the picture.
+  static const Map<String, String> _spokenNames = {
+    'can-soda': 'Drinks can',
+    'candy': 'Sweet',
+    'candy-off': 'Sweet off',
+    'cookie': 'Biscuit',
+    'cup-soda': 'Cup with a straw',
+    'donut': 'Doughnut',
+    'elevator': 'Lift',
+    'faucet': 'Tap',
+    'flower-2': 'Flower on a stem',
+    'git-commit-horizontal': 'Stop on a horizontal line',
+    'git-commit-vertical': 'Stop on a vertical line',
+    'hand-truck': 'Sack truck',
+    'navigation-2': 'Navigation arrow up',
+    'navigation-2-off': 'Navigation arrow up off',
+    'popsicle': 'Ice lolly',
+    'store': 'Shop',
+    'theater': 'Theatre',
+    'truck': 'Lorry',
+    'truck-electric': 'Electric lorry',
+  };
+
   /// The name [name] is saved as from now on: an older favourite's bare
   /// name turns into its namespaced one, and one Lucide has since renamed
   /// into the new one; any other stays as it is.
@@ -154,7 +178,10 @@ abstract final class AppIcons {
   /// [name] in words, for a screen reader: 'Train front' for
   /// `lucide:train-front`.
   static String spokenName(String name) {
-    final words = canonical(name).split(':').last.replaceAll('-', ' ');
+    final own = canonical(name).split(':').last;
+    final given = _spokenNames[own];
+    if (given != null) return given;
+    final words = own.replaceAll('-', ' ');
     if (words.isEmpty) return words;
     return '${words[0].toUpperCase()}${words.substring(1)}';
   }
