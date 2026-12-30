@@ -321,9 +321,10 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
       // The card keeps what is dragged on it, and moves when Plan A leaves
       // at another time.
       key: ValueKey(group.id),
-      group: group,
+      group: group.asItRuns,
       onTap: () => _openTrip(group.main),
-      onOpenPlan: _openTrip,
+      // As it is stored: its own screen works out how it runs.
+      onOpenPlan: (plan) => _openTrip(group.counterpartOf(plan)!),
       onOpenMesh: hasPlans ? () => _openInMesh(group) : null,
       onOrderPlans: hasPlans
           ? (plans, moved) => _orderPlans(group, plans, moved)

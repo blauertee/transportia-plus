@@ -8,6 +8,7 @@ import 'geo_utils.dart';
 import 'itinerary_leg_utils.dart';
 import 'journey_graph.dart' show GraphRide;
 import 'leg_notices.dart';
+import 'one_train.dart' show getOffTogether;
 import 'station_names.dart';
 import 'time_utils.dart';
 import 'trip_plan_relations.dart';
@@ -73,7 +74,8 @@ class PlanBreak {
         (leg) =>
             !leg.isStreet &&
             !leg.cancelled &&
-            takenAnyway.contains(nameOfRide(leg)),
+            (takenAnyway.contains(nameOfRide(leg)) ||
+                takenAnyway.contains(leg.knownAs?.tripId)),
       );
 
   /// [plan]'s, as its rider sees it.
@@ -251,10 +253,13 @@ List<JoiningPoint> _placesTo(TripWay open, TripWay way) {
   final last = sharedLastOf(open, way);
   final fromShared = [
     for (final parting in partingsOf(open, way))
-      (partingPlace(way, parting), parting.at == parts?.at),
+      (partingPlace(open, way, parting), parting.at == parts?.at),
     // The very same trains can lead to two ends.
     if (last != null)
-      (ownEndPlace(way.itinerary, last), ownEndOf(open, way) != null),
+      (
+        ownEndPlace(open.itinerary, way.itinerary, last),
+        ownEndOf(open, way) != null,
+      ),
   ];
   return [
     ...points,
@@ -379,7 +384,7 @@ bool canEndAlone(
   final own = base.legs[end.offOpen];
   final ride = way.itinerary.legs[end.off];
   return _getsOff(base, end.offOpen, PlanBreak.ofWay(open), now) &&
-      (isOneStation(own.to, ride.to) || _arrival(ride).isAfter(now)) &&
+      (getOffTogether(own, ride) || _arrival(ride).isAfter(now)) &&
       PlanBreak.ofWay(way, boardedAt: end.off) == null;
 }
 
@@ -562,7 +567,7 @@ PlanBreak? _breakAfter(Itinerary plan, JoiningPoint point, SavedTrip saved) =>
 
 /// Whether [plan] takes [ride] too.
 bool _takes(Itinerary plan, Leg ride) => plan.legs.any(
-  (leg) => leg.isRide && GraphRide.keyOf(leg) == GraphRide.keyOf(ride),
+  (leg) => leg.isRide && GraphRide.stretchOf(leg) == GraphRide.stretchOf(ride),
 );
 
 /// Whether [point]'s ride is still to leave at [now], and the rider on

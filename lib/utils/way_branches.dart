@@ -2,7 +2,7 @@ import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import 'changeover.dart';
 import 'itinerary_leg_utils.dart';
-import 'journey_graph.dart' show GraphRide, GraphStation;
+import 'journey_graph.dart' show GraphRide;
 import 'still_works.dart';
 import 'trip_plan_relations.dart';
 import 'trip_ways.dart';
@@ -107,9 +107,7 @@ class _Candidate {
   final Leg? backOn;
   final bool isWorking;
 
-  String get key =>
-      '${place.along}|${GraphRide.trainOf(place.ride)}|'
-      '${GraphStation.of(place.ride, arriving: false).key}';
+  String get key => '${place.along}|${GraphRide.boardingOf(place.ride)}';
 }
 
 /// [way] where it leaves [open]; null when it doesn't, starts somewhere
@@ -123,7 +121,7 @@ _Candidate? _leaving(TripWays trip, TripWay way, DateTime now) {
   final parting = partingOf(open, way);
   final JoiningPoint place;
   if (parting != null) {
-    place = partingPlace(way, parting);
+    place = partingPlace(open, way, parting);
   } else {
     final first = way.rides.firstOrNull;
     final openFirst = open.rides.firstOrNull;

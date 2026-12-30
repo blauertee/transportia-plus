@@ -1,3 +1,4 @@
+import '../utils/one_train.dart';
 import 'saved_trip.dart';
 
 /// One saved trip as the rider sees it: its plans, Plan A first.
@@ -39,6 +40,31 @@ class TripGroup {
       .reduce((a, b) => a.isAfter(b) ? a : b);
 
   bool isPastAt(DateTime now) => lastArrival.isBefore(now);
+
+  /// This trip for the rider to see: each plan with the live times another has of
+  /// a train both take, where its own timetable has none. Worked out and never
+  /// stored: see [withTimesOfCopies].
+  late final TripGroup asItRuns = hasPlans
+      ? TripGroup._(id, [for (final plan in plans) _asItRuns(plan)])
+      : this;
+
+  /// The plan here that [plan] is, as this trip has it: as stored for one of
+  /// [asItRuns], and the other way round.
+  SavedTrip? counterpartOf(SavedTrip plan) =>
+      plans.where((own) => own.id == plan.id).firstOrNull;
+
+  SavedTrip _asItRuns(SavedTrip plan) {
+    final running = withTimesOfCopies(plan.itinerary, [
+      for (final other in plans)
+        if (other.id != plan.id) other.itinerary,
+    ]);
+    return identical(running, plan.itinerary)
+        ? plan
+        : plan.withLiveItinerary(
+            running,
+            at: plan.liveUpdatedAt ?? plan.savedAt,
+          );
+  }
 
   /// Groups [trips] by [SavedTrip.group], ordered by when their Plan A
   /// leaves; trips of one group keep the order of their letters.

@@ -4,8 +4,8 @@ import '../models/saved_trip.dart';
 import '../models/transit_mode_group.dart';
 import '../models/trip_group.dart';
 import 'geo_utils.dart';
-import 'journey_graph.dart'
-    show GraphRide, kChangeMargin, kStopoverMeters, meetsAtStation;
+import 'journey_graph.dart' show kChangeMargin, kStopoverMeters, meetsAtStation;
+import 'one_train.dart';
 import 'time_utils.dart';
 
 /// Ends of two journeys this close count as the same place.
@@ -89,13 +89,12 @@ bool _near(double lat1, double lon1, double lat2, double lon2) =>
 /// A long-distance train both take is the journey, whatever the way to it. A
 /// shared S-Bahn alone is not.
 bool _sharesLongDistanceRide(Itinerary a, Itinerary b) {
-  bool isLongDistance(Leg leg) =>
-      leg.isRide && TransitModeGroup.longDistance.contains(leg.transitMode);
-  final rides = {
-    for (final leg in a.legs)
-      if (isLongDistance(leg)) leg.tripId,
-  };
-  return b.legs.any((leg) => isLongDistance(leg) && rides.contains(leg.tripId));
+  return a.legs.any(
+    (leg) =>
+        leg.isRide &&
+        TransitModeGroup.longDistance.contains(leg.transitMode) &&
+        b.legs.any((other) => isOneTrain(leg, other)),
+  );
 }
 
 /// How long after a trip gets in a journey on from where it ended still
@@ -247,12 +246,11 @@ List<PlanStitch> stitchesInto(
 /// first stands for both, as every way to it goes with every way on from it.
 List<PlanStitch> trainsAtChange(List<PlanStitch> stitches) {
   final found = <PlanStitch>[];
-  final trains = <String>{};
   for (final stitch in stitches) {
     final ride = stitch.ride;
     if (ride == null || stitch.extendsPlan) continue;
     if (found.isNotEmpty && found.first.fit != stitch.fit) continue;
-    if (trains.add(GraphRide.trainOf(ride))) found.add(stitch);
+    if (!found.any((it) => isOneTrain(it.ride!, ride))) found.add(stitch);
   }
   return found;
 }

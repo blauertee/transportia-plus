@@ -216,7 +216,7 @@ String? _lineNumberOf(String name) {
 List<String> legKeys(List<Leg> legs) {
   String keyAt(int i) {
     final leg = legs[i];
-    if (leg.isRide) return GraphRide.keyOf(leg);
+    if (leg.isRide) return GraphRide.stretchOf(leg);
     final beside = [
       if (i > 0) legs[i - 1],
       if (i + 1 < legs.length) legs[i + 1],
@@ -226,7 +226,7 @@ List<String> legKeys(List<Leg> legs) {
       leg.from.name,
       leg.to.name,
       leg.endTime.difference(leg.startTime).inMinutes,
-      if (beside != null) GraphRide.keyOf(beside),
+      if (beside != null) GraphRide.stretchOf(beside),
     ].join('|');
   }
 

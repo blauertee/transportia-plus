@@ -5,6 +5,7 @@ import 'geo_utils.dart';
 import 'journey_bars.dart' show barNamesOf;
 import 'journey_graph.dart' show GraphRide;
 import 'leg_helper.dart' show getTransitModeName;
+import 'one_train.dart';
 import 'station_names.dart';
 import 'time_utils.dart';
 import 'trip_plan_summary.dart' show kSameStartMeters;
@@ -71,7 +72,7 @@ class PlanName {
 /// * failing all, its longest ride, though others take it too.
 List<PlanName?> planNames(List<Itinerary> plans) {
   if (plans.length < 2) return [for (final _ in plans) null];
-  final all = [for (final plan in plans) _Named(plan)];
+  final all = _namedOf(plans);
   final names = [
     for (final plan in all)
       _telling(plan, [
@@ -97,14 +98,21 @@ PlanName? nameInTrip(TripGroup group, SavedTrip plan) => planNames([
 /// What [way], which nobody saved, is called beside a trip's [plans], whose
 /// own names it doesn't change.
 PlanName nameOfWay(Itinerary way, {required List<Itinerary> beside}) {
-  final named = _Named(way);
-  return _telling(named, [for (final plan in beside) _Named(plan)]) ??
+  final [named, ...others] = _namedOf([way, ...beside]);
+  return _telling(named, others) ??
       _anyLeft(named, {for (final name in planNames(beside)) ?name?.text});
 }
 
 /// What the [rides] of a part of a plan are called: "RE1 08:10", or "U5 + M41".
 PlanName nameOfRides(List<Leg> rides) =>
     _named(rides, timed: rides.length == 1);
+
+/// [plans] to be named beside each other, a train all of them take being one
+/// whatever its trip ids, and also once one of those is cancelled.
+List<_Named> _namedOf(List<Itinerary> plans) => [
+  for (final plan in withOneIdPerTrain(plans, evenCancelled: true))
+    _Named(plan),
+];
 
 /// A plan's rides, the longest first, and what they are called.
 class _Named {
@@ -128,8 +136,8 @@ class _Named {
     for (final ride in rides) timedNameOf(ride),
   };
 
-  /// Whether it takes [ride], by its train or, where two feeds number it
-  /// differently, by its name and time.
+  /// Whether it takes [ride], or one that has the same name and time, which
+  /// would not tell the two apart.
   bool takes(Leg ride) =>
       _trains.contains(GraphRide.trainOf(ride)) ||
       _timedNames.contains(timedNameOf(ride));

@@ -51,6 +51,9 @@ than against hand-written JSON that agrees with our assumptions.
 | `refresh_itinerary_renumbered.json` | `/api/v6/refresh-itinerary` for the first itinerary of `plan_trip_plans.json`, by its opaque id, after DELFI had renumbered its trips: ICE 597 and tram 4 come back under new trip ids, the S5 as a cancelled stand-in without one (2026-12-20) |
 | `refresh_itinerary_ride.json` | `/api/v6/refresh-itinerary` POST with ICE 597 from `plan_trip_plans.json` alone as the structured id, its old trip id and all: the ride under its new id (2026-12-20) |
 | `trip_not_found.json` | `/api/v6/trip` for ICE 597's old trip id: 404, `trip not found` (2026-12-20) |
+| `plan_two_timetables.json` | `/api/v6/plan` Alexanderplatz (52.5219,13.4132) → Augustusplatz, Leipzig (51.3397,12.3810), 4 Jan 2027 08:00 UTC, `detailedTransfers`, `useRoutedTransfers`, `detailedLegs=false`, two of the itineraries of one answer: ICE 91 after the same S3, once as the German timetable has it and once as the Austrian (2026-12-30) |
+| `plan_two_timetables_apart.json` | the same from Potsdamer Platz (52.5096,13.3760), one itinerary each of two answers (the first asked for `HIGHSPEED_RAIL,BUS,TRAM` alone): by bus to the German ICE 91 at Berlin Hbf, by FEX to the Austrian at Südkreuz (2026-12-30) |
+| `trips_two_timetables.json` | thirteen `/api/v6/trip` answers with `detailedLegs=false`, by name: RJX 66 under its four ids while it was late, two of them live, and RJX 866 coupled to it; the halves of Munich's S1 and of Aachen's RB20; RE1 52792 cancelled under one id and running under another; ICE 107 cancelled from Bochum on in the German timetable and not in the Swiss (2026-12-30) |
 
 ## Trimming
 
@@ -59,7 +62,7 @@ more than a parser test needs: `map_routes.json` keeps 1 route, 3 polylines
 and 5 stops; `one_to_all.json` keeps 30 reachable places; `map_stops.json`
 keeps 20 stops; `debug_transfers.json` keeps 5 equivalences and 15
 transfers; the two `plan_journey_graph` files and
-`plan_same_departure.json`, `plan_one_train.json`, `plan_london_paris.json`, `plan_new_york_chicago.json`, `plan_tokyo_midnight.json`, `plan_los_angeles.json` and `plan_mumbai.json` keep the itineraries named above, and `plan_split_ride.json` keeps only its four itineraries, without the page cursors. Nothing else was edited, and no field was removed — array
+`plan_same_departure.json`, `plan_one_train.json`, `plan_london_paris.json`, `plan_new_york_chicago.json`, `plan_tokyo_midnight.json`, `plan_los_angeles.json`, `plan_mumbai.json`, `plan_two_timetables.json` and `plan_two_timetables_apart.json` keep the itineraries named above, and `plan_split_ride.json` keeps only its four itineraries, without the page cursors. Nothing else was edited, and no field was removed — array
 lengths are the only thing that differs from the wire.
 
 Because of that, do not assert cross-references in `map_routes.json`: its

@@ -115,7 +115,7 @@ class StripLanesPainter extends CustomPainter {
   }
 
   PlacedBar? _barOf(Leg ride) {
-    final key = GraphRide.keyOf(ride);
+    final key = GraphRide.stretchOf(ride);
     return rows
         .expand((row) => row.bars)
         .where((bar) => bar.bar.key == key)

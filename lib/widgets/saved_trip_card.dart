@@ -17,6 +17,7 @@ import '../utils/journey_colors.dart';
 import '../utils/journey_trouble.dart';
 import '../utils/itinerary_leg_utils.dart';
 import '../utils/list_reorder.dart';
+import '../utils/one_train.dart';
 import '../utils/changeover.dart';
 import '../utils/duration_formatter.dart';
 import '../utils/time_utils.dart';
@@ -784,13 +785,18 @@ class _Line {
 
   late final List<JourneyBar> bars = journeyBarsOf(plan.itinerary);
 
-  late final JourneyBarLook look =
-      _look ??
-      JourneyBarLook(
-        strips: sharedWithAbove(bars, [
-          for (final plan in _above) journeyBarsOf(plan.itinerary),
-        ]),
-      );
+  late final JourneyBarLook look = _look ?? JourneyBarLook(strips: _shared());
+
+  /// The keys of [bars] a row above has in full, on whichever trip id.
+  Set<String> _shared() {
+    final [_, ...above] = withOneIdPerTrain([
+      plan.itinerary,
+      for (final plan in _above) plan.itinerary,
+    ]);
+    return sharedWithAbove(bars, [
+      for (final journey in above) journeyBarsOf(journey),
+    ]);
+  }
 
   /// What the plan is for, on the day where it can still be boarded or why it
   /// no longer works, and what it costs against Plan A. Only read out: text

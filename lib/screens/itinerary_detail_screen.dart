@@ -30,6 +30,7 @@ import '../widgets/journey/ticket_fares.dart';
 import '../utils/journey_line.dart';
 import '../utils/line_branches.dart';
 import '../utils/line_notices.dart';
+import '../utils/one_train.dart';
 import '../utils/plan_names.dart';
 import '../utils/trip_ways.dart';
 import '../widgets/journey/legend/back_sheet.dart';
@@ -235,7 +236,30 @@ class ItineraryDetailScreen extends StatefulWidget with Screen<Never> {
 class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   DateTime get _now => widget.now ?? DateTime.now();
 
-  late Itinerary _itinerary;
+  /// The journey as last checked, which is what gets stored.
+  late Itinerary _checked;
+
+  /// The journey on screen: [_checked], with the live times another plan of its
+  /// trip has of a train both take ([withTimesOfCopies]).
+  Itinerary get _itinerary {
+    final saved = SavedTripsService.savedTripsListenable.value;
+    if (_running case final it?
+        when identical(it.checked, _checked) && identical(it.saved, saved)) {
+      return it.journey;
+    }
+    final trip = _trip;
+    final journey = trip == null
+        ? _checked
+        : withTimesOfCopies(_checked, [
+            for (final plan in trip.group.plans)
+              if (plan.id != trip.plan?.id) plan.itinerary,
+          ]);
+    _running = (checked: _checked, saved: saved, journey: journey);
+    return journey;
+  }
+
+  ({Itinerary checked, List<SavedTrip> saved, Itinerary journey})? _running;
+
   DateTime? _lastUpdated;
   bool _isRefreshing = false;
 
@@ -267,7 +291,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _itinerary = widget.itinerary;
+    _checked = withOwnIds(widget.itinerary);
     _scroll.addListener(_followBar);
     _scrollToOpening(_kOpenAtTries);
 
@@ -404,7 +428,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       // under; without them the server answers with its own defaults and the
       // street legs come back unrouted.
       final result = await ItineraryRefreshService.refresh(
-        _itinerary,
+        _checked,
         options: await RoutingOptionsService.load(),
       );
 
@@ -416,7 +440,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       setState(() {
         _freshness = result.freshness;
         if (result.didRefresh) {
-          _itinerary = result.itinerary;
+          _checked = result.itinerary;
           _lastUpdated = now;
         }
       });

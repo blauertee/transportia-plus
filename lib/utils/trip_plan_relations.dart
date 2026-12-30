@@ -2,6 +2,7 @@ import '../models/itinerary.dart';
 import 'changeover.dart';
 import 'geo_utils.dart';
 import 'journey_graph.dart';
+import 'one_train.dart' show getOffTogether;
 import 'station_names.dart';
 import 'trip_plan_summary.dart' show kSameStartMeters;
 import 'walk_target.dart';
@@ -233,8 +234,8 @@ PlanRelation relatePlans(
   var shared = 0;
   while (shared < baseRides.length &&
       shared < otherRides.length &&
-      GraphRide.keyOf(baseRides[shared].leg) ==
-          GraphRide.keyOf(otherRides[shared].leg)) {
+      GraphRide.stretchOf(baseRides[shared].leg) ==
+          GraphRide.stretchOf(otherRides[shared].leg)) {
     shared++;
   }
 
@@ -252,9 +253,9 @@ PlanRelation relatePlans(
     );
   }
 
-  final baseKeys = {for (final r in baseRides) GraphRide.keyOf(r.leg)};
+  final baseKeys = {for (final r in baseRides) GraphRide.stretchOf(r.leg)};
   final boarded = otherRides
-      .where((r) => baseKeys.contains(GraphRide.keyOf(r.leg)))
+      .where((r) => baseKeys.contains(GraphRide.stretchOf(r.leg)))
       .firstOrNull;
   if (boarded != null && shared == 0) {
     return PlanRelation._(
@@ -346,11 +347,11 @@ List<JoiningPoint> _joiningPoints(
   final points = <JoiningPoint>[];
   bool isKnown(TransitPlace station) =>
       points.any((point) => isOneStation(point.station, station));
-  final baseByKey = {for (final r in baseRides) GraphRide.keyOf(r.leg): r};
+  final baseByKey = {for (final r in baseRides) GraphRide.stretchOf(r.leg): r};
   for (final (i, ride) in otherRides.indexed.skip(1)) {
     if (baseTrains.contains(GraphRide.trainOf(ride.leg))) continue;
     final before = otherRides[i - 1];
-    final off = baseByKey[GraphRide.keyOf(before.leg)];
+    final off = baseByKey[GraphRide.stretchOf(before.leg)];
     if (off == null) continue;
     if (isKnown(off.leg.to)) continue;
     points.add(
@@ -398,27 +399,35 @@ JoiningPoint? _onItsOwn(Itinerary base, Itinerary other) {
   final last = otherRides.lastOrNull;
   if (last == null) return null;
   final off = baseRides
-      .where((r) => GraphRide.keyOf(r.leg) == GraphRide.keyOf(last.leg))
+      .where((r) => GraphRide.stretchOf(r.leg) == GraphRide.stretchOf(last.leg))
       .firstOrNull;
   if (off == null) return null;
   if (off.index == baseRides.last.index && _endTogether(base, other)) {
     return null;
   }
-  return ownEndPlace(other, (offOpen: off.index, off: last.index));
+  return ownEndPlace(base, other, (offOpen: off.index, off: last.index));
 }
 
+/// Where a rider gets off [ride] for another way on, by the name [own], on the
+/// same train, has for it where that gets off there too.
+TransitPlace stationOff(Leg ride, Leg own) =>
+    getOffTogether(ride, own) ? own.to : ride.to;
+
 /// Where [way] goes on without any ride, off its leg `off`, the last ride it
-/// has, which another journey has as its leg `offOpen`.
-JoiningPoint ownEndPlace(Itinerary way, ({int offOpen, int off}) end) =>
-    JoiningPoint(
-      station: way.legs[end.off].to,
-      legIndex: end.offOpen,
-      onArrival: true,
-      ride: way.legs[end.off],
-      rideIndex: end.off,
-      onItsOwn: way.legs.sublist(end.off + 1),
-      leavesAnyTime: true,
-    );
+/// has, which [open] has as its leg `offOpen`.
+JoiningPoint ownEndPlace(
+  Itinerary open,
+  Itinerary way,
+  ({int offOpen, int off}) end,
+) => JoiningPoint(
+  station: stationOff(way.legs[end.off], open.legs[end.offOpen]),
+  legIndex: end.offOpen,
+  onArrival: true,
+  ride: way.legs[end.off],
+  rideIndex: end.off,
+  onItsOwn: way.legs.sublist(end.off + 1),
+  leavesAnyTime: true,
+);
 
 bool _endTogether(Itinerary a, Itinerary b) {
   final (one, other) = (a.legs.last, b.legs.last);

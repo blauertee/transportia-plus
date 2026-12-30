@@ -1,10 +1,10 @@
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
 import 'journey_graph.dart' show GraphRide, everyChangeFits;
+import 'one_train.dart' show getOffTogether, getOnTogether, isOneTrain;
 import 'reported_time.dart';
 import 'time_utils.dart' show PlaceTime;
 import 'trip_ways.dart';
-import 'walk_target.dart';
 
 /// What goes with a plan taken out of its trip, and what stays.
 ///
@@ -145,11 +145,12 @@ SavedTrip planWithout(OwnPart part, SavedTrip plan, Itinerary journey) {
       if (alone.ridesNamed(id) != null) id,
   ];
   final trip = still.isEmpty ? alone : saved(still);
-  final takenAnyway = plan.takenAnyway;
-  final isStillTaken = way.rides.any((ride) => ride.tripId == takenAnyway);
-  return takenAnyway != null && isStillTaken
-      ? trip.takingAnyway(takenAnyway)
-      : trip;
+  final caught = plan.itinerary.legs
+      .where((leg) => leg.isRide && leg.tripId == plan.takenAnyway)
+      .firstOrNull;
+  if (caught == null) return trip;
+  final own = way.rides.where((ride) => isOneTrain(ride, caught)).firstOrNull;
+  return own == null ? trip : trip.takingAnyway(nameOfRide(own));
 }
 
 /// Between two rides of a plan that others take too, by their places among its
@@ -287,9 +288,9 @@ class _Cutter {
     final there = way.rides;
     if (there.isEmpty) return false;
     bool leavesAlike(Leg ride) =>
-        _isTogether(ride, before!) && isOneStation(ride.to, before.to);
+        _isTogether(ride, before!) && getOffTogether(ride, before);
     bool boardsAlike(Leg ride) =>
-        _isTogether(ride, after!) && isOneStation(ride.from, after.from);
+        _isTogether(ride, after!) && getOnTogether(ride, after);
     if (before == null) {
       return way.startsWith(own) && boardsAlike(there.first);
     }
@@ -419,9 +420,7 @@ class _Cutter {
   String? _fromElsewhere(_Gap gap, TripWay kept) {
     if (gap.before case final before?) {
       final ride = rides[before];
-      return isOneStation(ride.to, _legLike(kept, ride).to)
-          ? null
-          : ride.toName;
+      return getOffTogether(ride, _legLike(kept, ride)) ? null : ride.toName;
     }
     return kept.startsWith(own) ? null : _startOf(own);
   }
@@ -429,9 +428,7 @@ class _Cutter {
   String? _toElsewhere(_Gap gap, TripWay kept) {
     if (gap.after case final after?) {
       final ride = rides[after];
-      return isOneStation(ride.from, _legLike(kept, ride).from)
-          ? null
-          : ride.fromName;
+      return getOnTogether(ride, _legLike(kept, ride)) ? null : ride.fromName;
     }
     return kept.endsWith(own) ? null : _endOf(own);
   }

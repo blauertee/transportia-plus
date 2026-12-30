@@ -48,8 +48,9 @@ on the way.
   runner beside it; see its README.
 - `docs/` holds the screen tree (`navigation.md`), how journeys get along with
   MOTIS (`motis-journeys.md`), when a change counts as missed
-  (`change-states.md`), what each icon means (`icons.md`), and the
-  measurements behind tuned constants.
+  (`change-states.md`), when two trip ids are one train (`one-train.md`),
+  what each icon means (`icons.md`), and the measurements behind tuned
+  constants.
 
 ## Code
 - `flutter analyze` and `dart format .` must be clean, not merely no worse.

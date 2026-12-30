@@ -6,6 +6,7 @@ import '../models/itinerary.dart';
 import '../models/transitous/itinerary_id.dart';
 import 'geo_utils.dart';
 import 'itinerary_leg_utils.dart' show isPlaceholderEndpointName;
+import 'one_train.dart';
 import 'trip_repair.dart' show isRenumberedRide;
 
 /// The shortest a ride is drawn, whatever the zoom: room for its line name.
@@ -178,9 +179,21 @@ class GraphRide implements GraphSpan {
   static String keyOf(Leg leg) =>
       '${leg.tripId}|${leg.from.stopId}|${leg.to.stopId}';
 
-  /// The train [leg] is a stretch of, wherever it is boarded: its trip.
-  /// A ride without a trip id is only ever itself.
-  static String trainOf(Leg leg) => leg.tripId ?? keyOf(leg);
+  /// The train [leg] is a stretch of, wherever it is boarded: its trip, or the
+  /// one it is known by where the journeys it is shown with ride that train
+  /// under another id ([withOneIdPerTrain]). A ride without a trip id is only
+  /// ever itself.
+  static String trainOf(Leg leg) =>
+      leg.knownAs?.tripId ?? leg.tripId ?? keyOf(leg);
+
+  /// [trainOf] [leg] and where it is boarded.
+  static String boardingOf(Leg leg) =>
+      '${trainOf(leg)}|${knownStopOf(leg, leg.from)}';
+
+  /// [boardingOf] [leg] and where it is left: as [keyOf], and the same for the
+  /// same stretch of one train under another id.
+  static String stretchOf(Leg leg) =>
+      '${boardingOf(leg)}|${knownStopOf(leg, leg.to)}';
 }
 
 /// Getting off one ride and onto the next, in the results that do.
@@ -339,9 +352,14 @@ class JourneyGraph {
       .reduce((a, b) => a.isBefore(b) ? a : b);
 
   factory JourneyGraph.build(List<Itinerary> results) {
-    final itineraries = _byDeparture(
-      results.where((it) => it.hasTransit).toList(),
-    );
+    final shown = results.where((it) => it.hasTransit).toList();
+    // Only the comparing goes by these. What is drawn stays each journey's own
+    // ride, as what is wrong with it is looked up by.
+    final known = {
+      for (final (i, journey) in withOneIdPerTrain(shown).indexed)
+        for (final (j, leg) in journey.legs.indexed) shown[i].legs[j]: leg,
+    };
+    final itineraries = _byDeparture(shown, known);
 
     // A train carries on from the column before when that result takes
     // it too, wherever it gets on; otherwise it starts a bar of its own.
@@ -355,7 +373,7 @@ class JourneyGraph {
       GraphRide? previous;
       final onto = <GraphRide>[];
       for (final leg in legs) {
-        final train = GraphRide.trainOf(leg);
+        final train = GraphRide.trainOf(known[leg]!);
         var ride = byTrain[train];
         if (ride == null || ride.lastColumn != i - 1) {
           ride = byTrain[train] = GraphRide._(train, leg);
@@ -369,8 +387,8 @@ class JourneyGraph {
               .putIfAbsent((
                 previous,
                 ride,
-                GraphRide.keyOf(off),
-                GraphRide.keyOf(leg),
+                GraphRide.stretchOf(known[off]!),
+                GraphRide.stretchOf(known[leg]!),
               ), () => GraphChange(previous!, ride!, off, leg))
               .itineraries
               .add(i);
@@ -434,10 +452,15 @@ class JourneyGraph {
   /// it, and once more past each column between them that does not. A
   /// result that shares nothing with the last one placed is the earliest
   /// left.
-  static List<Itinerary> _byDeparture(List<Itinerary> results) {
+  ///
+  /// [known] is each of their legs as the others know its train.
+  static List<Itinerary> _byDeparture(
+    List<Itinerary> results,
+    Map<Leg, Leg> known,
+  ) {
     Set<String> rides(Itinerary it) => {
       for (final leg in it.legs)
-        if (leg.isRide) GraphRide.trainOf(leg),
+        if (leg.isRide) GraphRide.trainOf(known[leg]!),
     };
     final left = [...results]
       ..sort((a, b) => a.startTime.compareTo(b.startTime));
@@ -1439,10 +1462,7 @@ bool isSameJoinedJourney(Itinerary joined, Itinerary planned) {
 
 /// Whether [journey] takes the train [ride] is on, for any stretch of it.
 bool takesTrainOf(Itinerary journey, Leg ride) => journey.legs.any(
-  (leg) =>
-      leg.isRide &&
-      (GraphRide.trainOf(leg) == GraphRide.trainOf(ride) ||
-          isRenumberedRide(leg, ride)),
+  (leg) => leg.isRide && (isOneTrain(leg, ride) || isRenumberedRide(leg, ride)),
 );
 
 /// [journey]'s trips, as the indices of the leg each is boarded on and the
