@@ -5,6 +5,7 @@ import 'journey_bars.dart' show barNamesOf;
 import 'journey_graph.dart'
     show GraphRide, NotPlanned, changeFits, journeyOfLegs;
 import 'one_train.dart';
+import 'times_of_copies.dart';
 import 'trip_plan_relations.dart' show JoiningPoint, stationOff, walkBetween;
 import 'trip_plan_summary.dart' show kSameStartMeters;
 import 'walk_times.dart';
@@ -83,7 +84,7 @@ class TripWay {
 
 /// Every way of one trip, worked out from its plans.
 class TripWays {
-  TripWays._(this.all, this.open);
+  TripWays._(this.all, this.open, this.openCheckedAt);
 
   /// The ways of [plans]. With [open], the journey on screen, its times are
   /// the ones every way sharing a ride with it goes by, and it is found
@@ -91,7 +92,9 @@ class TripWays {
   ///
   /// Of the same ride in several plans, each may have been checked at
   /// another time: the open journey's says how it runs, then the plan's
-  /// that was checked last.
+  /// that was checked last. [openCheckedAt] is when the open one's live times
+  /// were asked for, where that is not what is stored with its plan. Times of a
+  /// train under another trip id go by those checks alone: [withTimesOfCopies].
   ///
   /// [takenAnyway] is what the rider said of [open] on screen, where that is
   /// more than is stored with its plan.
@@ -99,25 +102,40 @@ class TripWays {
     Iterable<SavedTrip> plans, {
     Itinerary? open,
     SavedTrip? openAs,
+    DateTime? openCheckedAt,
     Set<String>? takenAnyway,
   }) {
+    final openAt = openCheckedAt ?? openAs?.liveUpdatedAt;
     final saved = [
       ?openAs,
       for (final plan in plans)
         if (plan.id != openAs?.id) plan,
     ];
-    final checked = _latestCheckedFirst(saved, openAs);
+    final checked = [
+      ?openAs,
+      for (final plan in latestCheckedFirst(saved, (it) => it.liveUpdatedAt))
+        if (plan.id != openAs?.id) plan,
+    ];
+    final copies = [
+      if (open != null) (journey: open, at: openAt),
+      for (final plan in saved)
+        if (open == null || plan.id != openAs?.id) checkedPlan(plan),
+    ];
     Itinerary asItRuns(SavedTrip plan) => plan.id == openAs?.id && open != null
         ? open
-        : withRidesAsIn(plan.itinerary, [
-            ?open,
-            for (final other in checked) other.itinerary,
-          ]);
+        : withTimesOfCopies(
+            withRidesAsIn(plan.itinerary, [
+              ?open,
+              for (final other in checked) other.itinerary,
+            ]),
+            checkedAt: plan.liveUpdatedAt ?? plan.savedAt,
+            others: copies,
+          ).journey;
     final sources = [
       for (final plan in saved) _Source.ofPlan(plan, asItRuns(plan)),
     ];
     final ways = _Joiner(sources).ways();
-    if (open == null) return TripWays._(ways, null);
+    if (open == null) return TripWays._(ways, null, null);
 
     // Among the ways, unless it is no journey of this trip's plans at all.
     final own = _Source.ofJourney(open);
@@ -127,10 +145,10 @@ class TripWays {
     if (at < 0) {
       final withOpen = _Joiner([own, ...sources]).ways();
       final shown = _asOpen(withOpen.first, open, takenAnyway);
-      return TripWays._([...withOpen]..[0] = shown, shown);
+      return TripWays._([...withOpen]..[0] = shown, shown, openAt);
     }
     final shown = _asOpen(ways[at], open, takenAnyway);
-    return TripWays._([...ways]..[at] = shown, shown);
+    return TripWays._([...ways]..[at] = shown, shown, openAt);
   }
 
   static TripWay _asOpen(TripWay way, Itinerary open, Set<String>? taken) =>
@@ -146,21 +164,20 @@ class TripWays {
   /// The plans first, in the order given, then the ways nobody saved.
   final List<TripWay> all;
 
-  /// The journey on screen, when one was given.
+  /// The journey on screen, when one was given, and when its live times were
+  /// asked for; null where that isn't known.
   final TripWay? open;
+  final DateTime? openCheckedAt;
 }
 
 /// [journey] with every ride one of [others] takes too, from and to the same
 /// stops, as the first of them has it: one train runs one way, whichever
 /// plan was checked last. The walk after it moves with its arrival.
 ///
-/// Where they have its train under another trip id, it is known as theirs, and
-/// runs as they say if it has no live times of its own: see [withOneIdPerTrain].
+/// Where they have its train under another trip id, it is known as theirs: see
+/// [withOneIdPerTrain].
 Itinerary withRidesAsIn(Itinerary journey, Iterable<Itinerary> others) =>
-    withOneIdPerTrain([
-      ...others,
-      withTimesOfCopies(_withSameRidesAsIn(journey, others), others),
-    ]).last;
+    withOneIdPerTrain([...others, _withSameRidesAsIn(journey, others)]).last;
 
 Itinerary _withSameRidesAsIn(Itinerary journey, Iterable<Itinerary> others) {
   final known = <String, Leg>{};
@@ -185,24 +202,6 @@ bool _runAlike(Leg a, Leg b) =>
     a.cancelled == b.cancelled &&
     a.startTime.isAtSameMomentAs(b.startTime) &&
     a.endTime.isAtSameMomentAs(b.endTime);
-
-/// [plans] by when each was last checked, the latest first, one never
-/// checked last; [first] before all.
-List<SavedTrip> _latestCheckedFirst(List<SavedTrip> plans, SavedTrip? first) {
-  final never = DateTime.fromMillisecondsSinceEpoch(0);
-  final order = [...plans.indexed]
-    ..sort((a, b) {
-      final by = (b.$2.liveUpdatedAt ?? never).compareTo(
-        a.$2.liveUpdatedAt ?? never,
-      );
-      return by != 0 ? by : a.$1.compareTo(b.$1);
-    });
-  return [
-    ?first,
-    for (final (_, plan) in order)
-      if (plan.id != first?.id) plan,
-  ];
-}
 
 List<Leg> _ridesOf(Itinerary journey) => [
   for (final leg in journey.legs)

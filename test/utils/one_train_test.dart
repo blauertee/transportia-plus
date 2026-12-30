@@ -281,51 +281,6 @@ void main() {
         'Bern',
       );
       expect(isOneTrain(swiss, germanEnd), isFalse);
-      expect(
-        withTimesOfCopies(onlyRides([swiss]), [
-          onlyRides([germanEnd]),
-        ]).legs.single,
-        same(swiss),
-      );
-    });
-  });
-
-  group('live times of a copy', () {
-    Leg shared(Leg ride, List<Leg> others) =>
-        withTimesOfCopies(onlyRides([ride]), [
-          for (final other in others) onlyRides([other]),
-        ]).legs.single;
-
-    test('are those of the same stretch', () {
-      // 12 minutes late at Linz by the German and the Hungarian data; the
-      // Austrian timetable knows nothing of it.
-      final ride = stretchOf(austrian, 'Meidling', 'Linz');
-      expect(ride.realTime, isFalse);
-      final running = shared(ride, [asLine90, german]);
-      expect(running.realTime, isTrue);
-      expect(running.startTime, DateTime.utc(2026, 12, 30, 15, 46));
-      expect(running.endTime, DateTime.utc(2026, 12, 30, 16, 56));
-      expect(running.scheduledStartTime, ride.scheduledStartTime);
-      expect(running.tripId, austrian.tripId);
-      expect(running.to.track, '5A-F');
-      expect(running.to.scheduledTrack, '5');
-      // The snapshot says what the ride says.
-      final read = Leg.fromJson(running.sourceJson!);
-      expect(read.tripId, austrian.tripId);
-      expect(read.endTime, running.endTime);
-      expect(read.from.stopId, ride.from.stopId);
-    });
-
-    test('are not taken where it has its own, or the copy has none', () {
-      final ride = stretchOf(german, 'Meidling', 'Linz');
-      expect(shared(ride, [hungarian]), same(ride));
-      final silent = stretchOf(austrian, 'Meidling', 'Linz');
-      expect(shared(silent, [asLine90]), same(silent));
-    });
-
-    test('are not taken from a ride that leaves out a part of it', () {
-      final ride = stretchOf(austrian, 'Wien H', 'Linz');
-      expect(shared(ride, [stretchOf(german, 'Meidling', 'Linz')]), same(ride));
     });
   });
 
@@ -396,6 +351,5 @@ void main() {
     ];
     expect(withOneIdPerTrain(journeys), same(journeys));
     expect(withOneIdPerTrain(const []), isEmpty);
-    expect(withTimesOfCopies(journeys.first, const []), same(journeys.first));
   });
 }

@@ -1,4 +1,4 @@
-import '../utils/one_train.dart';
+import '../utils/times_of_copies.dart';
 import 'saved_trip.dart';
 
 /// One saved trip as the rider sees it: its plans, Plan A first.
@@ -54,16 +54,17 @@ class TripGroup {
       plans.where((own) => own.id == plan.id).firstOrNull;
 
   SavedTrip _asItRuns(SavedTrip plan) {
-    final running = withTimesOfCopies(plan.itinerary, [
-      for (final other in plans)
-        if (other.id != plan.id) other.itinerary,
-    ]);
-    return identical(running, plan.itinerary)
+    final running = withTimesOfCopies(
+      plan.itinerary,
+      checkedAt: plan.liveUpdatedAt ?? plan.savedAt,
+      others: [
+        for (final other in plans)
+          if (other.id != plan.id) checkedPlan(other),
+      ],
+    );
+    return running.since == null
         ? plan
-        : plan.withLiveItinerary(
-            running,
-            at: plan.liveUpdatedAt ?? plan.savedAt,
-          );
+        : plan.withLiveItinerary(running.journey, at: null);
   }
 
   /// Groups [trips] by [SavedTrip.group], ordered by when their Plan A

@@ -557,7 +557,10 @@ class SavedTrip {
   /// Returns this trip untouched when [refreshed] has no JSON to store.
   /// Stamping it fresh over the old snapshot would claim times the trip does
   /// not actually carry.
-  SavedTrip withLiveItinerary(Itinerary refreshed, {required DateTime at}) {
+  ///
+  /// [at] is when they were asked for; null where nothing new was, and the
+  /// stamp stays.
+  SavedTrip withLiveItinerary(Itinerary refreshed, {required DateTime? at}) {
     final json = refreshed.sourceJson;
     if (json == null) return this;
 
@@ -578,7 +581,7 @@ class SavedTrip {
       savedAt: savedAt,
       isDirect: isDirect,
       itineraryJson: json,
-      liveUpdatedAt: at,
+      liveUpdatedAt: at ?? liveUpdatedAt,
       group: group,
       letter: letter,
       parts: parts,

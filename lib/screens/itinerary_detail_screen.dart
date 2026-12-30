@@ -32,6 +32,7 @@ import '../utils/line_branches.dart';
 import '../utils/line_notices.dart';
 import '../utils/one_train.dart';
 import '../utils/plan_names.dart';
+import '../utils/times_of_copies.dart';
 import '../utils/trip_ways.dart';
 import '../widgets/journey/legend/back_sheet.dart';
 import '../widgets/journey/legend/signs_sheet.dart';
@@ -239,28 +240,51 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
   /// The journey as last checked, which is what gets stored.
   late Itinerary _checked;
 
+  /// When [_checked]'s live times were asked for; null where nobody knows.
+  DateTime? _checkedAt;
+
   /// The journey on screen: [_checked], with the live times another plan of its
   /// trip has of a train both take ([withTimesOfCopies]).
-  Itinerary get _itinerary {
-    final saved = SavedTripsService.savedTripsListenable.value;
-    if (_running case final it?
-        when identical(it.checked, _checked) && identical(it.saved, saved)) {
-      return it.journey;
-    }
-    final trip = _trip;
-    final journey = trip == null
-        ? _checked
-        : withTimesOfCopies(_checked, [
-            for (final plan in trip.group.plans)
-              if (plan.id != trip.plan?.id) plan.itinerary,
-          ]);
-    _running = (checked: _checked, saved: saved, journey: journey);
-    return journey;
+  Itinerary get _itinerary => _asItRuns.journey;
+
+  /// When the oldest of the live times on screen were asked for.
+  DateTime? get _lastUpdated {
+    final (own, copies) = (_checkedAt, _asItRuns.since);
+    return own != null && copies != null && copies.isBefore(own) ? copies : own;
   }
 
-  ({Itinerary checked, List<SavedTrip> saved, Itinerary journey})? _running;
+  ({Itinerary journey, DateTime? since}) get _asItRuns {
+    final saved = SavedTripsService.savedTripsListenable.value;
+    final of = (checked: _checked, at: _checkedAt, saved: saved);
+    if (_running case final it?
+        when identical(it.of.checked, of.checked) &&
+            it.of.at == of.at &&
+            identical(it.of.saved, of.saved)) {
+      return it.running;
+    }
+    final running = withTimesOfCopies(
+      _checked,
+      checkedAt: _checkedAt ?? DateTime.now(),
+      others: _otherPlans.map(checkedPlan),
+    );
+    _running = (of: of, running: running);
+    return running;
+  }
 
-  DateTime? _lastUpdated;
+  ({
+    ({Itinerary checked, DateTime? at, List<SavedTrip> saved}) of,
+    ({Itinerary journey, DateTime? since}) running,
+  })?
+  _running;
+
+  /// The plans of the trip on screen but the one it is.
+  Iterable<SavedTrip> get _otherPlans {
+    final trip = _trip;
+    return trip == null
+        ? const []
+        : trip.group.plans.where((plan) => plan != trip.plan);
+  }
+
   bool _isRefreshing = false;
 
   /// Legs behind the traveller when last logged, so the log says when the
@@ -299,9 +323,10 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     // result was fetched moments ago; a saved trip carries whatever the last
     // live check folded into it, so it opens on those times and says how old
     // they are rather than showing the plan and claiming to know nothing.
-    _lastUpdated = widget.savedTrip == null
+    // A way through a trip is made of plans that may each be older.
+    _checkedAt = widget.savedTrip == null && widget.wayOf == null
         ? DateTime.now()
-        : widget.savedTrip!.liveUpdatedAt;
+        : widget.savedTrip?.liveUpdatedAt;
 
     // Every open re-checks, not only a pull. Whether a change can still be
     // made is a claim about right now, and a screen that had been sat in
@@ -427,9 +452,10 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       // The refresh re-plans, so it needs the settings the journey was planned
       // under; without them the server answers with its own defaults and the
       // street legs come back unrouted.
+      final options = await RoutingOptionsService.load();
       final result = await ItineraryRefreshService.refresh(
         _checked,
-        options: await RoutingOptionsService.load(),
+        options: options,
       );
 
       if (!mounted) return;
@@ -441,7 +467,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
         _freshness = result.freshness;
         if (result.didRefresh) {
           _checked = result.itinerary;
-          _lastUpdated = now;
+          _checkedAt = now;
         }
       });
 
@@ -461,11 +487,33 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
           ),
         );
       }
+      if (result.freshness != ItineraryFreshness.unreachable) {
+        await _checkCopies(options);
+      }
     } finally {
       // Cleared however the check ended: loading the options or the
       // refresh itself may throw, and left set, nothing would refresh
       // again until the screen closed.
       _isRefreshing = false;
+    }
+  }
+
+  /// Checks the other plans that may have live times of a train this journey has
+  /// none of, as Saved trips checks them, and only where it hasn't just done so:
+  /// see [plansToAsk]. What they say then is on screen as soon as it is stored.
+  Future<void> _checkCopies(RoutingOptions options) async {
+    if (!_checked.startTime.isBefore(_now.add(kLiveFrom))) return;
+    final plans = plansToAsk(_checked, _otherPlans, checkedAt: DateTime.now());
+    for (final plan in plans) {
+      if (!mounted) return;
+      if (ItineraryRefreshService.isLongPast(plan.itinerary, now: _now)) {
+        continue;
+      }
+      AppLog.debug(
+        _kLog,
+        'Live check of Plan ${plan.letter} for a train of it',
+      );
+      await SavedTripsService.checkPlan(plan, options: options);
     }
   }
 
@@ -853,6 +901,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
     trip.group.plans,
     open: _itinerary,
     openAs: trip.plan,
+    openCheckedAt: _lastUpdated,
     takenAnyway: {?_takenAnyway},
   );
 

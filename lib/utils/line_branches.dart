@@ -70,7 +70,10 @@ List<LineBranch> lineBranchesOf(JourneyLine line, TripWays trip) {
                 if (way.plan case final plan?)
                   // As it runs now, whatever was last stored of it.
                   identical(way, open)
-                      ? plan.withLiveItinerary(way.itinerary, at: line.now)
+                      ? plan.withLiveItinerary(
+                          way.itinerary,
+                          at: trip.openCheckedAt ?? line.now,
+                        )
                       : plan,
             ],
             open: on.itinerary,

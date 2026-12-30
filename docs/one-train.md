@@ -54,13 +54,25 @@ Of 255 such pairs on six boards of 30 December, while they were under way,
 
 - 103 had live times under one id and none under the other, which then says the
   train is on time: RJX 66 was 13 minutes late into Linz by two of its four ids.
-  So the times of the one are used for the other.
+  So the times of the one are used for the other (`withTimesOfCopies`).
 - 12 had live times under both, never more than 2 minutes apart. Each keeps its
   own.
 - 3 were cancelled under one id only. RE1 52792 was cancelled under one and
   planned to run under the other; ICE 107 was cancelled from Bochum on, while the
   Swiss timetable still had it from Basel. Those stay two trains, each as its own
   timetable has it.
+
+Times are only taken from a check about as new as the plan's own. A train that
+was 11 minutes late an hour ago may have caught up, and a rider told so as news
+misses it. Saved trips checks the plans of a trip every minute, one after the
+other, so two checks up to 2 minutes apart (`kSameRound`) are of one round, and of
+those the latest counts. Anything older is left at the timetable's time. The
+itinerary checks one plan alone, so it has the plan with the copy checked too, if
+that wasn't just done (`plansToAsk`).
+
+This also covers a copy that is cancelled since: such a check isn't stored
+(`SavedTripsService.shouldStoreLiveResult`), so the plan keeps its last delay, but
+under its old check time.
 
 ## What it can't tell
 

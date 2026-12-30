@@ -2,7 +2,6 @@ import '../models/itinerary.dart';
 import 'journey_graph.dart' show GraphRide, GraphStation;
 import 'time_utils.dart' show isSameMinute;
 import 'walk_target.dart' show isOneStation;
-import 'walk_times.dart' show withWalksAfterRides;
 
 // One train under several trip ids.
 //
@@ -28,7 +27,7 @@ bool isOneTrain(Leg a, Leg b) =>
     a.isRide &&
     b.isRide &&
     (a.tripId == b.tripId ||
-        _isOff(a) == _isOff(b) &&
+        isOff(a) == isOff(b) &&
             _numberOf(a) != null &&
             _numberOf(a) == _numberOf(b) &&
             _together(a, b) == true);
@@ -58,37 +57,6 @@ List<Itinerary> withOneIdPerTrain(
   }
 
   return [for (final journey in journeys) _withLegs(journey, known)];
-}
-
-/// [journey] with the live times one of [others] has of a train both take, where
-/// it has none itself: its timetable then knows of no delay, and would say the
-/// train is on time. The first of [others] to have any says how it runs. The
-/// walk after it moves with its arrival.
-///
-/// Times alone: that a train is cancelled each timetable says for itself.
-Itinerary withTimesOfCopies(Itinerary journey, Iterable<Itinerary> others) {
-  final [own, ...rest] = withOneIdPerTrain([journey, ...others]);
-  final live = [
-    for (final other in rest)
-      for (final leg in other.legs)
-        if (leg.isRide && leg.realTime && !_isOff(leg)) leg,
-  ];
-  Leg asItRuns(Leg leg) {
-    if (!leg.isRide || leg.realTime || _isOff(leg)) return leg;
-    final train = GraphRide.trainOf(own.legs[journey.legs.indexOf(leg)]);
-    for (final copy in live) {
-      if (copy.tripId == leg.tripId || GraphRide.trainOf(copy) != train) {
-        continue;
-      }
-      if (cutTo(copy, leg.from, leg.to) case final same?) {
-        return leg.withTimesOfCopy(same);
-      }
-    }
-    return leg;
-  }
-
-  final running = _withLegs(journey, asItRuns);
-  return identical(running, journey) ? journey : withWalksAfterRides(running);
 }
 
 /// [journey] known by its own ids alone, for one that leaves the others behind.
@@ -150,8 +118,8 @@ Map<String, KnownTrain> _trainsOf(
   for (final MapEntry(key: id, value: legs) in rides.entries) {
     final number = _numberOf(legs.first);
     if (number == null) continue;
-    final isOff = !evenCancelled && legs.any(_isOff);
-    alike.putIfAbsent('$number $isOff', () => []).add(id);
+    final isCancelled = !evenCancelled && legs.any(isOff);
+    alike.putIfAbsent('$number $isCancelled', () => []).add(id);
   }
   return {
     for (final ids in alike.values)
@@ -278,7 +246,7 @@ List<TransitPlace> _callsOf(Leg ride) => [
 
 /// Whether [ride] can't be taken as planned: cancelled, or where it is boarded or
 /// left, as by a train that turns round before.
-bool _isOff(Leg ride) =>
+bool isOff(Leg ride) =>
     ride.cancelled || ride.from.cancelled || ride.to.cancelled;
 
 /// The number [ride]'s train runs by, as timetables write it: "ICE 91", "91",

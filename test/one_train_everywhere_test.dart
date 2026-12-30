@@ -20,6 +20,7 @@ import 'package:transportia/widgets/saved_trip_card.dart';
 
 import 'support/evening_plans_fixture.dart' show delayRide;
 import 'support/fake_planner.dart';
+import 'support/phone_zone.dart';
 import 'support/trip_ways_fixture.dart';
 import 'support/two_timetables_fixture.dart';
 
@@ -33,7 +34,14 @@ DateTime _on(int hour, int minute) => DateTime.utc(2027, 1, 4, hour, minute);
 
 const _late = Duration(minutes: 11);
 
+/// [journeys] as the plans of a trip whose live times were asked for in one go.
+List<SavedTrip> _checkedTogether(List<Itinerary> journeys) => [
+  for (final plan in plansOf(journeys))
+    plan.withLiveItinerary(plan.itinerary, at: _on(8, 0)),
+];
+
 void main() {
+  usePhoneZoneHere('Europe/Berlin');
   // Boarded at Südkreuz in one and at Berlin Hbf in the other.
   final a = fexToAustrian();
   final b = busToGerman();
@@ -91,7 +99,7 @@ void main() {
       const start = TransitPlace(name: 'Karlsplatz', lat: 48.2, lon: 16.37);
       const end = TransitPlace(name: 'Hallstatt', lat: 47.56, lon: 13.65);
       final ways = TripWays(
-        plansOf([
+        _checkedTogether([
           sentAs([
             feeder('D', start, austrian.from, (15, 5)),
             austrian,
@@ -266,7 +274,7 @@ void main() {
   group('live times', () {
     final (:german, :austrian) = oneSearch(germanLate: _late);
     TripGroup running(List<Itinerary> plans) =>
-        TripGroup.fromTrips(plansOf(plans)).single.asItRuns;
+        TripGroup.fromTrips(_checkedTogether(plans)).single.asItRuns;
 
     test('of one copy are used where the other has none', () {
       final plan = running([austrian, german]).main.itinerary;
@@ -296,7 +304,7 @@ void main() {
     });
 
     test('hold in the ways of the trip', () {
-      final plans = plansOf([german, austrian]);
+      final plans = _checkedTogether([german, austrian]);
       final trip = TripWays(plans, open: german, openAs: plans.first);
       final other = trip.all.firstWhere((way) => way.plan == plans.last);
       expect(_ice(other.itinerary).endTime, _ice(german).endTime);
@@ -314,8 +322,36 @@ void main() {
     test('are not made up for a stop nobody reported', () {
       // Known from Südkreuz on, where Plan B has been on it since Hbf.
       final late = fexToAustrian(late: _late);
-      final trip = TripGroup.fromTrips(plansOf([late, b])).single;
+      final trip = TripGroup.fromTrips(_checkedTogether([late, b])).single;
       expect(trip.asItRuns.plans.last, same(trip.plans.last));
+    });
+
+    test('are those checked last, wherever they are shown', () {
+      final at = DateTime.utc(2027, 1, 4, 8, 50);
+      final third = oneSearch(germanLate: const Duration(minutes: 13)).german;
+      final json = third.sourceJson!;
+      _ice(third).sourceJson!['tripId'] = 'third-id';
+      final [a, b, c] = plansOf([austrian, german, Itinerary.fromJson(json)]);
+      // Plan B is checked first, and Plan C a minute later.
+      final plans = [
+        a.withLiveItinerary(a.itinerary, at: at),
+        b.withLiveItinerary(b.itinerary, at: at),
+        c.withLiveItinerary(
+          c.itinerary,
+          at: at.add(const Duration(minutes: 1)),
+        ),
+      ];
+      final ends = _ice(third).endTime;
+      final group = TripGroup.fromTrips(plans).single;
+      Itinerary planA(TripWays trip) =>
+          trip.all.firstWhere((way) => way.plan?.id == a.id).itinerary;
+
+      expect(_ice(group.asItRuns.main.itinerary).endTime, ends);
+      expect(_ice(planA(TripWays(plans))).endTime, ends);
+      expect(
+        _ice(planA(TripWays(plans, open: german, openAs: plans[1]))).endTime,
+        ends,
+      );
     });
 
     test('stay each its own where both have some', () {
@@ -332,7 +368,7 @@ void main() {
     test('a trip with one id for each train stays as it is', () {
       final trip = TripGroup.fromTrips(plansOf([german])).single;
       expect(trip.asItRuns, same(trip));
-      final two = TripGroup.fromTrips(plansOf([b, german])).single;
+      final two = TripGroup.fromTrips(_checkedTogether([b, german])).single;
       expect(two.asItRuns.plans, two.plans);
     });
   });
@@ -378,7 +414,9 @@ void main() {
     });
 
     test('neither takes on what the other says', () {
-      final trip = TripGroup.fromTrips(plansOf([off, german])).single.asItRuns;
+      final trip = TripGroup.fromTrips(
+        _checkedTogether([off, german]),
+      ).single.asItRuns;
       expect(trip.plans.map((plan) => _ice(plan.itinerary).cancelled), [
         true,
         false,

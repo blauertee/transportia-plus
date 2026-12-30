@@ -78,6 +78,8 @@ void main() {
           'Prague (Central Bus Station Florenc) → Florenc': 'Florenc',
           'Prague (Na Knížecí in Ostrovského street) → Anděl': 'Anděl',
           'München Hbf → ZOB': 'ZOB',
+          // One station, whose names leave that in doubt.
+          'S Südkreuz Bhf (Berlin) → Berlin Südkreuz': 'Berlin Südkreuz',
           'Flughafen Köln/Bonn Bf → Cologne - Airport Bus Station':
               'Cologne - Airport Bus Station',
           'Pittsburgh Intermodal Station → Pittsburgh Amtrak Station':
