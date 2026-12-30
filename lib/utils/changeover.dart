@@ -33,7 +33,7 @@ enum ChangeState {
 class Changeover {
   const Changeover({required this.transfer, this.arriving, this.departing});
 
-  /// The ride that gets you here. Null when the journey starts on this walk.
+  /// The ride that gets you here. Null for [SettingOff], before any ride.
   final Leg? arriving;
 
   /// The walk across, which is what makes this a change rather than a stop.
@@ -192,6 +192,67 @@ class Changeover {
   }
 
   static TransitMode? _modeOf(Leg leg) => TransitMode.fromWire(leg.mode);
+}
+
+/// The way to a journey's first service, a change from no ride,
+/// judged by its own rule. The app doesn't know when the rider leaves: it takes
+/// it that they set off as planned.
+///
+/// The planner moves this way with the service, so its time only gets short
+/// where the server was asked for the rides alone, and that service now leaves
+/// earlier.
+class SettingOff extends Changeover {
+  const SettingOff._({required super.transfer, required Leg super.departing});
+
+  /// That of a journey of [legs] at [now]. Null before the rider is to set
+  /// off, as they can still leave sooner; where the journey starts with a
+  /// service, or nobody reports on that; and where a change leads to it, which
+  /// is judged as every other.
+  static SettingOff? of(List<Leg> legs, {required DateTime now}) {
+    if (legs.isEmpty || now.isBefore(legs.first.startTime)) return null;
+    final at = legs.indexWhere((leg) => !leg.isStreet);
+    if (at <= 0 || !legs[at].realTime) return null;
+    final way = legs[at - 1];
+    // On foot from where the rider's own bike, or a shared one, is left.
+    final isChange =
+        !way.isOnWheels &&
+        changeoversOf(
+          buildDisplayLegs(legs),
+        ).any((change) => identical(change.transfer, way));
+    return isChange ? null : SettingOff._(transfer: way, departing: legs[at]);
+  }
+
+  Leg get _service => departing!;
+
+  /// The stop the service leaves from.
+  @override
+  TransitPlace get place => _service.from;
+
+  @override
+  String get placeName => _service.fromName;
+
+  /// When the walk there starts; a bike has got there.
+  @override
+  DateTime get arrivesAt => transfer.isOnWheels
+      ? transfer.to.arrival ?? transfer.endTime
+      : transfer.startTime;
+
+  @override
+  DateTime get departsAt => _service.startTime;
+
+  @override
+  Duration get needs => transfer.isOnWheels ? Duration.zero : super.needs;
+
+  /// When the rider is at the stop.
+  DateTime get thereAt => arrivesAt.add(walk);
+
+  @override
+  ChangeState get state {
+    final gap = departsAt.difference(arrivesAt);
+    if (gap < walk) return ChangeState.likelyMissed;
+    if (gap < needs) return ChangeState.atRisk;
+    return ChangeState.fine;
+  }
 }
 
 /// Every change in a journey, in the order they are travelled.

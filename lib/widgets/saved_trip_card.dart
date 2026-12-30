@@ -15,9 +15,7 @@ import '../utils/still_works.dart';
 import '../utils/journey_bars.dart';
 import '../utils/journey_colors.dart';
 import '../utils/journey_trouble.dart';
-import '../utils/itinerary_leg_utils.dart';
 import '../utils/list_reorder.dart';
-import '../utils/changeover.dart';
 import '../utils/duration_formatter.dart';
 import '../utils/time_utils.dart';
 import '../utils/plan_parts.dart';
@@ -150,10 +148,13 @@ class _SavedTripCardState extends State<SavedTripCard> {
   }
 
   // Of Plan A, from its stored live times.
-  bool get _isBroken => PlanBreak.ofPlan(_trip) != null;
-  bool get _hasTightChange => changeoversOf(
-    buildDisplayLegs(_trip.itinerary.legs),
-  ).any((change) => change.isAtRisk);
+  JourneyTrouble get _trouble => JourneyTrouble.of(
+    _trip.itinerary,
+    now: _now,
+    takenAnyway: _trip.ridesTakenAnyway,
+  );
+  bool get _isBroken => _trouble.broken != null;
+  bool get _hasTightChange => _trouble.tight.isNotEmpty;
 
   /// Something on it is cancelled, a shared bike to its first train too: no
   /// ride to break at, so nothing else on the card has it in words.
@@ -446,6 +447,7 @@ class _Plans extends StatelessWidget {
     // From the stored live times: what the last check found.
     final trouble = JourneyTrouble.of(
       main.itinerary,
+      now: now,
       takenAnyway: main.ridesTakenAnyway,
     );
     if (trouble.broken case final broken?) {
@@ -509,6 +511,7 @@ class _Plans extends StatelessWidget {
         _mainLine(
           JourneyTrouble.of(
             main.itinerary,
+            now: now,
             takenAnyway: main.ridesTakenAnyway,
             instead: stillMade,
           ),
