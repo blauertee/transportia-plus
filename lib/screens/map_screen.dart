@@ -62,10 +62,10 @@ import '../utils/map_visibility.dart';
 import '../utils/haptics.dart';
 import '../navigation/back_step.dart';
 import '../navigation/routes.dart';
-import '../utils/leg_helper.dart';
 import '../utils/map_marker_utils.dart';
 import '../utils/polyline_utils.dart';
 import '../utils/stop_time_utils.dart';
+import '../utils/vehicle_marker.dart';
 import '../widgets/custom_card.dart';
 import '../widgets/error_notice.dart';
 import '../widgets/app_toggle_switch.dart';
@@ -1338,7 +1338,10 @@ class _MapScreenState extends State<MapScreen>
         entry.value.colorIndex,
       );
       if (segData == null) continue;
-      final visual = _vehicleMarkerVisual(segData);
+      final visual = VehicleMarkerVisual.of(
+        label: segData.label,
+        mode: segData.mode,
+      );
       final imageId = await _ensureVehicleMarkerImage(visual, segData.color);
       if (imageId == null) continue;
       final existing = _focusedVehicles[entry.key];
@@ -1411,7 +1414,10 @@ class _MapScreenState extends State<MapScreen>
         selected.colorIndex,
       );
       if (segData == null) continue;
-      final visual = _vehicleMarkerVisual(segData);
+      final visual = VehicleMarkerVisual.of(
+        label: segData.label,
+        mode: segData.mode,
+      );
       final imageId = await _ensureVehicleMarkerImage(visual, segData.color);
       if (imageId == null) continue;
       final existing = _vehicles[tripId];
@@ -2963,29 +2969,13 @@ class _MapScreenState extends State<MapScreen>
     }
   }
 
-  _VehicleMarkerVisual _vehicleMarkerVisual(_TripSegmentData data) {
-    final trimmed = data.label.trim();
-    final condensed = trimmed.replaceAll(RegExp(r'\s+'), '');
-    if (condensed.isNotEmpty && condensed.length <= 4) {
-      return _VehicleMarkerVisual.text(condensed);
-    }
-    return _VehicleMarkerVisual.icon(getLegIcon(data.mode));
-  }
-
-  String _vehicleMarkerImageId(_VehicleMarkerVisual visual, Color color) {
-    final colorHex = colorToHex(color).replaceAll('#', '');
-    final rawKey = visual.text ?? 'icon-${visual.icon?.codePoint ?? 0}';
-    final key = rawKey.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
-    return 'vehicle-$colorHex-$key';
-  }
-
   Future<String?> _ensureVehicleMarkerImage(
-    _VehicleMarkerVisual visual,
+    VehicleMarkerVisual visual,
     Color color,
   ) async {
     final controller = _controller;
     if (controller == null || !_isMapReady) return null;
-    final imageId = _vehicleMarkerImageId(visual, color);
+    final imageId = visual.imageId(color);
     if (_vehicleMarkerImages.contains(imageId)) return imageId;
     try {
       final image = await _buildVehicleMarkerImage(visual, color);
@@ -2999,7 +2989,7 @@ class _MapScreenState extends State<MapScreen>
   }
 
   Future<Uint8List> _buildVehicleMarkerImage(
-    _VehicleMarkerVisual visual,
+    VehicleMarkerVisual visual,
     Color color,
   ) async {
     const double size = 44;
