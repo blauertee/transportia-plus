@@ -20,22 +20,27 @@ class JourneyTrouble {
   /// longer matters then.
   static const none = JourneyTrouble._();
 
-  /// [itinerary]'s, whose rider gets a ride of [takenAnyway], and those before
-  /// it, whatever the times say. Once it breaks, [instead] is the way that still gets in
-  /// soonest: where that comes back on to this journey, the rest of it holds.
+  /// [itinerary]'s at [now], whose rider gets a ride of [takenAnyway], and those
+  /// before it, whatever the times say. Once it breaks, [instead] is the way that
+  /// still gets in soonest: where that comes back on to this journey, the rest of
+  /// it holds.
   factory JourneyTrouble.of(
     Itinerary itinerary, {
+    required DateTime now,
     Set<String> takenAnyway = const {},
     WorkingWay? instead,
   }) {
     final legs = itinerary.legs;
-    final broken = PlanBreak.of(itinerary, takenAnyway: takenAnyway);
+    final broken = PlanBreak.of(itinerary, now: now, takenAnyway: takenAnyway);
     final nobodyGets = broken?.cancelled ?? broken?.change?.departing;
     final brokenAt = nobodyGets == null
         ? legs.length
         : legs.indexOf(nobodyGets);
     int boards(Changeover change) => legs.indexOf(change.departing!);
-    final changes = changeoversOf(buildDisplayLegs(legs));
+    final changes = [
+      ?SettingOff.of(legs, now: now),
+      ...changeoversOf(buildDisplayLegs(legs)),
+    ];
     final caught = [
       for (final change in changes)
         if (change.isMissed && boards(change) < brokenAt) change.departing!,
@@ -68,7 +73,8 @@ class JourneyTrouble {
   /// Where it breaks; null while it still works.
   final PlanBreak? broken;
 
-  /// The changes on the way there is that are makeable, but only just.
+  /// The changes on the way there is that are makeable, but only just; the way
+  /// to the first ride too.
   final List<Changeover> tight;
 
   /// The ride the change to is likely missed, also where the rider goes on past

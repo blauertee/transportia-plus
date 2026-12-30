@@ -19,7 +19,7 @@ const Duration kUnshownWalk = Duration(minutes: 5);
 const double kBarGap = 3;
 
 /// The least space in front of a ride whose change is marked as missed or at
-/// risk, for the mark.
+/// risk, for the mark; the first of a row too, for the way to it.
 const double kChangeMarkGap = 18;
 
 /// The least length of a bar drawn as a thin line.
@@ -634,18 +634,26 @@ List<PlacedRow> _timeAxis(
       for (final row in rows) [for (final bar in row) place(bar)],
     ];
     if (pins == null) return [for (final row in placed) PlacedRow(row)];
-    return _withPins(placed, pins, xOf);
+    return _withPins(placed, pins, xOf, marked);
   }
 
-  /// From where to where the bars reach on [x], and the pins but for what
-  /// may stand out.
+  /// From where to where the bars reach on [x], with the mark in front of the
+  /// first, and the pins but for what may stand out.
   (double, double) reachOf(List<double> x) {
-    if (pins == null) return (0, x.last);
+    if (pins == null) {
+      final starts = [
+        for (final row in rows)
+          if (row.isNotEmpty)
+            x[at[row.first.start]!] - _markBefore(row, marked),
+      ];
+      return (starts.fold(0, math.min), x.last);
+    }
     final half = pins.width / 2 - pins.overhang;
     var (from, to) = (double.infinity, double.negativeInfinity);
     for (final row in placeOn(x)) {
       if (row.bars.isEmpty) continue;
-      from = math.min(from, row.bars.first.left);
+      final bars = [for (final placed in row.bars) placed.bar];
+      from = math.min(from, row.bars.first.left - _markBefore(bars, marked));
       to = math.max(to, row.bars.last.right + kBarGap);
       if (row.startPin case final pin?) from = math.min(from, pin - half);
       if (row.endPin case final pin?) to = math.max(to, pin + half + kBarGap);
@@ -669,6 +677,10 @@ List<PlacedRow> _timeAxis(
   return placeOn(x, squeeze: squeeze, shift: -from * squeeze);
 }
 
+/// The room for a mark in front of the whole [row].
+double _markBefore(List<JourneyBar> row, Set<String> marked) =>
+    marked.contains(row.first.key) ? kChangeMarkGap : 0;
+
 /// [rows] with their pins: each at its time, by [xOf], or as near to it as
 /// the bar beside it lets it. Pins of one moment stand under each other, and
 /// one of an earlier moment never after one of a later.
@@ -676,6 +688,7 @@ List<PlacedRow> _withPins(
   List<List<PlacedBar>> rows,
   PinRoom pins,
   double Function(double time) xOf,
+  Set<String> marked,
 ) {
   final reach = pins.gap + pins.width / 2;
   final starts = <double, double>{};
@@ -685,7 +698,9 @@ List<PlacedRow> _withPins(
     if (pins.times[i].start case final time?) {
       starts[time] = math.min(
         starts[time] ?? xOf(time),
-        row.first.left - reach,
+        row.first.left -
+            _markBefore([for (final placed in row) placed.bar], marked) -
+            reach,
       );
     }
     if (pins.times[i].end case final time?) {

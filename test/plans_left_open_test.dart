@@ -185,8 +185,10 @@ void main() {
       expect(PlanBreak.of(a)?.change?.departing?.tripId, 'ice 597');
       expect(PlanBreak.of(a, takenAnyway: taken), isNull);
       final plan = plansOf([a]).single;
-      expect(PlanBreak.ofPlan(plan), isNotNull);
-      expect(PlanBreak.ofPlan(plan.takingAnyway('ice 597')), isNull);
+      PlanBreak? ofPlan(SavedTrip plan) =>
+          PlanBreak.of(plan.itinerary, takenAnyway: plan.ridesTakenAnyway);
+      expect(ofPlan(plan), isNotNull);
+      expect(ofPlan(plan.takingAnyway('ice 597')), isNull);
       // Another one than the one it breaks at.
       expect(PlanBreak.of(a, takenAnyway: {'ice 91'})?.change, isNotNull);
     });

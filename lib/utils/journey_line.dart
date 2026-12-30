@@ -609,27 +609,25 @@ class JourneyLine {
   LineStretch? stretchOf(int step) {
     if (step == fork || isLost(step) || toldAfter(step) == null) return null;
     final here = steps[step];
-    final first = _firstChange;
     return LineStretch(
       there: here.spanMinutes,
       onFoot: here.walkMinutes,
       seconds: here.ends.difference(here.starts).inSeconds,
       isTight:
-          (here.change?.isAtRisk ?? false) ||
+          (_changeAt(here)?.isAtRisk ?? false) ||
           takenAnyway != null && _isMissedBefore(step) ||
-          first?.step == step && first!.state == ChangeState.atRisk ||
           _isTightAtFirstStop(here),
       isGuess: here.walkIsGuess,
     );
   }
 
   /// Whether the change at [step] is a missed one that [takenAnyway] has.
-  bool _isMissedBefore(int step) {
-    if (step + 1 == lostFrom) return false;
-    final first = _firstChange;
-    return (steps[step].change?.isMissed ?? false) ||
-        first?.step == step && first!.state == ChangeState.likelyMissed;
-  }
+  bool _isMissedBefore(int step) =>
+      step + 1 != lostFrom && (_changeAt(steps[step])?.isMissed ?? false);
+
+  /// The change made at [step], or the way to the first service from there.
+  Changeover? _changeAt(LineStep step) =>
+      identical(step, _beforeFirst) ? _settingOff : step.change;
 
   /// Whether the way on from the first stop leaves the rider only just enough.
   bool _isTightAtFirstStop(LineStep step) =>
@@ -638,22 +636,19 @@ class JourneyLine {
       step.ends.difference(step.starts).inSeconds < (step.walk?.duration ?? 0);
 
   void _findBreak() {
-    final broken = PlanBreak.of(itinerary, takenAnyway: {?takenAnyway});
+    final broken = PlanBreak.of(
+      itinerary,
+      now: now,
+      takenAnyway: {?takenAnyway},
+    );
     final cancelled = switch (broken?.cancelled) {
       final ride? => steps.indexWhere((step) => identical(step.ride, ride)),
       null => null,
     };
-    final first = _firstChange;
-    // The way to the first ride comes before all else, but for a ride that
-    // doesn't run: nobody is late for that.
-    final missesFirst =
-        first?.state == ChangeState.likelyMissed &&
-        !_isFirstCaught &&
-        (cancelled == null || steps.indexWhere((s) => s.isService) < cancelled);
-    if (missesFirst) {
-      missed = steps[first!.step];
-      lostFrom = first.step + 1;
-      if (!showsAnyway) _atFirstStop = _thereAt(missed!);
+    if (broken?.settingOff case final way?) {
+      missed = _beforeFirst;
+      lostFrom = steps.indexOf(missed!) + 1;
+      if (!showsAnyway) _atFirstStop = way.thereAt;
     } else if (cancelled != null) {
       final isElsewhere = steps[cancelled - 1].kind == LineStepKind.board;
       lostFrom = isElsewhere ? cancelled - 1 : cancelled;
@@ -671,22 +666,10 @@ class JourneyLine {
     _ownLostFrom = lostFrom;
   }
 
-  /// The rider said they get the first service, or a later one, all the same.
-  bool get _isFirstCaught {
-    final first = steps.where((step) => step.isService).first.ride!;
-    return PlanBreak.lastCaught(itinerary, {?takenAnyway}) >=
-        itinerary.legs.indexOf(first);
-  }
-
   /// When a rider who set off is at the first stop, where they won't get there
   /// in time for the first ride; null where they do, or say so.
   DateTime? get atFirstStop => _atFirstStop;
   DateTime? _atFirstStop;
-
-  static DateTime _thereAt(LineStep step) => switch (step.walk) {
-    final walk? => step.starts.add(Changeover(transfer: walk).walk),
-    null => step.starts,
-  };
 
   /// Puts [way] in the place of what is lost. The ride this journey breaks at
   /// keeps its row, right after the place [way] is taken at: it is why.
@@ -819,33 +802,19 @@ class JourneyLine {
         isOneStation(one.to, other.to);
   }
 
-  /// The place before the first service, once the rider has set off, and
-  /// whether the way there still makes it. Before that nothing is lost: they
-  /// can leave sooner.
-  ///
-  /// The planner moves the way to the first service with it, so this only comes
-  /// up where the server was asked for the rides alone.
-  ({int step, ChangeState state})? get _firstChange {
-    if (steps.isEmpty || now.isBefore(steps.first.starts)) return null;
-    final ride = steps.indexWhere((step) => step.isService);
-    if (ride <= 0 || !steps[ride].ride!.realTime) return null;
-    final at = steps[ride - 1].kind == LineStepKind.board ? ride - 2 : ride - 1;
-    final step = steps[at];
-    // A change of its own is judged as every other.
-    if (step.change != null) return null;
-    final gap = step.ends.difference(step.starts);
-    final walk = step.walk;
-    if (walk == null && !step.isOffWheels) return null;
-    final way = walk == null ? null : Changeover(transfer: walk);
-    return (
-      step: at,
-      state: gap < (way?.walk ?? Duration.zero)
-          ? ChangeState.likelyMissed
-          : gap < (way?.needs ?? Duration.zero)
-          ? ChangeState.atRisk
-          : ChangeState.fine,
-    );
-  }
+  late final SettingOff? _settingOff = SettingOff.of(itinerary.legs, now: now);
+
+  /// The place the rider goes to the first service from, once they have set
+  /// off; null where [_settingOff] is.
+  late final LineStep? _beforeFirst = switch (_settingOff) {
+    final way? => ownSteps.lastWhere(
+      (step) =>
+          step.isPlace &&
+          (identical(step.walk, way.transfer) ||
+              identical(step.arriving, way.transfer)),
+    ),
+    null => null,
+  };
 
   /// Whether a backup could be planned from [step]: a change between two
   /// services that is still to be made.

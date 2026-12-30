@@ -455,13 +455,14 @@ class _JourneyGraphPanelState extends State<JourneyGraphPanel> {
         saved?.group.isPastAt(_now) ?? journey.endTime.isBefore(_now);
     if (isOver) return JourneyTrouble.none;
     final taken = saved?.plan.ridesTakenAnyway ?? const <String>{};
-    final alone = JourneyTrouble.of(journey, takenAnyway: taken);
+    final alone = JourneyTrouble.of(journey, now: _now, takenAnyway: taken);
     if (saved == null || !saved.group.hasPlans || alone.broken == null) {
       return alone;
     }
     final trip = TripWays(saved.group.plans, open: journey, openAs: saved.plan);
     return JourneyTrouble.of(
       journey,
+      now: _now,
       takenAnyway: taken,
       instead: soonestArrival(trip, now: _now),
     );

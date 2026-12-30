@@ -387,9 +387,41 @@ void main() {
       }
 
       expect(gap({on.key}), closeTo(kChangeMarkGap, 0.01));
-      // In front of the first ride there is no change.
       expect(gap({off.key}), lessThan(kChangeMarkGap - 1));
-      expect(gap({}), gap({off.key}));
+    });
+
+    test('so has the way to the first ride, in front of the row', () {
+      final rows = [
+        journeyBarsOf(_journey([_leg('BUS', 10, 60, name: '1')])),
+        journeyBarsOf(_journey([_leg('BUS', 10, 80, name: '2')])),
+      ];
+      final marked = {rows.first.single.key};
+      final [first, second] = layOutPlans(rows, 200, _width, marked: marked);
+      expect(first.bars.single.left, closeTo(kChangeMarkGap, 0.01));
+      // On one axis, the other row starts there too.
+      expect(second.bars.single.left, first.bars.single.left);
+      _expectInside(second.bars, 200);
+
+      final pinned = layOutPlans(
+        rows,
+        200,
+        _width,
+        marked: marked,
+        pins: PinRoom(
+          times: [
+            for (final row in rows) (start: row.first.start - 1, end: null),
+          ],
+          width: 8,
+          gap: 3,
+          overhang: 0,
+        ),
+      ).first;
+      final pin = pinned.startPin!;
+      expect(pin, greaterThanOrEqualTo(4 - 0.01));
+      expect(
+        pinned.bars.single.left - pin,
+        greaterThanOrEqualTo(kChangeMarkGap + 3 + 4 - 0.01),
+      );
     });
 
     test('so has one that a late train leaves no time for', () {

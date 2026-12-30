@@ -346,8 +346,8 @@ class JourneyBarLook {
   /// The bars the rider no longer gets to, once the journey breaks: faint.
   final Set<String> lost;
 
-  /// The ride the change before is likely missed for, or at risk: a mark
-  /// stands between the two.
+  /// The ride the change before is likely missed for, or at risk, or the way to
+  /// it where it is the first: a mark stands in front of it.
   final String? missed;
   final String? atRisk;
 
@@ -435,13 +435,15 @@ class JourneyBarRow extends StatelessWidget {
     child: ColoredBox(color: kStreetLegColor.withValues(alpha: 0.6)),
   );
 
-  /// On the line, halfway between the bars either side of the change.
+  /// On the line, halfway between the bars either side of the change; before
+  /// the first bar, in the room there is for it.
   Iterable<Widget> _marks(JourneyBarLook look) sync* {
-    for (var i = 1; i < bars.length; i++) {
-      final key = bars[i].bar.key;
+    for (final (i, PlacedBar(:bar, :left)) in bars.indexed) {
+      final key = bar.key;
       if (!look.marked.contains(key)) continue;
+      final from = i == 0 ? left - kChangeMarkGap : bars[i - 1].right;
       yield Positioned(
-        left: (bars[i - 1].right + bars[i].left - ChangeMark.size) / 2,
+        left: (from + left - ChangeMark.size) / 2,
         top: (height - ChangeMark.size) / 2,
         child: ChangeMark(isMissed: key == look.missed),
       );
@@ -477,8 +479,8 @@ class JourneyBarRow extends StatelessWidget {
   }
 }
 
-/// On the way between two rides whose change is likely missed (a ✕), or at
-/// risk (a !).
+/// On the way to a ride that will likely be missed (a ✕), or that is at risk
+/// (a !).
 class ChangeMark extends StatelessWidget {
   const ChangeMark({super.key, required this.isMissed});
 

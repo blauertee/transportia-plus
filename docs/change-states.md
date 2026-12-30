@@ -18,6 +18,24 @@ ICE 597 left at 10:04.", rather than "you missed". Where a ride's name is
 longer than `kGoneRideNameLength` (8), they say "You most likely missed this
 change." (`changeGoneMessage`, `lib/utils/leg_notices.dart`).
 
+## The way to the first train
+
+`SettingOff`, beside `Changeover`, judges the way to the first service. The
+app doesn't know whether the rider has set off, so it says nothing before they
+should have: until then they can leave sooner. From then on:
+
+- **Likely missed**: there is less time than the walk itself, as above. By bike
+  or car: it gets there after the train has left.
+- **At risk**: less than the planner's time for it.
+- **Fine** otherwise, without real-time data, and where the journey starts with
+  the train.
+
+`PlanBreak.of` with a `now` counts it as the first place a plan can break. The
+itinerary, the trip's card and the Mesh all ask that, with the same clock.
+Another plan is open then when it boards something else at that stop in time, or
+can still be taken from the start (`isOpenPastFirstRide`,
+`lib/utils/still_works.dart`).
+
 ## When the rider gets there
 
 The gap runs from when the arriving ride itself gets in, by live times
