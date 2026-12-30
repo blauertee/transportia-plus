@@ -5,21 +5,40 @@ import 'package:transportia/theme/accent_colors.dart';
 import '../support/app_shell.dart';
 
 void main() {
-  testWidgets('each accent colour is read out by its name', (tester) async {
+  testWidgets('each accent colour is read out by its name, and which one is '
+      'picked', (tester) async {
     await pumpInAppShell(tester, const AppearanceScreen());
 
-    for (final name in [
-      'Teal',
-      'Blue',
-      'Green',
-      'Orange',
-      'Red',
-      'Purple',
-      'Pink',
-      'Indigo',
-    ]) {
-      expect(find.bySemanticsLabel(name), findsOne, reason: name);
+    void expectPicked(String picked) {
+      const names = [
+        'Teal',
+        'Blue',
+        'Green',
+        'Orange',
+        'Red',
+        'Purple',
+        'Pink',
+        'Indigo',
+      ];
+      expect(kAccentColors, hasLength(names.length));
+      for (final name in names) {
+        expect(
+          tester.getSemantics(find.bySemanticsLabel(name)),
+          matchesSemantics(
+            label: name,
+            isButton: true,
+            hasSelectedState: true,
+            isSelected: name == picked,
+            hasTapAction: true,
+          ),
+          reason: name,
+        );
+      }
     }
-    expect(kAccentColors, hasLength(8));
+
+    expectPicked('Teal');
+    await tester.tap(find.bySemanticsLabel('Indigo'));
+    await tester.pumpAndSettle();
+    expectPicked('Indigo');
   });
 }
