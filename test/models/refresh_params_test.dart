@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transportia/models/itinerary.dart';
 import 'package:transportia/models/routing_options.dart';
+import 'package:transportia/models/transitous/itinerary_id.dart';
 
+import '../support/opaque_id.dart';
 import '../support/plan_fixtures.dart';
 
 /// A real itinerary from `test/fixtures/transitous/`.
@@ -167,10 +169,94 @@ void main() {
   });
 
   group('a shared link, known only by its id', () {
-    test('is found within everything the server allows', () {
-      final sent = _refresh(null);
-      expect(sent['maxPreTransitTime'], '${_transitousLimit.inSeconds}');
-      expect(sent['maxPostTransitTime'], '${_transitousLimit.inSeconds}');
+    /// The limits sent to the first ride and from the last, in seconds.
+    (int, int) limits(String? id, {Duration serverLimit = _transitousLimit}) {
+      final sent = RoutingOptions.defaults
+          .toRefreshParams(
+            linkId: id == null ? null : ItineraryId.tryDecode(id),
+            serverLimit: serverLimit,
+          )
+          .toQuery();
+      return (
+        int.parse(sent['maxPreTransitTime']!),
+        int.parse(sent['maxPostTransitTime']!),
+      );
+    }
+
+    (int, int) limitsOf(List<LegId> legs) => limits(opaqueId(legs));
+
+    const all = 2 * 3600;
+    const quarter = Duration(minutes: 15);
+
+    test('looks for a shared vehicle as far as a saved trip does', () {
+      expect(limits(rental.id), (1020 + 300, all));
+      expect(_refresh(rental)['maxPreTransitTime'], '${1020 + 300}');
+    });
+
+    test('goes by the longer end when both rent', () {
+      final both = _fixture('plan_itinerary_rental_both.json');
+      expect(limits(both.id), (840 + 300, 840 + 300));
+    });
+
+    test('goes by the longer end, whatever that is made on', () {
+      expect(
+        limitsOf([
+          idLeg('WALK', const Duration(minutes: 25)),
+          idRide(),
+          idLeg('RENTAL', const Duration(minutes: 5)),
+        ]),
+        (all, 25 * 60 + 300),
+      );
+    });
+
+    test('looks for where to leave the car no further than planned', () {
+      final car = _fixture('plan_itinerary_car_parking.json');
+      // The 19-minute walk at the other end is the longer one.
+      expect(limits(car.id), (1140 + 300, all));
+      for (final mode in ['CAR', 'CAR_PARKING', 'CAR_DROPOFF']) {
+        expect(limitsOf([idRide(), idLeg(mode, quarter)]), (all, 1200));
+      }
+    });
+
+    test('leaves the rider\'s own feet and bike everything', () {
+      // At the pace of whoever opens it, which may be slower than that of
+      // whoever shared it.
+      expect(limits(bike.id), (all, all));
+      expect(
+        limitsOf([idLeg('WALK', quarter), idRide(), idLeg('WALK', quarter)]),
+        (all, all),
+      );
+    });
+
+    test('never goes past what the server allows', () {
+      (int, int) capped(int seconds) =>
+          limits(rental.id, serverLimit: Duration(seconds: seconds));
+      expect(capped(1319), (1319, 1319));
+      expect(capped(1320), (1320, 1320));
+      expect(capped(1321), (1320, 1321));
+    });
+
+    test('has everything the server allows when the id does not say', () {
+      expect(limits(null), (all, all));
+      expect(limits('abc'), (all, all));
+      // From station to station, and with nothing to ride.
+      expect(limitsOf([idRide()]), (all, all));
+      expect(limitsOf([idLeg('RENTAL', quarter)]), (all, all));
+      // A mode that came after this app, and a way that takes no time.
+      expect(limitsOf([idLeg('HOVERBOARD', quarter), idRide()]), (all, all));
+      expect(limitsOf([idLeg('RENTAL', Duration.zero), idRide()]), (all, all));
+      expect(limitsOf([idLeg('RENTAL', -quarter), idRide()]), (all, all));
+    });
+
+    test('is found by any vehicle, since the id names none', () {
+      final sent = RoutingOptions.defaults
+          .toRefreshParams(
+            linkId: ItineraryId.tryDecode(rental.id!),
+            serverLimit: _transitousLimit,
+          )
+          .toQuery();
+      expect(sent['preTransitRentalFormFactors'], isNull);
+      expect(sent['preTransitRentalProviders'], isNull);
     });
 
     test('fetches every shape, since none is stored', () {

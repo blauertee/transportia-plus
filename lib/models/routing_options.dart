@@ -2,6 +2,7 @@ import '../api/endpoints/trip_endpoint.dart';
 import '../api/params/plan_params.dart';
 import 'itinerary.dart';
 import 'transit_mode_group.dart';
+import 'transitous/itinerary_id.dart';
 
 /// A stop the user wants the journey to pass through.
 class ViaStopOption {
@@ -525,20 +526,34 @@ class RoutingOptions {
   /// and it has to have a path to draw. With [everyShape], all of them are:
   /// for a journey joined in the app, which takes the answer's legs.
   ///
-  /// Without an [itinerary] — a shared link, known only by its id — there is
-  /// nothing to measure, so the limit is [serverLimit] and every shape is
-  /// fetched, since none is stored yet.
+  /// Without an [itinerary] — a shared link, known only by its id — every
+  /// shape is fetched, since none is stored yet. The limits come from
+  /// [linkId], the id as far as the app can read it ([_linkStreetLimits]).
+  /// It says that a vehicle is rented, but not which, so any will do.
   RefreshItineraryOptions toRefreshParams({
     Itinerary? itinerary,
+    ItineraryId? linkId,
     required Duration serverLimit,
     List<String> rentalProviderGroups = const [],
     bool everyShape = false,
   }) {
     final firstMile = itinerary?.firstMileLegs ?? const <Leg>[];
     final lastMile = itinerary?.lastMileLegs ?? const <Leg>[];
-    final streetLimit = itinerary == null
-        ? serverLimit
-        : _refreshStreetLimit([firstMile, lastMile], serverLimit);
+    final Duration? preTransitLimit;
+    final Duration? postTransitLimit;
+    if (itinerary == null) {
+      (preTransitLimit, postTransitLimit) = _linkStreetLimits(
+        linkId,
+        serverLimit,
+      );
+    } else {
+      preTransitLimit = postTransitLimit = _refreshStreetLimit([
+        for (final stretch in [firstMile, lastMile])
+          Duration(
+            seconds: stretch.fold(0, (total, leg) => total + leg.duration),
+          ),
+      ], serverLimit);
+    }
     final rents = [...firstMile, ...lastMile].any((leg) => leg.rental != null);
     return RefreshItineraryOptions(
       requireDisplayNameMatch: true,
@@ -555,9 +570,9 @@ class RoutingOptions {
       noCompulsoryReservation: noCompulsoryReservation ? true : null,
       transitModes: transitModes,
       preTransitModes: firstMileModes,
-      maxPreTransitTime: streetLimit,
+      maxPreTransitTime: preTransitLimit,
       postTransitModes: lastMileModesInUse,
-      maxPostTransitTime: streetLimit,
+      maxPostTransitTime: postTransitLimit,
       preTransitRentals:
           _rentedOn(firstMile) ??
           _rentalFilters(firstMileRentalFormFactors, rentalProviderGroups),
@@ -577,20 +592,55 @@ class RoutingOptions {
   /// when it re-routes a leg it already knows.
   static const Duration _refreshStreetHeadroom = Duration(minutes: 5);
 
-  /// The limit a refresh needs to find [stretches] again, or null when there
-  /// is no street stretch at either end to find.
+  /// The limit a refresh needs to find a way that takes each of [stretches]
+  /// again, or null when there is no street stretch at either end to find.
   static Duration? _refreshStreetLimit(
-    List<List<Leg>> stretches,
+    Iterable<Duration> stretches,
     Duration serverLimit,
   ) {
-    final longest = stretches
-        .map((legs) => legs.fold(0, (total, leg) => total + leg.duration))
-        .fold(0, (a, b) => a > b ? a : b);
-    if (longest == 0) return null;
-    final limit = Duration(seconds: longest) + _refreshStreetHeadroom;
+    final longest = stretches.fold(Duration.zero, (a, b) => a > b ? a : b);
+    if (longest == Duration.zero) return null;
+    final limit = longest + _refreshStreetHeadroom;
     // A server that does not say what it allows is not capped here.
     if (serverLimit > Duration.zero && limit > serverLimit) return serverLimit;
     return limit;
+  }
+
+  /// The ways to and from the station that take the server past its own
+  /// timeout when it looks for them within everything it allows.
+  static const Set<TransitMode> _slowToFindModes = {
+    TransitMode.rental,
+    TransitMode.car,
+    TransitMode.carParking,
+    TransitMode.carDropoff,
+  };
+
+  /// How far to look for the ways to the first ride and from the last of a
+  /// journey known only by [id].
+  ///
+  /// A shared vehicle or a car is looked for as on the refresh of a stored
+  /// journey. The rider's own feet and bike get everything the server allows:
+  /// they are found quickly, and go at the pace of whoever opens the link. At
+  /// a slower one than that of whoever shared it they would not fit the
+  /// planned time, and there is no stored stretch to show instead.
+  static (Duration, Duration) _linkStreetLimits(
+    ItineraryId? id,
+    Duration serverLimit,
+  ) {
+    final asPlanned = _refreshStreetLimit([
+      ?id?.firstMile?.takes,
+      ?id?.lastMile?.takes,
+    ], serverLimit);
+    Duration limitOf(LegId? stretch) {
+      if (asPlanned == null || stretch == null) return serverLimit;
+      if (stretch.takes <= Duration.zero) return serverLimit;
+      final isSlowToFind = _slowToFindModes.contains(
+        TransitMode.fromWire(stretch.mode),
+      );
+      return isSlowToFind ? asPlanned : serverLimit;
+    }
+
+    return (limitOf(id?.firstMile), limitOf(id?.lastMile));
   }
 
   /// The vehicle a stretch rents, as a filter that finds that kind from that

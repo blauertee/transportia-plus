@@ -7,6 +7,7 @@ import '../theme/ui_icons.dart';
 import '../api/endpoints/trip_endpoint.dart';
 import '../api/transitous_api_exception.dart';
 import '../environment.dart';
+import '../models/transitous/itinerary_id.dart';
 import '../navigation/routes.dart';
 import '../providers/theme_provider.dart';
 import '../services/rental_providers_service.dart';
@@ -76,6 +77,7 @@ class _SharedTripScreenState extends State<SharedTripScreen> {
     try {
       final options = await RoutingOptionsService.load();
       final params = options.toRefreshParams(
+        linkId: ItineraryId.tryDecode(widget.link.itineraryId),
         serverLimit:
             ServerCapabilitiesService.capabilities.value.maxPrePostTransitTime,
         // Provider groups are the rider's server's; another has its own.
