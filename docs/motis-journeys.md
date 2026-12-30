@@ -31,3 +31,9 @@ MOTIS takes each as one leg in its mode (`RENTAL`, `CAR_PARKING`), however many
 legs it answers with. It looks for any vehicle within the limit, and times out
 on a wide one. So ask with the journey's own time and rental provider
 (`toRefreshParams(itinerary:)`), and keep the journey's own legs there.
+
+A car times out the same way; feet and the rider's own bike are found quickly.
+A shared link has only the opaque id. That is base64 of MOTIS's
+`itinerary_id.proto`: each leg's times, places and mode, but not the rental
+provider. `ItineraryId.tryDecode` reads it, so a rental or a car on a link is
+looked for within its own time too (`toRefreshParams(linkId:)`).

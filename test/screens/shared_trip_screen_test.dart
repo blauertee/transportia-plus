@@ -1,5 +1,5 @@
 import 'dart:async';
-
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
@@ -12,14 +12,18 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:transportia/api/transitous_client.dart';
 import 'package:transportia/navigation/routes.dart';
 import 'package:transportia/providers/theme_provider.dart';
+import 'package:transportia/screens/itinerary_detail_screen.dart';
 import 'package:transportia/screens/shared_trip_screen.dart';
 import 'package:transportia/utils/trip_link.dart';
 
 final _trip = File('test/fixtures/transitous/trip.json').readAsStringSync();
+final _rental = File(
+  'test/fixtures/transitous/plan_itinerary_rental.json',
+).readAsStringSync();
 
 /// Answers `/refresh-itinerary` with [status], recording where each request
-/// went. 200 answers with the captured trip.
-List<Uri> _serve({int status = 200}) {
+/// went. 200 answers with [answer], or the captured trip.
+List<Uri> _serve({int status = 200, String? answer}) {
   final requests = <Uri>[];
   TransitousClient.instance = TransitousClient(
     httpClient: MockClient((request) async {
@@ -27,7 +31,7 @@ List<Uri> _serve({int status = 200}) {
         requests.add(request.url);
         return status == 200
             ? http.Response(
-                _trip,
+                answer ?? _trip,
                 200,
                 headers: {'content-type': 'application/json; charset=utf-8'},
               )
@@ -169,5 +173,50 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.byType(SharedTripScreen), findsNothing);
+  });
+
+  /// Opens the captured journey with a shared scooter from [host]'s link.
+  Future<Uri> openRental(WidgetTester tester, {String? host}) async {
+    final requests = _serve(answer: _rental);
+    final id = (jsonDecode(_rental) as Map<String, dynamic>)['id'] as String;
+    await _pump(tester, TripLink(itineraryId: id, host: host));
+    if (host != null) await tester.tap(find.text('Open with $host'));
+    await _settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+    // The id goes to the server as it came.
+    expect(requests.single.queryParameters['itineraryId'], id);
+    return requests.single;
+  }
+
+  testWidgets('a shared scooter is looked for no further than it was planned', (
+    tester,
+  ) async {
+    final sent = (await openRental(tester)).queryParameters;
+
+    // 17 minutes with the walks to and from it, and five more.
+    expect(sent['maxPreTransitTime'], '1320');
+    expect(sent['maxPostTransitTime'], '7200');
+    expect(find.byType(SharedTripScreen), findsNothing);
+    expect(find.byType(ItineraryDetailScreen), findsOneWidget);
+  });
+
+  testWidgets('also on the server that planned it', (tester) async {
+    final request = await openRental(tester, host: 'motis.example');
+    expect(request.host, 'motis.example');
+    expect(request.queryParameters['maxPreTransitTime'], '1320');
+  });
+
+  testWidgets('an id the app cannot read still opens, looked for as far as '
+      'the server allows', (tester) async {
+    final requests = _serve();
+    await _pump(tester, const TripLink(itineraryId: 'abc'));
+    await _settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+
+    final sent = requests.single.queryParameters;
+    expect(sent['itineraryId'], 'abc');
+    expect(sent['maxPreTransitTime'], '7200');
+    expect(sent['maxPostTransitTime'], '7200');
+    expect(find.byType(ItineraryDetailScreen), findsOneWidget);
   });
 }
