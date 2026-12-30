@@ -45,14 +45,6 @@ class _VehicleMarker {
   int? lastUpdateMs;
 }
 
-class _VehicleMarkerVisual {
-  const _VehicleMarkerVisual.text(this.text) : icon = null;
-  const _VehicleMarkerVisual.icon(this.icon) : text = null;
-
-  final String? text;
-  final IconData? icon;
-}
-
 enum _QuickButtonAction {
   toggleStops,
   toggleVehicles,
