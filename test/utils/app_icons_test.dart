@@ -1,6 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:transportia/constants/mode_looks.dart';
 import 'package:transportia/utils/app_icons.dart';
+import 'package:transportia/utils/favorite_icons.dart';
+import 'package:transportia/utils/icon_catalogue.dart';
 import 'package:transportia/utils/place_icons.dart';
 import 'package:transportia/utils/transportia_icons.dart';
 
@@ -21,6 +24,33 @@ void main() {
     // As released builds wrote them.
     expect(AppIcons.spokenName('mapPin'), 'Map pin');
     expect(AppIcons.spokenName(''), '');
+  });
+
+  test('a name is read out in British English', () {
+    expect(AppIcons.spokenName('lucide:truck'), 'Lorry');
+    expect(AppIcons.spokenName('lucide:elevator'), 'Lift');
+    expect(AppIcons.spokenName('lucide:theater'), 'Theatre');
+  });
+
+  test('every icon to pick is read out by a plain name of its own', () {
+    final saved = {
+      for (final icon in iconCatalogue) AppIcons.lucide(icon.name),
+      ...favoriteIconSuggestions,
+      for (final look in kModeLooks.values) look.iconName,
+      AppIcons.carKeyName,
+      AppIcons.tramName,
+    };
+    final spoken = <String, String>{};
+    for (final name in saved) {
+      final words = AppIcons.spokenName(name);
+      expect(words, matches(RegExp(r'^[A-Z][A-Za-z ]+$')), reason: name);
+      expect(
+        words,
+        isNot(contains(RegExp(r'lucide|\bgit\b', caseSensitive: false))),
+      );
+      expect(spoken[words], isNull, reason: '$name is also "$words"');
+      spoken[words] = name;
+    }
   });
 
   test('names favourites were saved with before still resolve', () {

@@ -546,6 +546,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
           topPad: _topPad,
           turns: _turns,
         );
+        final settingOff = _settingOff(geometry, badges.keys);
         final links = {
           for (final change in graph.changes)
             change: _linkOf(geometry, change, badges.keys),
@@ -588,6 +589,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
                     selected: selected,
                     lateFrom: lateLine?.time,
                     links: links,
+                    settingOff: settingOff,
                     lostEnds: {
                       for (final arrival in graph.arrivals)
                         if (_isArrivalLost(arrival)) arrival,
@@ -596,10 +598,10 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
                 ),
               ),
               ..._layer(geometry, badges.keys, implicit, onSelected: false),
-              ..._changeMarks(links, onSelected: false),
+              ..._changeMarks(links, settingOff, onSelected: false),
               ..._streetTimes(geometry, badges.keys),
               ..._layer(geometry, badges.keys, implicit, onSelected: true),
-              ..._changeMarks(links, onSelected: true),
+              ..._changeMarks(links, settingOff, onSelected: true),
             ],
           ),
         );
@@ -1013,7 +1015,8 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       zoom,
       badges,
       '${(locks.stationKeys.toList()..sort()).join('|')}'
-          '#${headers.join(',')}',
+          '#${headers.join(',')}'
+          '#${_markedDepartures.map(graph.departures.indexOf).join(',')}',
     );
     if (_spacedFor == key) return _columns;
     final scale = zoom == _pxPerMinute
@@ -1110,6 +1113,19 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         ),
       );
     }
+    final markedDepartures = _markedDepartures;
+    for (final departure in markedDepartures) {
+      if (departure.hasStreetLeg) continue;
+      boxes.add(
+        GraphBox(
+          departure.ride,
+          left: 0,
+          right: _kBarWidth / 2 + _kMarkGap + ChangeMark.size,
+          top: y(departure.rideTime),
+          bottom: y(departure.rideTime) + ChangeMark.size,
+        ),
+      );
+    }
     // The time a street leg takes, beside it halfway: right of the end,
     // and as far again as the ride may lie to that side.
     for (final end in [...graph.departures, ...graph.arrivals]) {
@@ -1122,7 +1138,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
           left: 0,
           right:
               _kBarWidth / 2 +
-              _kStreetTimeGap +
+              _streetTimeGap(isMarked: markedDepartures.contains(end)) +
               _textWidth(context, text, _streetTimeStyle),
           top: mid - _kStreetTimeHeight / 2,
           bottom: mid + _kStreetTimeHeight / 2,
@@ -1246,9 +1262,11 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     );
   }
 
-  _ChangeState _stateFor(GraphChange change, int column) {
+  /// Of the way to [ride] in [column], from the ride before or, where it is the
+  /// first, from where the journey starts.
+  _ChangeState _stateFor(GraphRide ride, int column) {
     final trouble = _troubleOf(column);
-    final onto = change.to.legOf(column);
+    final onto = ride.legOf(column);
     if (trouble.missed == onto) return _ChangeState.missed;
     if (trouble.caught.contains(onto) ||
         trouble.tight.any((tight) => tight.departing == onto)) {
@@ -1260,12 +1278,11 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         : _ChangeState.fine;
   }
 
-  /// As the selected result has it; of several others, the worst.
-  _ChangeState _stateOf(GraphChange change) {
-    if (change.itineraries.contains(selected)) {
-      return _stateFor(change, selected);
-    }
-    final states = {for (final i in change.itineraries) _stateFor(change, i)};
+  /// Of the way to [ride] that [columns] go: as the selected result has it; of
+  /// several others, the worst.
+  _ChangeState _stateOf(GraphRide ride, List<int> columns) {
+    if (columns.contains(selected)) return _stateFor(ride, selected);
+    final states = {for (final i in columns) _stateFor(ride, i)};
     return [
           _ChangeState.missed,
           _ChangeState.tight,
@@ -1277,7 +1294,32 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   /// The changes with a mark on them, whichever result is selected.
   Set<GraphChange> get _markedChanges => {
     for (final change in graph.changes)
-      if (change.itineraries.any((i) => _stateFor(change, i).isMarked)) change,
+      if (change.itineraries.any((i) => _stateFor(change.to, i).isMarked))
+        change,
+  };
+
+  /// The ways to a first ride with a mark on them, whichever result is selected.
+  Set<GraphDeparture> get _markedDepartures => {
+    for (final departure in graph.departures)
+      if (departure.itineraries.any(
+        (i) => _stateFor(departure.ride, i).isMarked,
+      ))
+        departure,
+  };
+
+  /// How those are drawn that are missed or tight.
+  Map<GraphDeparture, _Link> _settingOff(_Geometry g, Set<String> badged) => {
+    for (final departure in _markedDepartures)
+      if (_stateOf(departure.ride, departure.itineraries) case final state
+          when state.isMarked)
+        departure: (
+          state: state,
+          mark: departure.hasStreetLeg
+              ? g.onWayTo(departure, _streetTimeY(departure, g.y, badged))
+              // The ride leaves before the way to it starts.
+              : g.besideStart(departure),
+          runsBack: false,
+        ),
   };
 
   /// Whether [change] is to a ride that leaves before the one to it gets in.
@@ -1289,7 +1331,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   }
 
   _Link _linkOf(_Geometry g, GraphChange change, Set<String> badged) {
-    final state = _stateOf(change);
+    final state = _stateOf(change.to, change.itineraries);
     if (_runsBack(change)) {
       return (state: state, mark: g.besideBoth(change), runsBack: true);
     }
@@ -1311,28 +1353,43 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     );
   }
 
-  /// The marks of the card on the changes that are missed or tight.
+  /// The marks of the card on the ways to a ride that are missed or tight.
   List<Widget> _changeMarks(
-    Map<GraphChange, _Link> links, {
+    Map<GraphChange, _Link> links,
+    Map<GraphDeparture, _Link> settingOff, {
     required bool onSelected,
   }) => [
     for (final MapEntry(key: change, value: link) in links.entries)
       if (link.state.isMarked &&
           _isOnSelected(change.itineraries) == onSelected)
-        Positioned(
-          left: link.mark.dx - ChangeMark.size / 2,
-          top: link.mark.dy - ChangeMark.size / 2,
-          child: IgnorePointer(
-            child: Semantics(
-              label: link.state == _ChangeState.missed
-                  ? 'Change likely missed'
-                  : 'Tight change',
-              excludeSemantics: true,
-              child: ChangeMark(isMissed: link.state == _ChangeState.missed),
-            ),
-          ),
+        _mark(link, missed: 'Change likely missed', tight: 'Tight change'),
+    for (final MapEntry(key: departure, value: link) in settingOff.entries)
+      if (_isOnSelected(departure.itineraries) == onSelected)
+        _mark(
+          link,
+          missed: 'First ride likely missed',
+          tight: 'Tight for the first ride',
         ),
   ];
+
+  static Widget _mark(
+    _Link link, {
+    required String missed,
+    required String tight,
+  }) {
+    final isMissed = link.state == _ChangeState.missed;
+    return Positioned(
+      left: link.mark.dx - ChangeMark.size / 2,
+      top: link.mark.dy - ChangeMark.size / 2,
+      child: IgnorePointer(
+        child: Semantics(
+          label: isMissed ? missed : tight,
+          excludeSemantics: true,
+          child: ChangeMark(isMissed: isMissed),
+        ),
+      ),
+    );
+  }
 
   /// Rides fixed along with a locked one on the same results: a backup
   /// keeps the journey up to the locked ride, so everything before it;
@@ -1780,6 +1837,11 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     return (y(end.rideTime) + badge + name + y(end.time) - node) / 2;
   }
 
+  /// From the middle of a street leg to the time it takes: clear of the mark
+  /// where it has one there.
+  static double _streetTimeGap({required bool isMarked}) =>
+      isMarked ? ChangeMark.size / 2 + _kMarkGap : _kStreetTimeGap;
+
   /// How long the street leg at [end] takes, in whole minutes; null with
   /// no street leg, or one too short to say.
   static String? _streetTimeText(GraphEnd end) {
@@ -1798,13 +1860,14 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   /// [_spaceColumns] already keeps everything apart.
   List<Widget> _streetTimes(_Geometry g, Set<String> badged) {
     final taken = _namingLabels(g, badged);
+    final marked = _markedDepartures;
     final shown = <Widget>[];
     for (final end in [...graph.departures, ...graph.arrivals]) {
       final text = _streetTimeText(end);
       if (text == null) continue;
       final box = Rect.fromLTWH(
         (end.besideRide ? g.x(end) : (g.x(end) + g.x(end.ride)) / 2) +
-            _kStreetTimeGap,
+            _streetTimeGap(isMarked: marked.contains(end)),
         _streetTimeY(end, g.y, badged) - _kStreetTimeHeight / 2,
         _textWidth(context, text, _streetTimeStyle),
         _kStreetTimeHeight,
@@ -2040,8 +2103,31 @@ class _Geometry {
   /// Where [curve] is at height [y]: it only ever goes down.
   Offset onCurve(GraphChange change, double y) {
     final from = _offOf(change), to = _onOf(change);
+    if (to.dy > from.dy) {
+      if (_cornersOf(change) case final corners?) {
+        return Offset(corners[1].dx, y);
+      }
+    }
+    return _onBend(from, to, y);
+  }
+
+  /// Where the way to the first ride of [departure] is at height [y].
+  Offset onWayTo(GraphDeparture departure, double y) => departure.besideRide
+      ? Offset(x(departure), y)
+      : _onBend(
+          Offset(x(departure), this.y(departure.time)),
+          Offset(x(departure.ride), this.y(departure.rideTime)),
+          y,
+        );
+
+  /// Beside the start of the first ride of [departure].
+  Offset besideStart(GraphDeparture departure) => Offset(
+    x(departure.ride) + _kBarWidth / 2 + _kMarkGap + ChangeMark.size / 2,
+    y(departure.rideTime) + ChangeMark.size / 2,
+  );
+
+  static Offset _onBend(Offset from, Offset to, double y) {
     if (to.dy <= from.dy) return Offset((from.dx + to.dx) / 2, y);
-    if (_cornersOf(change) case final corners?) return Offset(corners[1].dx, y);
     var low = 0.0, high = 1.0;
     for (var i = 0; i < 16; i++) {
       final t = (low + high) / 2;
@@ -2558,11 +2644,15 @@ class _GraphPainter extends CustomPainter {
     required this.accent,
     required this.selected,
     required this.links,
+    required this.settingOff,
     required this.lostEnds,
     this.lateFrom,
   });
 
   final Map<GraphChange, _Link> links;
+
+  /// The ways to a first ride that are missed or tight.
+  final Map<GraphDeparture, _Link> settingOff;
 
   /// The ends nobody gets to any more.
   final Set<GraphEnd> lostEnds;
@@ -2636,10 +2726,22 @@ class _GraphPainter extends CustomPainter {
     }
     final path = g.curve(change);
     if (state != _ChangeState.missed) return draw(path, before);
+    _paintBroken(canvas, path, mark.dy, draw, before: before, after: after);
+  }
+
+  /// [path] in one pen down to [at], and in another from there.
+  static void _paintBroken(
+    Canvas canvas,
+    Path path,
+    double at,
+    void Function(Path path, Paint paint) draw, {
+    required Paint before,
+    required Paint after,
+  }) {
     final around = path.getBounds().inflate(4);
     for (final (from, to, paint) in [
-      (around.top, mark.dy, before),
-      (mark.dy, around.bottom, after),
+      (around.top, at, before),
+      (at, around.bottom, after),
     ]) {
       canvas
         ..save()
@@ -2678,16 +2780,30 @@ class _GraphPainter extends CustomPainter {
             ));
     final onSelected =
         end.itineraries.contains(selected) && !lostEnds.contains(end);
-    canvas.drawPath(
-      _dashed(path, dash: 6, gap: 4),
-      Paint()
-        ..color = onSelected
-            ? kStreetLegColor
-            : kStreetLegColor.withValues(alpha: _kUnselectedOpacity)
-        ..strokeWidth = 2.5
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round,
-    );
+    Paint pen(Color color, {bool isLost = false}) => Paint()
+      ..color = onSelected && !isLost
+          ? color
+          : color.withValues(alpha: _kUnselectedOpacity)
+      ..strokeWidth = 2.5
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    void draw(Path path, Paint paint) =>
+        canvas.drawPath(_dashed(path, dash: 6, gap: 4), paint);
+    switch (settingOff[end]) {
+      case (state: _ChangeState.missed, :final mark, runsBack: _):
+        _paintBroken(
+          canvas,
+          path,
+          mark.dy,
+          draw,
+          before: pen(AppColors.destructive),
+          after: pen(kStreetLegColor, isLost: true),
+        );
+      case (state: _, mark: _, runsBack: _):
+        draw(path, pen(AppColors.alertIcon));
+      case null:
+        draw(path, pen(kStreetLegColor));
+    }
   }
 
   /// Where results get on or off a shared train partway along, with no
@@ -2750,6 +2866,7 @@ class _GraphPainter extends CustomPainter {
       !listEquals(old.g.columns, g.columns) ||
       !mapEquals(old.g.aside, g.aside) ||
       !mapEquals(old.links, links) ||
+      !mapEquals(old.settingOff, settingOff) ||
       !setEquals(old.lostEnds, lostEnds) ||
       old.now != now ||
       old.accent != accent ||

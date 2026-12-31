@@ -1114,12 +1114,7 @@ class _ItineraryDetailScreenState extends State<ItineraryDetailScreen> {
       return shown;
     }
     if (line.lostRide == null) return line;
-    final on = ways == null
-        ? null
-        : switch (line.atFirstStop) {
-            final at? => wayOnFromFirstStop(ways, thereAt: at, now: now),
-            null => wayOnOf(ways, now: now),
-          };
+    final on = ways == null ? null : wayOnOf(ways, now: now);
     _logDayState(
       '${line.missed == null ? 'A ride is cancelled' : 'A change is missed'}: '
       '${on == null ? 'nothing carries on' : 'another way carries on'}',

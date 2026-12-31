@@ -4,6 +4,7 @@ import 'package:transportia/utils/journey_trouble.dart';
 import 'package:transportia/utils/still_works.dart';
 import 'package:transportia/utils/trip_ways.dart';
 
+import '../support/journey_fixtures.dart';
 import '../support/trip_ways_fixture.dart';
 
 const _rides = [s5, ice597, re50];
@@ -15,9 +16,15 @@ List<String?> _named(Iterable<Leg> legs) => [
 
 JourneyTrouble _of(
   Itinerary journey, {
+  DateTime? now,
   Set<String> takenAnyway = const {},
   WorkingWay? instead,
-}) => JourneyTrouble.of(journey, takenAnyway: takenAnyway, instead: instead);
+}) => JourneyTrouble.of(
+  journey,
+  now: now ?? at(7, 0),
+  takenAnyway: takenAnyway,
+  instead: instead,
+);
 
 void main() {
   test('is none where all is well, or there is no ride', () {
@@ -106,6 +113,52 @@ void main() {
       ),
     );
     expect(after.tight, isEmpty);
+  });
+
+  group('on the way to the first ride', () {
+    Itinerary leaving({required Duration early}) => timed(
+      _rides,
+      start: const FixturePlace('Home', 52.5245, 13.4132),
+      late: {'s5': -early},
+    );
+
+    test('says that it will likely be missed, and that it was', () {
+      final early = leaving(early: const Duration(minutes: 3));
+      final trouble = _of(early, now: at(7, 56));
+      expect(trouble.missed?.displayName, 'S5');
+      expect(_named(trouble.lost), ['S5', 'ICE 597', 'RE50']);
+      expect(
+        trouble.inWords(now: at(7, 56)),
+        'You’ll likely miss S5 at Alexanderplatz.',
+      );
+      expect(
+        trouble.inWords(now: at(7, 58)),
+        'You most likely missed S5 at Alexanderplatz.',
+      );
+      expect(_of(early, now: at(7, 54)).broken, isNull);
+    });
+
+    test('says how long is left where that is only just enough', () {
+      final trouble = _of(
+        leaving(early: const Duration(seconds: 30)),
+        now: at(7, 56),
+      );
+      expect(trouble.broken, isNull);
+      expect(
+        trouble.inWords(now: at(7, 56)),
+        '4 min left to get to Alexanderplatz.',
+      );
+    });
+
+    test('has it caught where the rider gets it, or a later one', () {
+      final early = leaving(early: const Duration(minutes: 3));
+      final got = _of(early, now: at(7, 56), takenAnyway: {'s5'});
+      expect(got.missed?.displayName, 'S5');
+      expect(got.lost, isEmpty);
+      expect(got.inWords(now: at(7, 56)), isNull);
+      final later = _of(early, now: at(7, 56), takenAnyway: {'ice 597'});
+      expect(later.lost, isEmpty);
+    });
   });
 
   test('keeps what another way of the trip comes back on to', () {
