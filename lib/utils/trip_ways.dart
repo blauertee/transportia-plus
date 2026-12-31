@@ -3,10 +3,11 @@ import '../models/saved_trip.dart';
 import 'geo_utils.dart';
 import 'journey_bars.dart' show barNamesOf;
 import 'journey_graph.dart'
-    show GraphRide, GraphStation, NotPlanned, changeFits, journeyOfLegs;
-import 'trip_plan_relations.dart' show JoiningPoint, walkBetween;
+    show GraphRide, NotPlanned, changeFits, journeyOfLegs;
+import 'one_train.dart';
+import 'times_of_copies.dart';
+import 'trip_plan_relations.dart' show JoiningPoint, stationOff, walkBetween;
 import 'trip_plan_summary.dart' show kSameStartMeters;
-import 'walk_target.dart';
 import 'walk_times.dart';
 
 /// The ways of a trip: every journey its plans can be put together to.
@@ -83,7 +84,7 @@ class TripWay {
 
 /// Every way of one trip, worked out from its plans.
 class TripWays {
-  TripWays._(this.all, this.open);
+  TripWays._(this.all, this.open, this.openCheckedAt);
 
   /// The ways of [plans]. With [open], the journey on screen, its times are
   /// the ones every way sharing a ride with it goes by, and it is found
@@ -93,12 +94,18 @@ class TripWays {
   /// another time: the open journey's says how it runs, then the plan's
   /// that was checked last.
   ///
+  /// The times of a train under another trip id go by when each was checked
+  /// alone: [withTimesOfCopies]. [openCheckedAt] says that of the open journey.
+  /// Without it only what is stored of its plan counts, which may be newer than
+  /// what a screen has shown for a while.
+  ///
   /// [takenAnyway] is what the rider said of [open] on screen, where that is
   /// more than is stored with its plan.
   factory TripWays(
     Iterable<SavedTrip> plans, {
     Itinerary? open,
     SavedTrip? openAs,
+    DateTime? openCheckedAt,
     Set<String>? takenAnyway,
   }) {
     final saved = [
@@ -106,18 +113,30 @@ class TripWays {
       for (final plan in plans)
         if (plan.id != openAs?.id) plan,
     ];
-    final checked = _latestCheckedFirst(saved, openAs);
+    final checked = [
+      ?openAs,
+      for (final plan in latestCheckedFirst(saved, (it) => it.liveUpdatedAt))
+        if (plan.id != openAs?.id) plan,
+    ];
+    final copies = [
+      if (open != null) (journey: open, at: openCheckedAt),
+      ...saved.map(checkedPlan),
+    ];
     Itinerary asItRuns(SavedTrip plan) => plan.id == openAs?.id && open != null
         ? open
-        : withRidesAsIn(plan.itinerary, [
-            ?open,
-            for (final other in checked) other.itinerary,
-          ]);
+        : withTimesOfCopies(
+            withRidesAsIn(plan.itinerary, [
+              ?open,
+              for (final other in checked) other.itinerary,
+            ]),
+            checkedAt: plan.liveUpdatedAt ?? plan.savedAt,
+            others: copies,
+          ).journey;
     final sources = [
       for (final plan in saved) _Source.ofPlan(plan, asItRuns(plan)),
     ];
     final ways = _Joiner(sources).ways();
-    if (open == null) return TripWays._(ways, null);
+    if (open == null) return TripWays._(ways, null, null);
 
     // Among the ways, unless it is no journey of this trip's plans at all.
     final own = _Source.ofJourney(open);
@@ -127,10 +146,10 @@ class TripWays {
     if (at < 0) {
       final withOpen = _Joiner([own, ...sources]).ways();
       final shown = _asOpen(withOpen.first, open, takenAnyway);
-      return TripWays._([...withOpen]..[0] = shown, shown);
+      return TripWays._([...withOpen]..[0] = shown, shown, openCheckedAt);
     }
     final shown = _asOpen(ways[at], open, takenAnyway);
-    return TripWays._([...ways]..[at] = shown, shown);
+    return TripWays._([...ways]..[at] = shown, shown, openCheckedAt);
   }
 
   static TripWay _asOpen(TripWay way, Itinerary open, Set<String>? taken) =>
@@ -146,14 +165,22 @@ class TripWays {
   /// The plans first, in the order given, then the ways nobody saved.
   final List<TripWay> all;
 
-  /// The journey on screen, when one was given.
+  /// The journey on screen, when one was given, and when its live times were
+  /// asked for; null where nobody said.
   final TripWay? open;
+  final DateTime? openCheckedAt;
 }
 
 /// [journey] with every ride one of [others] takes too, from and to the same
 /// stops, as the first of them has it: one train runs one way, whichever
 /// plan was checked last. The walk after it moves with its arrival.
-Itinerary withRidesAsIn(Itinerary journey, Iterable<Itinerary> others) {
+///
+/// Where they have its train under another trip id, it is known as theirs: see
+/// [withOneIdPerTrain].
+Itinerary withRidesAsIn(Itinerary journey, Iterable<Itinerary> others) =>
+    withOneIdPerTrain([...others, _withSameRidesAsIn(journey, others)]).last;
+
+Itinerary _withSameRidesAsIn(Itinerary journey, Iterable<Itinerary> others) {
   final known = <String, Leg>{};
   for (final other in others) {
     for (final ride in _ridesOf(other)) {
@@ -176,24 +203,6 @@ bool _runAlike(Leg a, Leg b) =>
     a.cancelled == b.cancelled &&
     a.startTime.isAtSameMomentAs(b.startTime) &&
     a.endTime.isAtSameMomentAs(b.endTime);
-
-/// [plans] by when each was last checked, the latest first, one never
-/// checked last; [first] before all.
-List<SavedTrip> _latestCheckedFirst(List<SavedTrip> plans, SavedTrip? first) {
-  final never = DateTime.fromMillisecondsSinceEpoch(0);
-  final order = [...plans.indexed]
-    ..sort((a, b) {
-      final by = (b.$2.liveUpdatedAt ?? never).compareTo(
-        a.$2.liveUpdatedAt ?? never,
-      );
-      return by != 0 ? by : a.$1.compareTo(b.$1);
-    });
-  return [
-    ?first,
-    for (final (_, plan) in order)
-      if (plan.id != first?.id) plan,
-  ];
-}
 
 List<Leg> _ridesOf(Itinerary journey) => [
   for (final leg in journey.legs)
@@ -291,8 +300,7 @@ class _Begun {
   /// Two ways begun alike go on alike.
   String get key =>
       '${from.start}|${_trainsOf(_ridesIn(legs))}|'
-      '${GraphRide.trainOf(on.rides[boards])}|'
-      '${GraphStation.of(on.rides[boards], arriving: false).key}';
+      '${GraphRide.boardingOf(on.rides[boards])}';
 }
 
 Iterable<Leg> _ridesIn(Iterable<Leg> legs) => legs.where((leg) => leg.isRide);
@@ -344,7 +352,7 @@ class _Joiner {
           if (GraphRide.trainOf(other.rides[j]) != GraphRide.trainOf(ride)) {
             continue;
           }
-          final taken = _rideOn(ride, to: other.rides[j].to);
+          final taken = _rideOn(ride, until: other.rides[j]);
           if (taken == null || _staysTogether(source, i, other, j)) continue;
           final next = _change(way, legs, rides, taken, other, j);
           if (next != null && _begun.add(next.key)) changing.add(next);
@@ -371,8 +379,8 @@ class _Joiner {
     if (source.isLast(i) || other.isLast(j)) return false;
     final (own, next) = (source.rides[i + 1], other.rides[j + 1]);
     return GraphRide.trainOf(own) == GraphRide.trainOf(next) &&
-        isOneStation(source.rides[i].to, other.rides[j].to) &&
-        isOneStation(own.from, next.from);
+        getOffTogether(source.rides[i], other.rides[j]) &&
+        getOnTogether(own, next);
   }
 
   /// [way], having gone on by [legs] and [rides], onto [other] where that
@@ -428,19 +436,16 @@ class _Joiner {
     return '$start>$end ${_trainsOf(rides)}';
   }
 
-  /// [ride] as boarded, but got off [to], where another plan leaves its
-  /// train: cut from whichever plan's ride on it has both stops. Null when
-  /// none has, as when that plan gets off before this one gets on.
-  Leg? _rideOn(Leg ride, {required TransitPlace to}) {
-    if (isOneStation(ride.to, to)) return ride;
+  /// [ride] as boarded, but got off where another plan's ride on its train,
+  /// [until], does: cut from whichever plan's ride on it has both stops. Null
+  /// when none has, as when that plan gets off before this one gets on.
+  Leg? _rideOn(Leg ride, {required Leg until}) {
+    if (getOffTogether(ride, until)) return ride;
     final train = GraphRide.trainOf(ride);
     for (final leg in [ride, for (final source in sources) ...source.rides]) {
       if (GraphRide.trainOf(leg) != train) continue;
-      final cut = leg.sliceBetween(ride.from, to);
-      if (cut.sourceJson == null) continue;
-      if (isOneStation(cut.from, ride.from) && isOneStation(cut.to, to)) {
-        return cut;
-      }
+      final cut = cutTo(leg, ride.from, until.to);
+      if (cut?.sourceJson != null) return cut;
     }
     return null;
   }
@@ -449,8 +454,7 @@ class _Joiner {
 /// Whether [a] and [b] board the same train at the same stop, wherever each
 /// gets off.
 bool isBoardedAs(Leg a, Leg b) =>
-    GraphRide.trainOf(a) == GraphRide.trainOf(b) &&
-    isOneStation(a.from, b.from);
+    GraphRide.trainOf(a) == GraphRide.trainOf(b) && getOnTogether(a, b);
 
 /// Where a way leaves the open journey for another train: [offOpen] and
 /// [off] are the last ride both take, among the legs of the open journey and
@@ -525,15 +529,19 @@ Leg? _sameTrain(TripWay open, Leg ride) => open.rides
     )
     .firstOrNull;
 
-/// Where [way] leaves another journey at [parting], as a place to board it.
-JoiningPoint partingPlace(TripWay way, Parting parting) => JoiningPoint(
-  station: way.itinerary.legs[parting.off].to,
-  legIndex: parting.offOpen,
-  onArrival: true,
-  ride: parting.ride,
-  rideIndex: parting.at,
-  walk: walkBetween(way.itinerary.legs, parting.off, parting.at),
-);
+/// Where [way] leaves [open] at [parting], as a place to board it.
+JoiningPoint partingPlace(TripWay open, TripWay way, Parting parting) =>
+    JoiningPoint(
+      station: stationOff(
+        way.itinerary.legs[parting.off],
+        open.itinerary.legs[parting.offOpen],
+      ),
+      legIndex: parting.offOpen,
+      onArrival: true,
+      ride: parting.ride,
+      rideIndex: parting.at,
+      walk: walkBetween(way.itinerary.legs, parting.off, parting.at),
+    );
 
 /// How many rides [open] and [way] start with together.
 int _sharedRides(TripWay open, TripWay way) {

@@ -139,8 +139,10 @@ class ItineraryListScreen extends StatefulWidget with Screen<Never> {
     Key? key,
   }) : this._saved(
          group.main,
-         [for (final plan in group.plans) plan.itinerary],
-         opening: opening?.itinerary,
+         [for (final plan in group.asItRuns.plans) plan.itinerary],
+         opening: opening == null
+             ? null
+             : group.asItRuns.counterpartOf(opening)?.itinerary,
          options: options,
          key: key,
        );

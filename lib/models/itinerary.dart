@@ -493,6 +493,19 @@ class Itinerary {
   }
 }
 
+/// One train that several rides are on under trip ids of their own, as the
+/// journeys shown together know it: by the id of the first of them. See
+/// `withOneIdPerTrain`.
+class KnownTrain {
+  const KnownTrain(this.tripId, this.stops);
+
+  final String tripId;
+
+  /// Where it calls, as far as those rides say, each stop as the first of them
+  /// names it.
+  final List<TransitPlace> stops;
+}
+
 class Leg {
   /// Travel mode as returned by the API. Kept as a string because the app
   /// compares it against feed-specific values in several places; use
@@ -588,6 +601,11 @@ class Leg {
 
   final TicketUrls? ticketUrls;
 
+  /// The train this ride is on as the journeys it is shown with know it, where
+  /// they ride it under another trip id: see `withOneIdPerTrain`. In memory
+  /// only. [tripId] stays the one the planner knows the ride by.
+  final KnownTrain? knownAs;
+
   /// The raw API object this leg was parsed from, patched along with the
   /// leg by [withRealTimeFrom] and [sliceBetween] so it always says what the
   /// leg says. [Itinerary.withLegs] builds its snapshot from these. Null for
@@ -641,6 +659,7 @@ class Leg {
     this.wheelchairAccessible,
     this.reservation,
     this.ticketUrls,
+    this.knownAs,
     this.sourceJson,
   });
 
@@ -749,7 +768,23 @@ class Leg {
   /// The trip id comes from [fresh] when it has one: a ride the server
   /// found again after its timetable was renumbered is only reachable by
   /// its new id. See `utils/trip_repair.dart`.
-  Leg withRealTimeFrom(Leg fresh, {bool? cancelled}) {
+  Leg withRealTimeFrom(Leg fresh, {bool? cancelled}) =>
+      _with(fresh, cancelled: cancelled, knownAs: knownAs);
+
+  /// This ride with the live times of [copy], the same stretch of the same
+  /// train under another trip id. Its own id, stops and planned times stay.
+  Leg withTimesOfCopy(Leg copy) => _with(copy, isCopy: true, knownAs: knownAs);
+
+  /// This ride, known as [train] among the journeys it is shown with.
+  Leg onTrain(KnownTrain? train) => _with(this, knownAs: train);
+
+  Leg _with(
+    Leg fresh, {
+    required KnownTrain? knownAs,
+    bool? cancelled,
+    bool isCopy = false,
+  }) {
+    T? planned<T>(T? own, T? given) => isCopy ? own ?? given : given ?? own;
     final isCancelled = cancelled ?? fresh.cancelled;
     final takesStops = fresh.intermediateStops.isNotEmpty;
     // A ride a refresh could not find again comes back as a stand-in
@@ -763,8 +798,8 @@ class Leg {
       to: to.mergeRealTime(fresh.to),
       startTime: fresh.startTime,
       endTime: fresh.endTime,
-      scheduledStartTime: fresh.scheduledStartTime ?? scheduledStartTime,
-      scheduledEndTime: fresh.scheduledEndTime ?? scheduledEndTime,
+      scheduledStartTime: planned(scheduledStartTime, fresh.scheduledStartTime),
+      scheduledEndTime: planned(scheduledEndTime, fresh.scheduledEndTime),
       duration: fresh.duration,
       distance: distance,
       realTime: fresh.realTime,
@@ -783,10 +818,10 @@ class Leg {
       agencyUrl: agencyUrl,
       agencyFareUrl: agencyFareUrl,
       agencyId: agencyId,
-      tripId: fresh.isRide ? fresh.tripId : tripId,
+      tripId: fresh.isRide && !isCopy ? fresh.tripId : tripId,
       tripShortName: tripShortName,
-      tripFrom: fresh.tripFrom ?? tripFrom,
-      tripTo: fresh.tripTo ?? tripTo,
+      tripFrom: planned(tripFrom, fresh.tripFrom),
+      tripTo: planned(tripTo, fresh.tripTo),
       category: category,
       source: source,
       cancelled: isCancelled,
@@ -806,8 +841,10 @@ class Leg {
       wheelchairAccessible: wheelchairAccessible,
       reservation: reservation,
       ticketUrls: ticketUrls,
+      knownAs: knownAs,
       sourceJson: _realTimeJsonFrom(
         fresh,
+        isCopy: isCopy,
         cancelled: isCancelled,
         takesStops: takesStops,
         takesAlerts: takesAlerts,
@@ -825,7 +862,8 @@ class Leg {
     'scheduled',
   ];
 
-  /// Fields [withRealTimeFrom] takes from the fresh leg when it has them.
+  /// Fields [withRealTimeFrom] takes from the fresh leg when it has them, and
+  /// [withTimesOfCopy] only where this one has none.
   static const List<String> _liveWhenGivenKeys = [
     'scheduledStartTime',
     'scheduledEndTime',
@@ -838,6 +876,7 @@ class Leg {
   /// it made. Null when either leg has no JSON.
   Map<String, dynamic>? _realTimeJsonFrom(
     Leg fresh, {
+    required bool isCopy,
     required bool cancelled,
     required bool takesStops,
     required bool takesAlerts,
@@ -857,8 +896,9 @@ class Leg {
       'from': place('from'),
       'to': place('to'),
       for (final key in _liveKeys) key: live[key],
-      for (final key in _liveWhenGivenKeys) key: live[key] ?? planned[key],
-      if (fresh.isRide) 'tripId': fresh.tripId,
+      for (final key in _liveWhenGivenKeys)
+        key: isCopy ? planned[key] ?? live[key] : live[key] ?? planned[key],
+      if (fresh.isRide && !isCopy) 'tripId': fresh.tripId,
       'cancelled': cancelled,
       'intermediateStops': pick('intermediateStops', fromFresh: takesStops),
       'alerts': pick('alerts', fromFresh: takesAlerts),
@@ -949,6 +989,7 @@ class Leg {
       wheelchairAccessible: wheelchairAccessible,
       reservation: reservation,
       ticketUrls: ticketUrls,
+      knownAs: knownAs,
       sourceJson: _slicedJson(start, end, departs: departs, arrives: arrives),
     );
   }

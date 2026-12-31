@@ -1,6 +1,7 @@
 import '../models/itinerary.dart';
 import 'changeover.dart';
 import 'itinerary_leg_utils.dart';
+import 'journey_graph.dart' show GraphRide;
 import 'still_works.dart';
 import 'trip_ways.dart';
 
@@ -102,7 +103,9 @@ class JourneyTrouble {
 
   /// Whether [way] takes [leg] of the journey too: its train, or the walk after.
   static bool _isKept(TripWay way, Leg leg) => leg.isRide
-      ? way.rides.any((ride) => ride.tripId == leg.tripId)
+      ? way.rides.any(
+          (ride) => GraphRide.trainOf(ride) == GraphRide.trainOf(leg),
+        )
       : way.itinerary.legs.any(
           (other) =>
               !other.isRide &&

@@ -1,6 +1,7 @@
 import '../models/saved_trip.dart';
 import 'duration_formatter.dart';
 import 'geo_utils.dart';
+import 'one_train.dart';
 import 'station_names.dart';
 import 'time_utils.dart';
 import 'trip_plan_relations.dart';
@@ -24,9 +25,10 @@ class PlanSummary {
 
 /// [plan] against [main], its trip's Plan A.
 PlanSummary summarizePlan(SavedTrip main, SavedTrip plan) {
+  final [base, other] = withOneIdPerTrain([main.itinerary, plan.itinerary]);
   final relation = relatePlans(
-    main.itinerary,
-    plan.itinerary,
+    base,
+    other,
     startsElsewhere: startsElsewhere(main, plan),
   );
   return PlanSummary(

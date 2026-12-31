@@ -31,7 +31,9 @@ should have: until then they can leave sooner. From then on:
   the train.
 
 `PlanBreak.of` with a `now` counts it as the first place a plan can break. The
-itinerary, the trip's card and the Mesh all ask that, with the same clock.
+itinerary, the trip's card and the Mesh all ask that, with the same clock and the
+same times, also where only another plan knows how that train runs
+(`one-train.md`).
 Another plan is open then when it boards something else at that stop in time, or
 can still be taken from the start (`isOpenPastFirstRide`,
 `lib/utils/still_works.dart`).

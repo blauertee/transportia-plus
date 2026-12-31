@@ -14,6 +14,7 @@ import 'package:transportia/models/trip_group.dart';
 import 'package:transportia/providers/journey_locks_controller.dart';
 import 'package:transportia/providers/theme_provider.dart';
 import 'package:transportia/screens/itinerary_detail_screen.dart';
+import 'package:transportia/screens/itinerary_list_screen.dart';
 import 'package:transportia/services/journey_graph_service.dart';
 import 'package:transportia/services/saved_trips_service.dart';
 import 'package:transportia/widgets/journey/itinerary_strip.dart';
@@ -73,6 +74,19 @@ final _b = timed(const [re1, ice91, ic2447], start: _home);
 
 /// Back on the ICE 597 of Plan A.
 final _backOnA = timed(const [re1, ice597, ic2447], start: _home);
+
+/// [journey] with its S5 as another timetable has it, by the trip id [id]. One
+/// train by its number, whichever of them knows how it runs.
+Itinerary _s5By(String id, Itinerary journey) {
+  final json = journey.sourceJson!;
+  for (final leg in (json['legs'] as List).cast<Map<String, dynamic>>()) {
+    if (leg['displayName'] != 'S5') continue;
+    leg['tripId'] = id;
+    leg['mode'] = 'SUBURBAN';
+    leg['tripShortName'] = '5548';
+  }
+  return Itinerary.fromJson(json);
+}
 
 String? _named(JourneyBarRow row, String? key) => row.bars
     .where((bar) => bar.bar.key == key)
@@ -142,7 +156,10 @@ Future<_Said> _onCard(
   await pumpInAppShell(
     tester,
     SingleChildScrollView(
-      child: SavedTripCard(group: TripGroup.fromTrips(plans).single, now: now),
+      child: SavedTripCard(
+        group: TripGroup.fromTrips(plans).single.asItRuns,
+        now: now,
+      ),
     ),
   );
   final rows = tester.widgetList<JourneyBarRow>(find.byType(JourneyBarRow));
@@ -189,7 +206,9 @@ Future<_Said> _onMesh(
     search: (_) async => const JourneyGraphPage([]),
   );
   addTearDown(controller.dispose);
-  final journeys = [for (final plan in plans) plan.itinerary];
+  final journeys = ItineraryListScreen.plansOf(
+    TripGroup.fromTrips(plans).single,
+  ).plans!;
   await tester.pumpWidget(const SizedBox.shrink());
   await pumpInAppShell(
     tester,
@@ -382,6 +401,92 @@ void main() {
       s5Missed,
       open: {'C'},
     );
+  });
+
+  group('the first train is in two timetables, and only Plan B’s', () {
+    final others = timed(const [re1, ice91, ic2447], start: _home);
+
+    /// Plan A, whose S5 nobody reports on, Plan B on the same S5, which runs [by]
+    /// off its time or is [cancelled] there and was checked [bAgo] before Plan A,
+    /// and Plan C on other trains. Whoever gets A's S5 can go on by Plan B from
+    /// Berlin Hbf.
+    List<SavedTrip> plans({
+      Duration by = Duration.zero,
+      Set<String> cancelled = const {},
+      Duration bAgo = Duration.zero,
+    }) {
+      final b = timed(
+        const [s5, ice91, ic2447],
+        start: _home,
+        late: {if (by != Duration.zero) 's5': by},
+        cancelled: cancelled,
+      );
+      final checked = DateTime.now();
+      return [
+        for (final (i, plan) in plansOf([
+          _s5By('silent', timed(const [s5, ice597, re50], start: _home)),
+          _s5By('live', b),
+          others,
+        ]).indexed)
+          plan.withLiveItinerary(
+            plan.itinerary,
+            at: i == 1 ? checked.subtract(bAgo) : checked,
+          ),
+      ];
+    }
+
+    testWidgets('knows that it leaves early: A misses it, and so does B', (
+      tester,
+    ) async {
+      await _expectSaid(
+        tester,
+        plans(by: early),
+        onTheWay,
+        s5Missed,
+        open: {'C'},
+      );
+    });
+
+    testWidgets('knows so before anyone is to set off', (tester) async {
+      await _expectSaid(
+        tester,
+        plans(by: early),
+        at(7, 50),
+        _allWell,
+        open: {'B', 'C'},
+      );
+    });
+
+    testWidgets('knew so an hour ago: A goes by its timetable', (tester) async {
+      await _expectSaid(
+        tester,
+        plans(by: early, bAgo: const Duration(hours: 1)),
+        onTheWay,
+        _allWell,
+        open: {'B', 'C'},
+      );
+    });
+
+    testWidgets('has it cancelled: A may still get it', (tester) async {
+      await _expectSaid(
+        tester,
+        plans(cancelled: {'s5'}),
+        onTheWay,
+        _allWell,
+        open: {'B', 'C'},
+      );
+    });
+
+    testWidgets('knows so, but the rider gets it anyway', (tester) async {
+      final [a, b, c] = plans(by: early);
+      await _expectSaid(
+        tester,
+        [a.takingAnyway('silent'), b, c],
+        onTheWay,
+        _allWell,
+        open: {'B', 'C'},
+      );
+    });
   });
 
   testWidgets('the card and the Mesh say so once the rider should set off', (

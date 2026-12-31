@@ -8,9 +8,7 @@ import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../providers/theme_provider.dart';
 import '../services/routing_options_service.dart';
-import '../services/itinerary_refresh_service.dart';
 import '../services/saved_trips_service.dart';
-import '../utils/log_caught.dart';
 import '../navigation/routes.dart';
 import '../providers/trip_task.dart';
 import '../widgets/app_screen.dart';
@@ -45,10 +43,6 @@ class SavedTripsScreen extends StatefulWidget {
 
 /// How often a near trip's plans are checked again while the list is open.
 const Duration _kLiveEvery = Duration(minutes: 1);
-
-/// From how long before Plan A leaves a trip's plans are kept live: what
-/// the card says on the day is only as good as the last check.
-const Duration _kLiveFrom = Duration(hours: 3);
 
 class _SavedTripsScreenState extends State<SavedTripsScreen> {
   bool _isLoading = true;
@@ -107,31 +101,19 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
         ))
           if ((group.hasPlans || isSeen) &&
               !group.isPastAt(now) &&
-              group.main.departureTime.isBefore(now.add(_kLiveFrom)))
+              group.main.departureTime.isBefore(now.add(kLiveFrom)))
             group,
       ];
       if (near.isEmpty) return;
       final options = await RoutingOptionsService.load();
       for (final plan in [for (final group in near) ...group.plans]) {
         if (!mounted) return;
-        try {
-          final result = await ItineraryRefreshService.refresh(
-            plan.itinerary,
-            options: options,
-          );
-          await SavedTripsService.storeLiveItinerary(
-            id: plan.id,
-            refreshed: result.itinerary,
-            didRefresh: result.didRefresh,
-            freshness: result.freshness,
-            renumbered: result.renumbered,
-            at: _now,
-          );
-        } catch (error, stack) {
-          // One plan's check failing leaves its last stored times, and the
-          // others still get theirs.
-          logCaught(error, stack, name: 'SavedTripsScreen', context: 'live');
-        }
+        // One plan's check failing, the others still get theirs.
+        await SavedTripsService.checkPlan(
+          plan,
+          options: options,
+          now: () => _now,
+        );
       }
     } finally {
       _refreshing = false;
@@ -321,9 +303,10 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
       // The card keeps what is dragged on it, and moves when Plan A leaves
       // at another time.
       key: ValueKey(group.id),
-      group: group,
+      group: group.asItRuns,
       onTap: () => _openTrip(group.main),
-      onOpenPlan: _openTrip,
+      // As it is stored: its own screen works out how it runs.
+      onOpenPlan: (plan) => _openTrip(group.counterpartOf(plan)!),
       onOpenMesh: hasPlans ? () => _openInMesh(group) : null,
       onOrderPlans: hasPlans
           ? (plans, moved) => _orderPlans(group, plans, moved)

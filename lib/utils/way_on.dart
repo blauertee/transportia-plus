@@ -1,9 +1,9 @@
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
+import 'one_train.dart' show getOffTogether;
 import 'still_works.dart';
 import 'trip_plan_relations.dart';
 import 'trip_ways.dart';
-import 'walk_target.dart';
 
 /// The way that carries on once the journey on screen breaks: of those that
 /// still work, the one that is there first.
@@ -77,7 +77,7 @@ WayOn? _leaving(TripWays trip, WorkingWay working, DateTime now) {
   final parting = partingOf(open, way);
   if (parting != null && canPartAt(open, way, parting, now: now)) {
     final off = open.itinerary.legs[parting.offOpen];
-    final getsOffThere = isOneStation(off.to, legs[parting.off].to);
+    final getsOffThere = getOffTogether(off, legs[parting.off]);
     return WayOn._(
       way: way,
       offLeg: parting.offOpen,
@@ -94,7 +94,7 @@ WayOn? _leaving(TripWays trip, WorkingWay working, DateTime now) {
       offLeg: end.offOpen,
       boards: null,
       goesOnAfter: end.off,
-      staysOnTo: isOneStation(off.to, legs[end.off].to) ? null : end.off,
+      staysOnTo: getOffTogether(off, legs[end.off]) ? null : end.off,
       plan: way.parts.last.plan,
     );
   }

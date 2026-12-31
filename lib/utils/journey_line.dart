@@ -6,6 +6,7 @@ import 'duration_formatter.dart';
 import 'itinerary_leg_utils.dart';
 import 'journey_graph.dart' show GraphRide;
 import 'journey_progress.dart';
+import 'one_train.dart' show getOffTogether;
 import 'reported_time.dart';
 import 'still_works.dart';
 import 'street_ride.dart';
@@ -864,7 +865,7 @@ class JourneyLine {
         arriving != null &&
         arriving.isRide &&
         GraphRide.trainOf(arriving) == GraphRide.trainOf(ride) &&
-        isOneStation(arriving.to, ride.to);
+        getOffTogether(arriving, ride);
   });
 
   int? _toldWhere(bool Function(LineStep step) test) {

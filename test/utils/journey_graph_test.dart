@@ -194,28 +194,32 @@ void main() {
       },
     );
 
-    test('is another train under another trip id', () {
-      // The second result's ICE 371 under an id of its own: the graph goes
-      // by trip, not by name.
-      final json =
-          jsonDecode(
-                File(
-                  'test/fixtures/transitous/plan_one_train.json',
-                ).readAsStringSync(),
-              )
-              as Map<String, dynamic>;
-      final legs = ((json['itineraries'] as List)[1] as Map)['legs'] as List;
-      legs.cast<Map<String, dynamic>>().firstWhere(
-        (leg) => leg['displayName'] == 'ICE 371',
-      )['tripId'] = 'another-trip';
-      final graph = JourneyGraph.build(
-        ItineraryResponse.fromJson(json).itineraries,
-      );
+    test('is one under another trip id, and two by another number', () {
+      // The second result's ICE 371 under an id of its own, as another
+      // timetable has it. Its name alone doesn't make it the same train.
+      int barsWith(Map<String, dynamic> change) {
+        final json =
+            jsonDecode(
+                  File(
+                    'test/fixtures/transitous/plan_one_train.json',
+                  ).readAsStringSync(),
+                )
+                as Map<String, dynamic>;
+        final legs = ((json['itineraries'] as List)[1] as Map)['legs'] as List;
+        legs
+            .cast<Map<String, dynamic>>()
+            .firstWhere((leg) => leg['displayName'] == 'ICE 371')
+            .addAll({'tripId': 'another-trip', ...change});
+        final graph = JourneyGraph.build(
+          ItineraryResponse.fromJson(json).itineraries,
+        );
+        return graph.rides
+            .where((ride) => ride.leg.displayName == 'ICE 371')
+            .length;
+      }
 
-      expect(
-        graph.rides.where((ride) => ride.leg.displayName == 'ICE 371'),
-        hasLength(2),
-      );
+      expect(barsWith({}), 1);
+      expect(barsWith({'tripShortName': 'ICE 1371'}), 2);
     });
   });
 

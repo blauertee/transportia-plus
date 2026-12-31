@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../constants/prefs_keys.dart';
 import '../models/itinerary.dart';
+import '../models/routing_options.dart';
 import '../models/saved_trip.dart';
 import '../models/trip_group.dart';
 import '../utils/trip_plan_edits.dart';
@@ -10,12 +11,17 @@ import 'stored_list_store.dart';
 import 'trip_end_addresses.dart';
 
 import '../utils/app_log.dart';
+import '../utils/log_caught.dart';
 
 const String _kLog = 'SavedTripsService';
 
 /// How long a save waits for the address of a place without a name. Then the
 /// trip is saved under its coordinates.
 const Duration _kAddressPatience = Duration(seconds: 2);
+
+/// From how long before Plan A leaves a trip's plans are kept live: what is said
+/// of them on the day is only as good as the last check.
+const Duration kLiveFrom = Duration(hours: 3);
 
 /// Told what happens to saved trips, a trip being a group of plans: when a
 /// trip's Plan A is new or another connection, when a trip is renamed or
@@ -301,6 +307,32 @@ class SavedTripsService {
     } on StoredListUnreadable {
       // Nobody asked for this write; the trip just stays as planned. The
       // store has logged it.
+    }
+  }
+
+  /// Asks how [plan] runs now, for a screen that isn't on it, and keeps the
+  /// answer as the plan's own screen does. A check that fails is logged, and
+  /// leaves the times last stored and when that was.
+  static Future<void> checkPlan(
+    SavedTrip plan, {
+    required RoutingOptions options,
+    DateTime Function() now = DateTime.now,
+  }) async {
+    try {
+      final result = await ItineraryRefreshService.refresh(
+        plan.itinerary,
+        options: options,
+      );
+      await storeLiveItinerary(
+        id: plan.id,
+        refreshed: result.itinerary,
+        didRefresh: result.didRefresh,
+        freshness: result.freshness,
+        renumbered: result.renumbered,
+        at: now(),
+      );
+    } catch (error, stack) {
+      logCaught(error, stack, name: _kLog, context: 'live check of a plan');
     }
   }
 
