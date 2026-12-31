@@ -15,7 +15,7 @@ import 'package:transportia/widgets/journey/journey_graph_panel.dart';
 
 import '../support/app_shell.dart';
 import '../support/evening_plans_fixture.dart' show leipzig;
-import '../support/journey_fixtures.dart' show zoo;
+import '../support/journey_fixtures.dart' show FixturePlace, zoo;
 import '../support/trip_ways_fixture.dart';
 
 /// What the Mesh shows of a train that doesn't run, or a change that is
@@ -318,6 +318,62 @@ void main() {
         _isStruck(tester, find.text(formatTime(at(11, 35), tz: null))),
         isFalse,
       );
+    });
+  });
+
+  group('a first train that leaves too early', () {
+    const home = FixturePlace('Home', 52.5245, 13.4132);
+    Itinerary early(Duration by) => timed(_onA, start: home, late: {'s5': -by});
+
+    testWidgets('has the cross on the way to it, and all of it is faint', (
+      tester,
+    ) async {
+      await _pump(tester, [early(const Duration(minutes: 3))], now: at(7, 56));
+
+      expect(_marks(tester), [true]);
+      final s5Bar = tester.getRect(_bar('S5'));
+      final cross = tester.getRect(find.byType(ChangeMark));
+      // Clear of the station's name over the bar.
+      expect(cross.bottom, lessThan(s5Bar.top - 14));
+      expect(cross.center.dx, closeTo(s5Bar.center.dx, 1));
+      expect(cross.overlaps(tester.getRect(find.text('5m'))), isFalse);
+      for (final ride in ['S5', 'ICE 597', 'RE50']) {
+        expect(_isLost(tester, _bar(ride)), isTrue, reason: ride);
+      }
+      expect(
+        _isStruck(tester, find.text(formatTime(at(11, 35), tz: null))),
+        isTrue,
+      );
+      expect(find.bySemanticsLabel('First ride likely missed'), findsOneWidget);
+    });
+
+    testWidgets('has it beside the bar where it leaves before the walk', (
+      tester,
+    ) async {
+      await _pump(tester, [
+        early(const Duration(minutes: 7)),
+        timed(_onB, start: home),
+      ], now: at(7, 56));
+
+      expect(_marks(tester), [true]);
+      final cross = tester.getRect(find.byType(ChangeMark));
+      for (final ride in ['S5', 'ICE 597', 'ICE 91']) {
+        expect(
+          cross.overlaps(tester.getRect(_bar(ride).first)),
+          isFalse,
+          reason: ride,
+        );
+      }
+    });
+
+    testWidgets('has the mark of a tight one where it can be made', (
+      tester,
+    ) async {
+      await _pump(tester, [early(const Duration(seconds: 30))], now: at(7, 56));
+
+      expect(_marks(tester), [false]);
+      expect(_isLost(tester, _bar('S5')), isFalse);
+      expect(find.bySemanticsLabel('Tight for the first ride'), findsOneWidget);
     });
   });
 

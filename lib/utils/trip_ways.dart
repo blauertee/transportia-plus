@@ -92,9 +92,12 @@ class TripWays {
   ///
   /// Of the same ride in several plans, each may have been checked at
   /// another time: the open journey's says how it runs, then the plan's
-  /// that was checked last. [openCheckedAt] is when the open one's live times
-  /// were asked for, where that is not what is stored with its plan. Times of a
-  /// train under another trip id go by those checks alone: [withTimesOfCopies].
+  /// that was checked last.
+  ///
+  /// The times of a train under another trip id go by when each was checked
+  /// alone: [withTimesOfCopies]. [openCheckedAt] says that of the open journey.
+  /// Without it only what is stored of its plan counts, which may be newer than
+  /// what a screen has shown for a while.
   ///
   /// [takenAnyway] is what the rider said of [open] on screen, where that is
   /// more than is stored with its plan.
@@ -105,7 +108,6 @@ class TripWays {
     DateTime? openCheckedAt,
     Set<String>? takenAnyway,
   }) {
-    final openAt = openCheckedAt ?? openAs?.liveUpdatedAt;
     final saved = [
       ?openAs,
       for (final plan in plans)
@@ -117,9 +119,8 @@ class TripWays {
         if (plan.id != openAs?.id) plan,
     ];
     final copies = [
-      if (open != null) (journey: open, at: openAt),
-      for (final plan in saved)
-        if (open == null || plan.id != openAs?.id) checkedPlan(plan),
+      if (open != null) (journey: open, at: openCheckedAt),
+      ...saved.map(checkedPlan),
     ];
     Itinerary asItRuns(SavedTrip plan) => plan.id == openAs?.id && open != null
         ? open
@@ -145,10 +146,10 @@ class TripWays {
     if (at < 0) {
       final withOpen = _Joiner([own, ...sources]).ways();
       final shown = _asOpen(withOpen.first, open, takenAnyway);
-      return TripWays._([...withOpen]..[0] = shown, shown, openAt);
+      return TripWays._([...withOpen]..[0] = shown, shown, openCheckedAt);
     }
     final shown = _asOpen(ways[at], open, takenAnyway);
-    return TripWays._([...ways]..[at] = shown, shown, openAt);
+    return TripWays._([...ways]..[at] = shown, shown, openCheckedAt);
   }
 
   static TripWay _asOpen(TripWay way, Itinerary open, Set<String>? taken) =>
@@ -165,7 +166,7 @@ class TripWays {
   final List<TripWay> all;
 
   /// The journey on screen, when one was given, and when its live times were
-  /// asked for; null where that isn't known.
+  /// asked for; null where nobody said.
   final TripWay? open;
   final DateTime? openCheckedAt;
 }

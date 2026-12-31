@@ -19,15 +19,13 @@ import '../support/trip_ways_fixture.dart';
 }) {
   final List<SavedTrip> all = plansOf(plans);
   final trip = TripWays(all, open: plans.first, openAs: all.first);
-  final line = JourneyLine(plans.first, now: now, wayOn: _wayOn(trip, now));
+  final line = JourneyLine(
+    plans.first,
+    now: now,
+    wayOn: wayOnOf(trip, now: now),
+  );
   return (line: line, branches: lineBranchesOf(line, trip));
 }
-
-WayOn? _wayOn(TripWays trip, DateTime now) =>
-    switch (JourneyLine(trip.open!.itinerary, now: now).atFirstStop) {
-      final at? => wayOnFromFirstStop(trip, thereAt: at, now: now),
-      null => wayOnOf(trip, now: now),
-    };
 
 /// "3> ICE 91 @4": off step 3, under the ride of step 4; "@<4" stands over it.
 List<String> _placed(List<LineBranch> branches) => [

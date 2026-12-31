@@ -1,11 +1,9 @@
 import '../models/itinerary.dart';
 import '../models/saved_trip.dart';
-import 'journey_graph.dart' show GraphRide;
 import 'one_train.dart' show getOffTogether;
 import 'still_works.dart';
 import 'trip_plan_relations.dart';
 import 'trip_ways.dart';
-import 'walk_target.dart';
 
 /// The way that carries on once the journey on screen breaks: of those that
 /// still work, the one that is there first.
@@ -61,9 +59,11 @@ class WayOn {
 /// works, or when nothing gets there any more.
 WayOn? wayOnOf(TripWays trip, {required DateTime now}) {
   final open = trip.open!;
-  if (PlanBreak.ofWay(open) == null) return null;
+  final broken = PlanBreak.ofWay(open, now: now);
+  if (broken == null) return null;
   for (final working in waysThatStillWork(trip, now: now)) {
     if (working.isStartBehind || !working.way.endsWith(open)) continue;
+    if (broken.settingOff != null) return _leavingFirstStop(working.way);
     final on = _leaving(trip, working, now);
     if (on != null) return on;
   }
@@ -143,66 +143,15 @@ SavedTrip? _planBoarding(TripWay way, Leg ride) => way.parts
     .lastOrNull
     ?.plan;
 
-/// The way on for a rider who set off on the open journey of [trip] and gets to
-/// its first stop at [thereAt], too late for the ride: of the ways boarding
-/// something else there, the one that is there first. Null when none does.
-WayOn? wayOnFromFirstStop(
-  TripWays trip, {
-  required DateTime thereAt,
-  required DateTime now,
-}) {
-  final open = trip.open!;
-  TripWay? soonest;
-  for (final way in trip.all) {
-    if (!way.endsWith(open)) continue;
-    if (!isBoardableAtFirstStop(trip, way, thereAt: thereAt, now: now)) {
-      continue;
-    }
-    final arrives = way.itinerary.endTime;
-    // The first of those in together: a saved one.
-    if (soonest == null || arrives.isBefore(soonest.itinerary.endTime)) {
-      soonest = way;
-    }
-  }
-  if (soonest == null) return null;
-  final ride = soonest.rides.first;
+/// [way] for a rider at the first stop of the open journey, too late for the
+/// ride they were to get there.
+WayOn _leavingFirstStop(TripWay way) {
+  final ride = way.rides.first;
   return WayOn._(
-    way: soonest,
+    way: way,
     offLeg: null,
-    boards: soonest.itinerary.legs.indexOf(ride),
-    plan: _planBoarding(soonest, ride),
+    boards: way.itinerary.legs.indexOf(ride),
+    plan: _planBoarding(way, ride),
     isFromFirstStop: true,
   );
 }
-
-/// Whether a rider at the first stop of [trip]'s open journey from [thereAt] on
-/// gets on [way]'s first ride there, another than theirs, and through from it.
-bool isBoardableAtFirstStop(
-  TripWays trip,
-  TripWay way, {
-  required DateTime thereAt,
-  required DateTime now,
-}) {
-  final (missed, ride) = (trip.open!.rides.firstOrNull, way.rides.firstOrNull);
-  if (missed == null || ride == null) return false;
-  if (GraphRide.trainOf(missed) == GraphRide.trainOf(ride)) return false;
-  if (WalkTarget.between(missed.from, ride.from) is AnotherStation) {
-    return false;
-  }
-  final leaves = ride.from.departure ?? ride.startTime;
-  return leaves.isAfter(now) &&
-      !leaves.isBefore(thereAt) &&
-      PlanBreak.ofWay(way) == null;
-}
-
-/// Whether a rider who won't get the first ride of [trip]'s open journey, at
-/// its first stop from [thereAt] on, can still take [way]: from there, or whole
-/// from the start. The app can't know which of the two they are at.
-bool isOpenPastFirstRide(
-  TripWays trip,
-  TripWay way, {
-  required DateTime thereAt,
-  required DateTime now,
-}) =>
-    isBoardableAtFirstStop(trip, way, thereAt: thereAt, now: now) ||
-    canStartInstead(trip.open!.itinerary, way, now: now);

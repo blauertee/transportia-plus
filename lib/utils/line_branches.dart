@@ -9,7 +9,6 @@ import 'time_utils.dart';
 import 'trip_ways.dart';
 import 'walk_target.dart';
 import 'way_branches.dart';
-import 'way_on.dart';
 
 /// Another way as the itinerary's line shows it: off the ring it is taken at,
 /// and in a row by the ride it stands in for.
@@ -78,6 +77,12 @@ List<LineBranch> lineBranchesOf(JourneyLine line, TripWays trip) {
             ],
             open: on.itinerary,
             openAs: on.way.plan,
+            // How its first ride is reached is settled, not by its own way
+            // there.
+            takenAnyway: {
+              ...on.way.takenAnyway,
+              if (on.way.rides.firstOrNull case final first?) nameOfRide(first),
+            },
           ),
           now: line.now,
         );
@@ -124,16 +129,10 @@ List<LineBranch> lineBranchesOf(JourneyLine line, TripWays trip) {
 
 /// The plans of [trip] a rider on what [line] shows can still take, by their
 /// ids; the one on [line] itself while it works.
-Set<String> openPlansOf(JourneyLine line, TripWays trip) {
-  final now = line.now;
-  final at = line.atFirstStop;
-  final open = at == null
-      ? [for (final it in waysThatStillWork(trip, now: now)) it.way]
-      : trip.all.where(
-          (way) => isOpenPastFirstRide(trip, way, thereAt: at, now: now),
-        );
-  return {for (final way in open) ?way.plan?.id};
-}
+Set<String> openPlansOf(JourneyLine line, TripWays trip) => {
+  for (final working in waysThatStillWork(trip, now: line.now))
+    ?working.way.plan?.id,
+};
 
 /// [way] off [along], the journey shown where that is null. Null where the line
 /// doesn't tell the place it leaves at.

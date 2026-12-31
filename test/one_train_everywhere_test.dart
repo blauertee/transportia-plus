@@ -232,7 +232,11 @@ void main() {
       expect(ridesIn(soonest.itinerary), 'M41 ICE 91 4');
       expect(soonest.arrives, a.endTime);
       expect(soonest.keepsArrivalOf(noFex), isTrue);
-      final trouble = JourneyTrouble.of(noFex, instead: soonest);
+      final trouble = JourneyTrouble.of(
+        noFex,
+        now: _on(8, 30),
+        instead: soonest,
+      );
       expect(
         trouble.lost.where((leg) => leg.isRide),
         isEmpty,
@@ -317,6 +321,16 @@ void main() {
       expect(_ice(plan).from.stopId, _ice(a).from.stopId);
       expect(_ice(plan).startTime, _ice(a).startTime.add(_late));
       expect(_ice(plan).endTime, _ice(a).endTime.add(_late));
+    });
+
+    test('go by the plan as last checked, not as an older screen has it', () {
+      // Plan B was opened in the Mesh when its ICE was 11 minutes late, and has
+      // been checked since: 3 minutes.
+      final now = oneSearch(germanLate: const Duration(minutes: 3)).german;
+      final plans = _checkedTogether([austrian, now]);
+      final trip = TripWays(plans, open: german, openAs: plans.last);
+      final other = trip.all.firstWhere((way) => way.plan == plans.first);
+      expect(_ice(other.itinerary).endTime, _ice(now).endTime);
     });
 
     test('are not made up for a stop nobody reported', () {
