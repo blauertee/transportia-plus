@@ -15,6 +15,10 @@ const double _kMinRideHeight = 20;
 /// room for the station name hung under the first ride.
 const double _kMinChangeHeight = 16;
 
+/// The least of a ride's bar left in view beside the name of a stop somebody
+/// gets off or on at along the way: enough to see that the train goes on.
+const double _kMinBarInView = 8;
+
 /// Stretching under this many pixels goes unmarked on the axis: too little
 /// to mislead anyone about a duration.
 const double _kNoticeableStretch = 12;
@@ -207,7 +211,55 @@ class GraphChange {
   /// Baden-Württemberg).
   bool get changesStation =>
       alighting.key != boarding.key && alighting.name != boarding.name;
+
+  /// Whether [from] is got off where its bar ends, rather than where others
+  /// stay on.
+  bool get isAtEnd => !off.endTime.isBefore(from.end);
+
+  /// Whether others are on [to] already where it is got on.
+  bool get isPartwayOn => on.startTime.isAfter(to.start);
 }
+
+/// Where a station is named on the graph, at [time].
+///
+/// Where a bar ends, or starts, the name is under it, or [above]. Where others
+/// stay on the train, the way off or on is a curve at the bar's [side], and the
+/// name is on that.
+class GraphStationName {
+  GraphStationName._(
+    this.station,
+    this.ride,
+    this.time, {
+    required this.above,
+    this.side = 0,
+    this.span,
+    List<int>? itineraries,
+  }) : itineraries = itineraries ?? ride.itineraries;
+
+  final GraphStation station;
+
+  /// The ride got on or off there.
+  final GraphRide ride;
+  final DateTime time;
+  final bool above;
+
+  /// Left (-1) or right (1) of the bar, on the way that leads off or on there;
+  /// 0 on the bar's own line.
+  final int side;
+
+  /// What it is centred on; null right beside the bar, where the way that it
+  /// names has no column of its own.
+  final GraphSpan? span;
+
+  /// The results that get on or off there.
+  final List<int> itineraries;
+
+  bool get isUnderBar => side == 0 && !above && time.isAtSameMomentAs(ride.end);
+}
+
+/// A piece of a ride's bar between two stops named on it, or its ends: from
+/// [from], with a name hung [under] that time, to [to], with one [over] that.
+typedef BarGap = ({DateTime from, DateTime to, bool under, bool over});
 
 /// One end of a result: where it leaves from or gets to, and the way on
 /// foot (or by bike, or car) between there and its first or last ride.
@@ -264,10 +316,13 @@ sealed class GraphEnd implements GraphSpan {
   bool get hasStreetLeg;
 
   /// Whether it is drawn in its own columns rather than on [ride]: its
-  /// results get on a shared train partway along, or off it, with no way
-  /// on foot to lead there. Its station is named beside the bar then, not
-  /// over the bar's own name.
-  bool get besideRide => !hasStreetLeg && slot != ride.slot;
+  /// results get on a shared train partway along, or off it. Its station is
+  /// named beside the bar then, not over the bar's own name.
+  bool get besideRide => slot != ride.slot && (!hasStreetLeg || isPartway);
+
+  /// Whether others are on [ride] both before and after they get on or off.
+  bool get isPartway =>
+      rideTime.isAfter(ride.start) && rideTime.isBefore(ride.end);
 }
 
 /// Where a result starts: above its first ride, at the time it leaves.
@@ -328,6 +383,20 @@ class JourneyGraph {
 
   /// Every departure and arrival, in order: where the scale may bend.
   final List<DateTime> events;
+
+  /// Where each station is named: where each change gets off, and where it
+  /// gets on when that is a different station, and where the results get on
+  /// first and off last. Once per station, place and time.
+  late final List<GraphStationName> stationNames = _nameStations();
+
+  /// The [stationNames] on each ride's bar.
+  late final Map<GraphRide, List<GraphStationName>> _namesOn = {
+    for (final ride in rides)
+      ride: [
+        for (final name in stationNames)
+          if (name.ride == ride && name.side == 0) name,
+      ],
+  };
 
   int get columnCount => itineraries.length;
   DateTime get start => events.first;
@@ -460,6 +529,177 @@ class JourneyGraph {
       left.remove(next);
     }
     return ordered;
+  }
+
+  List<GraphStationName> _nameStations() {
+    final seen = <(String, double, int)>{};
+    final names = <GraphStationName>[];
+    void add(
+      GraphStation station,
+      GraphRide ride,
+      DateTime time, {
+      required bool above,
+      GraphSpan? beside,
+      List<int>? itineraries,
+    }) {
+      final slot = (beside ?? ride).slot;
+      if (!seen.add((station.key, slot, time.millisecondsSinceEpoch))) return;
+      names.add(
+        GraphStationName._(
+          station,
+          ride,
+          time,
+          above: above,
+          side: beside == null ? 0 : (slot - ride.slot).sign.toInt(),
+          span: beside ?? ride,
+          itineraries: itineraries,
+        ),
+      );
+    }
+
+    // One name for all that get off together to the same side.
+    final early = <(GraphRide, DateTime, String, int), List<GraphChange>>{};
+    for (final change in changes) {
+      if (!change.isAtEnd) {
+        final at = (change.from, change.off.endTime, change.alighting.key);
+        early
+            .putIfAbsent((at.$1, at.$2, at.$3, sideOf(change)), () => [])
+            .add(change);
+      } else if (!isNamedAtBoarding(change)) {
+        add(change.alighting, change.from, change.off.endTime, above: false);
+      }
+      if (change.changesStation) {
+        final joins = change.isPartwayOn && change.from.slot != change.to.slot;
+        add(
+          change.boarding,
+          change.to,
+          change.on.startTime,
+          above: true,
+          beside: joins && change.isAtEnd ? change.from : null,
+          itineraries: joins ? change.itineraries : null,
+        );
+      }
+    }
+    for (final MapEntry(key: (ride, time, station, side), value: together)
+        in early.entries) {
+      // With those that are there already.
+      final ends = arrivals.where(
+        (end) =>
+            end.ride == ride &&
+            end.besideRide &&
+            end.rideTime.isAtSameMomentAs(time) &&
+            end.station.key == station &&
+            (end.slot - ride.slot).sign == side,
+      );
+      final columns = <GraphSpan>[
+        for (final change in together) ?columnOf(change),
+        ...ends,
+      ]..sort((a, b) => (a.slot * side).compareTo(b.slot * side));
+      for (final end in ends) {
+        seen.add((station, end.slot, time.millisecondsSinceEpoch));
+      }
+      names.add(
+        GraphStationName._(
+          together.first.alighting,
+          ride,
+          time,
+          above: false,
+          side: side,
+          span: columns.firstOrNull,
+          itineraries: [
+            for (final change in together) ...change.itineraries,
+            for (final end in ends) ...end.itineraries,
+          ],
+        ),
+      );
+    }
+    for (final end in [...departures, ...arrivals]) {
+      add(
+        end.station,
+        end.ride,
+        end.rideTime,
+        above: end is GraphDeparture,
+        beside: end.besideRide ? end : null,
+        itineraries: end.besideRide ? end.itineraries : null,
+      );
+    }
+    return names;
+  }
+
+  /// To which side of its bar [change] leaves a train that goes on: where the
+  /// next ride is. Where that is more or less straight below, the side where
+  /// the fewest get off after it, whose ways it would cross.
+  int sideOf(GraphChange change) {
+    final GraphChange(:from, :to) = change;
+    if (_isClearOf(from, to)) return (to.slot - from.slot).sign.toInt();
+    // Left before this one gets there: it stands on the right.
+    if (!to.start.isAfter(change.off.endTime)) return 1;
+    var later = 0.0, together = 0.0;
+    for (final (ride, time, slot) in [
+      for (final other in changes)
+        (other.from, other.off.endTime, other.to.slot),
+      for (final end in arrivals) (end.ride, end.rideTime, end.slot),
+    ]) {
+      if (ride != from || time.isBefore(change.off.endTime)) continue;
+      final side = (slot - from.slot).sign;
+      if (time.isAfter(change.off.endTime)) {
+        later += side;
+      } else {
+        together += side;
+      }
+    }
+    return later < 0 || later == 0 && together > 0 ? 1 : -1;
+  }
+
+  /// The ride in whose column a [change] off a train that goes on turns down
+  /// and is named: the next one, unless that is straight below, or there
+  /// already.
+  GraphRide? columnOf(GraphChange change) {
+    final GraphChange(:from, :to) = change;
+    final isFree = to.start.isAfter(change.off.endTime);
+    return isFree && !change.isPartwayOn && _isClearOf(from, to) ? to : null;
+  }
+
+  /// Whether the columns can be spaced so that [to] is beside [from]. They are
+  /// placed from the left, and what is right of a bar has to move with its last
+  /// column for that.
+  static bool _isClearOf(GraphRide from, GraphRide to) =>
+      to.slot < from.slot ||
+      to.slot > from.slot && to.lastColumn >= from.lastColumn;
+
+  /// Whether [change] stays at a station already named where it gets on,
+  /// because some result sets off on that ride there: the name under the
+  /// ride it changes from would say the same again.
+  bool isNamedAtBoarding(GraphChange change) =>
+      !change.changesStation &&
+      departures.any(
+        (departure) =>
+            departure.ride == change.to &&
+            !departure.besideRide &&
+            departure.rideTime == change.on.startTime,
+      );
+
+  /// The pieces of [ride]'s bar between [from] and [to] that the stops named on
+  /// it leave: all of it where there are none.
+  List<BarGap> gapsOn(GraphRide ride, DateTime from, DateTime to) {
+    final names = _namesOn[ride] ?? const <GraphStationName>[];
+    bool isNamed(DateTime at, {required bool above}) => names.any(
+      (name) => name.above == above && name.time.isAtSameMomentAs(at),
+    );
+    final cuts = {
+      for (final name in names)
+        if (name.time.isAfter(from) && name.time.isBefore(to)) name.time,
+    }.toList()..sort();
+    final bounds = [from, ...cuts, to];
+    return [
+      for (var i = 1; i < bounds.length; i++)
+        (
+          from: bounds[i - 1],
+          to: bounds[i],
+          under: isNamed(bounds[i - 1], above: false),
+          over: isNamed(bounds[i], above: true),
+        ),
+    ];
   }
 
   /// The zoom at which [until] lands [height] below [from], or below the
@@ -597,6 +837,7 @@ class RideBadges {
     this.heights = const {},
     this.marked = const {},
     this.markRoom = 0,
+    this.nameRoom = _kMinChangeHeight,
   });
 
   final Set<String> keys;
@@ -607,6 +848,9 @@ class RideBadges {
   final Set<GraphChange> marked;
   final double markRoom;
 
+  /// What a station's name takes, at the rider's text size.
+  final double nameRoom;
+
   /// The least a ride's bar can be to hold its name, by [GraphRide.key],
   /// for any taller than the shortest bar. A badge adds to it.
   final Map<String, double> heights;
@@ -616,6 +860,7 @@ class RideBadges {
       other is RideBadges &&
       other.rideHeight == rideHeight &&
       other.overhang == overhang &&
+      other.nameRoom == nameRoom &&
       identical(other.heights, heights) &&
       setEquals(other.keys, keys) &&
       setEquals(other.marked, marked);
@@ -662,15 +907,16 @@ class GraphScale {
       needs.putIfAbsent(index[to]!, () => []).add((index[from]!, room));
     }
 
+    final nameRoom = badges.nameRoom;
     for (final ride in graph.rides) {
-      final name = badges.heights[ride.key] ?? _kMinRideHeight;
-      need(
-        ride.start,
-        ride.end,
-        badges.keys.contains(ride.key)
-            ? name + badges.rideHeight - _kMinRideHeight
-            : name,
-      );
+      _needOnBar(graph, ride, badges, need);
+      // Under the last stop, the next bar in its place: that of a result that
+      // got off earlier is joined to it by no change.
+      for (final next in graph.rides) {
+        final isInPlace = next != ride && next.slot == ride.slot;
+        if (!isInPlace || next.start.isBefore(ride.end)) continue;
+        need(ride.end, next.start, nameRoom);
+      }
     }
     for (final change in graph.changes) {
       // Only where the station name would run into the next ride: in the
@@ -678,23 +924,27 @@ class GraphScale {
       // wherever that is.
       final isMarked = badges.marked.contains(change);
       final isAcross = (change.from.slot - change.to.slot).abs() >= 1;
-      if (isAcross && !isMarked) continue;
+      final isOnCurve = !change.isAtEnd || change.isPartwayOn;
+      if (isAcross && !isMarked && !isOnCurve) continue;
       final room =
-          (change.changesStation ? 2 * _kMinChangeHeight : _kMinChangeHeight) +
+          (change.changesStation ? 2 * nameRoom : nameRoom) +
           (isMarked ? badges.markRoom : 0) +
-          (badges.keys.contains(change.from.key) ? badges.overhang : 0);
+          (change.isAtEnd && badges.keys.contains(change.from.key)
+              ? badges.overhang
+              : 0);
       need(change.off.endTime, change.on.startTime, room);
     }
 
     // A street leg leaves room between its end and the ride for the
     // station name there, the node at its end, and how long it takes.
+    final streetRoom = nameRoom + 2 * _kMinChangeHeight;
     for (final departure in graph.departures) {
       if (!departure.hasStreetLeg) continue;
-      need(departure.time, departure.rideTime, 3 * _kMinChangeHeight);
+      need(departure.time, departure.rideTime, streetRoom);
     }
     for (final arrival in graph.arrivals) {
       if (!arrival.hasStreetLeg) continue;
-      need(arrival.rideTime, arrival.time, 3 * _kMinChangeHeight);
+      need(arrival.rideTime, arrival.time, streetRoom);
     }
 
     if (line != null && lineAt != null) {
@@ -722,6 +972,68 @@ class GraphScale {
       stretched.add(y - linear);
     }
     return GraphScale._(pxPerMinute, events, ys, stretched);
+  }
+
+  /// The room [ride]'s bar needs, by [need]: for its name wherever a result is
+  /// on it, clear of the stops others get off or on at, and to be seen beside
+  /// each of those.
+  ///
+  /// Whichever result is selected, so that picking another moves nothing.
+  static void _needOnBar(
+    JourneyGraph graph,
+    GraphRide ride,
+    RideBadges badges,
+    void Function(DateTime from, DateTime to, double room) need,
+  ) {
+    final height = badges.heights[ride.key] ?? _kMinRideHeight;
+    final isBadged = badges.keys.contains(ride.key);
+    double besideNames(BarGap gap) =>
+        ((gap.under ? 1 : 0) + (gap.over ? 1 : 0)) * badges.nameRoom +
+        (isBadged && gap.to == ride.end
+            ? badges.rideHeight - _kMinRideHeight
+            : 0);
+
+    for (final gap in graph.gapsOn(ride, ride.start, ride.end)) {
+      if (!gap.under && !gap.over) continue;
+      need(gap.from, gap.to, besideNames(gap) + _kMinBarInView);
+    }
+
+    // The names beside it are clear of each other, and a piece of the bar shows
+    // between any two ways off or on.
+    final beside = [
+      for (final name in graph.stationNames)
+        if (name.ride == ride && name.side != 0) name,
+    ]..sort((a, b) => a.time.compareTo(b.time));
+    for (final (i, name) in beside.indexed) {
+      need(ride.start, name.time, _kMinBarInView);
+      need(name.time, ride.end, _kMinBarInView);
+      for (final next in beside.skip(i + 1)) {
+        final isSameSide = next.side == name.side;
+        need(
+          name.time,
+          next.time,
+          isSameSide ? badges.nameRoom : _kMinBarInView,
+        );
+      }
+    }
+
+    // The shortest first: what has room for the name then does for all the
+    // longer stretches it is part of. Where none has, the one that takes the
+    // least stretching gets it.
+    final stretches = [
+      (ride.start, ride.end),
+      for (final leg in ride.legs) (leg.startTime, leg.endTime),
+    ]..sort((a, b) => a.$2.difference(a.$1).compareTo(b.$2.difference(b.$1)));
+    final named = <BarGap>{};
+    for (final (from, to) in stretches) {
+      final gaps = graph.gapsOn(ride, from, to);
+      if (gaps.any(named.contains)) continue;
+      final longest = gaps.reduce(
+        (a, b) => b.to.difference(b.from) > a.to.difference(a.from) ? b : a,
+      );
+      named.add(longest);
+      need(longest.from, longest.to, besideNames(longest) + height);
+    }
   }
 
   GraphScale._(this.pxPerMinute, this._events, this._ys, this._stretched);

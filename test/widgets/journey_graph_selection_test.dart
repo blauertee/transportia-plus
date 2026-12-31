@@ -275,13 +275,17 @@ void main() {
       );
     });
 
-    testWidgets('is named across the edge when that is too short', (
+    testWidgets('has room for its name on however short a part', (
       tester,
     ) async {
       await _pump(tester, shared(59), selected: 1);
 
-      // Once for each side of the edge, and read out once.
-      expect(_in(_bar('RE1'), find.text('RE1')), findsNWidgets(2));
+      final bar = tester.getRect(_bar('RE1'));
+      final name = _in(_bar('RE1'), find.text('RE1'));
+      expect(name, findsOneWidget);
+      expect(_colorOf(tester, name), isNot(AppColors.black));
+      expect(tester.getRect(name).top, greaterThan(bar.center.dy));
+      expect(tester.getRect(name).bottom, lessThanOrEqualTo(bar.bottom));
       expect(find.bySemanticsLabel(RegExp('RE1')), findsOneWidget);
     });
   });
