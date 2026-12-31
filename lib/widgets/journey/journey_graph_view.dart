@@ -46,6 +46,14 @@ const int _kMaxStationChars = 12;
 /// same time in the next: bars, station names, badges and arrivals.
 const double _kSideMargin = 8;
 
+/// Between a bar and a station's name beside it, where the way there shows.
+const double _kNameAside = _kBarWidth / 2 + 10;
+
+/// How round a way off or on a train that others stay on turns, and how far
+/// from the bar it turns at least where it comes back under it.
+const double _kTurnRadius = 18;
+const double _kLeastTurn = _kBarWidth / 2 + 16;
+
 /// Room kept between two columns' headers.
 const double _kHeaderGap = 14;
 
@@ -154,6 +162,9 @@ const double _kMarkGap = 3;
 /// How wide a train is stood clear of the one that gets in after it has left:
 /// so that the mark of the change between has its place.
 const double _kLeastAside = _kBarWidth + ChangeMark.size + 2 * _kMarkGap;
+
+/// Where a name goes that has such a mark between itself and the bar.
+const double _kPastMark = _kLeastAside / 2 + ChangeMark.size / 2 + _kMarkGap;
 
 /// The results of one search as a graph: a column per result, ordered by
 /// departure, time running down. A ride several results side by side share
@@ -528,7 +539,13 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
         );
         _scale = GraphScale(graph, zoom, badges: badges, line: lateLine);
         final columns = _spaceColumns(context, badges);
-        final geometry = _Geometry(graph, columns, _scale, topPad: _topPad);
+        final geometry = _Geometry(
+          graph,
+          columns,
+          _scale,
+          topPad: _topPad,
+          turns: _turns,
+        );
         final links = {
           for (final change in graph.changes)
             change: _linkOf(geometry, change, badges.keys),
@@ -807,7 +824,13 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   /// was laid out at, and where each ride went. Enough to draw it again.
   @visibleForTesting
   Map<String, dynamic> get canvasData {
-    final g = _Geometry(graph, _columns, _scale, topPad: _topPad);
+    final g = _Geometry(
+      graph,
+      _columns,
+      _scale,
+      topPad: _topPad,
+      turns: _turns,
+    );
     return {
       'view': {
         'width': _size.width,
@@ -922,6 +945,48 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   double get _topPad => _kOverFirstName + _nameHeight;
   double get _bottomPad => _kUnderLastName + _nameHeight;
 
+  /// How far from each ride's middle a way round its end turns down: past the
+  /// name there.
+  Map<GraphRide, double> get _turns => {
+    for (final ride in graph.rides)
+      ride: [
+        for (final name in graph.stationNames)
+          if (name.ride == ride && name.isUnderBar)
+            _stationWidth(context, name.station) / 2 + _kLineGap,
+      ].fold(_kLeastTurn, math.max),
+  };
+
+  /// The box of [name], across from the middle of what it is centred on and
+  /// down by [y].
+  Rect _nameBox(
+    GraphStationName name,
+    double Function(DateTime) y,
+    Set<String> badged,
+  ) {
+    final width = _stationWidth(context, name.station);
+    final isMissed =
+        name.side != 0 &&
+        graph.changes.any(
+          (change) =>
+              change.from == name.ride &&
+              change.off.endTime.isAtSameMomentAs(name.time) &&
+              _runsBack(change),
+        );
+    final left = switch (name) {
+      GraphStationName(span: _?) => -width / 2,
+      // Past the mark, which is right beside the bar.
+      GraphStationName(side: > 0) => isMissed ? _kPastMark : _kNameAside,
+      _ => -width - (isMissed ? _kPastMark : _kNameAside),
+    };
+    final at = y(name.time);
+    final top = name.side != 0
+        ? at - _nameHeight / 2 - (isMissed ? ChangeMark.size / 2 : 0)
+        : name.above
+        ? at - _nameRoom
+        : at + 1 + _badgeDrop(name, badged);
+    return Rect.fromLTWH(left, top, width, _nameHeight);
+  }
+
   /// How far [name] moves down past the lock badge on the bar over it.
   static double _badgeDrop(GraphStationName name, Set<String> badged) =>
       name.isUnderBar && badged.contains(name.ride.key)
@@ -982,17 +1047,39 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       }
     }
     for (final name in graph.stationNames) {
-      final half = _stationWidth(context, name.station) / 2;
-      final at = name.above
-          ? y(name.time) - _nameRoom
-          : y(name.time) + 1 + _badgeDrop(name, badges.keys);
+      final box = _nameBox(name, y, badges.keys);
       boxes.add(
         GraphBox(
-          name.span,
-          left: half,
-          right: half,
-          top: at,
-          bottom: at + _nameHeight,
+          name.span ?? name.ride,
+          left: -box.left,
+          right: box.right,
+          top: box.top,
+          bottom: box.bottom,
+        ),
+      );
+    }
+    // The ways off a train that others stay on, so that no other name is on
+    // them: down in a column of their own, or round the end of the bar.
+    for (final change in graph.changes) {
+      if (change.isAtEnd) continue;
+      final column = graph.columnOf(change);
+      final reach = _turns[change.from]! + _kEdgeOut;
+      final isLeft = graph.sideOf(change) < 0;
+      boxes.add(
+        GraphBox(
+          column ?? change.from,
+          left: column != null
+              ? _kEdgeOut
+              : isLeft
+              ? reach
+              : 0,
+          right: column != null
+              ? _kEdgeOut
+              : isLeft
+              ? 0
+              : reach,
+          top: y(change.off.endTime),
+          bottom: y(change.on.startTime),
         ),
       );
     }
@@ -1139,14 +1226,13 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   bool _isArrivalLost(GraphArrival arrival) =>
       _isSo(arrival.itineraries, (i) => _troubleOf(i).isArrivalLost);
 
-  /// Whether nobody gets on [ride] any more or, not [boarding], off it.
-  bool _isPlaceLost(GraphRide ride, {required bool boarding}) =>
-      _isSo(ride.itineraries, (i) {
-        final trouble = _troubleOf(i);
-        final leg = ride.legOf(i);
-        return trouble.lost.contains(leg) ||
-            !boarding && trouble.broken?.cancelled == leg;
-      });
+  /// Whether nobody gets on or off any more where [name] is.
+  bool _isPlaceLost(GraphStationName name) => _isSo(name.itineraries, (i) {
+    final trouble = _troubleOf(i);
+    final leg = name.ride.legOf(i);
+    return trouble.lost.contains(leg) ||
+        !name.above && trouble.broken?.cancelled == leg;
+  });
 
   /// How [ride] is drawn for those of its results in [columns].
   _RideLook _lookOf(GraphRide ride, Iterable<int> columns) {
@@ -1529,32 +1615,29 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
     for (final name in graph.stationNames)
       (
         station: name.station,
-        itineraries: name.beside?.itineraries ?? name.ride.itineraries,
-        center: Offset(
-          g.x(name.span),
-          g.y(name.time) + _badgeDrop(name, badged),
-        ),
-        width: _stationWidth(context, name.station),
-        above: name.above,
-        isLost: _isPlaceLost(name.ride, boarding: name.above),
+        itineraries: name.itineraries,
+        box: _nameBox(
+          name,
+          g.y,
+          badged,
+        ).translate(g.x(name.span ?? name.ride), 0),
+        isLost: _isPlaceLost(name),
       ),
   ];
 
-  Widget _stationMarker(_StationName name, Color accent) =>
-      _StationMarker.positioned(
-        station: name.station,
-        center: name.center,
-        width: name.width,
-        height: _nameHeight,
-        above: name.above,
-        isLost: name.isLost,
-        locked: locks.stationKeys.contains(name.station.key),
-        accent: accent,
-        onTap: _tap(
-          name.itineraries,
-          onStationTap == null ? null : () => onStationTap!(name.station),
-        ),
-      );
+  Widget _stationMarker(_StationName name, Color accent) => Positioned.fromRect(
+    rect: name.box,
+    child: _StationMarker(
+      station: name.station,
+      isLost: name.isLost,
+      locked: locks.stationKeys.contains(name.station.key),
+      accent: accent,
+      onTap: _tap(
+        name.itineraries,
+        onStationTap == null ? null : () => onStationTap!(name.station),
+      ),
+    ),
+  );
 
   /// How far the departure time sits above the time it marks: clear of the
   /// start node, or of the station name over the first ride.
@@ -1691,7 +1774,9 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       return (y(end.time) + node + y(end.rideTime) - name) / 2;
     }
     // Under a locked ride, the name hangs below its badge.
-    final badge = badged.contains(end.ride.key) ? _LockBadge.overhang : 0.0;
+    final badge = badged.contains(end.ride.key) && !end.isPartway
+        ? _LockBadge.overhang
+        : 0.0;
     return (y(end.rideTime) + badge + name + y(end.time) - node) / 2;
   }
 
@@ -1718,7 +1803,8 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
       final text = _streetTimeText(end);
       if (text == null) continue;
       final box = Rect.fromLTWH(
-        (g.x(end) + g.x(end.ride)) / 2 + _kStreetTimeGap,
+        (end.besideRide ? g.x(end) : (g.x(end) + g.x(end.ride)) / 2) +
+            _kStreetTimeGap,
         _streetTimeY(end, g.y, badged) - _kStreetTimeHeight / 2,
         _textWidth(context, text, _streetTimeStyle),
         _kStreetTimeHeight,
@@ -1734,13 +1820,7 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   /// Where the labels naming things sit: station names, the times results
   /// leave and get in, end nodes and lock badges.
   List<Rect> _namingLabels(_Geometry g, Set<String> badged) => [
-    for (final name in _stationNames(g, badged))
-      _StationMarker.boxOf(
-        center: name.center,
-        width: name.width,
-        height: _nameHeight,
-        above: name.above,
-      ),
+    for (final name in _stationNames(g, badged)) name.box,
     for (final departure in graph.departures)
       Rect.fromLTWH(
         g.x(departure) - _endWidth(departure) / 2,
@@ -1823,14 +1903,11 @@ class _JourneyGraphViewState extends State<JourneyGraphView> {
   }
 }
 
-/// A station's name on the graph: under the end of a ride or over its
-/// start, centred on [center], for the results in [itineraries].
+/// A station's name on the graph, for the results in [itineraries].
 typedef _StationName = ({
   GraphStation station,
   List<int> itineraries,
-  Offset center,
-  double width,
-  bool above,
+  Rect box,
   bool isLost,
 });
 
@@ -1855,9 +1932,14 @@ String? _zoneOnGraph(
 
 /// Where things go: columns across, time down at the current zoom.
 class _Geometry {
-  _Geometry(this.graph, _Columns placed, this.scale, {required this.topPad})
-    : columns = placed.xs,
-      aside = placed.aside;
+  _Geometry(
+    this.graph,
+    _Columns placed,
+    this.scale, {
+    required this.topPad,
+    required this.turns,
+  }) : columns = placed.xs,
+       aside = placed.aside;
 
   final JourneyGraph graph;
 
@@ -1873,6 +1955,9 @@ class _Geometry {
   /// From the top of the graph to the first departure.
   final double topPad;
 
+  /// See [_JourneyGraphViewState._turns].
+  final Map<GraphRide, double> turns;
+
   /// The centre of [span]: a ride's bar across every result that takes it,
   /// an end across the results that end there.
   double x(GraphSpan span) =>
@@ -1886,8 +1971,65 @@ class _Geometry {
   Offset _onOf(GraphChange change) =>
       Offset(x(change.to), y(change.on.startTime));
 
+  /// Where the way of a [change] turns that is off or on a train others stay
+  /// on: out of the bar's side, as far as it is named, and down. Null where it
+  /// runs from the end of one bar to the start of the next.
+  List<Offset>? _cornersOf(GraphChange change) {
+    const edge = _kBarWidth / 2;
+    final off = _offOf(change), on = _onOf(change);
+    if (change.isAtEnd) {
+      final side = off.dx - on.dx;
+      if (!change.isPartwayOn || side.abs() <= edge) return null;
+      final joins = Offset(on.dx + side.sign * edge, on.dy);
+      return [off, Offset(off.dx, on.dy), joins];
+    }
+    final side = graph.sideOf(change);
+    final leaves = Offset(off.dx + side * edge, off.dy);
+    final turn = turns[change.from]!;
+    final isClear = (on.dx - off.dx) * side >= turn;
+    if (isClear && !change.isPartwayOn) {
+      return [leaves, Offset(on.dx, off.dy), on];
+    }
+    final x = off.dx + side * turn;
+    final isOverBar = (x - on.dx).abs() <= edge - _kBarRadius;
+    if (isOverBar && !change.isPartwayOn) {
+      return [leaves, Offset(x, off.dy), Offset(x, on.dy)];
+    }
+    // Into the side of the bar, clear of its round corner and of the name
+    // over it.
+    final y = on.dy + (change.isPartwayOn ? 0 : _kBarRadius);
+    return [
+      leaves,
+      Offset(x, off.dy),
+      Offset(x, y),
+      Offset(on.dx + (x - on.dx).sign * edge, y),
+    ];
+  }
+
+  /// Straight lines through [corners], turning in curves.
+  static Path rounded(List<Offset> corners) {
+    final path = Path()..moveTo(corners.first.dx, corners.first.dy);
+    for (var i = 1; i < corners.length - 1; i++) {
+      final at = corners[i];
+      final back = corners[i - 1] - at, on = corners[i + 1] - at;
+      final radius = [
+        _kTurnRadius,
+        back.distance / 2,
+        on.distance / 2,
+      ].reduce(math.min);
+      if (radius <= 0) continue;
+      final into = at + back / back.distance * radius;
+      final out = at + on / on.distance * radius;
+      path
+        ..lineTo(into.dx, into.dy)
+        ..quadraticBezierTo(at.dx, at.dy, out.dx, out.dy);
+    }
+    return path..lineTo(corners.last.dx, corners.last.dy);
+  }
+
   /// The way from getting off to getting on.
   Path curve(GraphChange change) {
+    if (_cornersOf(change) case final corners?) return rounded(corners);
     final from = _offOf(change), to = _onOf(change);
     final bend = (to.dy - from.dy) / 2;
     return Path()
@@ -1899,6 +2041,7 @@ class _Geometry {
   Offset onCurve(GraphChange change, double y) {
     final from = _offOf(change), to = _onOf(change);
     if (to.dy <= from.dy) return Offset((from.dx + to.dx) / 2, y);
+    if (_cornersOf(change) case final corners?) return Offset(corners[1].dx, y);
     var low = 0.0, high = 1.0;
     for (var i = 0; i < 16; i++) {
       final t = (low + high) / 2;
@@ -2268,52 +2411,6 @@ class _StationMarker extends StatelessWidget {
   static TextStyle textStyle(Color color) =>
       TextFormats.tiny.copyWith(color: color);
 
-  /// The box [positioned] puts a label in.
-  static Rect boxOf({
-    required Offset center,
-    required double width,
-    required double height,
-    required bool above,
-  }) => Rect.fromLTWH(
-    center.dx - width / 2,
-    above ? center.dy - height - 1 : center.dy + 1,
-    width,
-    height,
-  );
-
-  /// Positioned so the label hangs below [center], the end of a ride, or
-  /// sits above it, the start of a ride walked to.
-  static Widget positioned({
-    required GraphStation station,
-    required Offset center,
-    required double width,
-    required double height,
-    required bool above,
-    required bool isLost,
-    required bool locked,
-    required Color accent,
-    VoidCallback? onTap,
-  }) {
-    final box = boxOf(
-      center: center,
-      width: width,
-      height: height,
-      above: above,
-    );
-    return Positioned(
-      left: box.left,
-      top: box.top,
-      width: width,
-      child: _StationMarker(
-        station: station,
-        isLost: isLost,
-        locked: locked,
-        accent: accent,
-        onTap: onTap,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final ink = locked
@@ -2555,14 +2652,30 @@ class _GraphPainter extends CustomPainter {
   /// The way to the first ride or from the last, as a dashed spline from
   /// the ride to the time the result leaves or arrives.
   void _paintStreetLeg(Canvas canvas, GraphEnd end) {
-    if (end.besideRide) return _paintBeside(canvas, end);
-    if (!end.hasStreetLeg) return;
+    if (!end.hasStreetLeg) {
+      if (end.besideRide) _paintBeside(canvas, end);
+      return;
+    }
     final at = Offset(g.x(end), g.y(end.time));
     final ride = Offset(g.x(end.ride), g.y(end.rideTime));
     final bend = (ride.dy - at.dy) / 2;
-    final path = Path()
-      ..moveTo(at.dx, at.dy)
-      ..cubicTo(at.dx, at.dy + bend, ride.dx, ride.dy - bend, ride.dx, ride.dy);
+    final side = (at.dx - ride.dx).sign * _kBarWidth / 2;
+    final path = end.besideRide
+        ? _Geometry.rounded([
+            at,
+            Offset(at.dx, ride.dy),
+            ride.translate(side, 0),
+          ])
+        : (Path()
+            ..moveTo(at.dx, at.dy)
+            ..cubicTo(
+              at.dx,
+              at.dy + bend,
+              ride.dx,
+              ride.dy - bend,
+              ride.dx,
+              ride.dy,
+            ));
     final onSelected =
         end.itineraries.contains(selected) && !lostEnds.contains(end);
     canvas.drawPath(
